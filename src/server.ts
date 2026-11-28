@@ -118,6 +118,8 @@ export interface DependenciasServidor {
   /** Origem do lead (src/rastreio): selo e ícone de cada conversa, para a lista. */
   /** Última vez que cada conversa foi finalizada (selo verde "Finalizado" na lista). */
   finalizadas?: (ids: string[]) => Promise<Map<string, Date>>;
+  /** tipo-cliente: nova, da casa, fiel ou sumida de cada conversa (uma consulta só, pelos telefones). */
+  tiposCliente?: (conversas: Array<Pick<Conversa, 'id' | 'telefone' | 'empresaId'>>) => Promise<Map<string, { tipo: string; visitasAno: number; ultimaVisita: string | null }>>;
   origens?: (ids: string[]) => Promise<Record<string, { icone: string; canal?: string; rotulo?: string; campanha?: string }>>;
   gestao?: Partial<Pick<OpcoesGestao, 'tags' | 'empresa' | 'base' | 'painel' | 'simularIa' | 'iaLigada' | 'tagsDaIa' | 'jeito'>> /* serena-config: jeito */;
   /** robustez: histórico ao conectar em lotes no banco (src/app/historico.ts). Ausente = importa em memória, como antes. */
@@ -455,6 +457,8 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     const marcadas = d.leituras && req.usuario ? await d.leituras.marcadasNaoLidas(req.usuario.id) : new Set<string>();
     const origens = d.origens ? await d.origens(ids).catch(() => ({}) as Record<string, never>) : undefined;
     const finalizadas = d.finalizadas ? await d.finalizadas(ids).catch(() => new Map<string, Date>()) : new Map<string, Date>();
+    /* tipo-cliente: ícone antes do nome (nova, da casa, fiel, sumida) */
+    const tipos = d.tiposCliente ? await d.tiposCliente(lista).catch(() => new Map<string, { tipo: string; visitasAno: number; ultimaVisita: string | null }>()) : undefined;
     /* conversa-extra: silenciada e arquivada para esta pessoa */
     const pessoais = d.pessoais && req.usuario ? await d.pessoais.doUsuario(req.usuario.id).catch(() => undefined) : undefined;
     const agoraLista = new Date();
@@ -462,7 +466,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
       .filter((c) => !q.tag || (tags.get(c.id) ?? []).some((t) => t.id === q.tag))
       .map((c) => {
         const m = pagina.ultimas.get(c.id);
-        return { ...c, tags: tags.get(c.id) ?? [], ...(origens ? { origem: origens[c.id] ?? { icone: 'desconhecido' } } : {}), lidaAte: lidas.get(c.id) ?? null, marcadaNaoLida: marcadas.has(c.id), finalizadaEm: finalizadas.get(c.id) ?? null, ...(pessoais ? camposPessoais(pessoais.get(c.id), c, agoraLista) : {}), ultima: m ? { autor: m.autor, autorNome: m.autorNome, texto: m.texto.slice(0, 140), em: m.em, anexo: m.anexo, ...(m.entrega ? { entrega: m.entrega } : {}) } : null };
+        return { ...c, tags: tags.get(c.id) ?? [], ...(origens ? { origem: origens[c.id] ?? { icone: 'desconhecido' } } : {}), lidaAte: lidas.get(c.id) ?? null, marcadaNaoLida: marcadas.has(c.id), finalizadaEm: finalizadas.get(c.id) ?? null, ...(tipos ? { tipoCliente: tipos.get(c.id) ?? null } : {}), ...(pessoais ? camposPessoais(pessoais.get(c.id), c, agoraLista) : {}), ultima: m ? { autor: m.autor, autorNome: m.autorNome, texto: m.texto.slice(0, 140), em: m.em, anexo: m.anexo, ...(m.entrega ? { entrega: m.entrega } : {}) } : null };
       });
     if (pagina.proximo) reply.header('x-sintonia-proximo', Buffer.from(`${pagina.proximo.em.toISOString()}|${pagina.proximo.id}`).toString('base64url'));
     return responderComEtag(req, reply, saida, sino ? JSON.stringify(sino) : '');
@@ -592,8 +596,10 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     // robustez: ETag (o app pede a conversa aberta a cada 4 s; sem novidade, 304 sem corpo).
     /* velocidade: as fotos e vídeos mais recentes levam a miniatura do WhatsApp (desfocada até a foto chegar) */
     const mensagens = await comMiniaturas(await d.repo.mensagens(id, 200));
+    /* tipo-cliente: o mesmo tipo da lista, para o topo e a ficha */
+    const tipoCliente = d.tiposCliente ? ((await d.tiposCliente([conversa]).catch(() => undefined))?.get(id) ?? null) : undefined;
     return responderComEtag(req, reply, {
-      conversa: { ...conversa, tags },
+      conversa: { ...conversa, tags, ...(tipoCliente !== undefined ? { tipoCliente } : {}) },
       mensagens,
       sugestao: await d.repo.sugestao(id),
       digitando,

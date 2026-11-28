@@ -34,6 +34,8 @@ export interface ClienteConhecida {
    * recente. Com ele a IA explica com tato ("seu horário foi desmarcado") em vez de "você não está agendada".
    */
   canceladoRecente?: { data: string; hora: string; unidade: UnidadeId } | null;
+  /** tipo-cliente: dias com atendimento (horário não desmarcado, já passado) nos últimos 12 meses, da mesma consulta. */
+  visitasAno?: number;
   /** O cadastro foi achado, mas a lista de horários dela não veio: a IA confere com ver_agendamentos_da_cliente. */
   semHistorico?: boolean;
   /** A agenda não respondeu a tempo: a IA pode usar buscar_cliente. */
@@ -68,6 +70,17 @@ export function mesmoNome(cadastro: string | null | undefined, perfil: string): 
 }
 
 type Guardada = { expira: number; promessa: Promise<ClienteConhecida> };
+
+/**
+ * tipo-cliente: quem quer saber de cada consulta nova à agenda (o perfil da cliente: nova, da casa, fiel, sumida).
+ * Avisa só a consulta que foi de verdade à agenda (não a guardada) e que respondeu.
+ */
+type OuvinteConhecida = (c: Conversa, k: ClienteConhecida, agora: Date) => void;
+const ouvintes = new Set<OuvinteConhecida>();
+export function observarClienteConhecida(fn: OuvinteConhecida): () => void {
+  ouvintes.add(fn);
+  return () => ouvintes.delete(fn);
+}
 const cache = new Map<string, Guardada>();
 const TTL = 10 * MIN;
 
@@ -95,7 +108,7 @@ function unidadesEmOrdem(c: Conversa): UnidadeId[] {
 }
 
 /** Último atendimento e próximo horário de uma cliente numa unidade (uma chamada só). */
-type Historico = Pick<ClienteConhecida, 'ultimoAtendimento' | 'proximoHorario' | 'canceladoRecente'>;
+type Historico = Pick<ClienteConhecida, 'ultimoAtendimento' | 'proximoHorario' | 'canceladoRecente' | 'visitasAno'>;
 
 async function historico(fonte: FonteAgenda, unidade: UnidadeId, clienteId: number, agora: Date): Promise<Historico> {
   const { sistema, local, tipo } = agendaDaUnidade(fonte, unidade);
@@ -114,7 +127,9 @@ async function historico(fonte: FonteAgenda, unidade: UnidadeId, clienteId: numb
   const passados = validos.filter((x) => x.inicio.getTime() <= agora.getTime());
   const futuro = validos.find((x) => x.inicio.getTime() > agora.getTime());
   const ult = passados.at(-1);
+  const anoAtras = agora.getTime() - 365 * DIA;
   return {
+    visitasAno: new Set(passados.filter((x) => x.inicio.getTime() >= anoAtras).map((x) => dataISO(x.inicio))).size,
     ultimoAtendimento: ult ? { data: dataISO(ult.inicio), servico: ult.a.servico?.nome ?? null, unidade } : null,
     proximoHorario: futuro ? { data: dataISO(futuro.inicio), hora: horaHHmm(futuro.inicio), unidade } : null,
     canceladoRecente: cancel ? { data: dataISO(cancel.inicio), hora: horaHHmm(cancel.inicio), unidade } : null,
@@ -184,7 +199,7 @@ async function consultar(fonte: FonteAgenda, c: Conversa, agora: Date, nomePerfi
  * Quem é a cliente (com cache de 10 min). Espera no máximo `prazoMs`; se a agenda demorar, devolve "sem resposta"
  * e a consulta segue: o resultado fica guardado para a próxima mensagem.
  */
-export async function conhecerCliente(fonte: FonteAgenda, c: Conversa, agora: Date, op: { prazoMs?: number; forcar?: boolean } = {}): Promise<ClienteConhecida> {
+export async function conhecerCliente(fonte: FonteAgenda, c: Conversa, agora: Date, op: { prazoMs?: number; forcar?: boolean; /** tipo-cliente: false = não avisa quem observa (quem chamou grava). */ avisar?: boolean } = {}): Promise<ClienteConhecida> {
   const nomePerfil = c.nome?.trim() || null;
   const chave = `${c.telefone}|${nomePerfil ?? ''}`;
   const t = Date.now();
@@ -195,6 +210,14 @@ export async function conhecerCliente(fonte: FonteAgenda, c: Conversa, agora: Da
     novo.promessa.then(
       (r) => {
         if (r.semResposta && cache.get(chave) === novo) cache.delete(chave);
+        if (!r.semResposta && op.avisar !== false)
+          for (const fn of ouvintes) {
+            try {
+              fn(c, r, agora);
+            } catch {
+              /* quem observa não atrapalha o atendimento */
+            }
+          }
       },
       () => cache.get(chave) === novo && cache.delete(chave),
     );

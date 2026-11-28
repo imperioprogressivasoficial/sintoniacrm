@@ -83,13 +83,21 @@
   }
 
   async function mudarMeta(ctx) {
+    if (!estado.cfg) await carregar(ctx.s.ui);
     const atual = estado.cfg?.metaVisitas || 4;
-    const r = await ctx.pedir({ titulo: 'Meta de visitas no ano', aviso: 'Quantas vezes por ano a cliente deve voltar. Com 4, o caminho do pós-venda convida para voltar a cada 3 meses.',
-      campos: [{ nome: 'meta', rotulo: 'Visitas por cliente em 12 meses', tipo: 'escolha', valor: String(atual), opcoes: Array.from({ length: 12 }, (_, i) => [String(i + 1), `${i + 1} vez${i ? 'es' : ''} por ano`]) }], ok: 'Salvar' });
+    /* tipo-cliente: os dias para "sumida" ficam junto da meta (a meta também decide quem é "fiel") */
+    const diasAtual = estado.cfg?.diasSumida || 120;
+    const opDias = [...new Set([60, 90, 120, 150, 180, 240, 365, diasAtual])].sort((x, y) => x - y).map((d) => [String(d), `${d} dias sem vir`]);
+    const r = await ctx.pedir({ titulo: 'Meta de visitas no ano', aviso: 'Quantas vezes por ano a cliente deve voltar. Com 4, o caminho do pós-venda convida para voltar a cada 3 meses. Em Conversas, quem bate a meta ganha a coroa de "Fiel"; quem passa dos dias sem vir aparece como "Sumida".',
+      campos: [{ nome: 'meta', rotulo: 'Visitas por cliente em 12 meses', tipo: 'escolha', valor: String(atual), opcoes: Array.from({ length: 12 }, (_, i) => [String(i + 1), `${i + 1} vez${i ? 'es' : ''} por ano`]) },
+        { nome: 'dias', rotulo: 'Cliente sumida depois de', tipo: 'escolha', valor: String(diasAtual), opcoes: opDias }], ok: 'Salvar' });
     if (!r) return;
-    const meta = Number(r.meta);
-    if (!meta || meta === atual) return;
-    const ok = await ctx.tentar(() => ctx.s.ui.api('/api/pos-venda', { method: 'PATCH', body: JSON.stringify({ metaVisitas: meta }) }), 'Meta salva ✓');
+    const meta = Number(r.meta); const dias = Number(r.dias);
+    const corpo = {};
+    if (meta && meta !== atual) corpo.metaVisitas = meta;
+    if (dias && dias !== diasAtual) corpo.diasSumida = dias;
+    if (!Object.keys(corpo).length) return;
+    const ok = await ctx.tentar(() => ctx.s.ui.api('/api/pos-venda', { method: 'PATCH', body: JSON.stringify(corpo) }), 'Meta salva ✓');
     if (ok) { estado.cfg = ok; ctx.carregarQuadro(); }
   }
 
