@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 28/11: no ar 6061a76 — ícone do tipo de cliente (src/tipo-cliente, perfil_cliente; dias de sumida no diálogo Meta do pós-venda). Importação do Trinks rodando (retoma após reinício).
+
 - 28/11: no ar a487e66 — respostas rápidas Império (migração 787), Jeito de atender com confirmação 👑 e cadastro novo, importar clientes do Trinks (786; Clientes › Do Trinks; sincroniza de madrugada). Em andamento: tipo-cliente (785, ícones ✦ casa coroa relógio).
 
 - 28/11: no ar 5a2717d — etapa na conversa (modelo 2 escolhido pelo dono): public/telas/etapa-na-conversa.js.
