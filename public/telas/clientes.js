@@ -15,7 +15,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   const ler = () => { try { return JSON.parse(localStorage.getItem(CHAVE) || '{}'); } catch { return {}; } };
   const s = { caixa: null, ui: null, aba: 'clientes', busca: '', pagina: 0, origem: '', tag: '', etapa: '', unidade: '', periodo: '', selecao: new Set(), modoSel: false, empresas: null, empBusca: '', empAberta: null, ...ler() };
   s.selecao = new Set(); s.modoSel = false; s.empresas = null;
-  if (!['clientes', 'empresas', 'importar', 'exportar'].includes(s.aba)) s.aba = 'clientes';
+  if (!['clientes', 'empresas', 'importar', 'exportar', 'trinks'].includes(s.aba)) s.aba = 'clientes';
   const gravar = () => { try { localStorage.setItem(CHAVE, JSON.stringify({ aba: s.aba, origem: s.origem, tag: s.tag, etapa: s.etapa, unidade: s.unidade, periodo: s.periodo })); } catch { /* sem armazenamento */ } };
 
   const CSS = `
@@ -257,13 +257,17 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const comImport = podeImportar();
     if (!comImport && (s.aba === 'importar' || s.aba === 'exportar')) s.aba = 'clientes';
     const total = pessoas().length;
-    const abas = [['clientes', 'Clientes', total], ['empresas', 'Empresas', s.empresas ? s.empresas.length : null], ...(comImport ? [['importar', 'Importar'], ['exportar', 'Exportar']] : [])];
+    /* importar-trinks: aba "Do Trinks" (clientes-trinks.js) só quando alguma unidade está no Trinks. */
+    const comTrinks = Boolean(window.SintoniaTelas.clientesTrinks?.disponivel());
+    if (!comTrinks && s.aba === 'trinks' && window.SintoniaTelas.clientesTrinks?.carregado?.()) s.aba = 'clientes';
+    const abas = [['clientes', 'Clientes', total], ['empresas', 'Empresas', s.empresas ? s.empresas.length : null], ...(comTrinks || s.aba === 'trinks' ? [['trinks', 'Do Trinks']] : []), ...(comImport ? [['importar', 'Importar'], ['exportar', 'Exportar']] : [])];
     const barraAbas = el('div', { class: 'ct-abas', role: 'tablist', 'aria-label': 'Clientes' }, ...abas.map(([k, n, q]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(s.aba === k), onclick: () => irAba(k) }, n, q != null && q !== '' ? el('em', { text: Number(q).toLocaleString('pt-BR') }) : null)));
-    const sub = s.aba === 'empresas' ? 'Empresas ligadas aos contatos (preencha “Empresa” na ficha do contato).' : s.aba === 'importar' ? 'Traga contatos de uma planilha e junte os repetidos. Ninguém recebe mensagem.' : s.aba === 'exportar' ? 'Baixe os contatos em CSV, que abre direto no Excel.' : 'Todos os contatos que você pode ver. Toque em um para abrir a conversa.';
+    const sub = s.aba === 'empresas' ? 'Empresas ligadas aos contatos (preencha “Empresa” na ficha do contato).' : s.aba === 'importar' ? 'Traga contatos de uma planilha e junte os repetidos. Ninguém recebe mensagem.' : s.aba === 'exportar' ? 'Baixe os contatos em CSV, que abre direto no Excel.' : s.aba === 'trinks' ? 'As clientes da base do Trinks, com as visitas. Ninguém recebe mensagem.' : 'Todos os contatos que você pode ver. Toque em um para abrir a conversa.';
     const cab = el('div', { class: 'ct-cab' }, el('div', {}, el('h1', { class: 'titulo-grande', text: 'Clientes' }), el('p', { text: sub })));
     const partes = [cab, barraAbas];
     if (s.aba === 'clientes') partes.push(...abaClientes());
     else if (s.aba === 'empresas') partes.push(...abaEmpresas());
+    else if (s.aba === 'trinks') { const casa = el('div', { style: 'min-width:0' }); partes.push(casa); setTimeout(() => casa.isConnected && window.SintoniaTelas.clientesTrinks?.desenhar(casa, s.ui), 0); }
     else { const casa = el('div', { style: 'min-width:0' }); partes.push(casa); setTimeout(() => embutirLeads(casa), 0); }
     caixa.replaceChildren(el('div', { class: 'ct' }, ...partes));
     if (focoBusca) { const i = caixa.querySelector(`[data-busca="${focoBusca.k}"]`); i?.focus(); try { i?.setSelectionRange(focoBusca.pos, focoBusca.pos); } catch { /* campo search */ } }
@@ -456,6 +460,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       // Tags com contagem (filtro e seletor) e empresas (coluna e aba): chegam depois, sem travar a tela.
       window.SintoniaTags?.carregar().then(() => { if (s.aba === 'clientes') desenhar(); }).catch(() => {});
       s.empresas = null; carregarEmpresas();
+      /* importar-trinks: descobre se a aba "Do Trinks" aparece */
+      window.SintoniaTelas.clientesTrinks?.carregar(ui).then(() => { if (s.caixa?.isConnected && s.ui.estado.vista === 'clientes' && s.aba !== 'trinks') desenhar(); }).catch(() => {});
     },
   };
 })();

@@ -173,6 +173,7 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   '/telas/saude.js': { arquivo: 'telas/saude.js', tipo: 'text/javascript; charset=utf-8' }, // perdas-saude
   '/telas/relatorio-dia.js': { arquivo: 'telas/relatorio-dia.js', tipo: 'text/javascript; charset=utf-8' }, // relatorio-dia
   '/telas/clientes.js': { arquivo: 'telas/clientes.js', tipo: 'text/javascript; charset=utf-8' },
+  '/telas/clientes-trinks.js': { arquivo: 'telas/clientes-trinks.js', tipo: 'text/javascript; charset=utf-8' }, // importar-trinks
   '/telas/tags.js': { arquivo: 'telas/tags.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/respostas.js': { arquivo: 'telas/respostas.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/fluxos-mensagens.js': { arquivo: 'telas/fluxos-mensagens.js', tipo: 'text/javascript; charset=utf-8' },
