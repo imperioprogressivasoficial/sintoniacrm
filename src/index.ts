@@ -138,6 +138,8 @@ import { ArmazemPerdasMemoria, ArmazemPerdasPostgres } from './perdas/armazem.js
 import { registrarPerdas } from './perdas/rotas.js';
 import { ArmazemRegrasFunilMemoria, ArmazemRegrasFunilPostgres, FonteRegrasFunilMemoria, FonteRegrasFunilPostgres, RegrasFunil } from './funis/regras-funil.js';
 import { registrarRegrasFunil } from './funis/regras-rotas.js';
+import { ArmazemReorganizarMemoria, ArmazemReorganizarPostgres, FonteReorganizarMemoria, FonteReorganizarPostgres, IaReorganizar, Reorganizar } from './funis/reorganizar.js'; // reorganizar-funil
+import { registrarReorganizar } from './funis/reorganizar-rotas.js'; // reorganizar-funil
 import { FonteSaudeMemoria, FonteSaudePostgres, PainelSaude } from './saude/painel.js';
 import { registrarSaude } from './saude/rotas.js';
 import type { BloqueioConta } from './auth/limite-login.js';
@@ -516,9 +518,11 @@ const crmIa = montarCrmIa({
 // E-mail marketing (só com banco). EMAIL_TRANSPORTE=arquivo:/pasta grava os e-mails em arquivos em vez de enviar (desenvolvimento).
 const transporteEmail = process.env.EMAIL_TRANSPORTE?.startsWith('arquivo:') ? transporteArquivo(process.env.EMAIL_TRANSPORTE.slice('arquivo:'.length)) : transporteReal;
 const email = pool ? new EmailMarketing({ pool, cofre, empresaId: cfg.SINTONIA_EMPRESA_ID, transporte: transporteEmail, urlPublica: process.env.SINTONIA_URL_PUBLICA, log }) : undefined;
+/* reorganizar-funil: rodadas e marcações em silêncio (a "parada na etapa" das automações não conta essas) */
+const armazemReorganizar = pool ? new ArmazemReorganizarPostgres(pool) : new ArmazemReorganizarMemoria();
 const armazemAutomacoes = pool
   ? new ArmazemAutomacoesPostgres(pool)
-  : new ArmazemAutomacoesMemoria(armazemTags, (id) => (armazemDemo as ArmazemDemoMemoria).ehConversaDemo(id));
+  : new ArmazemAutomacoesMemoria(armazemTags, (id) => (armazemDemo as ArmazemDemoMemoria).ehConversaDemo(id), (armazemReorganizar as ArmazemReorganizarMemoria).ehSilenciosa);
 const automacoes = new Automacoes({
   email,
   calendario: pool ? calendarioPostgres(pool, cfg.SINTONIA_EMPRESA_ID) : undefined,
@@ -1138,6 +1142,25 @@ registrarFunis(app, { repo, funis, automacoes, origens: (ids) => rastreio.selos(
 registrarPosVenda(app, { posVenda, repo }); /* pos-venda */
 registrarPerdas(app, { perdas }); /* perdas-saude */
 registrarRegrasFunil(app, { regras: regrasFunil, funis }); /* funil-atendimento */
+/* reorganizar-funil: a IA lê as conversas e põe cada uma na etapa certa, em silêncio (Pipeline › ⋯ › Reorganizar com a IA). */
+const reorganizar = new Reorganizar({
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  repo,
+  funis,
+  fonte: pool ? new FonteReorganizarPostgres(pool, repo) : new FonteReorganizarMemoria(repo, async () => [], (id) => (armazemDemo as ArmazemDemoMemoria).ehConversaDemo(id)),
+  armazem: armazemReorganizar,
+  ia: new IaReorganizar(claude, () => 'claude-sonnet-5-5'),
+  iaLigada: () => iaLigada,
+  comConversa: (id, fn) => sintonia.comConversa(id, fn),
+  unidades: () => unidadesDa(cfg.SINTONIA_EMPRESA_ID).filter((u) => u.agendaAberta).map((u) => ({ id: u.id, nome: u.nomeApp })),
+  motivosPerda: async () => (await perdas.motivos()).map((m) => ({ id: m.id, nome: m.nome })),
+  // Perdido: a cadência de follow-up dela para (como quando a equipe marca perda).
+  aoPerder: async (c) => followup.aoEvento({ tipo: 'etapa_mudou', conversaId: c.id, unidade: c.unidade, em: new Date(), dados: { para: 'perdida', motivo: 'reorganizacao_ia' } }),
+  log,
+});
+registrarReorganizar(app, { reorganizar });
+// Em produção, uma vez só (marcada no banco), em segundo plano, um minuto depois de subir.
+if (producao && pool) setTimeout(() => void reorganizar.rodarUmaVez().catch((e) => log('Reorganização do funil: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 60_000).unref();
 /* ia-completa: "O que a IA faz" (Automações › Agente de IA): ferramentas por agente e o que falta para funcionar. */
 registrarEstadoIa(app, {
   chaves: () => ({ anthropic: Boolean(conexoes.get('anthropicApiKey')), openai: Boolean(conexoes.get('openaiApiKey')) }),

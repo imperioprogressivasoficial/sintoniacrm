@@ -1474,6 +1474,7 @@ export class Sintonia {
           // Para a Agenda (src/agenda/agenda-dia.ts).
           profissional: a.agendamento.profissional,
           duracaoMin: a.agendamento.duracaoMin,
+          unidade: a.agendamento.unidade, // reorganizar-funil: unidade do horário (pode não ser a da conversa)
         });
       }
       if (a.tipo === 'remarcou' || a.tipo === 'cancelou') await this.aplicarMudancaDeAgenda(c, a, autor === 'equipe' && atendente ? atendente : 'IA');
@@ -1513,6 +1514,7 @@ export class Sintonia {
         profissional: a.agendamento.profissional,
         duracaoMin: a.agendamento.duracaoMin,
         remarcadoDe: a.antigo.id,
+        unidade: a.agendamento.unidade, // reorganizar-funil
       });
       await this.nota(c, `${por} remarcou ${antigo} para ${diaHora(a.agendamento.inicio)}${a.cancelouAntigo ? '' : ' (o horário antigo NÃO foi cancelado na agenda: cancele à mão)'}.`);
       await this.d.avisarEquipe?.(`${por === 'IA' ? 'A IA' : por} remarcou ${quem}: ${antigo} → ${diaHora(a.agendamento.inicio)}.${a.cancelouAntigo ? '' : ` ATENÇÃO: o horário antigo não foi cancelado na agenda (${a.erroCancelar ?? 'erro'}). Cancele à mão.`}`, c)?.catch(() => undefined);

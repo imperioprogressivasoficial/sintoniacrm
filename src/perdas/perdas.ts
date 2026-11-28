@@ -54,7 +54,7 @@ export class Perdas {
   constructor(private readonly o: OpcoesPerdas) {
     this.agora = o.agora ?? (() => new Date());
     this.log = o.log ?? (() => {});
-    o.funis.aoMover((m) => this.aoMover(m));
+    o.funis.aoMover((m) => this.aoMover(m), { tambemEmSilencio: true }); // reorganizar-funil: a perda da reorganização também fica registrada
   }
 
   get empresaId(): string {
@@ -137,6 +137,7 @@ export class Perdas {
     let motivo: Pendente;
     let automatico = m.automatico;
     if (pendente) motivo = pendente;
+    else if (m.perda) ((motivo = m.perda), (automatico = true)); // reorganizar-funil: motivo escolhido pela IA ao reorganizar
     else if (m.por.nome === 'IA') ((motivo = { motivo: 'ia', nome: MOTIVOS_AUTOMATICOS.ia!, detalhe: null }), (automatico = true));
     else if (m.por.nome === 'Sintonia') ((motivo = { motivo: 'sumiu', nome: daLista('sumiu', 'Sumiu (parou de responder)'), detalhe: 'Não respondeu aos follow-ups' }), (automatico = true));
     else if (m.automatico) motivo = { motivo: 'automacao', nome: MOTIVOS_AUTOMATICOS.automacao!, detalhe: m.por.nome ? `Automação: ${m.por.nome}`.slice(0, 300) : null };

@@ -54,6 +54,25 @@ export interface MovimentoEtapa {
   para: string | null;
   por: QuemMove;
   automatico: boolean;
+  /**
+   * reorganizar-funil: movimento em silêncio (Pipeline › Reorganizar com a IA). Só avisa quem se inscreveu com
+   * `tambemEmSilencio` (registro de perda, cancelar o que esperava a saída da etapa); nada dispara.
+   */
+  silencioso?: boolean;
+  /** reorganizar-funil: motivo da perda já escolhido (vai para o registro de perdas). */
+  perda?: { motivo: string; nome: string; detalhe: string | null };
+}
+
+/**
+ * reorganizar-funil: mover em silêncio. Nenhum gatilho (automações, bots, transmissões, webhooks, CAPI) é acionado:
+ * o histórico fica num evento próprio ("etapa_reorganizada"), que nenhum gatilho lê.
+ */
+export interface MoverEmSilencio {
+  perda?: MovimentoEtapa['perda'];
+  /** Vai junto no evento do histórico (ex.: porque, confianca). */
+  dados?: Record<string, unknown>;
+  /** A marcação nova (etapa e hora), para as automações de "parada na etapa" não contarem este movimento. */
+  aoMarcar?: (tagId: string, em: Date) => Promise<void>;
 }
 
 /** Cartão do quadro. */
@@ -692,7 +711,7 @@ export class Funis implements DelegadoEtapas {
   readonly empresaId: string;
   private readonly agora: () => Date;
   private readonly log: (msg: string, extra?: unknown) => void;
-  private readonly observadores: Array<(m: MovimentoEtapa) => Promise<void>> = [];
+  private readonly observadores: Array<{ fn: (m: MovimentoEtapa) => Promise<void>; tambemEmSilencio: boolean }> = [];
   private readonly aoApagarFunil: Array<(funilId: string) => Promise<void>> = [];
   /** Funil do sistema e suas etapas (as chaves nunca mudam; os nomes são lidos de novo). */
   private sistemaCache?: { funil: Funil; tags: Tag[] };
@@ -711,9 +730,12 @@ export class Funis implements DelegadoEtapas {
     if (f.telefonesDasEmpresas) this.o.telefonesDasEmpresas = f.telefonesDasEmpresas;
   }
 
-  /** Avisado a cada movimento de cartão (as automações escutam aqui). */
-  aoMover(fn: (m: MovimentoEtapa) => Promise<void>): void {
-    this.observadores.push(fn);
+  /**
+   * Avisado a cada movimento de cartão (as automações escutam aqui). reorganizar-funil: movimentos em silêncio só
+   * chegam a quem pede `tambemEmSilencio` (e esse confere `m.silencioso` para não disparar nada).
+   */
+  aoMover(fn: (m: MovimentoEtapa) => Promise<void>, o: { tambemEmSilencio?: boolean } = {}): void {
+    this.observadores.push({ fn, tambemEmSilencio: Boolean(o.tambemEmSilencio) });
   }
   aoApagar(fn: (funilId: string) => Promise<void>): void {
     this.aoApagarFunil.push(fn);
@@ -1203,7 +1225,7 @@ export class Funis implements DelegadoEtapas {
    * Move a conversa para a etapa (ou tira do funil, com etapaId null), já sob a trava da conversa.
    * No funil do sistema, conversa.etapa acompanha (quem chama grava a conversa). Devolve se mudou.
    */
-  async moverSobTrava(c: Conversa, funilId: string, etapaId: string | null, por: QuemMove, automatico: boolean, motivo?: string): Promise<{ mudou: boolean; de: string | null }> {
+  async moverSobTrava(c: Conversa, funilId: string, etapaId: string | null, por: QuemMove, automatico: boolean, motivo?: string, silencio?: MoverEmSilencio): Promise<{ mudou: boolean; de: string | null }> {
     const funil = await this.exigir(funilId);
     const agora = this.agora();
     if (etapaId === null) {
@@ -1220,15 +1242,21 @@ export class Funis implements DelegadoEtapas {
       const de = c.etapa;
       c.etapa = etapa.chaveSistema as Etapa;
       await this.o.repo.registrarEvento({
-        tipo: 'etapa_mudou',
+        // reorganizar-funil: em silêncio, um evento que nenhum gatilho lê ("X dias depois de comparecer", CAPI, relatórios do dia).
+        tipo: silencio ? 'etapa_reorganizada' : 'etapa_mudou',
         conversaId: c.id,
         unidade: c.unidade,
         em: agora,
-        dados: { de, para: c.etapa, motivo: motivo ?? (automatico ? 'automacao' : 'manual'), por: por.nome, porId: por.id ?? null },
+        dados: { de, para: c.etapa, motivo: motivo ?? (automatico ? 'automacao' : 'manual'), por: por.nome, porId: por.id ?? null, ...(silencio ? { ...silencio.dados, unidade: etapa.unidade ?? null } : {}) },
       });
       if (c.etapa === 'agendada' || c.etapa === 'compareceu' || c.etapa === 'perdida') await this.o.repo.cancelarTarefas(c.id, [...FOLLOWUPS]);
     }
     if (!r.mudou) return { mudou: false, de: r.de };
+    if (silencio) {
+      await silencio.aoMarcar?.(etapa.id, agora);
+      await this.registrarMovimento({ conversa: c, funil, de: r.de, para: etapa.id, por, automatico, silencioso: true, ...(silencio.perda ? { perda: silencio.perda } : {}) });
+      return { mudou: true, de: r.de };
+    }
     await this.registrarMovimento({ conversa: c, funil, de: r.de, para: etapa.id, por, automatico });
     return { mudou: true, de: r.de };
   }
@@ -1237,11 +1265,11 @@ export class Funis implements DelegadoEtapas {
    * funil-atendimento: regra automática (src/funis/regras-funil.ts) põe a conversa numa etapa do funil do sistema,
    * já sob a trava. conversa.etapa acompanha; quem chama grava a conversa. Devolve se mudou.
    */
-  async moverNoSistema(c: Conversa, etapa: Etapa, o: { motivo: string; por?: string; unidade?: string }): Promise<boolean> {
+  async moverNoSistema(c: Conversa, etapa: Etapa, o: { motivo: string; por?: string; unidade?: string; silencio?: MoverEmSilencio }): Promise<boolean> {
     const alvo = await this.tagDoSistema(etapa, o.unidade ?? c.unidade);
     if (!alvo) return false;
     const antes = c.etapa;
-    const r = await this.moverSobTrava(c, alvo.funil.id, alvo.tag.id, { nome: o.por ?? 'Sintonia', id: null }, true, o.motivo);
+    const r = await this.moverSobTrava(c, alvo.funil.id, alvo.tag.id, { nome: o.por ?? 'Sintonia', id: null }, true, o.motivo, o.silencio);
     return r.mudou || c.etapa !== antes;
   }
 
@@ -1271,6 +1299,13 @@ export class Funis implements DelegadoEtapas {
   }
 
   private async registrarMovimento(m: MovimentoEtapa): Promise<void> {
+    if (m.silencioso) {
+      // reorganizar-funil: sem "etapa_movida" (webhooks, CAPI e transmissões leem esse evento) e só os inscritos em silêncio.
+      for (const o of this.observadores) {
+        if (o.tambemEmSilencio) await o.fn(m).catch((e) => this.log('Falha ao avisar movimento de etapa', String(e)));
+      }
+      return;
+    }
     await this.o.repo.registrarEvento({
       tipo: 'etapa_movida',
       conversaId: m.conversa.id,
@@ -1278,7 +1313,7 @@ export class Funis implements DelegadoEtapas {
       em: this.agora(),
       dados: { funilId: m.funil.id, de: m.de, para: m.para, por: m.por.nome, porId: m.por.id ?? null, automatico: m.automatico },
     });
-    for (const fn of this.observadores) {
+    for (const { fn } of this.observadores) {
       try {
         await fn(m);
       } catch (e) {

@@ -193,6 +193,8 @@ export class ArmazemAutomacoesMemoria implements ArmazemAutomacoes {
   constructor(
     private readonly tags: ArmazemTags,
     private readonly ignorar: (conversaId: string) => boolean = () => false,
+    /** reorganizar-funil: marcação feita em silêncio pela reorganização (não conta como "parada na etapa"). */
+    private readonly marcaSilenciosa: (conversaId: string, tagId: string, desde: Date) => boolean = () => false,
   ) {}
 
   async listar(empresaId: string) {
@@ -251,7 +253,7 @@ export class ArmazemAutomacoesMemoria implements ArmazemAutomacoes {
   async paradas(automacaoId: string, funilId: string, tagId: string, ate: Date, limite: number) {
     const r: Array<{ conversaId: string; desde: Date }> = [];
     for (const m of await this.tags.etapasDoFunil(funilId)) {
-      if (m.tagId !== tagId || m.desde.getTime() > ate.getTime() || this.ignorar(m.conversaId)) continue;
+      if (m.tagId !== tagId || m.desde.getTime() > ate.getTime() || this.ignorar(m.conversaId) || this.marcaSilenciosa(m.conversaId, m.tagId, m.desde)) continue;
       const chave = chaveParada(tagId, m.desde);
       const ja = [...this.execs.values()].some(
         (e) => e.automacaoId === automacaoId && e.conversaId === m.conversaId && (e.chave === chave || (!e.teste && ATIVOS.includes(e.status))),
@@ -438,6 +440,8 @@ export class ArmazemAutomacoesPostgres implements ArmazemAutomacoes {
         where ct.funil_id = $2 and ct.tag_id = $3 and ct.marcada_em <= $4
           -- Conversas de demonstração (src/demo) nunca são "paradas": o motor não age sobre elas sozinho.
           and not exists (select 1 from sintonia.demo_registros d where d.tipo = 'conversa' and d.chave = ct.conversa_id::text)
+          -- reorganizar-funil: a reorganização com a IA pôs aqui em silêncio (enquanto a marcação for a mesma, nada dispara).
+          and not exists (select 1 from sintonia.reorganizacao_marcas rm where rm.conversa_id = ct.conversa_id and rm.tag_id = ct.tag_id and rm.marcada_em = ct.marcada_em)
           and not exists (
             select 1 from sintonia.automacao_execucoes e
              where e.automacao_id = $1 and e.conversa_id = ct.conversa_id
@@ -755,7 +759,8 @@ export class Automacoes {
   async aoMover(m: MovimentoEtapa): Promise<void> {
     if (m.conversa.empresaId !== this.empresaId) return;
     if (m.de) await this.saiuDaEtapa(m.conversa, m.de);
-    if (!m.para) return;
+    // reorganizar-funil: em silêncio só para o que esperava a saída da etapa; nada novo dispara.
+    if (!m.para || m.silencioso) return;
     const para = m.para;
     await this.disparar(m.conversa, (g) => (g.tipo === 'entrou_na_etapa' && g.etapaId === para) || (g.tipo === 'tag_marcada' && g.tagId === para), `etapa:${para}:${randomUUID()}`);
   }
@@ -1382,7 +1387,7 @@ export function ligarFunis(o: { tags: Tags; funis: Funis; automacoes?: Automacoe
   const { tags, funis, automacoes } = o;
   tags.usarFunis(funis);
   if (automacoes) {
-    funis.aoMover((m) => automacoes.aoMover(m));
+    funis.aoMover((m) => automacoes.aoMover(m), { tambemEmSilencio: true }); // reorganizar-funil: aoMover não dispara nada em silêncio
     funis.aoApagar((id) => automacoes.funilApagado(id));
     tags.aoMarcar((c, tag) => automacoes.aoMarcarTag(c, tag));
   }
