@@ -12,6 +12,7 @@
     busca: I('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', 2),
     filtro: I('<path d="M4 6h16M7 12h10M10 18h4"/>', 2),
     aviao: I('<path d="M21 3 10 14"/><path d="M21 3 14.5 21l-4.5-7-7-4.5Z"/>'),
+    /* reorganizar-funil */ ia: I('<path d="M12 3.5 13.8 9 19.5 10.5 13.8 12 12 17.5 10.2 12 4.5 10.5 10.2 9Z"/><path d="M18.5 16v4M16.5 18h4"/>'),
     fluxo: I('<rect x="3.5" y="3.5" width="6" height="6" rx="1.6"/><rect x="14.5" y="14.5" width="6" height="6" rx="1.6"/><path d="M6.5 9.5v3a2 2 0 0 0 2 2h6"/>'),
     mais: I('<path d="M12 5v14M5 12h14"/>', 2.2),
     pontos: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
@@ -574,6 +575,8 @@
       gestao && f && { nome: 'Editar funil de vendas', info: 'Etapas: nome, cor, ordem e botão principal', icone: IC.funil, acao: () => editarFunil(ctx) },
       /* funil-atendimento: regras que movem o lead sozinho (liga/desliga e tempos) */
       f && f.sistema && window.SintoniaFunilRegras && { nome: 'Regras automáticas', info: 'O que move o lead sozinho e em quanto tempo', icone: IC.fluxo, acao: () => window.SintoniaFunilRegras.abrir(s.ui) },
+      /* reorganizar-funil: a IA põe cada lead na etapa certa, em silêncio (só a gestão) */
+      gestao && f && f.sistema && window.SintoniaFunilReorganizar && { nome: 'Reorganizar com a IA', info: 'A IA lê as conversas e põe cada lead na etapa certa', icone: IC.ia, acao: () => window.SintoniaFunilReorganizar.abrir(s.ui) },
       gestao && { nome: 'Nova transmissão', info: 'Mensagem para os leads filtrados', icone: IC.aviao, acao: () => novaTransmissao(ctx) },
     ].filter(Boolean), gestao ? [
       { nome: 'Novo pipeline', icone: IC.novo, acao: () => ctx.novoFunil() },

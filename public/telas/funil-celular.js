@@ -430,6 +430,8 @@
     }
     /* funil-atendimento: regras que movem o lead sozinho (só o funil do sistema) */
     if (ctx.funil?.sistema && window.SintoniaFunilRegras) extra.push({ nome: 'Regras automáticas', info: 'O que move o lead sozinho e em quanto tempo', acao: () => window.SintoniaFunilRegras.abrir(ctx.ui) });
+    /* reorganizar-funil */
+    if (ctx.gestao && ctx.funil?.sistema && window.SintoniaFunilReorganizar) extra.push({ nome: 'Reorganizar com a IA', info: 'A IA lê as conversas e põe cada lead na etapa certa', acao: () => window.SintoniaFunilReorganizar.abrir(ctx.ui) });
     grupos.push(extra);
     ctx.folha('Pipeline', null, grupos);
   }

@@ -52,6 +52,10 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 28/11: no ar 9e698cd — Reorganizar com a IA (Pipeline ⋯), rodada inicial automática em silêncio (evento etapa_reorganizada, sem automações). 5 modelos de etapa na conversa prontos em claude/etapa-na-conversa (public/telas/etapa-na-conversa.js), esperando o dono escolher.
+
+- 28/11: no ar 5ae4d5c — /reset no WhatsApp: marca de sistema MARCA_RESET na conversa; a IA só lê depois dela (desdeOReset). Liga/desliga e lista de números em Jeito de atender › Avançado (padrão: ligado, qualquer número). Em andamento: agentes reorganizar-funil (784) e etapa-na-conversa (5 modelos).
+
 - 28/11: no ar 72b0251 — Tabela Liso Infinito em Empresa › Documentos (knowledge/documentos/imperio, entra uma vez). Falta a imagem "Seu Primeiro Alisamento" (o dono vai mandar; pôr na mesma pasta e no documentos.json).
 
 - 28/11: no ar 9561d50 — Jeito de atender (Inteligência › Comportamento): config por empresa (tabela jeito_atender) controla prompt, emojis, nº de mensagens, digitando, modelo/esforço. Seções Jeito de falar/Roteiro/Mensagens prontas saíram da base (o campo é a fonte). Se a equipe tinha editado alguma dessas seções na base, ela continua lá e a tela avisa para apagar.
