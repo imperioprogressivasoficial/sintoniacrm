@@ -140,6 +140,8 @@ import { ArmazemRegrasFunilMemoria, ArmazemRegrasFunilPostgres, FonteRegrasFunil
 import { registrarRegrasFunil } from './funis/regras-rotas.js';
 import { ArmazemReorganizarMemoria, ArmazemReorganizarPostgres, FonteReorganizarMemoria, FonteReorganizarPostgres, IaReorganizar, Reorganizar } from './funis/reorganizar.js'; // reorganizar-funil
 import { registrarReorganizar } from './funis/reorganizar-rotas.js'; // reorganizar-funil
+import { ArmazemImportacaoTrinksMemoria, ArmazemImportacaoTrinksPostgres, ImportadorTrinks } from './contatos/importar-trinks.js'; // importar-trinks
+import { registrarImportarTrinks } from './contatos/importar-trinks-rotas.js'; // importar-trinks
 import { FonteSaudeMemoria, FonteSaudePostgres, PainelSaude } from './saude/painel.js';
 import { registrarSaude } from './saude/rotas.js';
 import type { BloqueioConta } from './auth/limite-login.js';
@@ -1161,6 +1163,27 @@ const reorganizar = new Reorganizar({
 registrarReorganizar(app, { reorganizar });
 // Em produção, uma vez só (marcada no banco), em segundo plano, um minuto depois de subir.
 if (producao && pool) setTimeout(() => void reorganizar.rodarUmaVez().catch((e) => log('Reorganização do funil: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 60_000).unref();
+/* importar-trinks: Clientes › Do Trinks. Lê a base toda de clientes do Trinks e preenche a ficha do contato, em silêncio
+   (sem conversa, sem mensagem, sem automação). Em produção a primeira roda sozinha uma vez; "Manter sincronizado" puxa de madrugada. */
+const unidadesTrinks = () =>
+  agendas
+    .configs()
+    .filter((c) => c.escolha === 'trinks' && c.conectada && c.local)
+    .map((c) => ({ unidade: c.unidade, nome: c.nome, estabelecimento: c.local! }));
+const importadorTrinks = new ImportadorTrinks({
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  armazem: pool ? new ArmazemImportacaoTrinksPostgres(pool) : new ArmazemImportacaoTrinksMemoria(armazemContatos as ContatosMemoria),
+  trinks,
+  unidades: unidadesTrinks,
+  automatica: producao,
+  log,
+});
+registrarImportarTrinks(app, { importador: importadorTrinks, unidades: unidadesTrinks, empresaId: cfg.SINTONIA_EMPRESA_ID });
+if (producao && pool) {
+  const verificarTrinks = () => void importadorTrinks.verificar().catch((e) => log('Importação do Trinks: falhou', String((e as Error)?.message ?? e).slice(0, 200)));
+  setTimeout(verificarTrinks, 90_000).unref();
+  setInterval(verificarTrinks, 15 * 60_000).unref();
+}
 /* ia-completa: "O que a IA faz" (Automações › Agente de IA): ferramentas por agente e o que falta para funcionar. */
 registrarEstadoIa(app, {
   chaves: () => ({ anthropic: Boolean(conexoes.get('anthropicApiKey')), openai: Boolean(conexoes.get('openaiApiKey')) }),
