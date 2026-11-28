@@ -20,7 +20,7 @@ import { textoPassagem } from '../ai/agente.js';
 import type { AplicadorCrmIa, ServicosCrmIa } from '../ai/crm-ia.js';
 import { tabelaDoAgendamento, type TabelasAgendamento } from '../ai/ferramentas-crm.js';
 import { LIMITE_MENSAGEM, partirParaWhatsApp, type GuardaCusto } from '../ai/guarda.js';
-import { JEITO_PADRAO, pausaDigitandoDo, sanitizadorDeEmojis, sanitizadorDoJeito, type JeitoAtender } from '../ai/jeito-atender.js';
+import { JEITO_PADRAO, pausaDigitandoDo, pedeReset, sanitizadorDeEmojis, sanitizadorDoJeito, type JeitoAtender } from '../ai/jeito-atender.js';
 import { PREFIXO_NOTA_IA, type Percepcao } from '../ai/prompt.js';
 import { dataISO, horaHHmm } from '../util/tempo.js';
 import { nomeDoWhatsapp, nomeOuTelefone, nomeParaTrocar } from '../contatos/nome.js';
@@ -357,6 +357,20 @@ export class Sintonia {
           await this.d.repo.salvarConversa(conversa);
         }
         return true;
+      }
+
+      // dono 28/11: "/reset" (teste da IA): recomeça o atendimento do zero. A IA esquece o que veio antes (marca na
+      // conversa) e se apresenta de novo na próxima mensagem; o "/reset" não é respondido. Configurável no Jeito de atender.
+      if (msg.texto && pedeReset(await this.jeito(), msg.texto, conversa.telefone)) {
+        await this.d.repo.adicionarMensagem({ conversaId: conversa.id, autor: 'sistema', texto: MARCA_RESET, em: new Date(msg.em.getTime() + 1) });
+        await this.d.repo.cancelarTarefas(conversa.id, ['reavaliar', ...FOLLOWUPS]);
+        conversa.ultimaMensagemCliente = vistaEm(msg.em, agora, conversa);
+        if (conversa.modo === 'humano' && (await this.temIa(conversa))) conversa.modo = 'ia';
+        conversa.pausaIaAte = undefined;
+        conversa.atualizadaEm = agora;
+        await this.d.repo.salvarConversa(conversa);
+        this.log('Conversa reiniciada com /reset', conversa.id);
+        return false;
       }
 
       // aud-numeros: dois WhatsApps na mesma unidade dividem a conversa (uma por unidade + telefone). Se a cliente
@@ -1067,7 +1081,7 @@ export class Sintonia {
 
       const marco = c.ultimaMensagemCliente?.getTime();
       const apagadas = (await this.d.apagadasParaTodos?.(c.id).catch(() => undefined)) ?? new Set<string>();
-      const semApagadas = (l: import('../domain.js').Mensagem[]) => (apagadas.size ? l.filter((m) => !apagadas.has(m.id)) : l);
+      const semApagadas = (l: import('../domain.js').Mensagem[]) => desdeOReset(apagadas.size ? l.filter((m) => !apagadas.has(m.id)) : l); // dono 28/11: /reset
       let mensagens = semApagadas(await this.d.repo.mensagens(c.id));
       // ia-completa: áudio transcrito e foto como imagem; mídia que acabou de chegar e ainda baixa: espera um pouco.
       let percepcao: Percepcao | undefined;
@@ -1376,7 +1390,7 @@ export class Sintonia {
         return;
       }
     }
-    const mensagens = await this.d.repo.mensagens(c.id);
+    const mensagens = desdeOReset(await this.d.repo.mensagens(c.id)); // dono 28/11: /reset
     const r = await this.d.agente.executar({
       conversa: c,
       mensagens,
@@ -1802,6 +1816,13 @@ export const semEmojiDeRosto = sanitizadorDeEmojis(['✅', '💜']);
  * dono 28/11: o tempo de uma pessoa digitar a mensagem no celular (~1 s + 45 ms por letra), entre 1,8 s e 7 s.
  * serena-config: é o padrão; a empresa ajusta em Jeito de atender › Avançado (pausaDigitandoDo).
  */
+/** dono 28/11: marca do "/reset" na conversa (aviso de sistema). A IA só lê o que veio depois dela. */
+export const MARCA_RESET = '🔄 Atendimento reiniciado com /reset: a IA começa do zero a partir daqui.';
+export function desdeOReset<T extends { autor: string; texto: string }>(l: T[]): T[] {
+  for (let i = l.length - 1; i >= 0; i--) if (l[i]!.autor === 'sistema' && l[i]!.texto === MARCA_RESET) return l.slice(i + 1);
+  return l;
+}
+
 export const pausaDigitando = pausaDigitandoDo(JEITO_PADRAO);
 /** dono 28/11: o tempo de gravar o áudio (~1 s + 60 ms por letra falada), entre 3 s e 15 s. */
 export const pausaGravando = (texto: string): number => Math.round(Math.min(15000, Math.max(3000, 1000 + texto.length * 60)));

@@ -82,7 +82,7 @@
     'tom.tomEstilo': 'Tom e estilo', 'tom.fazer': 'O que fazer', 'tom.evitar': 'O que evitar', 'tom.emojis': 'Emojis',
     'mensagens.linhasMin': 'Linhas por mensagem', 'mensagens.linhasMax': 'Linhas por mensagem', 'mensagens.maxMensagens': 'Mensagens seguidas', 'mensagens.confirmacao': 'Confirmação por unidade', 'mensagens.modelos': 'Mensagens prontas',
     'agendamento.roteiro': 'Roteiro de agendamento', 'agendamento.dadosClienteNova': 'Dados da cliente nova', tabelas: 'Tabelas de preço',
-    'avancado.modelo': 'Modelo da IA', 'avancado.esforco': 'Esforço', 'avancado.digitando': 'Tempo de "digitando"', semente: 'Texto inicial',
+    'avancado.modelo': 'Modelo da IA', 'avancado.esforco': 'Esforço', 'avancado.digitando': 'Tempo de "digitando"', 'avancado.reset': 'Comando /reset', 'avancado.resetNumeros': 'Quem pode usar o /reset', semente: 'Texto inicial',
   };
   const NOME_MODELO = { '': 'Padrão do servidor', 'claude-opus-5-5': 'Claude Opus 5.5 (mais caprichado)', 'claude-sonnet-5-5': 'Claude Sonnet 5.5 (mais rápido e barato)' };
   const NOME_ESFORCO = { '': 'Padrão do servidor', low: 'Baixo (responde mais rápido)', medium: 'Médio', high: 'Alto (pensa mais antes de responder)' };
@@ -380,7 +380,10 @@
           campoNumero('avancado.digitando.baseMs', 'Tempo fixo', { min: 0, max: 5000, passo: 0.1, escala: 1000, sufixo: 's' }),
           campoNumero('avancado.digitando.porLetraMs', 'Por letra', { min: 0, max: 200, passo: 1, sufixo: 'milésimos de segundo' }),
           campoNumero('avancado.digitando.minMs', 'Mínimo', { min: 0, max: 8000, passo: 0.1, escala: 1000, sufixo: 's' }),
-          campoNumero('avancado.digitando.maxMs', 'Máximo', { min: 0, max: 8000, passo: 0.1, escala: 1000, sufixo: 's' }))));
+          campoNumero('avancado.digitando.maxMs', 'Máximo', { min: 0, max: 8000, passo: 0.1, escala: 1000, sufixo: 's' }))),
+      caixa(
+        campoEscolha('avancado.reset', 'Comando /reset (testes)', 'Quem mandar "/reset" no WhatsApp recomeça o atendimento do zero: a IA esquece a conversa e se apresenta de novo. A mensagem "/reset" não é respondida.', ['ligado', 'desligado'], { ligado: 'Ligado', desligado: 'Desligado' }),
+        campoItens('avancado.resetNumeros', 'Quem pode usar o /reset', 'Telefones com DDD. Vazio = qualquer número.', { max: 20, maxItens: 30, placeholder: 'Ex.: 71 99999-9999', nomeItem: 'Telefone' })));
 
     // ---------- Histórico
     const caixaHist = el('div', { class: 'jx-caixa jx-hist' }, el('span', { class: 'jx-nota', text: 'Carregando…' }));

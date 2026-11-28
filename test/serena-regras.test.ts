@@ -4,7 +4,7 @@ import { executarFerramenta, filtrarPelaUnidade, novaSessao, type AcaoAgente, ty
 import { conhecerCliente, esquecerCliente, mesmoNome, textoClienteConhecida } from '../src/ai/cliente-conhecida.js';
 import { blocoUnidades, REGRAS_ATENDIMENTO } from '../src/ai/regras-atendimento.js';
 import { carregarBase, systemPrompt } from '../src/ai/prompt.js';
-import { carregarJeitoDa } from '../src/ai/jeito-atender.js';
+import { carregarJeitoDa, JeitoAtender as JeitoAtenderEsq } from '../src/ai/jeito-atender.js';
 import { partirParaWhatsApp } from '../src/ai/guarda.js';
 import { acharTabela, rodarFerramentaCrm } from '../src/ai/ferramentas-crm.js';
 import type { ServicosCrmIa } from '../src/ai/crm-ia.js';
@@ -12,7 +12,7 @@ import { ArmazemEspelhoMemoria, definirEspelho, EspelhoAgenda, servicoParaAgenda
 import { AgendaExterna } from '../src/agenda/agenda-externa.js';
 import { horariosLivres } from '../src/agenda/agendar.js';
 import type { AgendamentoDaAgenda, ClienteAgenda, DadosExtrasCliente, DadosNovoAgendamento, RoteadorAgenda } from '../src/agenda/sistema.js';
-import { Sintonia, pausaDigitando } from '../src/app/sintonia.js';
+import { MARCA_RESET, Sintonia, pausaDigitando } from '../src/app/sintonia.js';
 import type { CanalWhatsApp } from '../src/channels/tipos.js';
 import type { Conversa, Mensagem } from '../src/domain.js';
 import { DadosUnidade } from '../src/empresa/cadastro.js';
@@ -606,5 +606,71 @@ describe('dono 28/11: voz grátis (Kokoro)', () => {
     const a = await v.falar('Oi! 💜');
     expect(JSON.parse(corpo)).toMatchObject({ texto: 'Oi!', voz: 'pf_dora' });
     expect(a.mimetype).toBe('audio/ogg');
+  });
+});
+
+// ---------------------------------------------------------------- 10. /reset (teste da IA)
+
+describe('10. /reset: recomeça o atendimento do zero (teste da IA)', () => {
+  const montar = (jeito?: Parameters<typeof JeitoAtenderEsq.parse>[0]) => {
+    const repo = new RepositorioMemoria();
+    const canal = new CanalFalso();
+    const relogio = { t: quinta(10) };
+    const pedidos: string[] = [];
+    const claude = {
+      beta: {
+        messages: {
+          create: (async (p: { messages: Array<{ content: unknown }> }) => {
+            pedidos.push(JSON.stringify(p.messages));
+            return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Olá! Eu sou a Serena.' }] };
+          }) as never,
+        },
+      },
+    } as ClienteClaude;
+    const agente = new Agente(claude, new AgendaFalsa(), 'base', { modelo: 'claude-opus-5-5', esforco: 'low', prazoAgendaMs: 50 });
+    const s = new Sintonia({
+      empresaId: 'imperio',
+      repo,
+      numeros: [{ canalId: 'imperio-norte', unidade: 'norte', canal }],
+      agente,
+      agora: () => relogio.t,
+      configIa: async () => ({ modoPadrao: 'ia' }),
+      esperar: async (ms) => { relogio.t = new Date(relogio.t.getTime() + ms); },
+      jeitoAtender: async () => JeitoAtenderEsq.parse(jeito ?? {}),
+    });
+    const manda = async (texto: string, id: string) => {
+      relogio.t = new Date(relogio.t.getTime() + 60_000);
+      await s.receber({ canalId: 'imperio-norte', telefone: TEL, nome: 'Bruno', texto, deMim: false, idExterno: id, em: relogio.t });
+    };
+    return { repo, canal, pedidos, manda };
+  };
+
+  it('"/reset" não é respondido; a próxima mensagem chega na IA sem o histórico de antes', async () => {
+    const m = montar();
+    await m.manda('quero agendar no sumaré amanhã às 9', 'r1');
+    expect(m.pedidos).toHaveLength(1);
+    await m.manda('/reset', 'r2');
+    expect(m.pedidos).toHaveLength(1); // o /reset não chama a IA
+    const textos = m.canal.eventos.filter((e) => e.startsWith('texto:'));
+    await m.manda('Oi', 'r3');
+    expect(m.pedidos).toHaveLength(2);
+    expect(m.pedidos[1]).toContain('Oi');
+    expect(m.pedidos[1]).not.toContain('sumaré amanhã');
+    expect(m.pedidos[1]).not.toContain('/reset');
+    expect(m.canal.eventos.filter((e) => e.startsWith('texto:')).length).toBeGreaterThan(textos.length);
+    const c = (await m.repo.listarConversas({ empresaId: 'imperio' }))[0]!;
+    expect((await m.repo.mensagens(c.id)).some((x) => x.autor === 'sistema' && x.texto === MARCA_RESET)).toBe(true);
+  });
+
+  it('desligado, ou número fora da lista: "/reset" é mensagem comum', async () => {
+    const d = montar({ avancado: { reset: 'desligado' } });
+    await d.manda('/reset', 'd1');
+    expect(d.pedidos).toHaveLength(1);
+    const l = montar({ avancado: { resetNumeros: ['71 99999-0000'] } });
+    await l.manda('/reset', 'l1');
+    expect(l.pedidos).toHaveLength(1);
+    const ok = montar({ avancado: { resetNumeros: ['(71) 98812-4471'] } });
+    await ok.manda('/reset', 'o1');
+    expect(ok.pedidos).toHaveLength(0);
   });
 });

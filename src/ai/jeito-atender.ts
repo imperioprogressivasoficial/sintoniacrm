@@ -69,6 +69,10 @@ const CAMPOS = {
     modelo: [z.enum(MODELOS_IA), ''],
     esforco: [z.enum(ESFORCOS_IA), ''],
     digitando: [Digitando, { baseMs: 1000, porLetraMs: 45, minMs: 1800, maxMs: 7000 }],
+    /** dono 28/11: "/reset" no WhatsApp recomeça o atendimento do zero (para testar a IA). */
+    reset: [z.enum(['ligado', 'desligado']), 'ligado'],
+    /** Quem pode usar o /reset (telefones). Vazio = qualquer número. */
+    resetNumeros: [z.array(z.string().trim().regex(/^\+?[\d\s().-]{8,20}$/, 'Telefone inválido.')).max(30, 'No máximo 30 números.'), []],
   },
 } as const;
 type Molde = typeof CAMPOS;
@@ -541,4 +545,14 @@ export class JeitoDeAtender {
   async historico(limite = 20): Promise<VersaoJeito[]> {
     return this.armazem.historico(this.empresaId, limite);
   }
+}
+
+/** dono 28/11: a mensagem é o comando de teste "/reset" e este número pode usar? */
+export function pedeReset(j: JeitoAtender, texto: string, telefone: string): boolean {
+  if (j.avancado.reset !== 'ligado' || !/^\/reset$/i.test(texto.trim())) return false;
+  const lista = j.avancado.resetNumeros.map((n) => n.replace(/\D/g, '')).filter(Boolean);
+  if (!lista.length) return true;
+  const fim = (n: string) => n.slice(-8);
+  const tel = telefone.replace(/\D/g, '');
+  return lista.some((n) => fim(n) === fim(tel));
 }
