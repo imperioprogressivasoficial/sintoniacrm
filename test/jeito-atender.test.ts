@@ -201,18 +201,19 @@ describe('serena-config: validação', () => {
 describe('serena-config: a Império vem preenchida com o que já usa', () => {
   it('semente com nome, apresentação, emojis, tamanho, roteiro, dados, confirmação por unidade e tabelas', () => {
     const j = carregarJeitoDa('imperio')!;
-    expect(boasVindas(j, 'nova', 'Serena')).toBe('Olá, bem-vinda à Império Progressivas! Eu sou a Serena e vou seguir com o seu atendimento. Somos a maior referência em alisamento capilar da Bahia.');
-    expect(boasVindas(j, 'volta', 'Serena')).toBe('Que bom ter você de volta, [PRIMEIRO NOME]! Eu sou a Serena e vou seguir com o seu atendimento.');
-    expect(j.tom.emojis).toBe('✅ 💜');
+    expect(boasVindas(j, 'nova', 'Serena')).toBe('Bem-vinda à Império Progressivas! Meu nome é Serena e estarei responsável pelo seu atendimento a partir de agora. Somos a maior referência em alisamento capilar da Bahia.');
+    expect(boasVindas(j, 'volta', 'Serena')).toBe('Que bom ter você de volta, [PRIMEIRO NOME]! Meu nome é Serena e estarei responsável pelo seu atendimento a partir de agora.');
+    expect(j.tom.emojis).toBe('✅ 💜 👑 📍 ✨ ⏰ 🕰️ ❤️ ♥️');
     expect(j.mensagens).toMatchObject({ linhasMin: 1, linhasMax: 3, maxMensagens: 3 });
     expect(j.agendamento.dadosClienteNova.join(' ')).toContain('alisamentos capilares');
     expect(j.mensagens.confirmacao.map((c) => c.unidade).sort()).toEqual(['norte', 'sumare']);
-    for (const c of j.mensagens.confirmacao) expect(c.texto).not.toMatch(/📅|⏰|📍/);
+    for (const c of j.mensagens.confirmacao) expect(c.texto).toMatch(/^Agendamento confirmado👑\nData: \[DATA\]\nHorário: \[HORÁRIO\]\n📍/);
     expect(tabelasDaSemente('imperio')).toEqual({ clienteNova: 'Seu Primeiro Alisamento', jaCliente: 'Liso Infinito' });
     // Sem horário de exemplo na mensagem pronta (a IA só fala horário que veio da agenda).
     expect(JSON.stringify(j.mensagens.modelos)).not.toMatch(/9h, 12h30/);
-    // Com a semente, o comportamento de código segue o mesmo (emojis, tamanho, digitando, modelo do servidor).
-    expect(regrasAtendimento(vig(j)).find((x) => x.startsWith('Emojis:'))).toBe(REGRAS_ATENDIMENTO.find((x) => x.startsWith('Emojis:')));
+    // dono 28/11: os emojis das mensagens prontas da equipe (👑 📍 ✨ ⏰ 🕰️ ❤️) passam; rosto continua fora.
+    expect(regrasAtendimento(vig(j)).find((x) => x.startsWith('Emojis:'))).toContain('👑');
+    expect(sanitizadorDoJeito(j)('Até breve 😊 ❤️')).toBe('Até breve ❤️');
     expect(regrasAtendimento(vig(j)).find((x) => x.startsWith('Tamanho:'))).toBe(REGRAS_ATENDIMENTO.find((x) => x.startsWith('Tamanho:')));
     expect(j.avancado).toEqual(JEITO_PADRAO.avancado);
   });
@@ -266,7 +267,7 @@ describe.each(ambientes)('serena-config: rotas e permissão ($nome)', (amb) => {
     const g = await m.como(m.gente.gerenteNorte, 'GET', '/api/ia/jeito');
     expect(g.statusCode).toBe(200);
     const d = g.json();
-    expect(d).toMatchObject({ podeEditar: true, nome: 'Serena', jeito: { tom: { emojis: '✅ 💜' } }, padrao: { tom: { emojis: '✅ 💜' } } });
+    expect(d).toMatchObject({ podeEditar: true, nome: 'Serena', jeito: { tom: { emojis: '✅ 💜 👑 📍 ✨ ⏰ 🕰️ ❤️ ♥️' } }, padrao: { tom: { emojis: '✅ 💜 👑 📍 ✨ ⏰ 🕰️ ❤️ ♥️' } } });
     expect(d.jeito.identidade.boasVindasNova).toContain('Império Progressivas');
     expect((await m.como(m.gente.carla, 'GET', '/api/ia/jeito')).statusCode).toBe(403);
     expect((await m.como(m.gente.carla, 'PUT', '/api/ia/jeito', { jeito: { tom: { emojis: '😊' } } })).statusCode).toBe(403);

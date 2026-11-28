@@ -229,7 +229,7 @@ describe('3. Pergunta da unidade: uma mensagem, uma unidade por linha', () => {
     const b = carregarBase();
     const j = JSON.stringify(carregarJeitoDa('imperio'));
     expect(j).toContain('\\"rainha\\" de vez em quando, nunca em toda mensagem');
-    expect(j).toContain('Eu sou a [SEU NOME] e vou seguir com o seu atendimento.');
+    expect(j).toContain('Meu nome é [SEU NOME] e estarei responsável pelo seu atendimento a partir de agora.');
     expect(j).toContain('Que bom ter você de volta, [PRIMEIRO NOME]!');
     expect(j).toContain('Somos a maior referência em alisamento capilar da Bahia.');
     const roteiro = JSON.stringify(carregarJeitoDa('imperio')!.agendamento.roteiro);
@@ -448,8 +448,9 @@ describe('1/7. Agendar: quem tem cadastro não informa nada; cliente nova inform
     // serena-config: a confirmação por unidade e o roteiro ficam no Jeito de atender da Império.
     const j = carregarJeitoDa('imperio')!;
     const conf = Object.fromEntries(j.mensagens.confirmacao.map((c) => [c.unidade, c.texto]));
-    expect(conf.sumare).toContain('Agendamento confirmado ✅\nData: [DATA]\nHorário: [HORÁRIO]\nLocal: Shopping Sumaré — Avenida Tancredo Neves, 2º piso');
-    expect(conf.norte).toContain('Local: Salvador Norte Shopping — São Cristóvão, Piso L2, em frente à Narciso Enxovais');
+    expect(conf.sumare).toContain('Agendamento confirmado👑\nData: [DATA]\nHorário: [HORÁRIO]\n📍 Estamos na Avenida Tancredo Neves, Shopping Sumaré, 2º piso');
+    expect(conf.norte).toContain('📍 Estamos no Salvador Norte Shopping, Piso L2, loja Império Progressivas em frente à Narciso Enxovais');
+    expect(conf.norte).toContain('🕰️ Tolerância máxima de 10 minutos');
     expect(j.agendamento.roteiro.join(' ')).toContain('agende direto, sem perguntar');
   });
 });
