@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-28 16:24 UTC (28/11, na Bahia -3h)
-commit: bb1f1ee
-pacote sha256: c4acac690323bf977ff3eee5df722d0b0e2c4ff267dafc30465cce2f9992220a
+data: 2026-11-28 16:49 UTC (28/11, na Bahia -3h)
+commit: 5ae4d5c
+pacote sha256: 7999faa4f60c11c8e369db8e798f616b2144b6ab9aea52fe9b23d3b2ac6b9f2f
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-bb1f1ee.b64); pode apagar depois.
-observação: em cima do 72b0251. Entra: toda mensagem da IA mostra "IA da Sintonia" na conversa.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-5ae4d5c.b64); pode apagar depois.
+observação: em cima do bb1f1ee. Entra: comando /reset (Jeito de atender › Avançado).
