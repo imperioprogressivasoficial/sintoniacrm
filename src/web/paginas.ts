@@ -161,6 +161,7 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   '/telas/barra-some.js': { arquivo: 'telas/barra-some.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/abas-deslizar.js': { arquivo: 'telas/abas-deslizar.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/rastreio.js': { arquivo: 'telas/rastreio.js', tipo: 'text/javascript; charset=utf-8' },
+  '/telas/etapa-na-conversa.js': { arquivo: 'telas/etapa-na-conversa.js', tipo: 'text/javascript; charset=utf-8' },
   // marketing: Central de criativos e a conexão de anúncios (Conexões › Meta Ads)
   '/telas/criativos.js': { arquivo: 'telas/criativos.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/anuncios-conexao.js': { arquivo: 'telas/anuncios-conexao.js', tipo: 'text/javascript; charset=utf-8' },
