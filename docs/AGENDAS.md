@@ -33,6 +33,10 @@ O que é **suposição** está marcado assim e não foi testado contra a API rea
     Agenda (`src/agenda/agenda-externa.ts`, cache de 1 minuto por unidade e período). **Suposição:** sem `clienteId`
     a API devolve todos os horários do período e cada um traz `cliente { id, nome }` (o telefone pode não vir;
     aí a conversa é achada pelo id da cliente guardado quando a Sintonia agenda). Falta validar com a chave real;
+  - `GET /v1/clientes?Page&PageSize=50&IncluirDetalhes=true` (sem filtro): a base toda, em ordem de nome, usada pela
+    importação de clientes (Clientes › Do Trinks, `src/contatos/importar-trinks.ts`). `DataCadastroInicio` e
+    `DataAlteracaoCadastralInicio` trazem só as novas/alteradas (a sincronização diária usa os dois: quem nunca foi
+    alterada não aparece no filtro de alteração). E-mail vem no item; nascimento e telefones em texto vêm em `clienteDetalhes`;
   - `PATCH /v1/agendamentos/{id}/status/cancelado`: cancelar. Há também `confirmado`, `finalizado`, `clientefaltou` e `ematendimento`.
     **Suposição:** a chamada vai sem corpo. A referência não deixa claro se aceita um motivo.
 - **Webhooks:** a referência lista eventos de agendamento (cadastro, alteração e exclusão), de cliente, de

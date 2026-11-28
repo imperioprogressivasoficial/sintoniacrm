@@ -34,7 +34,33 @@ export type TrinksAgendamento = AgendamentoDoSistema;
 interface Paginado<T> {
   page: number;
   totalPages: number;
+  totalRecords?: number;
   data: T[] | null;
+}
+
+/** importar-trinks: uma página da listagem, como o importador usa (página, total de páginas e itens). */
+export interface PaginaTrinks<T> {
+  pagina: number;
+  totalPaginas: number;
+  total?: number;
+  itens: T[];
+}
+
+/** importar-trinks: cliente da listagem com IncluirDetalhes (e-mail, nascimento e telefones em texto). */
+export interface TrinksClienteDetalhado extends TrinksCliente {
+  email?: string | null;
+  clienteDetalhes?: {
+    email?: string | null;
+    dataNascimento?: string | null;
+    telefone?: string[] | null;
+    ativo?: boolean | null;
+  } | null;
+}
+
+/** importar-trinks: filtros da listagem de clientes (AAAA-MM-DD). */
+export interface FiltroClientesTrinks {
+  cadastroDesde?: string;
+  alteracaoDesde?: string;
 }
 
 export class ErroTrinks extends ErroAgenda {}
@@ -148,6 +174,27 @@ export class ClienteTrinks extends ClienteHttpFila implements SistemaAgenda {
       pageSize: '50',
     });
     return lista.filter((a) => a && typeof a.id === 'number').map((a) => ({ ...a, cancelado: a.status?.id === 9 }));
+  }
+
+  /**
+   * importar-trinks: uma página de TODOS os clientes do estabelecimento (GET /v1/clientes, 50 por página, em ordem de
+   * nome), com os detalhes (e-mail, nascimento). Filtros: cadastrados ou alterados desde uma data (sincronizar).
+   */
+  async listarClientesPagina(estabelecimentoId: string, pagina: number, filtros: FiltroClientesTrinks = {}): Promise<PaginaTrinks<TrinksClienteDetalhado>> {
+    const query: Record<string, string> = { Page: String(pagina), PageSize: '50', IncluirDetalhes: 'true' };
+    if (filtros.cadastroDesde) query.DataCadastroInicio = filtros.cadastroDesde;
+    if (filtros.alteracaoDesde) query.DataAlteracaoCadastralInicio = filtros.alteracaoDesde;
+    const r = await this.pedir<Paginado<TrinksClienteDetalhado>>(estabelecimentoId, 'GET', '/v1/clientes', { query });
+    return { pagina: r.page ?? pagina, totalPaginas: r.totalPages ?? 1, total: r.totalRecords, itens: r.data ?? [] };
+  }
+
+  /** importar-trinks: uma página da agenda inteira do período (sem o limite de 20 páginas do listarAgendamentosDoPeriodo). */
+  async listarAgendamentosPagina(estabelecimentoId: string, dataInicio: string, dataFim: string, pagina: number): Promise<PaginaTrinks<AgendamentoDaAgenda>> {
+    const r = await this.pedir<Paginado<AgendamentoDaAgenda>>(estabelecimentoId, 'GET', '/v1/agendamentos', {
+      query: { dataInicio, dataFim, page: String(pagina), pageSize: '50' },
+    });
+    const itens = (r.data ?? []).filter((a) => a && typeof a.id === 'number').map((a) => ({ ...a, cancelado: a.status?.id === 9 }));
+    return { pagina: r.page ?? pagina, totalPaginas: r.totalPages ?? 1, total: r.totalRecords, itens };
   }
 
   // ---------- escrita ----------
