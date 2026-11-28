@@ -367,6 +367,7 @@
   /* topo da conversa: nome e foto abrem a ficha; dica de uma vez só */
   #c-avatar { cursor: pointer; }
   .pilula-topo [hidden] { display: none !important; }
+  .chat-topo .quem #c-sub:empty { display: none; }
   .chat-topo .quem #c-sub:not(.digitando)::after { content: "›"; margin-left: 5px; font-weight: 700; font-size: 1.15em; line-height: 0; }
   .chat-topo .quem #c-sub.digitando { color: var(--verde-forte); font-weight: 500; }
   [data-tema="escuro"] .chat-topo .quem #c-sub.digitando { color: var(--marca-menta); }
@@ -3131,7 +3132,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     const dig = d.digitando || [];
     const sub = $('c-sub');
     sub.classList.toggle('digitando', dig.length > 0);
-    sub.textContent = dig.length === 1 ? `${primeiroNome(dig[0].nome)} está respondendo…` : dig.length ? `${dig.map((x) => primeiroNome(x.nome)).join(' e ')} estão respondendo…` : `${UNIDADE[c.unidade] || c.unidade} · ver ficha`;
+    sub.textContent = dig.length === 1 ? `${primeiroNome(dig[0].nome)} está respondendo…` : dig.length ? `${dig.map((x) => primeiroNome(x.nome)).join(' e ')} estão respondendo…` : ''; /* dono 28/11: sem a unidade; a etapa aparece aqui (etapa-na-conversa) */
     $('modo').dataset.m = window.SintoniaSerenaChave?.dataChip?.(c) || c.modo; $('modo-txt').textContent = rotuloAtende(c); /* serena-chave */
     $('f-dono').textContent = c.responsavelId ? (c.responsavelId === eu.id ? 'Você' : c.responsavelNome) : 'Sem responsável';
     window.SintoniaConversaUx?.chip?.(c); /* conversa-ux: foto de quem é responsável no chip */

@@ -37,13 +37,14 @@
   .chat-topo .quem.enc-q { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 3px; }
   .chat-topo .quem.enc-q #c-nome { flex-basis: 100%; min-width: 0; }
   .chat-topo .quem.enc-q #c-sub { flex: 1 1 0; min-width: 0; }
-  .chat-topo .quem .enc-sel { flex: 0 1 auto; }
-  .chat-topo .quem .enc-sel b { display: inline; font-size: 12.5px; font-weight: 700; }
+  .chat-topo .quem .enc-sel { flex: 0 1 auto; height: auto; padding: 0; gap: 5px; background: none; box-shadow: none; border-radius: 6px; }
+  html[data-tema="escuro"] .chat-topo .quem .enc-sel { background: none; }
+  .chat-topo .quem .enc-sel i { width: 7px; height: 7px; }
+  .chat-topo .quem .enc-sel b { display: inline; font-size: 13px; font-weight: 500; color: color-mix(in srgb, var(--enc) 78%, var(--texto, #0d2240)); }
+  html[data-tema="escuro"] .chat-topo .quem .enc-sel b { color: color-mix(in srgb, var(--enc) 55%, #fff); }
+  .chat-topo .quem .enc-sel svg { width: 13px; height: 13px; margin-left: -2px; }
+  @media (max-width: 760px) { .chat-topo .quem .enc-sel svg { display: none; } .chat-topo .quem .enc-sel { gap: 4px; } .chat-topo .quem .enc-sel i { width: 6px; height: 6px; } .chat-topo .quem .enc-sel b { font-size: 12px !important; } }
   .chat-topo .quem .enc-sel small { display: inline; font-size: 12px; }
-  /* celular: linha própria logo abaixo do topo */
-  .enc-linha { display: flex; align-items: center; padding: 7px 14px; border-bottom: 1px solid var(--vidro-linha, var(--linha, rgba(13,34,64,.08))); background: var(--vidro-fundo, transparent); position: relative; z-index: 2; }
-  .enc-linha .enc-sel { height: 30px; font-size: 13.5px; padding-left: 11px; }
-  .enc-linha .enc-sel small { font-size: 13px; }
 
   .enc-menu { position: fixed; z-index: 90; min-width: 230px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow-y: auto; padding: 6px; border-radius: 16px; background: #fff; border: 1px solid var(--vidro-borda, rgba(13,34,64,.12));
     box-shadow: 0 18px 40px rgba(13,34,64,.18); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); display: grid; gap: 2px; }
@@ -106,15 +107,17 @@
     const e = e0; if (!e || !quem || !cab) return;
     const mover = podeMover();
     const s = h(mover ? 'button' : 'span', 'enc-sel'); s.style.setProperty('--enc', e.cor); s.dataset.chave = chave;
-    s.append(h('small', '', 'Etapa:'), h('i'), h('b', '', e.nome));
+    /* celular: o topo é estreito; "Agendado Sumaré" vira "Agendado" (a unidade já é a da conversa) */
+    const curto = CELULAR.matches && ((e.chaveSistema === 'agendada' && e.unidade) || /^agendad[oa]\s/i.test(e.nome)) ? e.nome.split(/\s+/)[0] : e.nome;
+    s.append(h('i'), h('b', '', curto));
     if (mover) {
       s.type = 'button'; s.setAttribute('aria-haspopup', 'menu'); s.setAttribute('aria-label', `Etapa: ${e.nome}. Toque para mudar`);
       s.insertAdjacentHTML('beforeend', SETA);
       s.addEventListener('click', (ev) => { ev.stopPropagation(); abrirMenu(s, c, e); });
       s.addEventListener('keydown', (ev) => ev.stopPropagation()); /* Enter/Espaço não abrem a ficha */
     } else s.title = 'Etapa: ' + e.nome;
-    if (CELULAR.matches) { const l = h('div', 'enc-linha'); l.append(s); cab.after(l); }
-    else { quem.classList.add('enc-q'); document.getElementById('c-nome')?.after(s); }
+    /* dono 28/11 (modelo A): a etapa fica na linha de baixo do nome, no celular e no computador */
+    quem.classList.add('enc-q'); document.getElementById('c-nome')?.after(s);
   }
   CELULAR.addEventListener?.('change', () => topo(aberta));
 
