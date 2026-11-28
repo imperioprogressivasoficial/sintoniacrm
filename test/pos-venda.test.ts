@@ -256,5 +256,10 @@ describe.each(ambientes)('pós-venda ($nome)', (amb) => {
     const r = await m.como(m.gente.admin, 'PATCH', '/api/pos-venda', { metaVisitas: 3 });
     expect(r.json()).toMatchObject({ metaVisitas: 3, resumo: { meta: 3, naMeta: 1 } });
     expect((await m.como(m.gente.carla, 'GET', '/api/pos-venda')).json()).toMatchObject({ metaVisitas: 3, funilNome: 'Pós-venda' });
+    // tipo-cliente: dias para "sumida" junto da meta (padrão 120)
+    expect(r.json()).toMatchObject({ diasSumida: 120 });
+    expect((await m.como(m.gente.admin, 'PATCH', '/api/pos-venda', { diasSumida: 10 })).statusCode).toBe(400);
+    expect((await m.como(m.gente.admin, 'PATCH', '/api/pos-venda', {})).statusCode).toBe(400);
+    expect((await m.como(m.gente.admin, 'PATCH', '/api/pos-venda', { diasSumida: 90 })).json()).toMatchObject({ metaVisitas: 3, diasSumida: 90 });
   });
 });

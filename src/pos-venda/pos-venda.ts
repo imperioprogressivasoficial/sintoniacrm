@@ -36,6 +36,8 @@ export const NOME_FUNIL = 'Pós-venda';
 export const META_PADRAO = 4;
 /** Visitas contam nos últimos 12 meses. */
 export const JANELA_DIAS = 365;
+/** tipo-cliente: "sumida" depois de tantos dias sem vir. */
+export const DIAS_SUMIDA_PADRAO = 120;
 
 export const ETAPAS_POS_VENDA = {
   conscientizacao: { nome: 'Conscientização', cor: '#12A594' },
@@ -50,6 +52,8 @@ type ChaveEtapa = keyof typeof ETAPAS_POS_VENDA;
 export interface ConfigPosVenda {
   funilId: string | null;
   metaVisitas: number;
+  /** tipo-cliente: dias sem vir para a cliente contar como "sumida" (padrão 120, editável junto da meta). */
+  diasSumida: number;
   semeadoEm: Date | null;
 }
 
@@ -74,7 +78,7 @@ export interface ArmazemPosVenda {
   resumoFunil(empresaId: string, funilId: string, desde: Date, meta: number): Promise<{ clientes: number; media: number; naMeta: number }>;
 }
 
-const PADRAO: ConfigPosVenda = { funilId: null, metaVisitas: META_PADRAO, semeadoEm: null };
+const PADRAO: ConfigPosVenda = { funilId: null, metaVisitas: META_PADRAO, diasSumida: DIAS_SUMIDA_PADRAO, semeadoEm: null };
 
 // ---------------------------------------------------------------- memória
 
@@ -146,23 +150,24 @@ export class ArmazemPosVendaPostgres implements ArmazemPosVenda {
   constructor(private readonly pool: pg.Pool) {}
 
   async config(empresaId: string) {
-    const { rows } = await this.pool.query<{ funil_id: string | null; meta_visitas: number; semeado_em: Date | null }>(
-      'select funil_id::text, meta_visitas, semeado_em from sintonia.pos_venda_config where empresa_id = $1',
+    const { rows } = await this.pool.query<{ funil_id: string | null; meta_visitas: number; dias_sumida: number; semeado_em: Date | null }>(
+      'select funil_id::text, meta_visitas, dias_sumida, semeado_em from sintonia.pos_venda_config where empresa_id = $1',
       [empresaId],
     );
     const l = rows[0];
-    return l ? { funilId: l.funil_id, metaVisitas: l.meta_visitas, semeadoEm: l.semeado_em } : { ...PADRAO };
+    return l ? { funilId: l.funil_id, metaVisitas: l.meta_visitas, diasSumida: l.dias_sumida, semeadoEm: l.semeado_em } : { ...PADRAO };
   }
   async salvar(empresaId: string, c: Partial<ConfigPosVenda>, por: string) {
     await this.pool.query(
-      `insert into sintonia.pos_venda_config (empresa_id, funil_id, meta_visitas, semeado_em, atualizado_em, atualizado_por)
-       values ($1, $3::uuid, coalesce($4::int, ${META_PADRAO}), $6::timestamptz, now(), $7)
+      `insert into sintonia.pos_venda_config (empresa_id, funil_id, meta_visitas, dias_sumida, semeado_em, atualizado_em, atualizado_por)
+       values ($1, $3::uuid, coalesce($4::int, ${META_PADRAO}), coalesce($8::int, ${DIAS_SUMIDA_PADRAO}), $6::timestamptz, now(), $7)
        on conflict (empresa_id) do update set
          funil_id = case when $2 then excluded.funil_id else pos_venda_config.funil_id end,
          meta_visitas = coalesce($4::int, pos_venda_config.meta_visitas),
+         dias_sumida = coalesce($8::int, pos_venda_config.dias_sumida),
          semeado_em = case when $5 then excluded.semeado_em else pos_venda_config.semeado_em end,
          atualizado_em = now(), atualizado_por = excluded.atualizado_por`,
-      [empresaId, c.funilId !== undefined, c.funilId ?? null, c.metaVisitas ?? null, c.semeadoEm !== undefined, c.semeadoEm ?? null, por],
+      [empresaId, c.funilId !== undefined, c.funilId ?? null, c.metaVisitas ?? null, c.semeadoEm !== undefined, c.semeadoEm ?? null, por, c.diasSumida ?? null],
     );
   }
   async reservarSemente(empresaId: string, em: Date, por: string) {
@@ -411,10 +416,15 @@ export class PosVenda {
     return (await this.config()).funilId === funilId;
   }
 
-  async alterarConfig(campos: { metaVisitas?: number }, por: string): Promise<ConfigPosVenda & { funil: Funil | null }> {
+  async alterarConfig(campos: { metaVisitas?: number; diasSumida?: number }, por: string): Promise<ConfigPosVenda & { funil: Funil | null }> {
     if (campos.metaVisitas !== undefined) {
       if (!Number.isInteger(campos.metaVisitas) || campos.metaVisitas < 1 || campos.metaVisitas > 52) throw new ErroPosVenda('A meta de visitas vai de 1 a 52 por ano.', 400);
       await this.o.armazem.salvar(this.empresaId, { metaVisitas: campos.metaVisitas }, por);
+    }
+    /* tipo-cliente: dias sem vir para "sumida" */
+    if (campos.diasSumida !== undefined) {
+      if (!Number.isInteger(campos.diasSumida) || campos.diasSumida < 30 || campos.diasSumida > 730) throw new ErroPosVenda('Os dias para "sumida" vão de 30 a 730.', 400);
+      await this.o.armazem.salvar(this.empresaId, { diasSumida: campos.diasSumida }, por);
     }
     return this.config();
   }

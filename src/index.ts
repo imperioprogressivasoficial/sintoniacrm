@@ -185,6 +185,8 @@ import { montarIntegracoes } from './integracoes/rotas.js';
 import { AvisosReuniao } from './reunioes/avisos.js';
 import { ArmazemPosVendaMemoria, ArmazemPosVendaPostgres, PosVenda } from './pos-venda/pos-venda.js'; /* pos-venda */
 import { registrarPosVenda } from './pos-venda/rotas.js'; /* pos-venda */
+import { ArmazemTipoClienteMemoria, ArmazemTipoClientePostgres, PerfisCliente } from './tipo-cliente/tipo-cliente.js'; /* tipo-cliente */
+import { observarClienteConhecida } from './ai/cliente-conhecida.js'; /* tipo-cliente */
 
 const cfg = lerConfig();
 const log = (msg: string, extra?: unknown) => console.log(new Date().toISOString(), msg, extra ?? '');
@@ -568,6 +570,22 @@ const posVenda = new PosVenda({
   estiloPadrao: cfg.SINTONIA_EMPRESA_ID === EMPRESA_IMPERIO ? 'salao' : 'geral',
   log,
 });
+ /* tipo-cliente: nova, da casa, fiel ou sumida (perfil por telefone; meta e dias para "sumida" do pós-venda). */
+const perfisCliente = new PerfisCliente({
+  armazem: pool ? new ArmazemTipoClientePostgres(pool) : new ArmazemTipoClienteMemoria(repo),
+  repo,
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  agenda: agendas,
+  agendaPronta: () => agendas.algumaPronta(),
+  regra: async () => {
+    const c = await posVenda.config();
+    return { metaVisitas: c.metaVisitas, diasSumida: c.diasSumida };
+  },
+  log,
+});
+// Toda consulta da IA à agenda pelo telefone grava o perfil de carona (sem chamada a mais).
+observarClienteConhecida((c, k) => void perfisCliente.daConhecida(c, k).catch((e) => log('Tipo de cliente: falha ao gravar', String(e))));
+observarEventos(repo, (e) => void perfisCliente.aoEvento(e).catch((e2) => log('Tipo de cliente: falha ao contar a visita', String(e2))));
 /* automacao-vendas: gatilho "agendou" (agendamento da IA ou da equipe, e a cliente confirmando o horário). */
 observarEventos(repo, (e) => void automacoes.aoEvento(e));
 // Construtor de bots (fluxos em grafo): por cima dos ganchos de funis/automações; o bot responde antes da IA.
@@ -1026,6 +1044,7 @@ const app = criarServidor({
   },
   origens: (ids) => rastreio.selos(ids),
   finalizadas: (ids) => armazemNps.ultimasFinalizacoes(ids),
+  tiposCliente: (conversas) => perfisCliente.tiposDe(conversas) /* tipo-cliente */,
   fotos: new Fotos(repo, (canalId) => numeros.find((n) => n.canalId === canalId)?.canal, undefined, log),
   situacao: () => ({
     iaLigada,
@@ -1654,6 +1673,11 @@ const rodadaRelogio = umaPorVez('30 s', async () => {
 }, log);
 const relogio = setInterval(() => void rodadaRelogio(), 30_000);
 
+/* tipo-cliente: perfil das clientes em segundo plano, 10 conversas por minuto (sem perfil ou com mais de 7 dias). */
+const rodadaTipoCliente = umaPorVez('tipo de cliente', () => perfisCliente.rodada(), log);
+const relogioTipoCliente = setInterval(() => void rodadaTipoCliente(), 60_000);
+relogioTipoCliente.unref();
+
 // integracoes: fila dos webhooks de saída, a cada 5 s.
 const rodadaWebhooks = umaPorVez('webhooks de saída', () => integracoes.tick(), log);
 const relogioWebhooks = setInterval(() => void rodadaWebhooks(), 5_000);
@@ -1692,6 +1716,7 @@ for (const sinal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(sinal, async () => {
     log(`Recebido ${sinal}: encerrando`);
     clearInterval(relogio);
+    clearInterval(relogioTipoCliente);
     clearInterval(relogioTransmissoes);
     clearInterval(relogioFluxos);
     clearInterval(relogioAgendadas);

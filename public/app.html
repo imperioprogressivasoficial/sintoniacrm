@@ -2022,6 +2022,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
           el('div', { class: 'l1' }, el('span', { class: 'nome', text: nomeDe(c) }), origemConhecida(c) ? window.SintoniaRastreio.iconeEl(c.origem?.icone && c.origem.icone !== 'desconhecido' ? c.origem : c.id) : ''),
           l2, lado)));
       window.SintoniaEtapaConversa?.item?.(c, linha); /* etapa-na-conversa: barra da cor da etapa + nome da etapa na prévia */
+      window.SintoniaTipoCliente?.item?.(c, linha); /* tipo-cliente: ícone antes do nome (nova, da casa, fiel, sumida) */
       linhasFz.set(c.id, { ass, el: linha }); desejadas.push(linha);
     }
     for (const id of [...linhasFz.keys()]) if (!vistas.has(id)) linhasFz.delete(id);
@@ -2345,6 +2346,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     $('f-trinks').textContent = c.trinksClienteId ? '#' + c.trinksClienteId : 'ainda não';
     $('f-resumo-bloco').hidden = !c.resumo; $('f-resumo').textContent = c.resumo || '';
     $('f-etiquetas-bloco').hidden = !(c.tags || []).length; $('f-etiquetas').replaceChildren(...(c.tags || []).map(pilulaTag));
+    window.SintoniaTipoCliente?.ficha?.(c); /* tipo-cliente: "Tipo de cliente: ✦ Cliente nova" */
   }
   /** Link de ligação pelo WhatsApp. O WhatsApp não tem um link oficial que já comece a chamada:
    * wa.me/<número> abre a conversa da cliente (app no celular, WhatsApp Web ou Desktop no computador) e a ligação sai pelo botão do telefone de lá. */
@@ -3137,6 +3139,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     $('f-dono').textContent = c.responsavelId ? (c.responsavelId === eu.id ? 'Você' : c.responsavelNome) : 'Sem responsável';
     window.SintoniaConversaUx?.chip?.(c); /* conversa-ux: foto de quem é responsável no chip */
     window.SintoniaEtapaConversa?.topo?.(c); /* etapa-na-conversa: "Etapa: … ▾" no topo */
+    window.SintoniaTipoCliente?.topo?.(c); /* tipo-cliente: ícone antes do nome no topo */
   }
   async function assumirConversa() {
     try { await post(`/api/conversas/${estado.aberta}/assumir`); toast('A conversa agora é sua.'); estado.assinatura = ''; await atualizar(); return true; }
@@ -3919,6 +3922,7 @@ addEventListener('load', () => { const b = document.getElementById('tema-cel'); 
 </script>
 <script src="/telas/responsivo.js" defer></script>
 <script src="/telas/rastreio.js" defer></script>
+<script src="/telas/tipo-cliente.js" defer></script><!-- tipo-cliente: ícone do tipo de cliente antes do nome -->
 <script src="/telas/etapa-na-conversa.js" defer></script><!-- etapa-na-conversa: etapa do funil na lista e no topo da conversa -->
 <script src="/telas/criativos.js" defer></script><!-- marketing: Central de criativos -->
 <script src="/telas/acessos.js" defer></script>
