@@ -2313,7 +2313,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
       const lado = m.autor === 'cliente' ? 'rec' : 'env';
       const quem = m.autor + '|' + (m.autorNome || '');
       const bal = el('div', { class: `bal ${lado}${quem !== anterior ? ' primeira' : ''}`, 'data-id': m.id, 'data-autor': m.autor });
-      if (quem !== anterior && m.autor === 'ia') bal.append(el('span', { class: 'autor ia', text: 'IA da Sintonia' }));
+      if (m.autor === 'ia') /* dono 28/11: toda mensagem da IA leva o nome, mesmo seguida */ bal.append(el('span', { class: 'autor ia', text: 'IA da Sintonia' }));
       if (quem !== anterior && m.autor === 'equipe') bal.append(el('span', { class: 'autor eq', text: m.autorNome || 'Equipe' }));
       if (m.anexo) montarBalaoMidia(bal, m, c); else bal.append(document.createTextNode(m.texto));
       const meta = el('span', { class: 'meta', text: hm(m.em) }); if (lado === 'env') { if (window.SintoniaVistos) meta.append(window.SintoniaVistos.el(m)); else meta.insertAdjacentHTML('beforeend', CHECK); } /* vistos */
