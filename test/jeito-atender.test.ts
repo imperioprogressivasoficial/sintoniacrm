@@ -205,7 +205,7 @@ describe('serena-config: a Império vem preenchida com o que já usa', () => {
     expect(boasVindas(j, 'volta', 'Serena')).toBe('Que bom ter você de volta, [PRIMEIRO NOME]! Eu sou a Serena e vou seguir com o seu atendimento.');
     expect(j.tom.emojis).toBe('✅ 💜');
     expect(j.mensagens).toMatchObject({ linhasMin: 1, linhasMax: 3, maxMensagens: 3 });
-    expect(j.agendamento.dadosClienteNova).toContain('a maior dificuldade ou dor com alisamentos capilares');
+    expect(j.agendamento.dadosClienteNova.join(' ')).toContain('alisamentos capilares');
     expect(j.mensagens.confirmacao.map((c) => c.unidade).sort()).toEqual(['norte', 'sumare']);
     for (const c of j.mensagens.confirmacao) expect(c.texto).not.toMatch(/📅|⏰|📍/);
     expect(tabelasDaSemente('imperio')).toEqual({ clienteNova: 'Seu Primeiro Alisamento', jaCliente: 'Liso Infinito' });

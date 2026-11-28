@@ -278,7 +278,7 @@ export function pecasDasRegras(v?: JeitoVigente): PecasRegras | null {
   if (!ehPadraoEmojis(j)) {
     const l = emojisDe(j.tom.emojis);
     p.emojis = l.length
-      ? `Emojis: use só estes, com moderação e quando combinar: ${l.join(' ')}. Nenhum outro (nada de rostinho, agenda 📅 ⏰ 📍 ou outros): o sistema tira qualquer outro antes de enviar.`
+      ? `Emojis: use só estes, com moderação e quando combinar: ${l.join(' ')}. Nenhum outro (nada de rostinho): o sistema tira qualquer outro antes de enviar. Emojis que aparecem nas mensagens prontas vão só nelas, do jeito do modelo.`
       : 'Emojis: não use emoji nenhum (nem de rosto, nem de agenda 📅 ⏰ 📍, nem outros): o sistema tira todos antes de enviar.';
   }
   const { linhasMin: a, linhasMax: b, maxMensagens: n } = j.mensagens;
