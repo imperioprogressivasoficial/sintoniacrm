@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-28 22:14 UTC (28/11, na Bahia -3h)
-commit: 6061a76
-pacote sha256: 636da468b84ae3031807acd46a0553c28d4db4cada0ba3bf789f9264d4b1a7b1
+data: 2026-11-28 23:03 UTC (28/11, na Bahia -3h)
+commit: bf732f8
+pacote sha256: 60f9da42653b8d73bd9a03adc27ffaf91201b721246b03cb29505c43f25d7909
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-6061a76.b64); pode apagar depois.
-observação: em cima do a487e66. Entra: tipo de cliente (785): ✦ nova, casa, coroa fiel, relógio sumida.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-bf732f8.b64); pode apagar depois.
+observação: em cima do 6061a76. Entra: Disputa IA × equipe (788), desligada por padrão (Automações › Disputa IA × equipe).

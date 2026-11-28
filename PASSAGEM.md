@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 28/11: no ar bf732f8 — Disputa IA × equipe (src/disputa, 788), desligada até a gestão ligar. Importação do Trinks segue retomando após cada publicação. Branch antiga claude/pagina-vendas-nova (21/11) NÃO juntada: conflita em paginas.ts/index.html; esperando o dono confirmar.
+
 - 28/11: no ar 6061a76 — ícone do tipo de cliente (src/tipo-cliente, perfil_cliente; dias de sumida no diálogo Meta do pós-venda). Importação do Trinks rodando (retoma após reinício).
 
 - 28/11: no ar a487e66 — respostas rápidas Império (migração 787), Jeito de atender com confirmação 👑 e cadastro novo, importar clientes do Trinks (786; Clientes › Do Trinks; sincroniza de madrugada). Em andamento: tipo-cliente (785, ícones ✦ casa coroa relógio).
