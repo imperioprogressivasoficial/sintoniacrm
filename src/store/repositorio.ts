@@ -61,6 +61,8 @@ export type TipoEvento =
   | 'serena_acao'
   /** funil-atendimento: lead parado em "Novo lead" sem resposta da loja há N min (dados: desde, minutos, limite). Vira aviso. */
   | 'lead_parado'
+  /** reorganizar-funil: a IA/regras puseram a conversa na etapa certa, em silêncio (dados: de, para, motivo 'reorganizacao_ia', por, pela, porque, confianca). Nenhum gatilho lê. */
+  | 'etapa_reorganizada'
   | 'falha';
 
 export interface Evento {
