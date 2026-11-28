@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 28/11: no ar a487e66 — respostas rápidas Império (migração 787), Jeito de atender com confirmação 👑 e cadastro novo, importar clientes do Trinks (786; Clientes › Do Trinks; sincroniza de madrugada). Em andamento: tipo-cliente (785, ícones ✦ casa coroa relógio).
+
 - 28/11: no ar 5a2717d — etapa na conversa (modelo 2 escolhido pelo dono): public/telas/etapa-na-conversa.js.
 
 - 28/11: no ar 9e698cd — Reorganizar com a IA (Pipeline ⋯), rodada inicial automática em silêncio (evento etapa_reorganizada, sem automações). 5 modelos de etapa na conversa prontos em claude/etapa-na-conversa (public/telas/etapa-na-conversa.js), esperando o dono escolher.

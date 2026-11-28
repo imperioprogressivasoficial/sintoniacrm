@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-28 21:12 UTC (28/11, na Bahia -3h)
-commit: ac43a20
-pacote sha256: 83f9acea7af49cb04ac19172224bc27b7d96aec260e3a89cc3f6ae4b3b9cdd82
+data: 2026-11-28 22:03 UTC (28/11, na Bahia -3h)
+commit: a487e66
+pacote sha256: b5501d1c6444d77a5711107fc02ff10714d688502404695d319b2e4b86a6c91b
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-ac43a20.b64); pode apagar depois.
-observação: em cima do 0a7c7df. Entra: etapa no topo da conversa na linha de baixo do nome (modelo A), sem unidade.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-a487e66.b64); pode apagar depois.
+observação: em cima do ac43a20. Entra: respostas rápidas da Império (787), roteiro da Serena com mensagens da equipe, importação de clientes do Trinks (786, roda 1x 90 s após subir).
