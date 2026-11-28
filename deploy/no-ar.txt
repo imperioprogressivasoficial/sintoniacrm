@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-28 16:49 UTC (28/11, na Bahia -3h)
-commit: 5ae4d5c
-pacote sha256: 7999faa4f60c11c8e369db8e798f616b2144b6ab9aea52fe9b23d3b2ac6b9f2f
+data: 2026-11-28 17:10 UTC (28/11, na Bahia -3h)
+commit: 9e698cd
+pacote sha256: 3a8ec87419178ad47663fd288f391265a2b2a3a0140296a2053f78b1ca2aeaec
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-5ae4d5c.b64); pode apagar depois.
-observação: em cima do bb1f1ee. Entra: comando /reset (Jeito de atender › Avançado).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9e698cd.b64); pode apagar depois.
+observação: em cima do 5ae4d5c. Entra: Reorganizar o pipeline com a IA (claude/reorganizar-funil, migração 784), roda 1x 60 s após subir, em silêncio.
