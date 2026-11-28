@@ -574,7 +574,8 @@ const posVenda = new PosVenda({
 });
  /* tipo-cliente: nova, da casa, fiel ou sumida (perfil por telefone; meta e dias para "sumida" do pós-venda). */
 const perfisCliente = new PerfisCliente({
-  armazem: pool ? new ArmazemTipoClientePostgres(pool) : new ArmazemTipoClienteMemoria(repo),
+  // importar-trinks: a base importada do Trinks é a fonte principal (Postgres: lida na mesma consulta da lista).
+  armazem: pool ? new ArmazemTipoClientePostgres(pool) : new ArmazemTipoClienteMemoria(repo, (_e, tels) => importadorTrinks.resumoContatos(tels)),
   repo,
   empresaId: cfg.SINTONIA_EMPRESA_ID,
   agenda: agendas,

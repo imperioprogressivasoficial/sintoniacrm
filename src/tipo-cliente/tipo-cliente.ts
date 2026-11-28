@@ -18,7 +18,9 @@ import { dataISO, DIA, MIN } from '../util/tempo.js';
  *   1) a agenda pelo telefone (conhecerCliente): cadastro, último atendimento e visitas no ano. Sempre que a IA já
  *      consulta, o perfil é gravado de carona (sem chamada a mais);
  *   2) o histórico da Sintonia: dias em que a conversa chegou em Finalizado (compareceu), como o pós-venda conta;
- *   3) a importação da base da agenda (atualizarPerfilPorVisitas), ligada por fora.
+ *   3) a base importada do Trinks (importar-trinks, migração 786: trinks_clientes + trinks_visitas, a mesma conta da
+ *      view trinks_clientes_resumo) — a fonte principal de cadastro e visitas, lida junto na mesma consulta da lista;
+ *   4) atualizarPerfilPorVisitas (outra importação qualquer, por telefone).
  * Em segundo plano (relógio de 1 min), poucas conversas por vez: as sem perfil ou com perfil de mais de 7 dias, as com
  * mensagem mais recente primeiro. Agenda sem resposta = tenta de novo depois de 1 hora. Nada disso trava o atendimento.
  * A lista de Conversas lê os perfis numa consulta só (por telefone) e recalcula o tipo com a regra de agora.
@@ -88,8 +90,19 @@ export const telefoneDePessoa = (t: string) => /^\d{8,15}$/.test(t);
 
 // ---------------------------------------------------------------- armazém
 
+/** Perfil guardado e o que a base importada do Trinks diz (por telefone). */
+export interface PerfilLido {
+  perfil: PerfilCliente | null;
+  trinks: DadosVisitas | null;
+}
+
+/** Resumo por telefone da base importada do Trinks (o mesmo de importadorTrinks.resumoContatos). */
+export type FonteTrinksResumo = (empresaId: string, telefones: string[]) => Promise<Array<{ telefone: string; visitasAno: number; ultimaVisita: string | null }>>;
+
 export interface ArmazemTipoCliente {
   doTelefones(empresaId: string, telefones: string[]): Promise<Map<string, PerfilCliente>>;
+  /** Perfil + base do Trinks de uma vez (a lista de Conversas: uma consulta só). Só telefones com algum dos dois. */
+  paraLista(empresaId: string, telefones: string[]): Promise<Map<string, PerfilLido>>;
   gravar(empresaId: string, telefone: string, p: DadosVisitas & { tipo: TipoCliente; fonte: string }, atualizadoEm: Date | null): Promise<void>;
   marcarTentativa(empresaId: string, telefone: string, em: Date): Promise<void>;
   /** Histórico da Sintonia: dias com atendimento desde `desde` e o último dia com atendimento (qualquer data). */
@@ -100,7 +113,19 @@ export interface ArmazemTipoCliente {
 
 export class ArmazemTipoClienteMemoria implements ArmazemTipoCliente {
   readonly perfis = new Map<string, PerfilCliente>();
-  constructor(private readonly repo: Repositorio) {}
+  constructor(
+    private readonly repo: Repositorio,
+    /** Base importada do Trinks (memória: importadorTrinks.resumoContatos). */
+    private readonly trinks?: FonteTrinksResumo,
+  ) {}
+  async paraLista(empresaId: string, telefones: string[]) {
+    const lista = [...new Set(telefones)];
+    const [perfis, base] = await Promise.all([this.doTelefones(empresaId, lista), this.trinks && lista.length ? this.trinks(empresaId, lista) : Promise.resolve([])]);
+    const r = new Map<string, PerfilLido>();
+    for (const [t, p] of perfis) r.set(t, { perfil: p, trinks: null });
+    for (const b of base) r.set(b.telefone, { perfil: r.get(b.telefone)?.perfil ?? null, trinks: { temCadastro: true, visitasAno: b.visitasAno, ultimaVisita: b.ultimaVisita } });
+    return r;
+  }
   private chave = (e: string, t: string) => `${e}|${t}`;
   async doTelefones(empresaId: string, telefones: string[]) {
     const r = new Map<string, PerfilCliente>();
@@ -154,6 +179,36 @@ export class ArmazemTipoClienteMemoria implements ArmazemTipoCliente {
 
 export class ArmazemTipoClientePostgres implements ArmazemTipoCliente {
   constructor(private readonly pool: pg.Pool) {}
+  /**
+   * Uma consulta: perfil guardado + base do Trinks (a conta da view trinks_clientes_resumo, mas só dos telefones da
+   * página: filtra trinks_clientes pelo telefone antes de juntar as visitas, para não somar a base toda a cada 4 s).
+   */
+  async paraLista(empresaId: string, telefones: string[]) {
+    const r = new Map<string, PerfilLido>();
+    const lista = [...new Set(telefones)];
+    if (!lista.length) return r;
+    const { rows } = await this.pool.query<{ telefone: string; tipo: TipoCliente | null; visitas_ano: number | null; ultima_visita: string | null; tem_cadastro: boolean | null; fonte: string | null; atualizado_em: Date | null; tentado_em: Date | null; tem_perfil: boolean; t_cad: boolean; t_visitas: number | null; t_ultima: string | null }>(
+      `with t as (select unnest($2::text[]) as telefone),
+       tc as (select telefone, unidade, cliente_id from sintonia.trinks_clientes where empresa_id = $1 and telefone = any($2::text[])),
+       tv as (select tc.telefone, count(*) filter (where v.dia >= (current_date - interval '12 months')::date)::int as ano, max(v.dia) as ultima
+                from tc join sintonia.trinks_visitas v on v.empresa_id = $1 and v.unidade = tc.unidade and v.cliente_id = tc.cliente_id
+               group by tc.telefone),
+       rs as (select distinct tc.telefone, coalesce(tv.ano, 0) as ano, tv.ultima from tc left join tv on tv.telefone = tc.telefone)
+       select t.telefone, p.tipo, p.visitas_ano, to_char(p.ultima_visita, 'YYYY-MM-DD') as ultima_visita, p.tem_cadastro, p.fonte, p.atualizado_em, p.tentado_em,
+              p.telefone is not null as tem_perfil, rs.telefone is not null as t_cad, rs.ano as t_visitas, to_char(rs.ultima, 'YYYY-MM-DD') as t_ultima
+         from t
+         left join sintonia.perfil_cliente p on p.empresa_id = $1 and p.telefone = t.telefone
+         left join rs on rs.telefone = t.telefone
+        where p.telefone is not null or rs.telefone is not null`,
+      [empresaId, lista],
+    );
+    for (const l of rows)
+      r.set(l.telefone, {
+        perfil: l.tem_perfil ? { tipo: l.tipo!, visitasAno: l.visitas_ano ?? 0, ultimaVisita: l.ultima_visita, temCadastro: Boolean(l.tem_cadastro), fonte: l.fonte, atualizadoEm: l.atualizado_em, tentadoEm: l.tentado_em } : null,
+        trinks: l.t_cad ? { temCadastro: true, visitasAno: l.t_visitas ?? 0, ultimaVisita: l.t_ultima } : null,
+      });
+    return r;
+  }
   async doTelefones(empresaId: string, telefones: string[]) {
     const r = new Map<string, PerfilCliente>();
     const lista = [...new Set(telefones)];
@@ -268,8 +323,10 @@ export class PerfisCliente {
    */
   async registrar(empresaId: string, telefone: string, d: DadosVisitas, fonte: string, op: { refazer?: boolean } = {}): Promise<PerfilCliente | null> {
     if (!telefoneDePessoa(telefone)) return null;
-    const h = await this.o.armazem.historicoSintonia(empresaId, telefone, this.desde());
-    const junto = juntar(d, { temCadastro: Boolean(h.ultima), visitasAno: h.dias, ultimaVisita: h.ultima });
+    const [h, lido] = await Promise.all([this.o.armazem.historicoSintonia(empresaId, telefone, this.desde()), this.o.armazem.paraLista(empresaId, [telefone])]);
+    let junto = juntar(d, { temCadastro: Boolean(h.ultima), visitasAno: h.dias, ultimaVisita: h.ultima });
+    const base = lido.get(telefone)?.trinks;
+    if (base) junto = juntar(junto, base); // base importada do Trinks
     const tipo = tipoDoCliente(junto, await this.regra(), this.agora());
     const em = op.refazer ? null : this.agora();
     await this.o.armazem.gravar(empresaId, telefone, { ...junto, tipo, fonte }, em);
@@ -310,12 +367,15 @@ export class PerfisCliente {
     const r = new Map<string, ResumoTipoCliente>();
     const minhas = conversas.filter((c) => !c.empresaId || c.empresaId === this.empresaId);
     if (!minhas.length) return r;
-    const [perfis, regra] = await Promise.all([this.o.armazem.doTelefones(this.empresaId, minhas.map((c) => c.telefone)), this.regra()]);
+    const [lidos, regra] = await Promise.all([this.o.armazem.paraLista(this.empresaId, minhas.map((c) => c.telefone)), this.regra()]);
     const agora = this.agora();
     for (const c of minhas) {
-      const p = perfis.get(c.telefone);
-      if (!p || (!p.atualizadoEm && !p.fonte)) continue; // só tentativa, sem dado nenhum
-      r.set(c.id, { tipo: tipoDoCliente(p, regra, agora), visitasAno: p.visitasAno, ultimaVisita: p.ultimaVisita });
+      const l = lidos.get(c.telefone);
+      const p = l?.perfil && (l.perfil.atualizadoEm || l.perfil.fonte) ? l.perfil : null; // só tentativa: sem dado nenhum
+      // base do Trinks é a fonte principal; o perfil (agenda pela IA, Finalizado na Sintonia) completa
+      const d = p && l?.trinks ? juntar(p, l.trinks) : (l?.trinks ?? p);
+      if (!d) continue;
+      r.set(c.id, { tipo: tipoDoCliente(d, regra, agora), visitasAno: d.visitasAno, ultimaVisita: d.ultimaVisita });
     }
     return r;
   }
@@ -332,8 +392,10 @@ export class PerfisCliente {
     let feitas = 0;
     for (const c of conversas) {
       try {
-        if (!this.o.agenda || (this.o.agendaPronta && !this.o.agendaPronta())) {
-          await this.registrar(c.empresaId, c.telefone, { temCadastro: false, visitasAno: 0, ultimaVisita: null }, 'sintonia');
+        // Já está na base importada do Trinks: não gasta chamada da agenda (registrar junta a base com a Sintonia).
+        const naBase = (await this.o.armazem.paraLista(c.empresaId, [c.telefone])).get(c.telefone)?.trinks;
+        if (naBase || !this.o.agenda || (this.o.agendaPronta && !this.o.agendaPronta())) {
+          await this.registrar(c.empresaId, c.telefone, { temCadastro: false, visitasAno: 0, ultimaVisita: null }, naBase ? 'trinks' : 'sintonia');
           feitas++;
           continue;
         }

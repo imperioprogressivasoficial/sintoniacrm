@@ -7,7 +7,7 @@ import { criarServidor } from '../src/server.js';
 import type { Repositorio } from '../src/store/repositorio.js';
 import { ArmazemTipoClienteMemoria, ArmazemTipoClientePostgres, PerfisCliente, REGRA_PADRAO, tipoDoCliente, type RegraTipo } from '../src/tipo-cliente/tipo-cliente.js';
 import { reiniciarUnidades } from '../src/unidades.js';
-import { bahia, DIA } from '../src/util/tempo.js';
+import { bahia, dataISO, DIA } from '../src/util/tempo.js';
 import { ambientes } from './gestao-ambiente.js';
 
 /**
@@ -69,10 +69,22 @@ afterEach(() => esquecerCliente());
 describe.each(ambientes)('tipo-cliente ($nome)', (amb) => {
   async function montar(o: { regra?: RegraTipo; agenda?: AgendaFalsa | null; agora?: () => Date } = {}) {
     const { repo, pool } = await amb.criar();
-    if (pool) await pool.query('truncate sintonia.perfil_cliente');
+    if (pool) await pool.query("truncate sintonia.perfil_cliente; delete from sintonia.trinks_clientes where empresa_id = 'tipo-cliente-teste'; delete from sintonia.trinks_visitas where empresa_id = 'tipo-cliente-teste'");
+    /* base importada do Trinks (importar-trinks): memória = lista aqui; Postgres = as tabelas da migração 786 */
+    const base: Array<{ telefone: string; dias: string[] }> = [];
+    const umAno = dataISO(new Date(Date.now() - 365 * DIA));
+    const fonteBase = async (_e: string, tels: string[]) =>
+      base.filter((b) => tels.includes(b.telefone)).map((b) => ({ telefone: b.telefone, visitasAno: b.dias.filter((d) => d >= umAno).length, ultimaVisita: [...b.dias].sort().at(-1) ?? null }));
+    let idCli = 0;
+    const naBase = async (telefone: string, dias: string[]) => {
+      if (!pool) return void base.push({ telefone, dias });
+      const id = ++idCli;
+      await pool.query('insert into sintonia.trinks_clientes (empresa_id, unidade, cliente_id, telefone) values ($1, $2, $3, $4)', [EMP, 'norte', id, telefone]);
+      for (const [i, d] of dias.entries()) await pool.query('insert into sintonia.trinks_visitas (empresa_id, unidade, agendamento_id, cliente_id, dia) values ($1, $2, $3, $4, $5)', [EMP, 'norte', id * 1000 + i, id, d]);
+    };
     const relogio = { t: HOJE };
     const agora = o.agora ?? (() => relogio.t);
-    const armazem = pool ? new ArmazemTipoClientePostgres(pool) : new ArmazemTipoClienteMemoria(repo);
+    const armazem = pool ? new ArmazemTipoClientePostgres(pool) : new ArmazemTipoClienteMemoria(repo, fonteBase);
     const agenda = o.agenda === undefined ? new AgendaFalsa() : o.agenda;
     const perfis = new PerfisCliente({ armazem, repo, empresaId: EMP, agenda: agenda ? fonte(agenda) : null, regra: async () => o.regra ?? REGRA_PADRAO, agora, prazoAgendaMs: 2000 });
     let n = 0;
@@ -85,7 +97,7 @@ describe.each(ambientes)('tipo-cliente ($nome)', (amb) => {
       }
       return c;
     };
-    return { repo, pool, perfis, agenda, relogio, conversa };
+    return { repo, pool, perfis, agenda, relogio, conversa, naBase };
   }
 
   it('grava o perfil a partir da consulta da agenda que a IA já faz (com as visitas do ano)', async () => {
@@ -178,6 +190,34 @@ describe.each(ambientes)('tipo-cliente ($nome)', (amb) => {
     esquecerCliente();
     m.relogio.t = new Date(HOJE.getTime() + 8 * DIA);
     expect(await m.perfis.rodada()).toBe(10);
+  });
+
+  it('base importada do Trinks é a fonte principal (sem chamar a agenda); Finalizado e a agenda completam', async () => {
+    const m = await montar();
+    const ag = m.agenda!;
+    // datas relativas a hoje de verdade: a base conta "12 meses" pelo relógio do banco
+    const atras = (dias: number) => dataISO(new Date(Date.now() - dias * DIA));
+    const fiel = await m.conversa('5571988030001');
+    const sumida = await m.conversa('5571988030002');
+    const fora = await m.conversa('5571988030003');
+    await m.naBase(fiel.telefone, [atras(20), atras(100), atras(190), atras(280), atras(500)]);
+    await m.naBase(sumida.telefone, [atras(200)]);
+    // a lista já mostra o tipo pela base, sem perfil gravado e sem consultar a agenda
+    const t = await m.perfis.tiposDe([fiel, sumida, fora]);
+    expect(t.get(fiel.id)).toEqual({ tipo: 'fiel', visitasAno: 4, ultimaVisita: atras(20) });
+    expect(t.get(sumida.id)).toMatchObject({ tipo: 'sumida', visitasAno: 1 });
+    expect(t.has(fora.id)).toBe(false);
+    // segundo plano: quem está na base não gasta chamada da agenda; quem não está, consulta
+    m.relogio.t = new Date();
+    expect(await m.perfis.rodada()).toBe(3);
+    expect(ag.chamadas).toBeGreaterThan(0);
+    const chamadasAntes = ag.chamadas;
+    esquecerCliente();
+    // complemento: Finalizado na Sintonia hoje soma com a base (a mesma visita não conta duas vezes: o maior vale)
+    await m.repo.registrarEvento({ tipo: 'etapa_mudou', conversaId: sumida.id, em: new Date(), dados: { de: 'agendada', para: 'compareceu' } });
+    await m.perfis.aoEvento({ tipo: 'etapa_mudou', conversaId: sumida.id, em: new Date(), dados: { de: 'agendada', para: 'compareceu' } });
+    expect((await m.perfis.tiposDe([sumida])).get(sumida.id)).toMatchObject({ tipo: 'casa', ultimaVisita: dataISO(new Date()) });
+    expect(ag.chamadas).toBe(chamadasAntes);
   });
 
   it('a lista de Conversas e o detalhe trazem o tipo de cada conversa', async () => {
