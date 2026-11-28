@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 28/11: no ar 5a2717d — etapa na conversa (modelo 2 escolhido pelo dono): public/telas/etapa-na-conversa.js.
+
 - 28/11: no ar 9e698cd — Reorganizar com a IA (Pipeline ⋯), rodada inicial automática em silêncio (evento etapa_reorganizada, sem automações). 5 modelos de etapa na conversa prontos em claude/etapa-na-conversa (public/telas/etapa-na-conversa.js), esperando o dono escolher.
 
 - 28/11: no ar 5ae4d5c — /reset no WhatsApp: marca de sistema MARCA_RESET na conversa; a IA só lê depois dela (desdeOReset). Liga/desliga e lista de números em Jeito de atender › Avançado (padrão: ligado, qualquer número). Em andamento: agentes reorganizar-funil (784) e etapa-na-conversa (5 modelos).
