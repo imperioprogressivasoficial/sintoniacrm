@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-28 21:00 UTC (28/11, na Bahia -3h)
-commit: 0a7c7df
-pacote sha256: 81fc76fff8b4d48a09d90386b334f22e6450978640eb46bd7669320c6c3dcd63
+data: 2026-11-28 21:12 UTC (28/11, na Bahia -3h)
+commit: ac43a20
+pacote sha256: 83f9acea7af49cb04ac19172224bc27b7d96aec260e3a89cc3f6ae4b3b9cdd82
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-0a7c7df.b64); pode apagar depois.
-observação: em cima do 5a2717d. Entra: barra de cor e nome da etapa mais finos na lista.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-ac43a20.b64); pode apagar depois.
+observação: em cima do 0a7c7df. Entra: etapa no topo da conversa na linha de baixo do nome (modelo A), sem unidade.
