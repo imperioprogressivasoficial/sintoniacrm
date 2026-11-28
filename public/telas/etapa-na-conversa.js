@@ -19,8 +19,8 @@
 
   const CSS = `
   .item.enc-barra { position: relative; }
-  .item.enc-barra::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0; background: var(--enc); }
-  .item .enc-nap { color: color-mix(in srgb, var(--enc) 78%, var(--texto, #0d2240)); font-weight: 700; }
+  .item.enc-barra::before { content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 2px; border-radius: 0 2px 2px 0; background: var(--enc); }
+  .item .enc-nap { color: color-mix(in srgb, var(--enc) 78%, var(--texto, #0d2240)); font-weight: 500; }
   html[data-tema="escuro"] .item .enc-nap { color: color-mix(in srgb, var(--enc) 55%, #fff); }
   .item .enc-nap::after { content: " · "; color: var(--sub); font-weight: 400; }
 
