@@ -171,6 +171,7 @@ import { registrarAgendadas } from './agendadas/rotas.js';
 /* empresa-conta: menu Empresa (dados, unidades, produtos e serviços, tabelas de preço, documentos) e Conta (perfil) */
 import { ArmazemCadastroMemoria, ArmazemCadastroPostgres, horarioDeFaixas } from './empresa/cadastro.js';
 import { registrarCadastro } from './empresa/cadastro-rotas.js';
+import { semearDocumentos } from './empresa/semente-documentos.js';
 import { ArmazemProdutosLeadMemoria, ArmazemProdutosLeadPostgres, ProdutosLead } from './empresa/lead-produtos.js';
 import { registrarProdutosLead } from './empresa/lead-produtos-rotas.js';
 import { precosDoCadastro } from './empresa/precos-comercial.js';
@@ -494,6 +495,8 @@ const perdas = new Perdas({ armazem: pool ? new ArmazemPerdasPostgres(pool) : ne
 /* empresa-conta: o Comercial (e Desempenho, Análises, Plano, Criativos) lê os preços de Empresa › Produtos e serviços.
    ia-completa: criados aqui (antes eram mais abaixo) porque a IA também lê produtos e liga produto ao lead. */
 const armazemCadastro = pool ? new ArmazemCadastroPostgres(pool) : new ArmazemCadastroMemoria(async () => (await empresa.dados()).nome);
+// Documentos do repositório (ex.: imagem da tabela de preços) entram sozinhos em Empresa › Documentos, uma vez.
+await semearDocumentos({ empresaId: cfg.SINTONIA_EMPRESA_ID, cadastro: armazemCadastro, pool, log }).catch((e) => log('Falha ao colocar os documentos iniciais', String(e)));
 /* produtos-lead: produtos e serviços vinculados ao lead (ficha, cartão do Pipeline, filtro, exportar, IA e Análises) */
 const produtosLead = new ProdutosLead({ armazem: pool ? new ArmazemProdutosLeadPostgres(pool) : new ArmazemProdutosLeadMemoria(), cadastro: armazemCadastro, valor: funis });
 /* ia-completa: o que a IA enxerga e mexe no CRM (pipelines, motivos de perda, produtos, tarefas da equipe, arquivos). */

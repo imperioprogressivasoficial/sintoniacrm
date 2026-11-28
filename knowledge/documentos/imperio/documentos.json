@@ -1,0 +1,12 @@
+{
+  "$comentario": "Documentos que entram sozinhos em Empresa › Documentos desta empresa, uma vez só (tabela sementes_documentos). Se a equipe apagar, não voltam.",
+  "documentos": [
+    {
+      "arquivo": "tabela-liso-infinito.jpg",
+      "nome": "Tabela Liso Infinito",
+      "categoria": "tabela",
+      "descricao": "Tabela de preços para quem já é cliente: Progressiva Essencial R$ 199,90, Progressiva Ultra Liss R$ 269,90 e Transformação Completa R$ 599,90.",
+      "mimetype": "image/jpeg"
+    }
+  ]
+}
