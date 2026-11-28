@@ -437,7 +437,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     return 'clientes';
   }
   /** Pede uma ação sua (o mesmo critério do servidor, src/notificacoes/tipos.ts: pedeAcao). */
-  const pedeAcao = (n) => !n.lida && (n.tipo === 'transferida' || n.tipo === 'falha' || (n.tipo === 'ia_equipe' && Boolean(n.conversaId)));
+  const pedeAcao = (n) => !n.lida && (n.tipo === 'transferida' || n.tipo === 'falha' || (n.tipo === 'ia_equipe' && Boolean(n.conversaId)) || (n.tipo === 'lead_parado' && /para puxar/.test(n.titulo || '') && Date.now() - new Date(n.em).getTime() < 10 * 60_000) /* disputa */);
   const iniciais = (nome) => String(nome || '?').replace(/^\+/, '').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?';
   const CORES_AV = ['#106ebe', '#0a8f7a', '#7c3aed', '#c2410c', '#0369a1', '#be185d', '#4d7c0f'];
   const corDe = (s) => CORES_AV[[...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % CORES_AV.length];
@@ -505,6 +505,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const quando = relativo(n.em);
     if (n.tipo === 'ia_equipe') return cartao({ classe: 'at', ic: IC.ia_equipe, icClasse: 't-ia_equipe', rotulo: 'A IA pediu ajuda', quando, titulo: n.titulo, texto: textoDe(n),
       botoes: [botao('Assumir', () => assumir(n)), botao('Depois', () => marcarLidas([n]), true)] });
+    /* disputa: "Lead novo — 60 s para puxar" */
+    if (n.tipo === 'lead_parado' && /para puxar/.test(n.titulo || '')) return cartao({ classe: 'at', ic: IC.lead_parado, icClasse: 't-transferida', rotulo: 'Lead novo', quando, titulo: n.titulo, texto: textoDe(n),
+      botoes: [botao('Puxar', () => assumir(n)), botao('Depois', () => marcarLidas([n]), true)] });
     if (n.tipo === 'transferida') return cartao({ classe: 'at', ic: IC.transferida, icClasse: 't-transferida', rotulo: 'Para você', quando, titulo: n.titulo, texto: textoDe(n),
       botoes: [botao('Responder', () => tocarItem(n)), botao('Depois', () => marcarLidas([n]), true)] });
     return cartao({ classe: 'urg', ic: IC.falha, icClasse: 't-falha', rotulo: 'Impede o trabalho', quando, titulo: n.titulo, texto: textoDe(n),

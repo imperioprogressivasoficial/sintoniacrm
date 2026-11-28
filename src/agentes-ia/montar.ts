@@ -106,7 +106,7 @@ export function montarAgentesIa(o: OpcoesAgentesIa) {
     executarAgente: (agenteIaId: string, conversa: Conversa, objetivo?: string): Promise<ResultadoAgente> => servico.executarAgente(agenteIaId, conversa, objetivo),
     /** Põe a conversa sob o controle de um agente (modo IA): a Sintonia passa a responder por ele. */
     entregarConversa: (conversaId: string, agenteIaId: string) => controle.devolverParaIa(conversaId, agenteIaId),
-    registrar: (app: FastifyInstance, extra: { tagsDaIa?: () => Promise<string[]> } = {}) =>
+    registrar: (app: FastifyInstance, extra: { tagsDaIa?: () => Promise<string[]>; disputa?: import('./rotas.js').OpcoesRotasAgentesIa['disputa'] } = {}) =>
       registrarAgentesIa(app, {
         repo: o.repo,
         servico,
@@ -115,6 +115,7 @@ export function montarAgentesIa(o: OpcoesAgentesIa) {
         comandos,
         chavesGerais: () => ({ anthropic: Boolean(o.chaveGeral('anthropic')), openai: Boolean(o.chaveGeral('openai')) }),
         tagsDaIa: extra.tagsDaIa,
+        ...(extra.disputa ? { disputa: extra.disputa } : {}),
         sintonia: { mudarModo: (id, modo) => o.sintonia().mudarModo(id, modo) },
       }),
   };

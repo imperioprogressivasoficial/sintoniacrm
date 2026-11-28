@@ -95,6 +95,8 @@ export interface DependenciasServidor {
   /** Tags, aba IA (configuração, treinamento, testar), painel completo e empresa. */
   /** Sino, notificações e push (Web Push). */
   notificacoes?: OpcoesNotificacoes;
+  /** disputa: puxar o lead, trava da IA até agendar ("Entrar mesmo assim") e placar IA × equipe (src/disputa). */
+  disputa?: import('./disputa/disputa.js').Disputa;
   /** Saúde do WhatsApp não oficial: eventos de conexão do webhook, faixa no app e selo em Conexões. */
   whatsappSaude?: SaudeWhatsApp;
   /** Até onde cada pessoa leu cada conversa ("não lida" por atendente). */
@@ -600,6 +602,8 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     const tipoCliente = d.tiposCliente ? ((await d.tiposCliente([conversa]).catch(() => undefined))?.get(id) ?? null) : undefined;
     return responderComEtag(req, reply, {
       conversa: { ...conversa, tags, ...(tipoCliente !== undefined ? { tipoCliente } : {}) },
+      /* disputa: "Puxe em 0:45" ou "IA atendendo até agendar" no topo da conversa */
+      ...(d.disputa ? { disputa: await d.disputa.estadoDe(conversa).catch(() => null) } : {}),
       mensagens,
       sugestao: await d.repo.sugestao(id),
       digitando,
@@ -670,6 +674,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
   app.post('/api/conversas/:id/modo', async (req) => {
     const modo = Modo.parse(req.body).modo;
     const c = await conversaVisivel(req);
+    await d.disputa?.antesDeMudarModo(c, modo, req.usuario); /* disputa: trava da IA e "devolver para a IA" */
     await d.sintonia.mudarModo(c.id, modo);
     return { ok: true };
   });
@@ -694,6 +699,9 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     const { u } = exigeLogin(req);
     const c = await conversaVisivel(req);
     if (!podeAssumir(u, c)) throw proibido('Esta conversa já tem dona. Peça para a gerente transferir para você.');
+    /* disputa: lead esperando = quem chegou primeiro puxa; IA travada até agendar = 409 ia_atendendo */
+    const puxou = d.disputa ? await d.disputa.puxar(c.id, u) : undefined;
+    if (puxou) return resumoDona(puxou);
     return resumoDona(await d.sintonia.definirResponsavel(c.id, { id: u.id, nome: u.nome }, u, 'assumiu'));
   });
 

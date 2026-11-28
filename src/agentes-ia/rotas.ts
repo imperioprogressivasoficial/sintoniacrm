@@ -22,6 +22,8 @@ export interface OpcoesRotasAgentesIa {
   chavesGerais: () => { anthropic: boolean; openai: boolean };
   tagsDaIa?: () => Promise<string[]>;
   sintonia: { mudarModo(id: string, modo: 'ia' | 'copiloto' | 'humano'): Promise<void> };
+  /** disputa: trava da IA até agendar e "devolver para a IA" (src/disputa). */
+  disputa?: { antesDeMudarModo(c: Conversa, modo: 'ia' | 'copiloto' | 'humano', u?: { id: string; nome: string }): Promise<void> };
 }
 
 const proibido = (msg: string) => Object.assign(new Error(msg), { statusCode: 403 });
@@ -97,6 +99,7 @@ export function registrarAgentesIa(app: FastifyInstance, o: OpcoesRotasAgentesIa
   });
   app.post('/api/agentes-ia/conversa/:id/assumir', async (req) => {
     const c = await conversa(req, id(req));
+    await o.disputa?.antesDeMudarModo(c, 'humano', req.usuario); /* disputa */
     await o.sintonia.mudarModo(c.id, 'humano');
     await o.repo.registrarEvento({ tipo: 'transferencia', conversaId: c.id, unidade: c.unidade, em: new Date(), dados: { motivo: 'assumiu_da_ia', porNome: quem(req), porId: req.usuario?.id ?? null, deNome: 'IA', paraNome: quem(req), paraId: req.usuario?.id ?? null } });
     return { ok: true };
@@ -104,6 +107,7 @@ export function registrarAgentesIa(app: FastifyInstance, o: OpcoesRotasAgentesIa
   app.post('/api/agentes-ia/conversa/:id/devolver', async (req) => {
     const c = await conversa(req, id(req));
     const b = z.object({ agenteId: z.string().optional() }).parse(req.body ?? {});
+    await o.disputa?.antesDeMudarModo(c, 'ia', req.usuario); /* disputa */
     const a = await o.controle.devolverParaIa(c.id, b.agenteId);
     return { ok: true, agente: a ? { id: a.id, nome: a.nome, avatar: a.avatar } : null };
   });

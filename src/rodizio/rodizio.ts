@@ -199,6 +199,8 @@ export interface OpcoesRodizio {
   podeResponder?: (u: Usuario) => Promise<boolean>;
   /** A conversa é de demonstração? (nunca distribuída). */
   ehDemo?: (conversaId: string) => Promise<boolean>;
+  /** disputa: com a disputa ligada, lead novo não entra no rodízio (quem puxar primeiro fica com ele). */
+  novosNoRodizio?: () => Promise<boolean>;
   agora?: () => Date;
   log?: (msg: string, extra?: unknown) => void;
 }
@@ -206,7 +208,7 @@ export interface OpcoesRodizio {
 /** Resultado de uma tentativa (para os testes e o log). */
 export type ResultadoRodizio =
   | { feito: true; usuarioId: string; usuarioNome: string }
-  | { feito: false; motivo: 'desligado' | 'tem_dona' | 'ia_atendendo' | 'ninguem_disponivel' | 'nao_existe' | 'demo' };
+  | { feito: false; motivo: 'desligado' | 'tem_dona' | 'ia_atendendo' | 'ninguem_disponivel' | 'nao_existe' | 'demo' | 'disputa' };
 
 export class Rodizio {
   private fila: Promise<unknown> = Promise.resolve();
@@ -294,6 +296,7 @@ export class Rodizio {
     const cfg = await this.config(inicio.unidade);
     if (!cfg.ligado) return { feito: false, motivo: 'desligado' };
     if (this.o.ehDemo && (await this.o.ehDemo(conversaId).catch(() => false))) return { feito: false, motivo: 'demo' };
+    if (origem === 'nova' && this.o.novosNoRodizio && !(await this.o.novosNoRodizio().catch(() => true))) return { feito: false, motivo: 'disputa' };
     const r = await this.o.sintonia().comConversa(conversaId, async (c): Promise<ResultadoRodizio> => {
       if (c.responsavelId) return { feito: false, motivo: 'tem_dona' };
       // A IA atende primeiro: a conversa vai para alguém só quando a IA passar para a equipe.

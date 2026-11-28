@@ -108,6 +108,7 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   '/telas/privacidade.js': { arquivo: 'telas/privacidade.js', tipo: 'text/javascript; charset=utf-8' }, // fluidez2: Ocultar dados dos clientes
   '/telas/acessos.js': { arquivo: 'telas/acessos.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/painel.js': { arquivo: 'telas/painel.js', tipo: 'text/javascript; charset=utf-8' },
+  '/telas/disputa.js': { arquivo: 'telas/disputa.js', tipo: 'text/javascript; charset=utf-8' }, // disputa
   '/telas/ia.js': { arquivo: 'telas/ia.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/jeito-atender.js': { arquivo: 'telas/jeito-atender.js', tipo: 'text/javascript; charset=utf-8' } /* serena-config */,
   '/telas/aprender.js': { arquivo: 'telas/aprender.js', tipo: 'text/javascript; charset=utf-8' }, // ia-aprende

@@ -128,6 +128,19 @@ export interface DependenciasSintonia {
    * Ausente = o padrão (✅ e 💜, até 3 mensagens).
    */
   jeitoAtender?: () => Promise<JeitoAtender>;
+  /** disputa: puxar o lead (IA × equipe), trava da IA até agendar e placar (src/disputa/disputa.ts). */
+  disputa?: DisputaSintonia;
+}
+
+/** disputa: o que a Sintonia pergunta à disputa (src/disputa/disputa.ts implementa). */
+export interface DisputaSintonia {
+  aoMensagemCliente(c: Conversa, info: { nova: boolean; antes: number }, agora: Date): Promise<void>;
+  vezDaIa(c: Conversa, decisao: import('../engine/atendimento.js').Decisao, agora: Date): Promise<'seguir' | 'parar' | 'ia_puxa' | { esperarAte: Date }>;
+  iaPuxar(c: Conversa, agora: Date): Promise<boolean>;
+  travada(c: Conversa, agora?: Date): Promise<boolean>;
+  semPausa(c: Conversa, agora?: Date): Promise<boolean>;
+  interrompeuPeloCelular(c: Conversa, porNome: string): Promise<void>;
+  erroTrava(): Error;
 }
 
 /** ia-completa: espera máxima para juntar mensagens seguidas ou esperar uma mídia baixar. */
@@ -336,6 +349,11 @@ export class Sintonia {
 
       if (msg.deMim) {
         if (!gravou) return false;
+        // disputa: com a IA travada, responder pelo celular conta como "interrompeu a IA".
+        if (this.d.disputa && (await this.d.disputa.travada(conversa, agora).catch(() => false))) {
+          const nome = nomeDoEco || (await this.quemPeloCelular(conversa));
+          await this.gancho('disputa', () => this.d.disputa?.interrompeuPeloCelular(conversa, nome));
+        }
         // A atendente respondeu pelo celular: a IA sai da frente e os follow-ups recomeçam a contar.
         Object.assign(conversa, equipeAtuou(conversa, agora, config.regras), { ultimaMensagemEquipe: msg.em, atualizadaEm: agora });
         await this.d.repo.salvarConversa(conversa);
@@ -386,6 +404,11 @@ export class Sintonia {
       if (criada.nova) await this.evento('conversa_nova', conversa, { origem: 'cliente' });
       await this.gancho('rastreio', () => this.d.rastreio?.aoMensagem(conversa, msg));
       const primeira = !conversa.ultimaMensagemCliente;
+      // disputa: lead novo (ou cliente voltando numa conversa sem dona que esfriou): a equipe tem X s para puxar.
+      if (this.d.disputa) {
+        const antes = Math.max(conversa.ultimaMensagemCliente?.getTime() ?? 0, conversa.ultimaMensagemEquipe?.getTime() ?? 0, conversa.ultimaMensagemIa?.getTime() ?? 0);
+        await this.gancho('disputa', () => this.d.disputa?.aoMensagemCliente(conversa, { nova: criada.nova, antes }, agora));
+      }
       conversa.ultimaMensagemCliente = vistaEm(msg.em, agora, conversa);
       conversa.atualizadaEm = agora;
       await this.moverFunil(conversa, { tipo: 'mensagem_cliente' });
@@ -513,8 +536,12 @@ export class Sintonia {
   async equipeDigitando(conversaId: string, quem?: Pick<Quem, 'id' | 'nome'>): Promise<void> {
     const { regras } = await this.configAgora();
     await this.mutar(conversaId, async (c) => {
-      Object.assign(c, equipeAtuou(c, this.agora(), regras));
-      await this.d.repo.salvarConversa(c);
+      // disputa: digitar não pausa a IA com o lead esperando alguém puxar ou com a IA travada (puxar é o botão).
+      const semPausa = this.d.disputa ? await this.d.disputa.semPausa(c, this.agora()).catch(() => false) : false;
+      if (!semPausa) {
+        Object.assign(c, equipeAtuou(c, this.agora(), regras));
+        await this.d.repo.salvarConversa(c);
+      }
       if (quem) await this.d.repo.registrarDigitando(c.id, { usuarioId: quem.id, nome: quem.nome }, this.agora());
     });
   }
@@ -534,6 +561,8 @@ export class Sintonia {
   }
 
   private async conferirVezEm(c: Conversa, quem: Quem): Promise<void> {
+    // disputa: com a IA dona até agendar, a equipe só entra com "Entrar mesmo assim" (409 ia_atendendo).
+    if (this.d.disputa && (await this.d.disputa.travada(c, this.agora()))) throw this.d.disputa.erroTrava();
     const recusa = bloqueioPorDigitacao(quem, c, await this.quemEstaRespondendo(c.id));
     if (recusa) throw Object.assign(new Error(recusa), { statusCode: 409, codigo: 'outra_pessoa_respondendo' });
   }
@@ -1057,6 +1086,24 @@ export class Sintonia {
 
       if (decisao.acao === 'nada') return;
       if (await this.botConduz(c)) return;
+      // disputa: lead esperando alguém puxar (a IA espera o prazo) ou prazo vencido (a IA puxa e responde).
+      if (this.d.disputa && decisao.acao !== 'aguardar' && (await this.temIa(c))) {
+        const vez = await this.d.disputa.vezDaIa(c, decisao, agora).catch((e) => (this.log('Disputa: falha ao decidir a vez da IA', String(e)), 'seguir' as const));
+        if (vez === 'parar') return;
+        if (typeof vez === 'object') {
+          await this.reavaliarEm(c.id, vez.esperarAte);
+          return;
+        }
+        if (vez === 'ia_puxa') {
+          const puxou = await this.mutar(c.id, (x) => this.d.disputa!.iaPuxar(x, this.agora()));
+          const nova = await this.trava.comTrava(conversaId, () => this.d.repo.buscarConversa(conversaId));
+          if (!nova) return;
+          c = nova;
+          decisao = decidirQuemResponde(c, unidadeDe(c.unidade), this.agora(), regras);
+          if (decisao.acao === 'nada') return;
+          if (!puxou) this.log('Disputa: alguém puxou o lead antes da IA', conversaId);
+        }
+      }
       if (decisao.acao === 'aguardar') {
         await this.reavaliarEm(c.id, decisao.reavaliarEm);
         return;

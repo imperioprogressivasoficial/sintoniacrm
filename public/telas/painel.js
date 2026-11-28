@@ -1458,6 +1458,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       titulo: () => 'Satisfação (NPS)', dica: (c) => CURTO_PERIODO[c.periodo],
       explica: (c) => `Notas que as clientes deram ${NO_PERIODO[c.periodo]} na pesquisa enviada ao finalizar o atendimento. NPS = % de promotores (9–10) − % de detratores (0–6), de −100 a +100. Por atendente: quem atendeu a conversa.`,
       corpo: (ui) => window.SintoniaTelas.nps.corpoPainel(ui, s.nps?.[s.periodo]) },
+    /* disputa: placar IA × equipe (desenho em /telas/disputa.js; só aparece com a disputa ligada) */
+    ...(window.SintoniaDisputa?.blocoPainel ? { disputa: window.SintoniaDisputa.blocoPainel({ CURTO_PERIODO, NO_PERIODO }) } : {}),
   };
   function el2(ui, ...a) { return ui.el(...a); }
   const CATEGORIAS = ['Comercial', 'Atendimento', 'Funil e CRM', 'Marketing', 'Equipe', 'Painel'];
@@ -1469,8 +1471,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   // Layout: ordem (a do celular), coluna no computador, blocos tirados e a métrica de cada bloco.
   // =====================================================================================================
   function padrao(c) {
-    const ids = c.pessoal ? ['heroi', 'cartoes', 'agora'] : ['heroi', 'cartoes', 'meta', 'movs', 'iaeq', 'quem', 'equipe', 'funil', 'comercial'];
-    return ids.filter((id) => BLOCOS[id].pode(c)).map((id) => ({ id, coluna: BLOCOS[id].coluna }));
+    const ids = c.pessoal ? ['heroi', 'cartoes', 'agora'] : ['heroi', 'cartoes', 'meta', 'movs', 'iaeq', 'disputa' /* disputa */, 'quem', 'equipe', 'funil', 'comercial'];
+    return ids.filter((id) => BLOCOS[id] && BLOCOS[id].pode(c)).map((id) => ({ id, coluna: BLOCOS[id].coluna }));
   }
   /** A lista em uso (a guardada, sem blocos que não existem mais), ou o padrão. */
   function blocosAtuais(c) {

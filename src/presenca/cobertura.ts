@@ -97,6 +97,8 @@ export interface OpcoesCobertura {
   finalizadas?: (ids: string[]) => Promise<Map<string, Date>>;
   /** Nome da IA nas notas ("Serena assumiu..."). */
   nomeIa?: () => string;
+  /** disputa: o sinal "IA entra quando a atendente fica indisponível" pode estar desligado. */
+  permitido?: () => Promise<boolean>;
   agora?: () => Date;
   log?: (msg: string, extra?: unknown) => void;
 }
@@ -134,6 +136,7 @@ export class CoberturaIa {
 
   /** A pessoa saiu do ar: a IA assume as conversas abertas dela em "Só eu". */
   async cobrir(u: Usuario): Promise<number> {
+    if (this.o.permitido && !(await this.o.permitido().catch(() => true))) return 0;
     const todas = (await this.o.repo.listarConversas({ empresaId: this.o.empresaId })).filter((c) => c.responsavelId === u.id && c.modo === 'humano' && c.etapa !== 'perdida');
     const fim = this.o.finalizadas ? await this.o.finalizadas(todas.map((c) => c.id)).catch(() => new Map<string, Date>()) : new Map<string, Date>();
     // Finalizada depois da última mensagem da cliente = atendimento encerrado: não precisa de cobertura.

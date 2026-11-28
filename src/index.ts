@@ -163,6 +163,10 @@ import { juizClaude } from './radar/juiz.js';
 import { registrarRadar } from './radar/rotas.js';
 import { ArmazemRodizioMemoria, ArmazemRodizioPostgres, Rodizio } from './rodizio/rodizio.js'; // automacao-vendas
 import { registrarRodizio } from './rodizio/rotas.js'; // automacao-vendas
+import { ArmazemDisputaMemoria, ArmazemDisputaPostgres, Disputa } from './disputa/disputa.js'; // disputa
+import { registrarDisputa } from './disputa/rotas.js'; // disputa
+import { veTudo as veTudoAcesso } from './auth/acesso.js'; // disputa
+import { disponiveis as disponiveisPresenca } from './presenca/presenca.js'; // disputa
 import { registrarResgate } from './resgate/resgate.js';
 import { NomesWhatsapp } from './contatos/nomes-whatsapp.js';
 /* equipe: conversas de equipe (chat interno da empresa, sem WhatsApp) */
@@ -732,7 +736,36 @@ const filaIa = process.env.SINTONIA_FILA_IA === '0' ? undefined : new FilaIa({ p
 const transcricoes = pool ? new TranscricoesPostgres(pool) : new TranscricoesMemoria();
 const transcritor = new TranscritorComReserva(cfg.WHISPER_URL ? new TranscritorLocal(cfg.WHISPER_URL) : null, new TranscritorOpenAI(() => conexoes.get('openaiApiKey')), () => Boolean(conexoes.get('openaiApiKey')));
 const transcricaoLigada = () => Boolean(cfg.WHISPER_URL || conexoes.get('openaiApiKey'));
+/* disputa: puxar o lead (IA × equipe), trava da IA até agendar e placar. Desligada até a gestão ligar. */
+let nomeIaDisputa = 'Serena';
+const lerNomeIaDisputa = () => void empresa.configIa().then((c) => { nomeIaDisputa = c.assinatura.texto || 'Serena'; }).catch(() => undefined);
+lerNomeIaDisputa();
+setInterval(lerNomeIaDisputa, 60_000).unref();
+/** Quem da linha de frente pode puxar esta conversa e está "Disponível para atender". */
+const quemPodePuxar = async (c: import('./domain.js').Conversa) => {
+  const elegiveis = await rodizio.elegiveis(c, { ligado: true, regra: 'rodizio', participantes: [] });
+  const livres = new Set(await disponiveisPresenca(presencas, elegiveis.map((u) => u.id)));
+  return elegiveis.filter((u) => livres.has(u.id));
+};
+const disputa = new Disputa({
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  armazem: pool ? new ArmazemDisputaPostgres(pool) : new ArmazemDisputaMemoria(),
+  repo,
+  sintonia: () => sintonia,
+  alguemDisponivel: async (c) => (await quemPodePuxar(c)).length > 0,
+  avisar: async (c, l, segundos) => {
+    const nome = c.nome?.trim() || `+${c.telefone}`;
+    for (const u of await quemPodePuxar(c)) {
+      await notificador.avisarPessoa(u.id, { tipo: 'lead_parado', titulo: `Lead novo — ${segundos} s para puxar`, texto: `${nome} acabou de chamar. Quem puxar primeiro fica com o atendimento.`, conversaId: c.id, chave: `disputa:${l.id}` }).catch(() => false);
+    }
+  },
+  agendar: (quando, fn) => void setTimeout(fn, Math.max(0, quando.getTime() - Date.now()) + 500).unref(),
+  nomeIa: () => nomeIaDisputa,
+  log,
+});
+observarEventos(repo, (e) => disputa.aoEvento(e));
 const sintonia = new Sintonia({
+  disputa,
   filaIa,
   /* ia-completa: junta mensagens seguidas (só com a fila da IA, que pensa por trás); ouve áudio e vê foto; CRM; custo. */
   juntarMs: filaIa ? Number(process.env.SINTONIA_JUNTAR_MS ?? 3500) : 0, // dono 28/11: responde mais rápido
@@ -792,6 +825,7 @@ const rodizio = new Rodizio({
     return resolverPermissoes(u.papel, perfis[u.papel], extras.ajustes).responder;
   },
   ehDemo: async (id) => (await armazemDemo.conversasDemo(cfg.SINTONIA_EMPRESA_ID)).has(id),
+  novosNoRodizio: () => disputa.rodizioDeNovos() /* disputa */,
   log,
 });
 observarEventos(repo, (e) => rodizio.aoEvento(e));
@@ -812,6 +846,7 @@ const cobertura = new CoberturaIa({
     return resolverPermissoes(u.papel, perfis[u.papel], extras.ajustes).responder;
   },
   finalizadas: (ids) => armazemNps.ultimasFinalizacoes(ids),
+  permitido: () => disputa.coberturaPermitida() /* disputa: sinal "indisponível" */,
   log,
 });
 
@@ -963,6 +998,7 @@ const acoesMensagem = criarAcoesMensagem({
   log,
 });
 const app = criarServidor({
+  disputa /* disputa */,
   acoesMensagem /* menu-mensagem */,
   /* banco-seguranca: auditoria das ações sensíveis, LGPD (exportar/apagar dados de cliente) e CSP (SINTONIA_CSP) */
   protecao: { empresaId: cfg.SINTONIA_EMPRESA_ID, auditoria, ...(pool ? { dadosCliente: new DadosCliente(pool) } : {}), https: cfg.COOKIE_SEGURO === '1', csp: modoCsp() },
@@ -1157,7 +1193,7 @@ chaveSerena.aoMudar(async (m) => {
 
 // Estúdio de agentes de IA (/api/agentes-ia) e "Peça para a IA" (/api/ia/comando).
 // O construtor de bot usa agentesIa.executarAgente(agenteIaId, conversa, objetivo).
-agentesIa.registrar(app, { tagsDaIa: () => tagsDaIa.nomes() });
+agentesIa.registrar(app, { tagsDaIa: () => tagsDaIa.nomes(), disputa /* disputa */ });
 
 // Rotas dos funis e das automações (depois de criarServidor: valem o login e o tratamento de erros de lá).
 registrarFunis(app, { repo, funis, automacoes, origens: (ids) => rastreio.selos(ids), perdas, posVenda });
@@ -1630,6 +1666,16 @@ registrarFollowup(app, { followup, repo });
 registrarNps(app, { nps, repo, automacoes });
 registrarRadar(app, { radar, repo, iaLigada: () => iaLigada });
 registrarRodizio(app, { rodizio }); // automacao-vendas
+/* disputa: config, placar, conversas esperando puxar e "Entrar mesmo assim" */
+registrarDisputa(app, {
+  disputa,
+  repo,
+  semResposta: {
+    ler: async () => (await empresa.configIa()).assumirSemResposta,
+    salvar: async (v, por) => (await empresa.alterarConfigIa({ assumirSemResposta: v }, por)).assumirSemResposta,
+  },
+  equipe: async (u) => (await contas.listarUsuarios(u.empresaId)).filter((p) => p.ativo && (p.papel === 'atendente' || p.papel === 'recepcionista') && (veTudoAcesso(u) || p.unidades.some((x) => u.unidades.includes(x)))).map((p) => ({ id: p.id, nome: p.nome })),
+});
 /* contato-nome: conversas só com o número ganham o nome do perfil do WhatsApp (ao subir, a cada 6 h e no "Sincronizar WhatsApp"). */
 const nomesWhatsapp = new NomesWhatsapp({
   empresaId: cfg.SINTONIA_EMPRESA_ID,

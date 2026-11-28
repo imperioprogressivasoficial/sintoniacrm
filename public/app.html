@@ -1767,6 +1767,11 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
       if (perda) { let corpo = {}; try { corpo = JSON.parse(opcoes.body); } catch {} return api(url, { ...opcoes, body: JSON.stringify({ ...corpo, perda }) }); }
       throw Object.assign(new Error('sem o motivo da perda, o lead ficou onde estava'), { status: r.status, cancelado: true });
     }
+    /* disputa: a IA está atendendo até agendar: "Entrar mesmo assim" pede o motivo (public/telas/disputa.js) e manda de novo */
+    if (r.status === 409 && j.codigo === 'ia_atendendo' && window.SintoniaDisputa && !/\/entrar$/.test(url)) {
+      if (await window.SintoniaDisputa.recusa(j, url)) return api(url, opcoes);
+      throw Object.assign(new Error(j.erro || 'A IA está atendendo esta cliente até agendar.'), { status: r.status, cancelado: true });
+    }
     if (!r.ok) throw Object.assign(new Error(j.erro || 'Algo deu errado'), { status: r.status });
     return j;
   };
@@ -2023,6 +2028,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
           l2, lado)));
       window.SintoniaEtapaConversa?.item?.(c, linha); /* etapa-na-conversa: barra da cor da etapa + nome da etapa na prévia */
       window.SintoniaTipoCliente?.item?.(c, linha); /* tipo-cliente: ícone antes do nome (nova, da casa, fiel, sumida) */
+      window.SintoniaDisputa?.item?.(c, linha); /* disputa: "Puxe 0:45" / "IA até agendar" */
       linhasFz.set(c.id, { ass, el: linha }); desejadas.push(linha);
     }
     for (const id of [...linhasFz.keys()]) if (!vistas.has(id)) linhasFz.delete(id);
@@ -3140,6 +3146,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     window.SintoniaConversaUx?.chip?.(c); /* conversa-ux: foto de quem é responsável no chip */
     window.SintoniaEtapaConversa?.topo?.(c); /* etapa-na-conversa: "Etapa: … ▾" no topo */
     window.SintoniaTipoCliente?.topo?.(c); /* tipo-cliente: ícone antes do nome no topo */
+    window.SintoniaDisputa?.topo?.(d); /* disputa: "Puxe em 0:45" ou "IA atendendo até agendar" */
   }
   async function assumirConversa() {
     try { await post(`/api/conversas/${estado.aberta}/assumir`); toast('A conversa agora é sua.'); estado.assinatura = ''; await atualizar(); return true; }
@@ -3328,6 +3335,8 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
         pode('automacoes') && { nome: 'Follow-up', sub: 'Quem parou de responder e confirmação de agenda', ic: IC.agenda, cor: '#0ea5e9', acao: () => { window.SintoniaTelas?.automacoes?.irAba?.('followup', false); mostrar('automacoes'); } },
         /* nps-posvenda: configuração da pesquisa de satisfação */
         pode('automacoes') && window.SintoniaTelas?.nps && { nome: 'Pesquisa de satisfação', sub: 'Nota de 0 a 10 ao finalizar o atendimento', ic: IC.relatorio, cor: '#d97706', acao: () => window.SintoniaTelas.nps.configurar(window.Sintonia.ui) },
+        /* disputa: puxar o lead, trava da IA até agendar e placar */
+        pode('automacoes') && window.SintoniaTelas?.disputa && { nome: 'Disputa IA × equipe', sub: 'Puxar o lead, trava até agendar e placar', ic: IC.raio, cor: '#106ebe', acao: () => window.SintoniaTelas.disputa.configurar(window.Sintonia.ui) },
         /* atendimento-extra: as mensagens agendadas de toda a equipe. sem-exemplos: saiu "Modelos prontos". */
         { nome: 'Mensagens agendadas', sub: 'O que vai sair sozinho, de toda a equipe', ic: I('<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.5M9.5 3h5M19 6l1.5 1.5"/>'), cor: '#106ebe', acao: () => { window.SintoniaTelas?.agendadas?.verTodas?.(); mostrar('agendadas'); } },
       ] },
@@ -3826,6 +3835,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 <script src="/telas/instalar.js" defer></script>
 <script src="/telas/alertas.js" defer></script>
 <script src="/telas/espera-selo.js" defer></script>
+<script src="/telas/disputa.js" defer></script><!-- disputa: "Puxe em 0:45", "IA atendendo até agendar", Entrar mesmo assim e placar -->
 <script src="/telas/resgatar.js" defer></script>
 <script src="/telas/barra-some.js" defer></script><!-- barra-some: barra de baixo do celular some ao rolar -->
 <script src="/telas/abas-deslizar.js" defer></script><!-- abas-deslizar: arrastar para o lado troca de aba (celular) -->
