@@ -61,7 +61,7 @@
   /* ---------- lista: selo "Sem unidade" ---------- */
   function item(c, linha) {
     linha.querySelector('.unc-selo')?.remove();
-    if (c.unidade || !varias()) return;
+    return; /* dono 29/11: não mostrar "Sem unidade" na lista */
     const pv = linha.querySelector('.l2 .previa'); if (!pv) return;
     const s = h('span', 'unc-selo'); s.insertAdjacentHTML('beforeend', PINO); s.append(document.createTextNode('Sem unidade'));
     s.title = 'A cliente ainda não escolheu a unidade: todas as unidades veem esta conversa.';
@@ -95,7 +95,7 @@
     const antes = quem?.querySelector('.enc-sel') || document.getElementById('c-nome');
     if (chave && ja && ja.dataset.chave === chave && ja.previousElementSibling === antes) return; /* nada mudou: não perde o foco */
     ja?.remove();
-    if (!chave || !quem) return;
+    return; /* dono 29/11: não mostrar a unidade ("Sem unidade ▾") no topo da conversa; a troca fica na ficha */
     const s = h('button', 'unc-sel' + (c.unidade ? '' : ' sem')); s.type = 'button'; s.dataset.chave = chave;
     const pino = h('span', 'unc-pino'); pino.innerHTML = PINO;
     s.append(pino, h('b', '', nome(c.unidade))); s.insertAdjacentHTML('beforeend', SETA);

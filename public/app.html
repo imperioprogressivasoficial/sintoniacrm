@@ -2145,8 +2145,8 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     const corEt = (id) => window.SintoniaEtapaConversa?.corEtapa?.(id) || '#94a3b8';
     partes.push(grupo('etapa', 'Etapa do CRM', ...ETAPAS.map(([id, nome]) => linha(nome, estado.etapasFiltro.has(id), () => { estado.etapasFiltro.has(id) ? estado.etapasFiltro.delete(id) : estado.etapasFiltro.add(id); }, { extra: ponto(corEt(id)), n: conta((c) => c.etapa === id) }))));
     /* unidade-cliente: "Sem unidade" (conversa que a cliente ainda não escolheu a unidade) vem primeiro */
-    const unidades = [...new Set(estado.conversas.map(chaveUnidade))].sort((a, b) => (a === 'sem_unidade' ? -1 : b === 'sem_unidade' ? 1 : UNIDADES.findIndex((u) => u.id === a) - UNIDADES.findIndex((u) => u.id === b))); /* unidades: na ordem do cadastro */
-    if (unidades.length > 1 || unidades[0] === 'sem_unidade') partes.push(grupo('unidade', 'Unidade', linha('Todas', !estado.unidadeFiltro, () => { estado.unidadeFiltro = ''; }, { unica: true, n: base.length }),
+    const unidades = [...new Set(estado.conversas.map(chaveUnidade))].filter((u) => u !== 'sem_unidade').sort((a, b) => (a === 'sem_unidade' ? -1 : b === 'sem_unidade' ? 1 : UNIDADES.findIndex((u) => u.id === a) - UNIDADES.findIndex((u) => u.id === b))); /* unidades: na ordem do cadastro */
+    if (unidades.length > 1) partes.push(grupo('unidade', 'Unidade', linha('Todas', !estado.unidadeFiltro, () => { estado.unidadeFiltro = ''; }, { unica: true, n: base.length }),
       ...unidades.map((u) => linha(u === 'sem_unidade' ? 'Sem unidade' : (UNIDADE[u] || u), estado.unidadeFiltro === u, () => { estado.unidadeFiltro = estado.unidadeFiltro === u ? '' : u; }, { unica: true, n: conta((c) => chaveUnidade(c) === u) }))));
     if (estado.tags.length) partes.push(grupo('etiqueta', 'Etiqueta',
       ...estado.tags.map((t) => linha(t.nome, estado.tagFiltro === t.id, () => { estado.tagFiltro = estado.tagFiltro === t.id ? null : t.id; }, { unica: true, extra: ponto(t.cor), n: conta((c) => (c.tags || []).some((x) => x.id === t.id)) }))));
