@@ -26,12 +26,21 @@ interface LinhaConversa {
   responsavel_nome: string | null;
   arquivada_em: Date | null;
   arquivada_motivo: string | null;
+  canais: Array<{ canalId: string; endereco: string; ultimaCliente?: string; origem?: string }> | null;
+  responder_por: { canalId: string; endereco: string } | null;
+  juntada_em: string | null;
+  sugestao_juntar: { conversaId: string; nome?: string; telefone: string; em: string; recusadaEm?: string } | null;
   criada_em: Date;
   atualizada_em: Date;
 }
 
 const ou = <T>(v: T | null): T | undefined => (v === null ? undefined : v);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** conversa-unica: a sugestão de juntar gravada em JSON (datas em texto). */
+function sugestaoDa(j: NonNullable<LinhaConversa['sugestao_juntar']>): NonNullable<Conversa['sugestaoJuntar']> {
+  return { conversaId: j.conversaId, telefone: j.telefone, em: new Date(j.em), ...(j.nome ? { nome: j.nome } : {}), ...(j.recusadaEm ? { recusadaEm: new Date(j.recusadaEm) } : {}) };
+}
 
 function paraConversa(l: LinhaConversa): Conversa {
   return {
@@ -53,13 +62,19 @@ function paraConversa(l: LinhaConversa): Conversa {
     responsavelId: ou(l.responsavel_id),
     responsavelNome: ou(l.responsavel_nome),
     ...(l.arquivada_em ? { arquivadaEm: l.arquivada_em, arquivadaMotivo: l.arquivada_motivo ?? undefined } : {}),
+    /* conversa-unica */
+    ...(l.canais?.length ? { canais: l.canais.map((k) => ({ canalId: k.canalId, endereco: k.endereco, ...(k.ultimaCliente ? { ultimaCliente: new Date(k.ultimaCliente) } : {}), ...(k.origem ? { origem: k.origem } : {}) })) } : {}),
+    ...(l.responder_por ? { responderPor: l.responder_por } : {}),
+    ...(l.juntada_em ? { juntadaEm: l.juntada_em } : {}),
+    ...(l.sugestao_juntar ? { sugestaoJuntar: sugestaoDa(l.sugestao_juntar) } : {}),
     criadaEm: l.criada_em,
     atualizadaEm: l.atualizada_em,
   };
 }
 
 const COLUNAS_CONVERSA = `id, empresa_id, unidade, canal_id, telefone, nome, modo, etapa, trinks_cliente_id, pausa_ia_ate,
-  ultima_mensagem_cliente, ultima_mensagem_equipe, ultima_mensagem_ia, etiquetas, resumo, responsavel_id, responsavel_nome, arquivada_em, arquivada_motivo, criada_em, atualizada_em`;
+  ultima_mensagem_cliente, ultima_mensagem_equipe, ultima_mensagem_ia, etiquetas, resumo, responsavel_id, responsavel_nome, arquivada_em, arquivada_motivo,
+  canais, responder_por, juntada_em, sugestao_juntar, criada_em, atualizada_em`;
 
 /** Mensagem com os dados da mídia (sem o arquivo). */
 interface LinhaMensagem {
@@ -81,14 +96,15 @@ interface LinhaMensagem {
   md_largura: number | null;
   md_altura: number | null;
   entrega: Mensagem['entrega'] | null;
+  canal_id: string | null;
 }
 
-const COLUNAS_MENSAGEM = `m.id, m.conversa_id, m.autor, m.autor_nome, m.texto, m.id_externo, m.em, m.entrega,
+const COLUNAS_MENSAGEM = `m.id, m.conversa_id, m.autor, m.autor_nome, m.texto, m.id_externo, m.em, m.entrega, m.canal_id,
   md.tipo as md_tipo, md.mimetype as md_mimetype, md.nome_arquivo as md_nome_arquivo, md.duracao_seg as md_duracao_seg,
   md.legenda as md_legenda, md.tamanho as md_tamanho, md.voz as md_voz, md.situacao as md_situacao,
   md.largura as md_largura, md.altura as md_altura`; /* velocidade: a miniatura não vem aqui (só em miniaturas()) */
 
-function anexoDa(l: Omit<LinhaMensagem, 'id' | 'conversa_id' | 'autor' | 'autor_nome' | 'texto' | 'id_externo' | 'em' | 'entrega'>): Anexo | undefined {
+function anexoDa(l: Omit<LinhaMensagem, 'id' | 'conversa_id' | 'autor' | 'autor_nome' | 'texto' | 'id_externo' | 'em' | 'entrega' | 'canal_id'>): Anexo | undefined {
   if (!l.md_tipo || !l.md_situacao) return undefined;
   const a: Anexo = { tipo: l.md_tipo, situacao: l.md_situacao };
   if (l.md_mimetype) a.mimetype = l.md_mimetype;
@@ -114,6 +130,7 @@ function paraMensagem(r: LinhaMensagem): Mensagem {
   const anexo = anexoDa(r);
   if (anexo) m.anexo = anexo;
   if (r.entrega) m.entrega = r.entrega;
+  if (r.canal_id) m.canalId = r.canal_id; /* conversa-unica */
   return m;
 }
 
@@ -142,7 +159,10 @@ export class RepositorioPostgres implements Repositorio {
        values ($1, $2, $3, $4, $5, $6, $7, $7)
        on conflict (empresa_id, unidade, telefone)
          -- trocar-numero: mensagem nova tira a conversa do arquivo da empresa.
-         do update set nome = coalesce(sintonia.conversas.nome, excluded.nome), arquivada_em = null, arquivada_motivo = null
+         -- conversa-unica: a conversa juntada em outra continua escondida (serve só de ponte para a principal).
+         do update set nome = coalesce(sintonia.conversas.nome, excluded.nome),
+                       arquivada_em = case when sintonia.conversas.juntada_em is null then null else sintonia.conversas.arquivada_em end,
+                       arquivada_motivo = case when sintonia.conversas.juntada_em is null then null else sintonia.conversas.arquivada_motivo end
        returning ${COLUNAS_CONVERSA}, (xmax = 0) as nova`,
       [randomUUID(), d.empresaId, d.unidade, d.canalId, d.telefone, d.nome ?? null, d.agora],
     );
@@ -163,7 +183,7 @@ export class RepositorioPostgres implements Repositorio {
     if (!validos.length) return 0;
     const r = await this.pool.query(
       `update sintonia.conversas set arquivada_em = $3, arquivada_motivo = case when $3::timestamptz is null then null else $4 end
-        where empresa_id = $1 and id = any($2::uuid[]) and (arquivada_em is null) = ($3::timestamptz is not null)`,
+        where empresa_id = $1 and id = any($2::uuid[]) and (arquivada_em is null) = ($3::timestamptz is not null) and juntada_em is null`,
       [empresaId, validos, em, motivo ?? 'numero_antigo'],
     );
     return r.rowCount ?? 0;
@@ -186,7 +206,8 @@ export class RepositorioPostgres implements Repositorio {
          nome = $2, modo = $3, etapa = $4, trinks_cliente_id = $5, pausa_ia_ate = $6,
          ultima_mensagem_cliente = $7, ultima_mensagem_equipe = $8, ultima_mensagem_ia = $9,
          etiquetas = $10, resumo = $11, atualizada_em = $12, canal_id = $13,
-         responsavel_id = $14, responsavel_nome = $15
+         responsavel_id = $14, responsavel_nome = $15,
+         canais = $16, responder_por = $17, sugestao_juntar = $18
        where id = $1`,
       [
         c.id,
@@ -204,8 +225,24 @@ export class RepositorioPostgres implements Repositorio {
         c.canalId,
         c.responsavelId ?? null,
         c.responsavelNome ?? null,
+        /* conversa-unica */
+        c.canais?.length ? JSON.stringify(c.canais) : null,
+        c.responderPor ? JSON.stringify(c.responderPor) : null,
+        c.sugestaoJuntar ? JSON.stringify(c.sugestaoJuntar) : null,
       ],
     );
+  }
+
+  async conversasDoTelefone(empresaId: string, telefone: string) {
+    // conversa-unica: o mesmo número em qualquer formato (índice conversas_telefone_chave, 631) ou o identificador social.
+    const { rows } = await this.pool.query<LinhaConversa>(
+      `select ${COLUNAS_CONVERSA} from sintonia.conversas
+        where empresa_id = $1
+          and (telefone = $2 or ($2 ~ '^[0-9]+$' and telefone_chave = sintonia.telefone_chave($2)))
+        order by atualizada_em desc, id desc limit 20`,
+      [empresaId, telefone],
+    );
+    return rows.map(paraConversa);
   }
 
   async listarConversas(f: FiltroConversas = {}) {
@@ -248,6 +285,7 @@ export class RepositorioPostgres implements Repositorio {
                or c.id in (select m.conversa_id from sintonia.mensagens m where m.texto ilike $6))
           and ($8::uuid is null or exists (select 1 from sintonia.conversa_tags ct where ct.conversa_id = c.id and ct.tag_id = $8))
           and (c.arquivada_em is not null) = $11::boolean
+          and c.juntada_em is null
         order by c.atualizada_em desc, c.id desc
         limit $9`,
       // banco-seguranca: com uma unidade só, o "= $10" deixa o Postgres 16 usar o índice conversas_unidade_recentes (631).
@@ -293,10 +331,11 @@ export class RepositorioPostgres implements Repositorio {
     return rows.map(paraMensagem);
   }
 
-  async adicionarMensagem(m: Omit<Mensagem, 'id'> & { id?: string; refMidia?: string; proximaMidia?: Date }) {
-    const valores = [m.id ?? randomUUID(), m.conversaId, m.autor, m.autorNome ?? null, m.texto, m.idExterno || null, m.em];
-    const inserir = `insert into sintonia.mensagens (id, conversa_id, autor, autor_nome, texto, id_externo, em)
-       values ($1, $2, $3, $4, $5, $6, $7)
+  async adicionarMensagem(m: Omit<Mensagem, 'id'> & { id?: string; refMidia?: string; proximaMidia?: Date; origemConversa?: string }) {
+    const valores = [m.id ?? randomUUID(), m.conversaId, m.autor, m.autorNome ?? null, m.texto, m.idExterno || null, m.em, m.canalId ?? null, m.origemConversa ?? null];
+    // conversa-unica: sem canal informado, vale o canal da conversa agora (por onde a resposta saiu).
+    const inserir = `insert into sintonia.mensagens (id, conversa_id, autor, autor_nome, texto, id_externo, em, canal_id, origem_conversa)
+       values ($1, $2, $3, $4, $5, $6, $7, coalesce($8::text, (select canal_id from sintonia.conversas where id = $2)), $9::uuid)
        on conflict (id_externo) do nothing`;
     if (!m.anexo) {
       const r = await this.pool.query(inserir, valores);
@@ -307,7 +346,7 @@ export class RepositorioPostgres implements Repositorio {
     const r = await this.pool.query(
       `with nova as (${inserir} returning id)
        insert into sintonia.midias (mensagem_id, tipo, mimetype, nome_arquivo, duracao_seg, legenda, tamanho, voz, situacao, ref_canal, proxima_tentativa, miniatura, largura, altura)
-       select id, $8, $9, $10, $11, $12, $13, $14, $15, $16, coalesce($17::timestamptz, '-infinity'), $18, $19, $20 from nova`,
+       select id, $10, $11, $12, $13, $14, $15, $16, $17, $18, coalesce($19::timestamptz, '-infinity'), $20, $21, $22 from nova`,
       [...valores, a.tipo, a.mimetype ?? null, a.nomeArquivo ?? null, a.duracaoSeg ?? null, a.legenda ?? null, a.tamanho ?? null, a.voz ?? false, a.situacao, m.refMidia ?? null, m.proximaMidia ?? null,
         a.miniatura ?? null, a.largura ?? null, a.altura ?? null],
     );

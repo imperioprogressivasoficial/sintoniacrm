@@ -94,3 +94,10 @@ Esperando o dono:
 - Firewall e backup fora do servidor (docs/SEGURANCA-SERVIDOR.md) — precisa do ok.
 - Chave nova do Claude, Trinks e Asaas em Conexões; conta/token da Meta Ads para o gasto na Central de criativos.
 - Testar no real: áudio no iPhone, grupos do WhatsApp, resgatar mensagens.
+
+## FEITO (29/11, branch claude/conversa-unica, aguardando publicação): conversa única
+"Mesmo usando outro chip, a conversa continua no MESMO chat": a cliente que escreve por outro número da empresa (outra
+unidade, Evolution ou API oficial) cai na conversa que já existe, com a linha "A cliente passou a falar pelo número…";
+Instagram/Messenger ligam à pessoa por "Juntar conversas" (ficha) ou pela sugestão quando ela escreve o telefone
+(nunca junta sozinho); "Separar" desfaz; "Responder por" no campo de mensagem (janela de 24 h por canal); a IA responde
+pelo canal em que ela escreveu por último. Configurável em Mais › Conversa única (src/conversa-unica, migração 791).

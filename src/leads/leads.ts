@@ -628,22 +628,7 @@ export class Leads {
             const atual = (await this.o.repo.buscarConversa(destino.id))!;
             const sec = await this.o.repo.buscarConversa(c.id);
             if (!sec) return;
-            const max = (a?: Date, b2?: Date) => (a && b2 ? (a > b2 ? a : b2) : (a ?? b2));
-            const novo: Conversa = {
-              ...atual,
-              nome: atual.nome ?? sec.nome,
-              etapa: RANK_ETAPA[sec.etapa] > RANK_ETAPA[atual.etapa] ? sec.etapa : atual.etapa,
-              trinksClienteId: atual.trinksClienteId ?? sec.trinksClienteId,
-              responsavelId: atual.responsavelId ?? sec.responsavelId,
-              responsavelNome: atual.responsavelId ? atual.responsavelNome : sec.responsavelNome,
-              ultimaMensagemCliente: max(atual.ultimaMensagemCliente, sec.ultimaMensagemCliente),
-              ultimaMensagemEquipe: max(atual.ultimaMensagemEquipe, sec.ultimaMensagemEquipe),
-              ultimaMensagemIa: max(atual.ultimaMensagemIa, sec.ultimaMensagemIa),
-              etiquetas: [...new Set([...atual.etiquetas, ...sec.etiquetas])],
-              resumo: atual.resumo ?? sec.resumo,
-              atualizadaEm: max(atual.atualizadaEm, sec.atualizadaEm)!,
-              criadaEm: sec.criadaEm < atual.criadaEm ? sec.criadaEm : atual.criadaEm,
-            };
+            const novo = camposJuntos(atual, sec);
             await this.o.armazem.unirConversas(sec.id, atual.id);
             await this.o.repo.salvarConversa(novo);
             await this.o.funis?.garantirNoSistema(novo).catch(() => {});
@@ -689,3 +674,26 @@ export class Leads {
 }
 
 export { chavePar };
+
+/**
+ * Campos da conversa principal depois de juntar outra nela (mesclar duplicatas e conversa-unica): fica a etapa mais
+ * avançada, a dona (a da principal, senão a da outra), o nome, o Trinks, as etiquetas e as datas mais recentes.
+ */
+export function camposJuntos(atual: Conversa, sec: Conversa): Conversa {
+  const max = (a?: Date, b2?: Date) => (a && b2 ? (a > b2 ? a : b2) : (a ?? b2));
+  return {
+    ...atual,
+    nome: atual.nome ?? sec.nome,
+    etapa: RANK_ETAPA[sec.etapa] > RANK_ETAPA[atual.etapa] ? sec.etapa : atual.etapa,
+    trinksClienteId: atual.trinksClienteId ?? sec.trinksClienteId,
+    responsavelId: atual.responsavelId ?? sec.responsavelId,
+    responsavelNome: atual.responsavelId ? atual.responsavelNome : sec.responsavelNome,
+    ultimaMensagemCliente: max(atual.ultimaMensagemCliente, sec.ultimaMensagemCliente),
+    ultimaMensagemEquipe: max(atual.ultimaMensagemEquipe, sec.ultimaMensagemEquipe),
+    ultimaMensagemIa: max(atual.ultimaMensagemIa, sec.ultimaMensagemIa),
+    etiquetas: [...new Set([...atual.etiquetas, ...sec.etiquetas])],
+    resumo: atual.resumo ?? sec.resumo,
+    atualizadaEm: max(atual.atualizadaEm, sec.atualizadaEm)!,
+    criadaEm: sec.criadaEm < atual.criadaEm ? sec.criadaEm : atual.criadaEm,
+  };
+}

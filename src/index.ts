@@ -177,6 +177,8 @@ import { ArmazemRodizioMemoria, ArmazemRodizioPostgres, Rodizio } from './rodizi
 import { registrarRodizio } from './rodizio/rotas.js'; // automacao-vendas
 import { ArmazemDisputaMemoria, ArmazemDisputaPostgres, Disputa } from './disputa/disputa.js'; // disputa
 import { registrarDisputa } from './disputa/rotas.js'; // disputa
+import { ArmazemConversaUnicaMemoria, ArmazemConversaUnicaPostgres, ConversaUnica } from './conversa-unica/conversa-unica.js'; // conversa-unica
+import { registrarConversaUnica } from './conversa-unica/rotas.js'; // conversa-unica
 import { veTudo as veTudoAcesso } from './auth/acesso.js'; // disputa
 import { disponiveis as disponiveisPresenca } from './presenca/presenca.js'; // disputa
 import { registrarResgate } from './resgate/resgate.js';
@@ -814,7 +816,29 @@ const apiOficial = new ApiOficial({
 });
 setInterval(() => void apiOficial.tick().catch((e) => log('Falha ao atualizar os modelos do WhatsApp oficial', String(e))), 5 * 60_000).unref();
 
+/* conversa-unica: a mesma cliente numa conversa só (outro chip, outra unidade, Instagram/Messenger), junção e "Responder por" */
+const conversaUnica = new ConversaUnica({
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  repo,
+  armazem: pool ? new ArmazemConversaUnicaPostgres(pool) : new ArmazemConversaUnicaMemoria(repo as RepositorioMemoria),
+  tags: armazemTags,
+  funis: { garantirNoSistema: (c) => funis.garantirNoSistema(c) },
+  nomeUnidade: (id) => unidadeDe(id, cfg.SINTONIA_EMPRESA_ID).nome,
+  // "(71) 99999-8888" do número da loja (o mesmo do filtro de origem); no Instagram, o @ da cliente.
+  descreverCanal: async (p) => {
+    if (p.tipo === 'instagram' || p.tipo === 'messenger') {
+      const n = numeros.find((x) => x.canalId === p.canalId);
+      const perfil = n?.canal.perfil ? await n.canal.perfil(p.canalId, p.endereco).catch(() => undefined) : undefined;
+      if (p.tipo === 'instagram') return perfil?.usuario ? `@${perfil.usuario}` : perfil?.nome;
+      return perfil?.nome;
+    }
+    return (await canaisOrigem.listar().catch(() => [])).find((x) => x.canalId === p.canalId)?.descricao;
+  },
+  log,
+});
+
 const sintonia = new Sintonia({
+  conversaUnica: { config: () => conversaUnica.config(), descreverCanal: (p) => conversaUnica.descrever(p) } /* conversa-unica */,
   modelosOficiais: { resolver: (p) => apiOficial.resolver(p), registrarEnvio: (p) => apiOficial.registrarEnvio(p) } /* api-oficial */,
   disputa,
   filaIa,
@@ -859,6 +883,7 @@ const sintonia = new Sintonia({
 });
 
 aoTrocarChaveIa = () => sintonia.liberarIa();
+conversaUnica.ligar(sintonia); /* conversa-unica */
 
 /* automacao-vendas: rodízio automático de leads entre quem está "Disponível para atender", por unidade. */
 const acessosRodizio = acessosPara(contas);
@@ -1765,6 +1790,7 @@ registrarApiOficial(app, { api: apiOficial }); /* api-oficial */
 registrarNps(app, { nps, repo, automacoes });
 registrarRadar(app, { radar, repo, iaLigada: () => iaLigada });
 registrarRodizio(app, { rodizio }); // automacao-vendas
+registrarConversaUnica(app, { conversaUnica, repo }); /* conversa-unica: Mais › Conversa única, Responder por, Juntar e Separar */
 /* disputa: config, placar, conversas esperando puxar e "Entrar mesmo assim" */
 registrarDisputa(app, {
   disputa,

@@ -619,7 +619,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
       digitando,
       permissoes,
       // API oficial: até quando dá para escrever livremente (depois, só modelo aprovado).
-      janela: d.sintonia.janelaDa(conversa),
+      janela: d.sintonia.janelaDaResposta(conversa) /* conversa-unica: a do canal do "Responder por" */,
       /* menu-mensagem */
       ...(d.acoesMensagem ? { acoes: await d.acoesMensagem.daConversa(conversa, u).catch((e) => (log('Falha ao ler ações das mensagens', String(e)), null)) } : {}),
     });
@@ -665,7 +665,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
   });
   app.get('/api/conversas/:id/modelos', async (req) => {
     const c = await conversaVisivel(req);
-    return { janela: d.sintonia.janelaDa(c), modelos: await d.sintonia.modelosDa(c.id) };
+    return { janela: d.sintonia.janelaDaResposta(c), modelos: await d.sintonia.modelosDa(c.id) };
   });
   app.post('/api/conversas/:id/modelo', async (req) => {
     const b = ModeloCorpo.parse(req.body);

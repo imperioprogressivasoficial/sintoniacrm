@@ -2322,6 +2322,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
      você, a responsável da conversa ou alguém da equipe já carregada). Sem foto, ficam as iniciais. */
   function avisoSistema(texto, c) {
     let t = String(texto || ''); const daIa = t.startsWith('🤖');
+    { const cu = window.SintoniaConversaUnica?.aviso?.(t, c); if (cu) return cu; } /* conversa-unica: "A cliente passou a falar pelo…" */
     if (!daIa) return el('div', { class: 'sistema', text: t });
     t = t.replace(/^🤖\s*/, '');
     const primeiro = (t.match(/^([^\s:]+)/) || [])[1] || '';
@@ -2363,6 +2364,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
       if (m.anexo) montarBalaoMidia(bal, m, c); else bal.append(document.createTextNode(m.texto));
       const meta = el('span', { class: 'meta', text: hm(m.em) }); if (lado === 'env') { if (window.SintoniaVistos) meta.append(window.SintoniaVistos.el(m)); else meta.insertAdjacentHTML('beforeend', CHECK); } /* vistos */
       (bal.querySelector(':scope > .legenda') || bal).append(meta);
+      window.SintoniaConversaUnica?.selo?.(bal, m, mensagens); /* conversa-unica: selinho do canal */
       window.SintoniaMenuMensagem?.decorar?.(bal, m); /* menu-mensagem: reações, citação, apagada, editada, favorita */
       caixa.append(bal); anterior = quem;
     }
@@ -2376,6 +2378,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     caixa.dataset.conversa = c.id;
     const mostrarSug = Boolean(sugestao) && c.modo !== 'humano' && fantasma === undefined; /* balao-fantasma */
     $('sugestao').hidden = !mostrarSug; if (mostrarSug) $('sugestao-txt').textContent = sugestao;
+    window.SintoniaConversaUnica?.conversa?.(estado.detalhe); /* conversa-unica: Responder por e "Juntar com…?" */
     desenharFicha(c);
   }
   function desenharFicha(c) {
@@ -2389,6 +2392,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     $('f-resumo-bloco').hidden = !c.resumo; $('f-resumo').textContent = c.resumo || '';
     $('f-etiquetas-bloco').hidden = !(c.tags || []).length; $('f-etiquetas').replaceChildren(...(c.tags || []).map(pilulaTag));
     window.SintoniaTipoCliente?.ficha?.(c); /* tipo-cliente: "Tipo de cliente: ✦ Cliente nova" */
+    if (!$('ficha').hidden) window.SintoniaConversaUnica?.ficha?.(c); /* conversa-unica: canais, Juntar e Separar */
   }
   /** Link de ligação pelo WhatsApp. O WhatsApp não tem um link oficial que já comece a chamada:
    * wa.me/<número> abre a conversa da cliente (app no celular, WhatsApp Web ou Desktop no computador) e a ligação sai pelo botão do telefone de lá. */
@@ -2460,6 +2464,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   async function carregarContato() {
     const c = estado.detalhe?.conversa; if (!c) return;
     desenharFavorito(c);
+    window.SintoniaConversaUnica?.ficha?.(c); /* conversa-unica */
     $('f-erro').textContent = ''; $('f-salvo').textContent = '';
     $('f-ligar').href = linkLigacao(c.telefone);
     carregarRelatorio(c);
@@ -3398,6 +3403,8 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
         ...[['geral', 'Visão geral'], ['dados', 'Dados da empresa'], ['unidades', 'Unidades'], ['produtos', 'Produtos e serviços'], ['precos', 'Tabelas de preço'], ['documentos', 'Documentos']].map(([a, nome]) => ({ nome, ic: IC.empresa, cor: '#475569', acao: () => { window.SintoniaTelas?.empresa?.irAba?.(a); mostrar('empresa'); } })),
         gestor && { nome: 'Equipe e acessos', ic: IC.equipe, cor: '#334155', acao: () => mostrar('acessos') },
         adm && { nome: 'Conexões', sub: 'WhatsApp, Instagram e agenda' /* sem-pagamento */, ic: IC.link, cor: '#25d366', acao: () => { location.href = '/conexoes'; } },
+        /* conversa-unica: outro chip, outra unidade e Instagram numa conversa só */
+        gestor && window.SintoniaTelas?.conversaUnica && { nome: 'Conversa única', sub: 'Outro chip, outra unidade ou Instagram: uma conversa só', ic: IC.link, cor: '#106ebe', acao: () => window.SintoniaTelas.conversaUnica.configurar() },
         /* integracoes: chaves de API, webhooks, MCP e documentação */
         adm && { nome: 'Integrações e API', sub: 'Chaves de API, webhooks e MCP', ic: I('<path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/>'), cor: '#0d2240', acao: () => mostrar('integracoes') },
         adm && { nome: 'Dados de demonstração', ic: IC.campos, cor: '#94a3b8', acao: abrirDemo },
@@ -3875,6 +3882,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 <script src="/telas/instalar.js" defer></script>
 <script src="/telas/alertas.js" defer></script>
 <script src="/telas/espera-selo.js" defer></script>
+<script src="/telas/conversa-unica.js" defer></script><!-- conversa-unica: Responder por, Juntar/Separar, "passou a falar pelo…" -->
 <script src="/telas/disputa.js" defer></script><!-- disputa: "Puxe em 0:45", "IA atendendo até agendar", Entrar mesmo assim e placar -->
 <script src="/telas/resgatar.js" defer></script>
 <script src="/telas/barra-some.js" defer></script><!-- barra-some: barra de baixo do celular some ao rolar -->
