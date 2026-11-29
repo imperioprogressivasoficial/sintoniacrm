@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-29 13:42 UTC (na Bahia -3h)
-commit: c1656ef
-pacote sha256: bdad79fc27c29db56129a23ff0262543bc12bfff86f5a4f9fd9e87fb45a57631
+data: 2026-11-29 13:52 UTC (na Bahia -3h)
+commit: 89ca053
+pacote sha256: 329e289e44c833c40233e55e8adbff57a9550450c6d83057a0166e16f7e01817
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-c1656ef.b64); pode apagar depois.
-observação: em cima do b90557c. Entra: aba Comentários (792), desligada até a gestão ligar.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-89ca053.b64); pode apagar depois.
+observação: em cima do c1656ef. Entra: logos oficiais em tudo (public/telas/logos.js).
