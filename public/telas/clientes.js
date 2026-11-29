@@ -10,7 +10,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
 (() => {
   const POR_PAGINA = 50;
   const PERIODOS = [['', 'Qualquer data'], ['1', 'Chegou hoje'], ['7', 'Últimos 7 dias'], ['30', 'Últimos 30 dias'], ['90', 'Últimos 90 dias']];
-  const ORIGENS = { instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp', google_ads: 'Google', indicacao: 'Indicação', estabelecimento: 'Estabelecimento', desconhecido: 'Sem origem' };
+  /* origens-canais: mesmos nomes do filtro de Conversas */
+  const ORIGENS = { meta_ads: 'Anúncio (Meta)', instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp (Não oficial)', whatsapp_oficial: 'WhatsApp (API oficial)', google_ads: 'Google Ads', indicacao: 'Indicação', estabelecimento: 'Estabelecimento', organico: 'Orgânico', outro: 'Outro', desconhecido: 'Sem origem' };
   const CHAVE = 'sintonia.clientes.filtro';
   const ler = () => { try { return JSON.parse(localStorage.getItem(CHAVE) || '{}'); } catch { return {}; } };
   const s = { caixa: null, ui: null, aba: 'clientes', busca: '', pagina: 0, origem: '', tag: '', etapa: '', unidade: '', periodo: '', selecao: new Set(), modoSel: false, empresas: null, empBusca: '', empAberta: null, ...ler() };

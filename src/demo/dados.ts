@@ -77,13 +77,13 @@ export const DURACAO: Record<Servico, string> = {
   hidratacao: 'Leva 1 hora e o brilho dura umas 2 semanas.',
 };
 
-export type Origem = 'Instagram' | 'Indicação' | 'Google' | 'Passou na loja' | 'Tráfego pago';
+export type Origem = 'Instagram' | 'Indicação' | 'Google' | 'Estabelecimento' | 'Tráfego pago';
 export const ORIGENS: Array<[Origem, number]> = [
   ['Instagram', 34],
   ['Tráfego pago', 24],
   ['Indicação', 22],
   ['Google', 12],
-  ['Passou na loja', 8],
+  ['Estabelecimento', 8],
 ];
 /** Tag solta que acompanha a origem (quando há). */
 export const TAG_DA_ORIGEM: Partial<Record<Origem, string>> = { Instagram: 'Instagram', Indicação: 'Indicação', 'Tráfego pago': 'Tráfego pago' };
@@ -109,7 +109,7 @@ export const ABERTURAS: Record<Origem | 'geral', string[]> = {
     'Oi, achei vocês no Google. Fazem {servico}?',
     'Bom dia! Vocês fazem {servico}? Qual o valor?',
   ],
-  'Passou na loja': [
+  Estabelecimento: [
     'Oi! Passei na loja ontem e peguei o cartão. Quanto tá a {servico}?',
     'Boa tarde, passei aí no shopping e queria marcar {servico}',
   ],
@@ -305,7 +305,7 @@ export const MATERIAL_ESTETICA: Material = {
     'Tráfego pago': ['Olá! Vi o anúncio de vocês, qual o valor da {servico}?', 'Oi, cliquei no anúncio. Como funciona a {servico}?', 'Boa noite! Vi o anúncio da avaliação gratuita, quero saber da {servico}'],
     Indicação: ['Oi! Minha amiga fez {servico} com a Dra. e indicou, queria saber o valor', 'Boa tarde, foi a minha irmã que me passou o contato. Quanto fica a {servico}?', 'Oi, tudo bem? Uma colega indicou vocês pra {servico} 💛'],
     Google: ['Oi, achei vocês no Google. Fazem {servico}?', 'Bom dia! Vocês fazem {servico}? Qual o valor?'],
-    'Passou na loja': ['Oi! Passei na clínica ontem e peguei o cartão. Quanto fica a {servico}?', 'Boa tarde, passei aí na Oscar Freire e queria marcar uma avaliação de {servico}'],
+    Estabelecimento: ['Oi! Passei na clínica ontem e peguei o cartão. Quanto fica a {servico}?', 'Boa tarde, passei aí na Oscar Freire e queria marcar uma avaliação de {servico}'],
     geral: ['Oi, quanto fica a {servico}?', 'Boa tarde! Qual o valor da {servico}?', 'Olá, vocês fazem {servico}?'],
   },
   perguntas: [

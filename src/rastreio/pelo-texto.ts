@@ -4,7 +4,7 @@ import type { Origem } from './armazem.js';
  * origem-auto (dono 23/11: "o CRM identificar o canal automaticamente").
  *
  * Quando a cliente não veio por anúncio de clique para WhatsApp nem por link rastreado (que a Sintonia já lê sozinha),
- * a origem sai do que ela mesma escreve: "vi no Instagram", "a Ana me indicou", "passei na loja", "achei no Google",
+ * a origem sai do que ela mesma escreve: "vi no Instagram", "a Ana me indicou", "passei na loja" (Estabelecimento), "achei no Google",
  * ou o texto pronto que o WhatsApp põe nos anúncios ("Olá! Tenho interesse e queria mais informações").
  * Só regras (sem IA, sem custo, na hora). Fica marcada como palpite (origemPor "ia"): anúncio ou link de verdade
  * passam por cima, e a equipe pode trocar na ficha.
@@ -25,13 +25,14 @@ const TEXTO_DE_ANUNCIO = [
   /\b(vim|cheguei|venho) (pelo|do|atraves do) (anuncio|formulario)\b/,
 ];
 
-const ANUNCIO = /\b(anuncio|propaganda|patrocinad[oa]|publicidade)\b/;
+// Anúncio (no Instagram ou no Facebook) vira "Anúncio (Meta)"; Instagram e Facebook sozinhos são canais.
+const ANUNCIO = /\b(anuncios?|propaganda|patrocinad[oa]|publicidade|campanha)\b/;
 const INSTAGRAM = /\b(instagram|insta|ig|stories|story|reels?|direct)\b|\bperfil de voces\b|\bseu perfil\b/;
 const FACEBOOK = /\b(facebook|face|fb)\b/;
 const TIKTOK = /\b(tik ?tok)\b/;
 const GOOGLE = /\b(google|pesquisei na internet|pesquisando na internet|google maps|maps)\b/;
 const SITE = /\b(site|pagina de voces|seu site)\b/;
-const LOJA = /\b(passei (na|em frente|pela)|vi a loja|vi a fachada|vi o espaco|passando (na|pela|em frente)|no shopping|aqui no shopping|na loja de voces|fui (na|ai na) loja)\b/;
+const LOJA = /\b((vi|conheci|passei no|passei em frente ao) (o |seu )?estabelecimento|passei (na|em frente|pela)|vi a loja|vi a fachada|vi o espaco|passando (na|pela|em frente)|no shopping|aqui no shopping|na loja de voces|fui (na|ai na) loja)\b/;
 const INDICACAO = /\b(me indicou|me indicaram|indicac(ao|oes)|indicad[ao] (por|pela|pelo)|me recomendou|recomendac(ao|oes)|minha (amiga|prima|irma|cunhada|mae|vizinha|colega)|uma amiga)\b/;
 const NOME_INDICOU = /(?:^|\b)(?:a|o)\s+([a-zà-ú][a-zà-ú]{1,20})(?:\s+[a-zà-ú]{2,20})?\s+(?:que\s+)?me\s+(?:indicou|recomendou)/i;
 const INDICADA_POR = /indicad[ao] (?:pela|pelo|por)\s+([a-zà-ú][a-zà-ú]{1,20})/i;
@@ -54,7 +55,7 @@ export function origemPeloTexto(texto: string): PalpiteOrigem | undefined {
     const ok = nome && !/^(minha|meu|uma|um|amiga|prima|irma|pessoa)$/i.test(nome) ? nome.charAt(0).toUpperCase() + nome.slice(1).toLowerCase() : undefined;
     return { canal: 'indicacao', ...(ok ? { indicadoPor: ok } : {}), detalhe: 'A cliente disse que foi indicação' };
   }
-  if (LOJA.test(t)) return { canal: 'outro', fonte: 'loja', detalhe: 'Passou na loja' };
+  if (LOJA.test(t)) return { canal: 'outro', fonte: 'loja', detalhe: 'Estabelecimento' };
   if (rede && /\b(vi|vendo|achei|encontrei|segui|sigo|conheci|pelo|no|do|la|seu|de voces|vim)\b/.test(t)) return { canal: 'organico', fonte: rede };
   if (GOOGLE.test(t) && /\b(achei|encontrei|vi|pesquisei|procurei|pelo|no)\b/.test(t)) return { canal: 'organico', fonte: 'google' };
   if (SITE.test(t) && /\b(vi|achei|entrei|pelo|no)\b/.test(t)) return { canal: 'organico', fonte: 'site' };

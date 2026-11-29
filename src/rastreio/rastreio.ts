@@ -12,40 +12,57 @@ export interface DependenciasRastreio {
   capi?: Capi;
   /** Token que lê os nomes dos anúncios na Graph API (ads_read) e a versão da Graph API. */
   graph?: () => { token?: string; versao: string };
+  /** Tipo do número de WhatsApp (oficial ou não) pelo canalId da conversa; sem ele, adivinha pelo formato do id. */
+  tipoDoCanal?: (canalId: string) => TipoCanalWhatsApp | undefined;
   agora?: () => Date;
   fetchFn?: typeof fetch;
   log?: (msg: string, extra?: unknown) => void;
 }
 
-/** Ícone da origem, ao lado do nome do lead. */
-export const ICONES = ['instagram', 'facebook', 'whatsapp', 'google_ads', 'indicacao', 'estabelecimento', 'desconhecido'] as const;
+/**
+ * Ícone da origem, ao lado do nome do lead (dono 29/11: canais separados dos anúncios).
+ * - meta_ads: veio de ANÚNCIO da Meta (no Instagram ou no Facebook: clique para WhatsApp/referral, "vim pelo anúncio", campanha).
+ * - instagram / facebook: CANAIS (Direct, bio, perfil; Messenger, página).
+ * - whatsapp (API não oficial, Evolution/QR) e whatsapp_oficial (Cloud API da Meta): pelo tipo do número da conversa.
+ */
+export const ICONES = ['meta_ads', 'instagram', 'facebook', 'whatsapp', 'whatsapp_oficial', 'google_ads', 'indicacao', 'estabelecimento', 'organico', 'outro', 'desconhecido'] as const;
 export type IconeOrigem = (typeof ICONES)[number];
+
+/** Tipo do número de WhatsApp da conversa. */
+export type TipoCanalWhatsApp = 'evolution' | 'meta';
+
+/** Sem a lista de números: o Phone Number ID da Meta é só número; instância da Evolution tem nome. */
+export const tipoPeloCanalId = (canalId?: string): TipoCanalWhatsApp | undefined => (!canalId ? undefined : /^\d{6,}$/.test(canalId) ? 'meta' : /^(fb|ig|tt)-|^teste/.test(canalId) ? undefined : 'evolution');
+
+const PAGO = /\b(paid|cpc|ppc|ads?|anuncio|anúncio|patrocinado|pago|trafego|tráfego)\b/;
 
 /**
  * Ícone pela origem detectada. Prioridade: anúncio/UTM > link rastreado > IA pela conversa > desconhecido.
- * Anúncio da Meta: Instagram quando o posicionamento/endereço/utm_source diz Instagram, senão Facebook.
+ * `tipoCanal`: tipo do número de WhatsApp da conversa (separa a API oficial da não oficial).
  */
-export function iconeDe(o: Origem | undefined): IconeOrigem {
+export function iconeDe(o: Origem | undefined, tipoCanal?: TipoCanalWhatsApp): IconeOrigem {
   if (!o) return 'desconhecido';
   const pistas = [o.fonte, o.utmSource, o.anuncioUrl].filter(Boolean).join(' ').toLowerCase();
-  const google = Boolean(o.gclid) || /\bgoogle|adwords|gads\b/.test(pistas);
-  if (o.canal === 'anuncio_meta') return /instagram|\big\b/.test(pistas) ? 'instagram' : 'facebook';
+  const google = Boolean(o.gclid) || /\b(google|adwords|gads)\b/.test(pistas);
+  const zap = (): IconeOrigem => ((tipoCanal ?? tipoPeloCanalId(o.canalConversa)) === 'meta' ? 'whatsapp_oficial' : 'whatsapp');
+  if (o.canal === 'anuncio_meta') return 'meta_ads';
   if (o.canal === 'link') {
     if (google) return 'google_ads';
+    const social = /instagram|\big\b|facebook|\bfb\b|\bmeta\b/.test(pistas);
+    // Link de anúncio da Meta: utm_source=meta, ou rede social com tipo pago (utm_medium=paid/cpc/ads).
+    if (social && (/\bmeta\b/.test(pistas) || PAGO.test((o.utmMedium ?? '').toLowerCase()))) return 'meta_ads';
     if (/instagram|\big\b/.test(pistas)) return 'instagram';
-    if (/facebook|\bfb\b|\bmeta\b/.test(pistas)) return 'facebook';
-    if (/whatsapp/.test(pistas)) return 'whatsapp';
-    return 'desconhecido';
+    if (/facebook|\bfb\b/.test(pistas)) return 'facebook';
+    if (/whatsapp/.test(pistas)) return zap();
+    return 'outro';
   }
   if (o.canal === 'indicacao') return 'indicacao';
-  if (o.canal === 'organico' || o.canal === 'outro') {
-    if (/loja|fachada|estabelecimento|passou/.test(pistas)) return 'estabelecimento';
-    if (/instagram/.test(pistas)) return 'instagram';
-    if (/facebook/.test(pistas)) return 'facebook';
-    if (google) return 'google_ads';
-    if (o.canal === 'organico') return 'whatsapp';
-  }
-  return 'desconhecido';
+  if (/\b(loja|fachada|estabelecimento|passou)\b/.test(pistas)) return 'estabelecimento';
+  if (/instagram/.test(pistas)) return 'instagram';
+  if (/facebook|messenger/.test(pistas)) return 'facebook';
+  if (google && o.gclid) return 'google_ads';
+  if (o.canal === 'organico') return !o.fonte || o.fonte.toLowerCase() === 'whatsapp' ? zap() : 'organico';
+  return 'outro';
 }
 
 /** Selo curto para o cartão e a lista. */
@@ -55,21 +72,23 @@ export interface Selo {
   rotulo: string;
   campanha?: string;
   fonte?: string;
+  /** Número/conta por onde a conversa chegou (filtro "uma linha por número"). */
+  canalId?: string;
 }
 
 const primeiraMaiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const FONTES: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', google: 'Google', tiktok: 'TikTok', loja: 'Passou na loja', site: 'Site', whatsapp: 'WhatsApp' };
+const FONTES: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', messenger: 'Facebook', google: 'Google', tiktok: 'TikTok', loja: 'Estabelecimento', site: 'Site', whatsapp: 'WhatsApp', meta: 'Meta' };
 export const nomeFonte = (f?: string) => (f ? (FONTES[f.toLowerCase()] ?? primeiraMaiuscula(f)) : undefined);
 
-export function seloDe(o: Origem): Selo {
+export function seloDe(o: Origem, tipoCanal?: TipoCanalWhatsApp): Selo {
   const campanha = o.campaignNome ?? o.utmCampaign;
   let rotulo: string;
   if (o.canal === 'anuncio_meta') rotulo = `Anúncio${campanha ? ` · ${campanha}` : o.anuncioTitulo ? ` · ${o.anuncioTitulo}` : ''}`;
   else if (o.canal === 'link') rotulo = `Link${o.detalhe ? ` · ${o.detalhe}` : ''}`;
   else if (o.canal === 'indicacao') rotulo = 'Indicação';
   else if (o.canal === 'organico') rotulo = nomeFonte(o.fonte) ?? 'Orgânico';
-  else rotulo = o.detalhe ?? nomeFonte(o.fonte) ?? 'Outro';
-  return { icone: iconeDe(o), canal: o.canal, rotulo: rotulo.slice(0, 60), ...(campanha ? { campanha } : {}), ...(o.fonte ? { fonte: o.fonte } : {}) };
+  else rotulo = (o.detalhe === 'Passou na loja' ? 'Estabelecimento' : o.detalhe) ?? nomeFonte(o.fonte) ?? 'Outro';
+  return { icone: iconeDe(o, tipoCanal), canal: o.canal, rotulo: rotulo.slice(0, 60), ...(campanha ? { campanha } : {}), ...(o.fonte ? { fonte: o.fonte } : {}), ...(o.canalConversa ? { canalId: o.canalConversa } : {}) };
 }
 
 /** Rede de onde veio o anúncio, pelo app informado ou pelo endereço. */
@@ -115,19 +134,19 @@ export class Rastreio {
       // origem-auto: a cliente disse de onde veio ("vi no Instagram", "a Ana me indicou"): palpite, só se não houver nada.
       const palpite = origemPeloTexto(msg.texto);
       if (palpite && !msg.rede) {
-        const o: Origem = { ...palpite, origemPor: 'ia', em: msg.em, primeiraMensagem: tirarCodigo(msg.texto).slice(0, 500) };
+        const o: Origem = { ...palpite, origemPor: 'ia', em: msg.em, primeiraMensagem: tirarCodigo(msg.texto).slice(0, 500), canalConversa: c.canalId };
         const gravou = await this.d.armazem.gravarOrigem(c.id, 'primeiro', o, 'se_vazio');
         if (gravou) await this.d.armazem.gravarOrigem(c.id, 'ultimo', o, 'se_vazio');
         return gravou ? o : undefined;
       }
       // Messenger / Instagram Direct / TikTok sem anúncio: a própria rede é a origem (orgânico), só no primeiro toque.
       if (!msg.rede) return undefined;
-      const org: Origem = { canal: 'organico', fonte: msg.rede, origemPor: 'automatico', em: msg.em, primeiraMensagem: tirarCodigo(msg.texto).slice(0, 500) };
+      const org: Origem = { canal: 'organico', fonte: msg.rede, origemPor: 'automatico', em: msg.em, primeiraMensagem: tirarCodigo(msg.texto).slice(0, 500), canalConversa: c.canalId };
       await this.d.armazem.gravarOrigem(c.id, 'primeiro', org, 'sobre_ia');
       return org;
     }
 
-    const o: Origem = { canal: ref ? 'anuncio_meta' : 'link', origemPor: 'automatico', em: msg.em, primeiraMensagem: tirarCodigo(msg.texto).slice(0, 500) };
+    const o: Origem = { canal: ref ? 'anuncio_meta' : 'link', origemPor: 'automatico', em: msg.em, primeiraMensagem: tirarCodigo(msg.texto).slice(0, 500), canalConversa: c.canalId };
     if (clique && link) {
       Object.assign(o, {
         linkId: link.id,
@@ -204,7 +223,7 @@ export class Rastreio {
         for (const m of daCliente) {
           const p = origemPeloTexto(m.texto);
           if (!p) continue;
-          const org: Origem = { ...p, origemPor: 'ia', em: new Date(m.em), primeiraMensagem: tirarCodigo(m.texto).slice(0, 500) };
+          const org: Origem = { ...p, origemPor: 'ia', em: new Date(m.em), primeiraMensagem: tirarCodigo(m.texto).slice(0, 500), ...(c.canalId ? { canalConversa: c.canalId } : {}) };
           if (await this.d.armazem.gravarOrigem(c.id, 'primeiro', org, 'se_vazio')) {
             await this.d.armazem.gravarOrigem(c.id, 'ultimo', org, 'se_vazio');
             achadas++;
@@ -293,7 +312,13 @@ export class Rastreio {
 
   async selos(ids?: string[]): Promise<Record<string, Selo>> {
     const m = await this.d.armazem.primeiros(ids);
-    return Object.fromEntries([...m].map(([id, o]) => [id, seloDe(o)]));
+    return Object.fromEntries([...m].map(([id, o]) => [id, this.selo(o)]));
+  }
+
+  /** Selo de uma origem, com o tipo do número de WhatsApp da conversa (oficial ou não). */
+  selo(o: Origem): Selo {
+    const tipo = o.canalConversa ? (this.d.tipoDoCanal?.(o.canalConversa) ?? tipoPeloCanalId(o.canalConversa)) : undefined;
+    return seloDe(o, tipo);
   }
 }
 

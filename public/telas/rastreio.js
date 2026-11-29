@@ -8,6 +8,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   .ra-selo { display: inline-flex; align-items: center; gap: 4px; max-width: 190px; font-size: 11.5px; font-weight: 700; line-height: 1.2; padding: 2px 8px 2px 6px; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     background: color-mix(in srgb, var(--ra-cor) 16%, transparent); color: var(--ra-txt, var(--texto)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ra-cor) 40%, transparent); }
   .ra-selo i { font-style: normal; font-size: 11px; }
+  .ra-selo .ra-ic, .ra-selo .ra-ic svg { width: 14px; height: 14px; vertical-align: 0; }
+  .ra-criativo .ra-sem .ra-ic, .ra-criativo .ra-sem .ra-ic svg { width: 30px; height: 30px; }
   .ra-ic { display: inline-grid; place-items: center; width: 16px; height: 16px; flex: none; vertical-align: -3px; color: var(--sub, #6b7280); }
   .ra-ic svg { width: 16px; height: 16px; display: block; }
   .item .l1 .ra-ic { margin: 0 2px 0 4px; }
@@ -60,21 +62,34 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   .ra-dica { font-size: 13px; color: var(--sub); line-height: 1.5; }
   .ra-dica code { font-size: 12px; background: var(--vidro-ativo); padding: 1px 5px; border-radius: 6px; overflow-wrap: anywhere; }
   `;
-  /** Ícones próprios (16px), legíveis no claro e no escuro. */
+  /* origens-canais (dono 29/11): todas as origens em SVG no mesmo tamanho. Marcas com as cores reais
+   * (WhatsApp, Instagram, Facebook, Meta, Google Ads); genéricas com traço 1.8 e pontas arredondadas, num fundo suave.
+   * "GID" vira um id único por ícone (degradês). */
+  const WA = '<path fill="#25D366" d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.16-.17.2-.35.22-.64.08-.3-.15-1.26-.47-2.39-1.48-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.14.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.37-.03-.52-.07-.15-.67-1.61-.92-2.2-.24-.59-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.21 3.07.15.2 2.1 3.2 5.08 4.49.7.3 1.26.49 1.7.62.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2-1.41.25-.7.25-1.29.18-1.41-.08-.13-.28-.2-.57-.35m-5.42 7.4h-.01a9.87 9.87 0 0 1-5.03-1.37l-.36-.22-3.74.98 1-3.65-.24-.37a9.86 9.86 0 0 1-1.51-5.26c0-5.45 4.44-9.88 9.89-9.88a9.82 9.82 0 0 1 6.99 2.9 9.82 9.82 0 0 1 2.89 6.99c0 5.45-4.44 9.88-9.88 9.88m8.41-18.3A11.82 11.82 0 0 0 12.05 0C5.5 0 .16 5.34.16 11.89c0 2.1.55 4.14 1.59 5.95L.06 24l6.3-1.65a11.88 11.88 0 0 0 5.69 1.45h.01c6.55 0 11.89-5.34 11.89-11.9a11.82 11.82 0 0 0-3.48-8.41Z"/>';
+  const generico = (cor, miolo) => `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="7" fill="${cor}" fill-opacity=".16"/><g transform="translate(4 4) scale(.6667)" fill="none" stroke="${cor}" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">${miolo}</g></svg>`;
   const SVG_ICONE = {
-    instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><radialGradient id="ig-o" cx="0.15" cy="1.05" r="1.25"><stop offset="0" stop-color="#FFD600"/><stop offset=".22" stop-color="#FF7A00"/><stop offset=".45" stop-color="#FF0069"/><stop offset=".7" stop-color="#D300C5"/><stop offset="1" stop-color="#7638FA"/></radialGradient></defs><rect x="1" y="1" width="22" height="22" rx="6.4" fill="url(#ig-o)"/><rect x="5.3" y="5.3" width="13.4" height="13.4" rx="4" fill="none" stroke="#fff" stroke-width="1.9"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="#fff" stroke-width="1.9"/><circle cx="16.4" cy="7.6" r="1.05" fill="#fff"/></svg>',
-    facebook: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.3" fill="#1877F2"/><path d="M8.9 15.2V9.6h1.8l.3-2.1H8.9V6.2c0-.6.2-1 1-1h1.1V3.3c-.2 0-.8-.1-1.6-.1-1.6 0-2.7 1-2.7 2.8v1.5H5v2.1h1.7v5.6Z" fill="#fff"/></svg>',
-    whatsapp: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.3" fill="#25D366"/><path d="M4.1 12.1l.6-2.1a3.9 3.9 0 1 1 1.5 1.5Z" fill="none" stroke="#fff" stroke-width="1.1" stroke-linejoin="round"/><path d="M6.6 6.1c.1-.3.3-.3.5-.3l.3.6c0 .1 0 .2-.1.3l-.2.2c.2.5.6.9 1.1 1.1l.2-.2c.1-.1.2-.1.3-.1l.6.3c0 .2 0 .4-.3.5-.4.2-.9.1-1.5-.3a3 3 0 0 1-1-1.1c-.2-.4-.1-.8.1-1Z" fill="#fff"/></svg>',
+    meta_ads: '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="GID" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0064E1"/><stop offset=".55" stop-color="#0073EE"/><stop offset="1" stop-color="#0082FB"/></linearGradient></defs><path d="M2.6 13.9c0-4.2 2-7.4 4.4-7.4 2.2 0 3.6 1.9 5 4.4 1.6 2.9 3.2 6.6 5.6 6.6 1.9 0 3.8-1.9 3.8-5.1 0-3.3-1.8-5.9-4-5.9-2.1 0-3.7 2.2-5.4 5-1.6 2.7-3.2 6-5.5 6-2.4 0-3.9-1.6-3.9-3.6Z" fill="none" stroke="url(#GID)" stroke-width="2.5" stroke-linejoin="round"/></svg>',
+    instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><radialGradient id="GID" cx="0.15" cy="1.05" r="1.25"><stop offset="0" stop-color="#FFD600"/><stop offset=".22" stop-color="#FF7A00"/><stop offset=".45" stop-color="#FF0069"/><stop offset=".7" stop-color="#D300C5"/><stop offset="1" stop-color="#7638FA"/></radialGradient></defs><rect x="1" y="1" width="22" height="22" rx="6.4" fill="url(#GID)"/><rect x="5.3" y="5.3" width="13.4" height="13.4" rx="4" fill="none" stroke="#fff" stroke-width="1.9"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="#fff" stroke-width="1.9"/><circle cx="16.4" cy="7.6" r="1.05" fill="#fff"/></svg>',
+    facebook: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#0866FF"/><path d="M13.35 22.9v-8.5h2.75l.45-3.2h-3.2V9.3c0-.9.3-1.55 1.6-1.55h1.7V4.9c-.3-.04-1.3-.13-2.45-.13-2.45 0-4.1 1.5-4.1 4.2v2.25H7.35v3.2h2.75v8.35Z" fill="#fff"/></svg>',
+    whatsapp: `<svg viewBox="0 0 24 24" aria-hidden="true">${WA}</svg>`,
+    // API oficial: o mesmo logo com o selo de verificado (azul) no canto.
+    whatsapp_oficial: `<svg viewBox="0 0 24 24" aria-hidden="true">${WA}<circle cx="19.2" cy="19.2" r="4.6" fill="#1877F2" stroke="var(--fundo, #fff)" stroke-width="1.4"/><path d="m17.2 19.3 1.4 1.4 2.6-2.7" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     google_ads: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.2 17.8 12 6.2" stroke="#FBBC04" stroke-width="6.6" stroke-linecap="round" fill="none"/><path d="M12 6.2l6.8 11.6" stroke="#4285F4" stroke-width="6.6" stroke-linecap="round" fill="none"/><circle cx="5.2" cy="17.8" r="3.3" fill="#34A853"/></svg>',
-    indicacao: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.3" fill="#F5B800"/><circle cx="6" cy="6.3" r="1.6" fill="#3a2a00"/><circle cx="10.3" cy="6.8" r="1.3" fill="#3a2a00"/><path d="M3.3 11.6c.3-1.6 1.4-2.5 2.7-2.5s2.4.9 2.7 2.5ZM8.9 11.6c.2-1.2 1-1.9 1.9-1.9s1.6.7 1.8 1.9Z" fill="#3a2a00"/></svg>',
-    estabelecimento: '<svg viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" rx="4" fill="#19C3A6"/><path d="M3.6 6.6 4.5 4h7l.9 2.6c0 .8-.6 1.3-1.3 1.3s-1.3-.5-1.3-1.3c0 .8-.6 1.3-1.3 1.3s-1.3-.5-1.3-1.3c0 .8-.6 1.3-1.3 1.3s-1.3-.5-1.3-1.3Z" fill="#fff"/><path d="M4.5 8.6V12h7V8.6M7 12V9.8h2V12" fill="none" stroke="#fff" stroke-width="1.1"/></svg>',
-    desconhecido: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.3" fill="#8B8D98" fill-opacity=".28" stroke="#8B8D98" stroke-opacity=".7"/><path d="M6.3 6.3a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.9.6-.9 1.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="8" cy="11.3" r=".85" fill="currentColor"/></svg>',
+    indicacao: generico('#D99A00', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1.2A4.8 4.8 0 0 1 7.3 14h3.4a4.8 4.8 0 0 1 4.8 4.8V20"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.2a4.8 4.8 0 0 1 3 4.4V20"/>'),
+    estabelecimento: generico('#12A594', '<path d="M3 9.5 4.6 4h14.8L21 9.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0Z"/><path d="M4.5 12.3V20h15v-7.7"/><path d="M10 20v-4.5h4V20"/>'),
+    organico: generico('#2F9E5B', '<path d="M12 21v-8.5"/><path d="M12 12.5C12 8 15.2 4.5 21 4.5c0 4.6-3.4 8-9 8Z"/><path d="M12 15c0-3.6-2.8-6.3-8.5-6.3 0 3.6 3 6.3 8.5 6.3Z"/>'),
+    outro: generico('#7C7F8C', '<circle cx="12" cy="12" r="9"/><path d="M7.8 12h.01M12 12h.01M16.2 12h.01" stroke-width="3.6"/>'),
+    desconhecido: generico('#8B8D98', '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 1 1 3.8 2.5c-.8.4-1.2.9-1.2 1.8"/><path d="M12 17h.01" stroke-width="3.4"/>'),
   };
-  const NOME_ICONE = { instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp (direto)', google_ads: 'Google Ads', indicacao: 'Indicação', estabelecimento: 'Passou na loja', desconhecido: 'Origem desconhecida' };
-  const ICONE = { anuncio_meta: '📣', link: '🔗', organico: '🌱', indicacao: '🤝', outro: '•' };
+  const NOME_ICONE = {
+    meta_ads: 'Anúncio (Meta)', instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp (Não oficial)', whatsapp_oficial: 'WhatsApp (API oficial)', google_ads: 'Google Ads',
+    indicacao: 'Indicação', estabelecimento: 'Estabelecimento', organico: 'Orgânico', outro: 'Outro', desconhecido: 'Sem origem',
+  };
+  /** Ícone de cada canal (para o selo do "último toque", que não traz o ícone). */
+  const ICONE_DO_CANAL = { anuncio_meta: 'meta_ads', link: 'outro', organico: 'organico', indicacao: 'indicacao', outro: 'outro' };
   const CLASSE = { anuncio_meta: 'ra-anuncio', link: 'ra-link', organico: 'ra-organico', indicacao: 'ra-indicacao', outro: 'ra-outro' };
   const NOME_CANAL = { anuncio_meta: 'Anúncio (Meta)', link: 'Link rastreado', organico: 'Orgânico', indicacao: 'Indicação', outro: 'Outro' };
-  const s = { selos: {}, em: 0, buscando: null, filtro: '' };
+  const s = { selos: {}, em: 0, buscando: null, filtro: '', canais: [], canaisEm: 0 };
 
   function estilo() {
     if (document.getElementById('estilo-rastreio')) return;
@@ -94,7 +109,14 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       s.selos = r || {}; s.em = Date.now();
       if (antes !== JSON.stringify(s.selos)) { ui().desenharLista?.(); window.SintoniaTelas.funil?.redesenhar?.(); }
     }).catch(() => {}).finally(() => { s.buscando = null; });
+    carregarCanais();
     return s.buscando;
+  }
+  /* origens-canais: número da loja, @ do Instagram, página do Facebook e conta de anúncios (descrição no filtro) */
+  async function carregarCanais() {
+    if (Date.now() - s.canaisEm < 300000) return;
+    s.canaisEm = Date.now();
+    try { const r = await ui().api('/api/rastreio/canais'); s.canais = Array.isArray(r?.canais) ? r.canais : []; } catch { s.canaisEm = 0; }
   }
 
   /** Ícone da origem: aceita a origem que veio da API ({ icone }) ou o id da conversa (cache dos selos). */
@@ -109,14 +131,14 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     e.title = rot && rot !== nome ? `Origem: ${nome} · ${rot}` : `Origem: ${nome}`;
     // id do degradê único por ícone: com o mesmo id repetido, um ícone escondido apagaria a cor dos outros
     const unico = `g${Math.random().toString(36).slice(2, 8)}`;
-    e.innerHTML = (SVG_ICONE[ic] || SVG_ICONE.desconhecido).replaceAll('ig-o', unico);
+    e.innerHTML = (SVG_ICONE[ic] || SVG_ICONE.desconhecido).replaceAll('GID', unico); /* SVG fixo do próprio arquivo (nada do servidor) */
     return e;
   }
 
   function seloEl(id) {
     const x = s.selos[id];
     if (!x || !ui()) return null;
-    const e = ui().el('span', { class: `ra-selo ${CLASSE[x.canal] || 'ra-outro'}`, title: `Origem: ${x.rotulo}` }, ui().el('i', { text: ICONE[x.canal] || '•', 'aria-hidden': 'true' }), ui().el('span', { text: x.rotulo }));
+    const e = ui().el('span', { class: `ra-selo ${CLASSE[x.canal] || 'ra-outro'}`, title: `Origem: ${x.rotulo}` }, iconeEl({ icone: x.icone || ICONE_DO_CANAL[x.canal] || 'outro' }), ui().el('span', { text: x.rotulo }));
     return e;
   }
 
@@ -128,16 +150,26 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     if (filtro === 'sem') return !x || (x.icone || 'desconhecido') === 'desconhecido';
     const [tipo, ...resto] = filtro.split(':');
     const v = resto.join(':');
-    if (tipo === 'icone') return (x?.icone || 'desconhecido') === v;
+    if (tipo === 'icone') {
+      // "icone:whatsapp@<canal>": um número/conta só (quando a empresa tem mais de um)
+      const [ic, canal] = v.split('@');
+      return (x?.icone || 'desconhecido') === ic && (!canal || x?.canalId === canal);
+    }
     if (!x) return false;
     return tipo === 'canal' ? x.canal === v : x.campanha === v;
   }
   function opcoesFiltro() {
     const canais = new Set(); const campanhas = new Set();
     for (const x of Object.values(s.selos)) { canais.add(x.canal); if (x.campanha) campanhas.add(x.campanha); }
+    /* origens-canais: embaixo de cada canal, a descrição (número, @, página, conta). Mais de um número/conta: uma linha por canal. */
+    const porIcone = (ic) => {
+      const ds = s.canais.filter((d) => d.icone === ic);
+      if (ds.length > 1 && ds.every((d) => d.canalId)) return ds.map((d) => ({ nome: NOME_ICONE[ic], valor: `icone:${ic}@${d.canalId}`, icone: ic, descricao: d.descricao || '' }));
+      return [{ nome: NOME_ICONE[ic], valor: `icone:${ic}`, icone: ic, descricao: ds.map((d) => d.descricao).filter(Boolean).join(' · ') }];
+    };
     return [
       { nome: 'Todas as origens', valor: '' },
-      ...Object.keys(NOME_ICONE).filter((ic) => ic !== 'desconhecido').map((ic) => ({ nome: NOME_ICONE[ic], valor: `icone:${ic}`, icone: ic })),
+      ...Object.keys(NOME_ICONE).filter((ic) => ic !== 'desconhecido').flatMap(porIcone),
       /* dono 29/11: sem repetir (ex.: "Indicação" do ícone e do canal) e sem emoji no nome */
       ...[...canais].filter((c) => !Object.values(NOME_ICONE).some((n) => n.trim().toLowerCase() === String(NOME_CANAL[c] || c).trim().toLowerCase())).map((c) => ({ nome: `${NOME_CANAL[c] || c}`, valor: `canal:${c}` })),
       ...[...campanhas].sort().map((c) => ({ nome: `Campanha: ${c}`, valor: `campanha:${c}` })),
@@ -152,7 +184,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       const o = opcoesFiltro().find((x) => x.valor === s.filtro);
       b.replaceChildren();
       if (o?.icone) b.append(iconeEl({ icone: o.icone }), document.createTextNode(' '));
-      b.append(document.createTextNode(s.filtro && o ? o.nome.trim() : '📣 Origem'));
+      b.append(document.createTextNode(s.filtro && o ? o.nome.trim() + (o.descricao ? ` · ${o.descricao}` : '') : 'Origem'));
       b.setAttribute('aria-pressed', String(!!s.filtro));
     };
     rotulo();
@@ -171,10 +203,19 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   }
 
   // ---------- ficha ----------
+  /* origens-canais: por qual número/conta a conversa chegou ("WhatsApp (API oficial) · (71) 99999-0000") */
+  function chegouPor(selo) {
+    if (!selo?.canalId) return '';
+    const d = s.canais.find((x) => x.canalId === selo.canalId);
+    // o número não quebra no meio ("(71) 99912-" / "8844")
+    const desc = d && /^whatsapp/.test(d.icone) && d.descricao ? d.descricao.replace(/ /g, '\u00a0').replace(/-/g, '\u2011') : d?.descricao;
+    return d ? [NOME_ICONE[d.icone], desc].filter(Boolean).join(' · ') : '';
+  }
   const quando = (d) => (d ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Bahia' }).format(new Date(d)) : '—');
   async function ficha(conversa, caixa) {
     const u = ui(); if (!u || !caixa) return;
     estilo();
+    await carregarCanais();
     let r;
     try { r = await u.api(`/api/conversas/${conversa.id}/origem`); } catch (x) { caixa.replaceChildren(u.el('h3', { text: 'Origem' }), u.el('div', { class: 'ra-vazio', text: x.message })); return; }
     const el = u.el;
@@ -194,13 +235,14 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       const img = web(o.anuncioMiniatura) || web(o.anuncioMidiaUrl);
       const urlAnuncio = web(o.anuncioUrl);
       const criativo = el(urlAnuncio ? 'a' : 'div', { class: 'ra-criativo', ...(urlAnuncio ? { href: urlAnuncio, target: '_blank', rel: 'noopener noreferrer', title: 'Abrir o anúncio' } : {}) },
-        img ? el('img', { src: img, alt: 'Criativo do anúncio', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e) => e.target.replaceWith(el('span', { class: 'ra-sem', text: '📣' })) }) : el('span', { class: 'ra-sem', text: '📣' }),
+        img ? el('img', { src: img, alt: 'Criativo do anúncio', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e) => e.target.replaceWith(el('span', { class: 'ra-sem' }, iconeEl({ icone: 'meta_ads' }))) }) : el('span', { class: 'ra-sem' }, iconeEl({ icone: 'meta_ads' })),
         el('div', {}, el('b', { text: o.anuncioTitulo || o.adNome || 'Anúncio' }), o.anuncioTexto ? el('small', { text: o.anuncioTexto }) : null));
       filhos.push(criativo);
     }
     const dl = el('dl', { class: 'ra-dl' },
       ...linha('Canal', NOME_CANAL[o.canal] || o.canal),
-      ...linha('Rede', o.fonte ? o.fonte.charAt(0).toUpperCase() + o.fonte.slice(1) : ''),
+      ...linha('Rede', o.fonte ? ({ loja: 'Estabelecimento', meta: 'Meta', messenger: 'Facebook', whatsapp: 'WhatsApp' }[o.fonte.toLowerCase()] || o.fonte.charAt(0).toUpperCase() + o.fonte.slice(1)) : ''),
+      ...linha('Chegou por', chegouPor(r.selo)),
       ...linha('Campanha', o.campaignNome || o.campaignId),
       ...linha('Conjunto', o.adsetNome || o.adsetId),
       ...linha('Anúncio', o.adNome || o.adId),
@@ -208,7 +250,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       ...linha('Código', o.codigo),
       ...linhaT('De onde veio', 'utm_source', o.utmSource), ...linhaT('Tipo', 'utm_medium', o.utmMedium), ...linhaT('Campanha', 'utm_campaign', o.utmCampaign), ...linhaT('Anúncio ou peça', 'utm_content', o.utmContent), ...linhaT('Palavra-chave', 'utm_term', o.utmTerm),
       ...linha('Indicada por', o.indicadoPor),
-      ...linha('Detalhe', o.canal !== 'link' ? o.detalhe : ''),
+      ...linha('Detalhe', o.canal !== 'link' ? (o.detalhe === 'Passou na loja' ? 'Estabelecimento' : o.detalhe) : ''),
       ...linha('Clique do anúncio', o.ctwaClid ? 'registrado ✓ (vai para a API de Conversões)' : ''),
       ...linhaT('Clique do anúncio (Meta/Google)', o.fbclid && o.gclid ? 'fbclid · gclid' : o.fbclid ? 'fbclid' : 'gclid', o.fbclid || o.gclid ? 'registrado ✓' : ''),
       ...linha('Chegou em', quando(o.em)),
@@ -224,10 +266,10 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   }
   // origem-auto: a equipe marca ou corrige a origem (vale mais que o palpite e o automático).
   const OPCOES_ORIGEM = [
-    ['anuncio_instagram', 'Anúncio no Instagram'], ['anuncio_facebook', 'Anúncio no Facebook'],
+    ['anuncio_instagram', 'Anúncio (Meta) no Instagram'], ['anuncio_facebook', 'Anúncio (Meta) no Facebook'],
     ['instagram_bio', 'Bio do Instagram'], ['instagram_direct', 'Direct do Instagram'], ['instagram', 'Instagram (perfil, stories)'],
-    ['facebook', 'Facebook'], ['google', 'Google'], ['site', 'Site'], ['tiktok', 'TikTok'],
-    ['indicacao', 'Indicação'], ['loja', 'Passou na loja'], ['cliente_antiga', 'Cliente antiga'], ['whatsapp', 'WhatsApp direto'],
+    ['facebook', 'Facebook (Messenger, página)'], ['google', 'Google'], ['site', 'Site'], ['tiktok', 'TikTok'],
+    ['indicacao', 'Indicação'], ['loja', 'Estabelecimento'], ['cliente_antiga', 'Cliente antiga'], ['whatsapp', 'WhatsApp direto'],
   ];
   function marcarOrigem(conversa, caixa, o) {
     const u = ui(); const el = u.el;
@@ -258,7 +300,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   }
   function seloLivre(x) {
     const el = ui().el;
-    return el('span', { class: `ra-selo ${CLASSE[x.canal] || 'ra-outro'}` }, el('i', { text: ICONE[x.canal] || '•', 'aria-hidden': 'true' }), el('span', { text: x.rotulo }));
+    return el('span', { class: `ra-selo ${CLASSE[x.canal] || 'ra-outro'}` }, iconeEl({ icone: x.icone || ICONE_DO_CANAL[x.canal] || 'outro' }), el('span', { text: x.rotulo }));
   }
 
   // ---------- tela de links rastreados ----------
@@ -326,6 +368,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   };
   window.SintoniaRastreio = {
     iconeEl, seloEl, passa, botaoFiltro, ficha, carregarSelos, opcoesFiltro, selo: (id) => s.selos[id],
+    /** origens-canais: nome de cada origem (Clientes, CRM e relatórios usam os mesmos nomes). */
+    nomeIcone: (ic) => NOME_ICONE[ic] || NOME_ICONE.desconhecido,
     /** Filtro de origem da lista de Conversas (o CRM guarda o seu e passa para passa()). */
     filtro: () => s.filtro, definirFiltro: (v) => { s.filtro = v || ''; },
   };

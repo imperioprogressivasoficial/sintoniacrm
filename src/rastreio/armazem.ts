@@ -41,6 +41,8 @@ export interface Origem {
   primeiraMensagem?: string;
   em: Date;
   atualizadoEm?: Date;
+  /** Número/conta da conversa (canal_id da conversa; não fica nesta tabela, vem junto na leitura). */
+  canalConversa?: string;
 }
 
 /** Coluna no banco ↔ campo. */
@@ -309,6 +311,7 @@ function paraOrigem(r: Linha): Origem {
   const o: Record<string, unknown> = {};
   for (const [campo, col] of COLUNAS) if (r[col] !== null && r[col] !== undefined) o[campo] = r[col];
   if (r.atualizado_em) o.atualizadoEm = r.atualizado_em;
+  if (r.conversa_canal_id) o.canalConversa = String(r.conversa_canal_id);
   return o as unknown as Origem;
 }
 const paraLink = (r: Linha): LinkRastreado =>
@@ -334,7 +337,7 @@ export class ArmazemRastreioPostgres implements ArmazemRastreio {
   constructor(private readonly pool: pg.Pool) {}
 
   async origem(conversaId: string) {
-    const { rows } = await this.pool.query(`select * from ${S}.origens_lead where conversa_id = $1`, [conversaId]);
+    const { rows } = await this.pool.query(`select o.*, c.canal_id as conversa_canal_id from ${S}.origens_lead o left join ${S}.conversas c on c.id = o.conversa_id where o.conversa_id = $1`, [conversaId]);
     const saida: { primeiro?: Origem; ultimo?: Origem } = {};
     for (const r of rows) saida[r.toque as Toque] = paraOrigem(r);
     return saida;
@@ -355,8 +358,8 @@ export class ArmazemRastreioPostgres implements ArmazemRastreio {
   }
   async primeiros(ids?: string[]) {
     const { rows } = ids
-      ? await this.pool.query(`select * from ${S}.origens_lead where toque = 'primeiro' and conversa_id = any($1::uuid[])`, [ids])
-      : await this.pool.query(`select * from ${S}.origens_lead where toque = 'primeiro'`);
+      ? await this.pool.query(`select o.*, c.canal_id as conversa_canal_id from ${S}.origens_lead o left join ${S}.conversas c on c.id = o.conversa_id where o.toque = 'primeiro' and o.conversa_id = any($1::uuid[])`, [ids])
+      : await this.pool.query(`select o.*, c.canal_id as conversa_canal_id from ${S}.origens_lead o left join ${S}.conversas c on c.id = o.conversa_id where o.toque = 'primeiro'`);
     return new Map(rows.map((r) => [String(r.conversa_id), paraOrigem(r)]));
   }
   async aplicarNomes(adId: string, n: NomesAnuncio) {

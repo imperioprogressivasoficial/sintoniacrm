@@ -837,7 +837,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
 
   // Ícone de origem só quando é conhecida (sem "?" em todo cartão).
   const origemConhecida = (c) => !!window.SintoniaRastreio && ((c.origem?.icone && c.origem.icone !== 'desconhecido') || !!window.SintoniaRastreio.selo(c.conversaId));
-  const NOME_ORIGEM = { instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp', google_ads: 'Google', indicacao: 'Indicação', estabelecimento: 'Loja', desconhecido: 'Sem origem' };
+  /* origens-canais: mesmos nomes do filtro de Conversas */
+  const NOME_ORIGEM = { meta_ads: 'Anúncio (Meta)', instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp (Não oficial)', whatsapp_oficial: 'WhatsApp (API oficial)', google_ads: 'Google Ads', indicacao: 'Indicação', estabelecimento: 'Estabelecimento', organico: 'Orgânico', outro: 'Outro', desconhecido: 'Sem origem' };
   const dinheiro = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: Number(v) % 1 ? 2 : 0 });
   /** Etapa de fim: no funil do sistema, compareceu/perdida; nos outros, a última coluna. */
   function etapaFinal(etapaId) {

@@ -155,19 +155,32 @@ describe('Leitura do anúncio de clique para WhatsApp', () => {
     expect(referenciaDaMeta({ headline: 'só título' })).toBeUndefined();
   });
 
-  it('ícone da origem: anúncio/UTM > link > IA > desconhecido; Instagram x Facebook pelo posicionamento', () => {
+  it('ícone da origem: anúncio da Meta (Instagram ou Facebook) = Meta; Instagram e Facebook são canais', () => {
     const em = new Date();
     expect(iconeDe(undefined)).toBe('desconhecido');
-    expect(iconeDe({ canal: 'anuncio_meta', origemPor: 'automatico', fonte: 'instagram', em })).toBe('instagram');
-    expect(iconeDe({ canal: 'anuncio_meta', origemPor: 'automatico', anuncioUrl: 'https://fb.me/x', em })).toBe('facebook');
-    expect(iconeDe({ canal: 'anuncio_meta', origemPor: 'automatico', utmSource: 'ig', em })).toBe('instagram');
+    // origens-canais: anúncio no Instagram ou no Facebook → "Anúncio (Meta)"
+    expect(iconeDe({ canal: 'anuncio_meta', origemPor: 'automatico', fonte: 'instagram', em })).toBe('meta_ads');
+    expect(iconeDe({ canal: 'anuncio_meta', origemPor: 'automatico', anuncioUrl: 'https://fb.me/x', em })).toBe('meta_ads');
+    expect(iconeDe({ canal: 'anuncio_meta', origemPor: 'automatico', utmSource: 'ig', em })).toBe('meta_ads');
+    expect(iconeDe({ canal: 'link', origemPor: 'automatico', utmSource: 'meta', utmCampaign: 'Black', em })).toBe('meta_ads');
+    expect(iconeDe({ canal: 'link', origemPor: 'automatico', utmSource: 'instagram', utmMedium: 'paid', em })).toBe('meta_ads');
     expect(iconeDe({ canal: 'link', origemPor: 'automatico', gclid: 'abc', em })).toBe('google_ads');
     expect(iconeDe({ canal: 'link', origemPor: 'automatico', utmSource: 'google', em })).toBe('google_ads');
-    expect(iconeDe({ canal: 'link', origemPor: 'automatico', utmSource: 'instagram', em })).toBe('instagram');
-    expect(iconeDe({ canal: 'link', origemPor: 'automatico', em })).toBe('desconhecido');
+    expect(iconeDe({ canal: 'link', origemPor: 'automatico', utmSource: 'instagram', utmMedium: 'bio', em })).toBe('instagram');
+    expect(iconeDe({ canal: 'link', origemPor: 'automatico', utmSource: 'facebook', em })).toBe('facebook');
+    expect(iconeDe({ canal: 'link', origemPor: 'automatico', em })).toBe('outro');
     expect(iconeDe({ canal: 'indicacao', origemPor: 'ia', em })).toBe('indicacao');
     expect(iconeDe({ canal: 'organico', origemPor: 'ia', fonte: 'loja', em })).toBe('estabelecimento');
+    expect(iconeDe({ canal: 'outro', origemPor: 'equipe', fonte: 'loja', detalhe: 'Estabelecimento', em })).toBe('estabelecimento');
+    expect(iconeDe({ canal: 'organico', origemPor: 'automatico', fonte: 'instagram', em })).toBe('instagram');
+    expect(iconeDe({ canal: 'organico', origemPor: 'automatico', fonte: 'facebook', em })).toBe('facebook');
+    expect(iconeDe({ canal: 'organico', origemPor: 'ia', fonte: 'google', em })).toBe('organico');
+    expect(iconeDe({ canal: 'outro', origemPor: 'equipe', detalhe: 'Cliente antiga', em })).toBe('outro');
+    // WhatsApp: oficial (Cloud API) x não oficial (Evolution) pelo número da conversa
     expect(iconeDe({ canal: 'organico', origemPor: 'ia', em })).toBe('whatsapp');
+    expect(iconeDe({ canal: 'organico', origemPor: 'ia', em }, 'meta')).toBe('whatsapp_oficial');
+    expect(iconeDe({ canal: 'organico', origemPor: 'equipe', fonte: 'whatsapp', canalConversa: '106540352242922', em })).toBe('whatsapp_oficial');
+    expect(iconeDe({ canal: 'organico', origemPor: 'equipe', fonte: 'whatsapp', canalConversa: 'sintonia-ab12', em })).toBe('whatsapp');
   });
 
   it('código do link: reconhece e tira do texto só quando sobra mensagem', () => {
@@ -269,9 +282,9 @@ describe.each(ambientes)('Origem do lead e CAPI ($nome)', (amb) => {
 
     // Selo.
     const selos = (await x.app.inject({ method: 'GET', url: '/api/rastreio/selos' })).json();
-    expect(selos[c.id]).toMatchObject({ icone: 'instagram', canal: 'anuncio_meta', rotulo: 'Anúncio · Progressiva Nov' });
+    expect(selos[c.id]).toMatchObject({ icone: 'meta_ads', canal: 'anuncio_meta', rotulo: 'Anúncio · Progressiva Nov', canalId: 'imperio-norte' });
     const lista = (await x.app.inject({ method: 'GET', url: '/api/conversas' })).json();
-    expect(lista.find((l: { id: string }) => l.id === c.id).origem).toMatchObject({ icone: 'instagram' });
+    expect(lista.find((l: { id: string }) => l.id === c.id).origem).toMatchObject({ icone: 'meta_ads' });
     const ficha = (await x.app.inject({ method: 'GET', url: `/api/conversas/${c.id}/origem` })).json();
     expect(ficha.primeiro.adsetNome).toBe('Salvador 25-45');
 
@@ -361,6 +374,18 @@ describe.each(ambientes)('Origem do lead e CAPI ($nome)', (amb) => {
     expect(ud.em).toEqual([sha256('marina@exemplo.com')]);
     expect(ud.external_id).toEqual([sha256(c.id)]);
     expect(ud.fbc).toMatch(/^fb\.1\.\d{13}\.IwAR123abc$/);
+  });
+
+  it('origens-canais: marcar "Estabelecimento" na ficha, WhatsApp não oficial e a rota de canais sem segredo', async () => {
+    const x = await montar(amb, { capiLigada: false });
+    await x.receber({ texto: 'Oi, quanto custa?' });
+    const c = await x.conversa();
+    const r = (await x.app.inject({ method: 'PUT', url: `/api/conversas/${c.id}/origem`, payload: { opcao: 'loja' } })).json();
+    expect(r.selo).toMatchObject({ icone: 'estabelecimento', rotulo: 'Estabelecimento' });
+    await x.app.inject({ method: 'PUT', url: `/api/conversas/${c.id}/origem`, payload: { opcao: 'whatsapp' } });
+    const selos = (await x.app.inject({ method: 'GET', url: '/api/rastreio/selos' })).json();
+    expect(selos[c.id]).toMatchObject({ icone: 'whatsapp', canalId: 'imperio-norte' });
+    expect((await x.app.inject({ method: 'GET', url: '/api/rastreio/canais' })).json()).toEqual({ canais: [] });
   });
 
   it('CAPI desligada: nada é enfileirado nem enviado; conversa orgânica também não gera evento', async () => {

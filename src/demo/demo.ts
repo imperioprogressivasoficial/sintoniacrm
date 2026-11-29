@@ -47,7 +47,7 @@ export interface OpcoesDemo {
 
 const CAMPOS_DEMO: Array<{ chave: 'tipoCabelo' | 'comoConheceu' | 'alergias'; nome: string; tipo: TipoCampo; opcoes: string[] }> = [
   { chave: 'tipoCabelo', nome: 'Tipo de cabelo', tipo: 'lista', opcoes: ['Liso', 'Ondulado', 'Cacheado', 'Crespo'] },
-  { chave: 'comoConheceu', nome: 'Como conheceu', tipo: 'lista', opcoes: ['Instagram', 'Indicação', 'Google', 'Passou na loja', 'Tráfego pago'] },
+  { chave: 'comoConheceu', nome: 'Como conheceu', tipo: 'lista', opcoes: ['Instagram', 'Indicação', 'Google', 'Estabelecimento', 'Tráfego pago'] },
   { chave: 'alergias', nome: 'Alergias', tipo: 'texto', opcoes: [] },
 ];
 const ROSTOS = ['rosto-01.jpg', 'rosto-02.jpg', 'rosto-03.jpg', 'rosto-04.jpg'];

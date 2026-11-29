@@ -53,12 +53,16 @@ export interface FiltroLeads {
 
 /** Nome da origem no CSV, pelo ícone do rastreamento. */
 export const NOME_ORIGEM: Record<string, string> = {
+  meta_ads: 'Anúncio (Meta)',
   instagram: 'Instagram',
   facebook: 'Facebook',
-  whatsapp: 'WhatsApp',
-  google_ads: 'Google',
+  whatsapp: 'WhatsApp (Não oficial)',
+  whatsapp_oficial: 'WhatsApp (API oficial)',
+  google_ads: 'Google Ads',
   indicacao: 'Indicação',
   estabelecimento: 'Estabelecimento',
+  organico: 'Orgânico',
+  outro: 'Outro',
   desconhecido: 'Sem origem',
 };
 

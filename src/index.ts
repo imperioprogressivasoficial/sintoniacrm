@@ -101,6 +101,7 @@ import { registrarDemo } from './demo/rotas.js';
 import { ArmazemRastreioMemoria, ArmazemRastreioPostgres } from './rastreio/armazem.js';
 import { Capi } from './rastreio/capi.js';
 import { Rastreio } from './rastreio/rastreio.js';
+import { CanaisOrigem } from './rastreio/canais.js'; /* origens-canais */
 import { configCapiDe, registrarRastreio } from './rastreio/rotas.js';
 import { FonteCriativosMemoria, FonteCriativosPostgres } from './rastreio/criativos.js';
 import { Transmissoes } from './transmissoes/transmissoes.js';
@@ -700,6 +701,8 @@ const rastreio = new Rastreio({
   empresaId: cfg.SINTONIA_EMPRESA_ID,
   capi,
   graph: () => ({ token: conexoes.get('metaAdsToken') ?? conexoes.get('capiToken'), versao: configCapiDe(conexoes).versao }),
+  /* origens-canais: WhatsApp oficial (Cloud API) x não oficial (Evolution) pelo número da conversa */
+  tipoDoCanal: (canalId) => { const t = numeros.find((n) => n.canalId === canalId)?.canal.tipo; return t === 'meta' || t === 'evolution' ? t : undefined; },
   log,
 });
 /* origem-auto: conversas sem origem (e o histórico importado) ganham a origem pelo que a cliente escreveu. */
@@ -1567,8 +1570,15 @@ registrarSaude(app, { painel: painelSaude });
 registrarPublico(app, { contato: contatoDoAmbiente() });
 // Links rastreados (/l/:codigo), origem na ficha, selos e API de Conversões.
 registrarGrupos(app, { grupos, armazem: armazemGrupos, empresaId: cfg.SINTONIA_EMPRESA_ID });
+/* origens-canais: número da loja, @ do Instagram, página do Facebook e conta de anúncios embaixo de cada canal no filtro */
+const armazemNumerosCanais = pool ? new ArmazemNumerosPostgres(pool) : undefined;
+const canaisOrigem = new CanaisOrigem({
+  conexoes,
+  numeros: () => numeros.map((n) => ({ canalId: n.canalId, tipo: n.canal.tipo, unidade: n.unidade, nome: conexoes.numeros().find((x) => x.canalId === n.canalId)?.nome })),
+  numeroGuardado: async (canalId) => (await armazemNumerosCanais?.ler(canalId))?.numero,
+});
 registrarRastreio(app, {
-  repo, rastreio, capi, conexoes, empresaId: cfg.SINTONIA_EMPRESA_ID,
+  repo, rastreio, capi, conexoes, empresaId: cfg.SINTONIA_EMPRESA_ID, canais: canaisOrigem,
   // marketing: Central de criativos (leads, agendamentos e vendas por anúncio; gasto vem da conta de anúncios nas Conexões).
   criativos: pool ? new FonteCriativosPostgres(pool) : new FonteCriativosMemoria(repo, armazemRastreio, { valor: (id) => funis.valor({ id } as never) }),
   precos: async () => (await armazemComercial.ler(cfg.SINTONIA_EMPRESA_ID)).cfg.precos,

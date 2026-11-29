@@ -6,7 +6,7 @@ import { ehGestor, podeVer } from '../auth/acesso.js';
 import { zUnidade } from '../unidades.js';
 import type { Conexoes, ValoresConexao } from '../conexoes/conexoes.js';
 import type { Rastreio } from './rastreio.js';
-import { seloDe } from './rastreio.js';
+import type { CanaisOrigem } from './canais.js';
 import { EVENTOS_MENSAGEM, lerMapa, MAPA_PADRAO, VERSAO_PADRAO, type Capi, type ConfigCapi } from './capi.js';
 import type { EventoCapi } from './armazem.js';
 import { escopoDe } from '../auth/acesso.js';
@@ -26,6 +26,8 @@ export interface OpcoesRotasRastreio {
   /** Tabela de preços do Comercial (valor da venda quando o agendamento não tem valor). */
   precos?: () => Promise<ConfigComercial['precos']>;
   fetchFn?: typeof fetch;
+  /** origens-canais: descrição de cada canal no filtro (número da loja, @ do Instagram, página, conta de anúncios). */
+  canais?: CanaisOrigem;
 }
 
 /** Configuração da CAPI a partir das Conexões (lida a cada uso: muda na tela, vale na hora). */
@@ -163,7 +165,7 @@ export function registrarRastreio(app: FastifyInstance, o: OpcoesRotasRastreio):
     if (!c || !visivel(req, c)) throw Object.assign(new Error('Conversa não encontrada'), { statusCode: 404 });
     const { primeiro, ultimo } = await o.rastreio.armazem.origem(c.id);
     const link = primeiro?.linkId ? await o.rastreio.armazem.link(o.empresaId, primeiro.linkId) : undefined;
-    return { primeiro: primeiro ?? null, ultimo: ultimo ?? null, selo: primeiro ? seloDe(primeiro) : null, link: link ? { id: link.id, nome: link.nome, codigo: link.codigo } : null };
+    return { primeiro: primeiro ?? null, ultimo: ultimo ?? null, selo: primeiro ? o.rastreio.selo(primeiro) : null, link: link ? { id: link.id, nome: link.nome, codigo: link.codigo } : null };
   });
 
   // origem-auto: a equipe marca (ou corrige) a origem na ficha. Vale mais que o palpite e o automático.
@@ -178,7 +180,7 @@ export function registrarRastreio(app: FastifyInstance, o: OpcoesRotasRastreio):
     site: { canal: 'organico', fonte: 'site' },
     tiktok: { canal: 'organico', fonte: 'tiktok' },
     indicacao: { canal: 'indicacao' },
-    loja: { canal: 'outro', fonte: 'loja', detalhe: 'Passou na loja' },
+    loja: { canal: 'outro', fonte: 'loja', detalhe: 'Estabelecimento' },
     whatsapp: { canal: 'organico', fonte: 'whatsapp' },
     cliente_antiga: { canal: 'outro', detalhe: 'Cliente antiga' },
   };
@@ -194,12 +196,16 @@ export function registrarRastreio(app: FastifyInstance, o: OpcoesRotasRastreio):
       ...(b.indicadoPor ? { indicadoPor: b.indicadoPor } : {}),
       origemPor: 'equipe' as const,
       em: primeiro?.em ?? new Date(),
+      canalConversa: c.canalId,
       ...(primeiro?.primeiraMensagem ? { primeiraMensagem: primeiro.primeiraMensagem } : {}),
     };
     await o.rastreio.armazem.gravarOrigem(c.id, 'primeiro', nova, 'substituir');
     await o.rastreio.armazem.gravarOrigem(c.id, 'ultimo', nova, 'se_vazio');
-    return { ok: true, selo: seloDe(nova) };
+    return { ok: true, selo: o.rastreio.selo(nova) };
   });
+
+  // origens-canais: rota leve para o filtro (toda a equipe lê; sem token nem segredo, só número, @ e nome).
+  app.get('/api/rastreio/canais', async () => ({ canais: o.canais ? await o.canais.listar().catch(() => []) : [] }));
 
   app.get('/api/rastreio/selos', async (req) => {
     const conversas = (await o.repo.listarConversas()).filter((c) => visivel(req, c));

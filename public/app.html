@@ -615,6 +615,10 @@
   .painel-filtros .ponto-f { flex: none; width: 9px; height: 9px; border-radius: 50%; }
   .painel-filtros .linha-filtro .ra-ic, .painel-filtros .linha-filtro svg { width: 17px; height: 17px; flex: none; }
   .painel-filtros .rot-f { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* origens-canais: descrição do canal embaixo do nome */
+  .painel-filtros .rot-f .rot-f-nome { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .painel-filtros .rot-f .sub-f { display: block; margin-top: 1px; font-size: 12.5px; line-height: 1.3; color: var(--sub); overflow: hidden; text-overflow: ellipsis; }
+  .painel-filtros .linha-filtro .ra-ic, .painel-filtros .linha-filtro .ra-ic svg { width: 20px; height: 20px; }
   .painel-filtros .n-f { flex: none; font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
   .painel-filtros .chip .ra-ic, .painel-filtros .chip svg { width: 16px; height: 16px; }
   .painel-filtros .rodape-filtros { position: sticky; bottom: 0; margin: auto -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--fundo); border-top: 1px solid var(--linha); }
@@ -2102,8 +2106,9 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     /* dono 29/11 (modelo 2): lista com caixinhas — uma opção por linha, caixinha (ou bolinha, quando é uma só), contagem à direita */
     const base = estado.conversas.filter((c) => !window.SintoniaConversaExtra || window.SintoniaConversaExtra.passa(c));
     const conta = (f) => base.filter(f).length;
-    const linha = (rotulo, ligado, fn, { extra = null, n = null, unica = false } = {}) => el('button', { class: 'linha-filtro' + (unica ? ' unica' : ''), type: 'button', role: unica ? 'radio' : 'checkbox', 'aria-checked': String(ligado), onclick: mudar(fn) },
-      el('span', { class: 'caixa-f', 'aria-hidden': 'true' }), ...(extra ? [extra] : []), el('span', { class: 'rot-f', text: rotulo }), ...(n === null ? [] : [el('span', { class: 'n-f', text: String(n) })]));
+    /* origens-canais: `sub` = linha de descrição embaixo (número da loja, @ do Instagram, página, conta) */
+    const linha = (rotulo, ligado, fn, { extra = null, n = null, unica = false, sub = '' } = {}) => el('button', { class: 'linha-filtro' + (unica ? ' unica' : ''), type: 'button', role: unica ? 'radio' : 'checkbox', 'aria-checked': String(ligado), onclick: mudar(fn) },
+      el('span', { class: 'caixa-f', 'aria-hidden': 'true' }), ...(extra ? [extra] : []), sub ? el('span', { class: 'rot-f' }, el('span', { class: 'rot-f-nome', text: rotulo }), el('small', { class: 'sub-f', text: sub })) : el('span', { class: 'rot-f', text: rotulo }), ...(n === null ? [] : [el('span', { class: 'n-f', text: String(n) })]));
     const ponto = (cor) => { const i = el('i', { class: 'ponto-f' }); i.style.background = cor; return i; };
     const grupo = (id, titulo, ...filhos) => el('section', { class: 'grupo-filtro', 'data-grupo': id }, el('h4', { text: titulo }), el('div', { class: 'grupo lista-f' }, ...filhos));
     const partes = [grupo('quem', 'Quem atende',
@@ -2121,7 +2126,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     if (ra?.opcoesFiltro) {
       const atual = ra.filtro();
       partes.push(grupo('origem', 'Origem', ...ra.opcoesFiltro().map((o) => linha(o.nome.trim(), atual === o.valor, () => { ra.definirFiltro(atual === o.valor ? '' : o.valor); },
-        { unica: true, extra: o.icone ? ra.iconeEl({ icone: o.icone }) : o.valor ? ponto('#94a3b8') : null, n: o.valor ? conta((c) => ra.passa(c.id, c.origem, o.valor)) : base.length }))));
+        { unica: true, sub: o.descricao || '', extra: o.icone ? ra.iconeEl({ icone: o.icone }) : o.valor ? ponto('#94a3b8') : null, n: o.valor ? conta((c) => ra.passa(c.id, c.origem, o.valor)) : base.length }))));
     }
     const n = filtradas().length;
     partes.push(el('div', { class: 'rodape-filtros' },
