@@ -706,12 +706,13 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
   }
   // ------------------------------------------------------------ Nova conversa: escolher contato (como no WhatsApp)
+  /* logos-reais: as redes usam a logo oficial da central (logo: nome em window.SintoniaLogos); só o e-mail é desenho de traço. */
   const CANAIS = [
-    { id: 'whatsapp', nome: 'WhatsApp', campo: 'tel', cor: '#25d366', ic: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5a9.4 9.4 0 0 0-8.1 14.2L2.6 21.4l4.8-1.3A9.4 9.4 0 1 0 12 2.5Zm0 17.1a7.7 7.7 0 0 1-3.9-1.1l-.3-.2-2.8.8.8-2.7-.2-.3A7.7 7.7 0 1 1 12 19.6Zm4.3-5.8c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.3 6.3 0 0 1-3.1-2.7c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.7-1.7c-.2-.4-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 4.9 4.9 0 0 0 1 2.6 11.2 11.2 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.5-.2Z"/></svg>' },
-    { id: 'instagram', nome: 'Instagram', campo: 'arroba', cor: '#e1306c', soResponde: true, ic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1" fill="currentColor" stroke="none"/></svg>' },
-    { id: 'messenger', nome: 'Messenger', campo: 'nome', cor: '#0a7cff', soResponde: true, ic: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.6C6.6 2.6 2.6 6.5 2.6 11.6c0 2.7 1.1 5 2.9 6.6v3.2l2.9-1.6c1.1.3 2.3.5 3.6.5 5.4 0 9.4-3.9 9.4-9S17.4 2.6 12 2.6Zm1 12.1-2.4-2.6-4.7 2.6 5.2-5.5 2.5 2.6 4.6-2.6-5.2 5.5Z"/></svg>' },
+    { id: 'whatsapp', nome: 'WhatsApp', campo: 'tel', cor: '#25d366', logo: 'whatsapp' },
+    { id: 'instagram', nome: 'Instagram', campo: 'arroba', cor: '#e1306c', soResponde: true, logo: 'instagram' },
+    { id: 'messenger', nome: 'Messenger', campo: 'nome', cor: '#0a7cff', soResponde: true, logo: 'messenger' },
     { id: 'email', nome: 'E-mail', campo: 'email', cor: '#ea4335', ic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>' },
-    { id: 'tiktok', nome: 'TikTok', campo: 'arroba', cor: '#111', soResponde: true, ic: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.6 3c.3 2 1.6 3.6 3.6 3.9v3a7 7 0 0 1-3.6-1.1v6.1a5.6 5.6 0 1 1-5.6-5.6h.6v3.1a2.6 2.6 0 1 0 2 2.5V3h3Z"/></svg>' },
+    { id: 'tiktok', nome: 'TikTok', campo: 'arroba', cor: '#111', soResponde: true, logo: 'tiktok' },
   ];
   /** Canal pode começar conversa daqui? Só WhatsApp (as outras redes só respondem quem chamou; e-mail não tem conversa aqui). */
   function situacaoCanal(c) {
@@ -742,6 +743,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   .nc-canal { all: unset; box-sizing: border-box; cursor: pointer; display: grid; justify-items: center; gap: 4px; padding: 12px 6px 10px; border-radius: 16px; text-align: center; background: var(--vidro-item, var(--painel)); box-shadow: inset 0 0 0 1px var(--linha); }
   .nc-canal i { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--cor); }
   .nc-canal i svg { width: 20px; height: 20px; }
+  .nc-canal i.nc-marca { background: none; border-radius: 0; } .nc-canal i.nc-marca svg { width: 36px; height: 36px; }
   .nc-canal b { font-size: 14px; font-weight: 700; color: var(--texto); }
   .nc-canal small { font-size: 11.5px; color: var(--sub); line-height: 14px; }
   .nc-canal[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--marca-azul), 0 4px 14px color-mix(in srgb, var(--marca-azul) 22%, transparent); }
@@ -805,7 +807,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       const st = situacaoCanal(c);
       const b = el('button', { type: 'button', class: 'nc-canal', role: 'radio', 'aria-checked': String(c === canal), 'aria-pressed': String(c === canal), 'aria-disabled': String(!st.pode),
         title: st.pode ? c.nome : `${c.nome}: ${st.txt}`, onclick: () => { if (!st.pode) return; canal = c; desenharCanais(); } },
-        el('i', { html: c.ic }), el('b', { text: c.nome }), st.pode ? el('small', { text: 'conectado' }) : el('small', { text: st.txt }),
+        el('i', { class: c.logo ? 'nc-marca' : '', html: c.logo ? window.SintoniaLogos?.svg(c.logo) || '' : c.ic }), el('b', { text: c.nome }), st.pode ? el('small', { text: 'conectado' }) : el('small', { text: st.txt }),
         !st.pode && st.txt === 'não conectado' && ['admin', 'direcao'].includes(estado.eu?.papel) ? el('a', { href: '/conexoes', text: 'Conectar', onclick: (e) => e.stopPropagation() }) : null);
       b.style.setProperty('--cor', c.cor); return b;
     }));
