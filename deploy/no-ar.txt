@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-29 15:08 UTC (na Bahia -3h)
-commit: bc85997
-pacote sha256: 06bcb9cdd512fa9041ee638a38acaf03c0ffb4fba190231520a2923bd1e42aa4
+data: 2026-11-29 15:19 UTC (na Bahia -3h)
+commit: ea28600
+pacote sha256: 444ec15a0096985650f9624ca4ef25de3a13379f869a2e73a77d630a128dafa5
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-bc85997.b64); pode apagar depois.
-observação: em cima do 9aa0cc1. Entra: nomes sem emoji no banco (794).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-ea28600.b64); pode apagar depois.
+observação: em cima do bc85997. Entra: lente de vidro na barra de baixo (public/telas/barra-lente.js).
