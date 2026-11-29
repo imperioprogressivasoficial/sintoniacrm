@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-29 12:43 UTC (na Bahia -3h)
-commit: 147c518
-pacote sha256: 32e9e98f5593fefd566e8c62901ad2dd6750044bd71fafd5c326a21d1f927e1b
+data: 2026-11-29 12:46 UTC (na Bahia -3h)
+commit: 8f67cdd
+pacote sha256: 81c869cefece0f56864fa93945f80819109320be48f591f44656be3d8e08662a
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-147c518.b64); pode apagar depois.
-observação: em cima do 9a226ba. Entra: origens — WhatsApp oficial/não oficial com o número, Meta separado do Facebook, Estabelecimento (790).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-8f67cdd.b64); pode apagar depois.
+observação: em cima do 147c518. Entra: logos oficiais Meta/Facebook; sem Orgânico.
