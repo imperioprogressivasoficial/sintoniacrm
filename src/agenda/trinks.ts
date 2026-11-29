@@ -1,6 +1,6 @@
 import { normalizarCelular, partesTrinks } from '../util/telefone.js';
 import { MIN, HORA } from '../util/tempo.js';
-import { ClienteHttpFila, type MetodoHttp } from './fila-http.js';
+import { ClienteHttpFila, type ConfigLimite, type MetodoHttp } from './fila-http.js';
 import {
   ErroAgenda,
   type AgendamentoDaAgenda,
@@ -20,9 +20,12 @@ import {
  * em trinks.readme.io. Autenticação: header X-Api-Key + header estabelecimentoId.
  *
  * Cuidados com a cota (a mesma chave é usada pelo cashback no n8n):
- * - fila única com pausa mínima entre chamadas;
- * - nova tentativa com espera crescente em 429;
- * - cache de serviços/profissionais (horas) e de horários vagos (minutos).
+ * - limites do Trinks (trinks.readme.io › Limites de requisição): 60 chamadas por minuto e 5.000 por mês por chave
+ *   (padrão; dá para comprar mais). Estourou: 429. O do minuto volta no minuto seguinte; o do mês ("Limit Exceeded")
+ *   só no próximo ciclo, e não há aviso antes;
+ * - fila única com pausa mínima entre chamadas, gente na frente do segundo plano, disjuntor no 429 e a cota do mês
+ *   dividida (fila-http.ts);
+ * - cache de serviços/profissionais (horas, guardado no banco: sobrevive a publicação) e de horários vagos (minutos).
  */
 
 export type TrinksServico = ServicoAgenda;
@@ -65,11 +68,16 @@ export interface FiltroClientesTrinks {
 
 export class ErroTrinks extends ErroAgenda {}
 
+/** Cota padrão de uma chave do Trinks (chamadas por mês). */
+export const COTA_MES_TRINKS = 5000;
+
 export interface OpcoesTrinks {
   apiKey: string;
   baseUrl?: string;
   /** Pausa mínima entre chamadas (ms). */
   intervaloMs?: number;
+  /** Disjuntor e cota do mês (trinks-limite). Padrão: cota de 5.000 chamadas por mês, como a chave padrão do Trinks. */
+  limites?: Partial<ConfigLimite> | (() => Partial<ConfigLimite>);
   fetchFn?: typeof fetch;
   agora?: () => number;
   dormir?: (ms: number) => Promise<void>;
@@ -80,7 +88,12 @@ export class ClienteTrinks extends ClienteHttpFila implements SistemaAgenda {
   protected readonly rotulo = 'Trinks';
 
   constructor(private readonly opcoes: OpcoesTrinks) {
-    super({ ...opcoes, baseUrl: opcoes.baseUrl ?? 'https://api.trinks.com' });
+    const l = opcoes.limites;
+    super({
+      ...opcoes,
+      baseUrl: opcoes.baseUrl ?? 'https://api.trinks.com',
+      limites: () => ({ cotaMes: COTA_MES_TRINKS, ...(typeof l === 'function' ? l() : (l ?? {})) }),
+    });
   }
 
   protected erroHttp(status: number, mensagem: string): Error {
@@ -97,13 +110,13 @@ export class ClienteTrinks extends ClienteHttpFila implements SistemaAgenda {
   // ---------- leitura (com cache) ----------
 
   async listarServicos(estabelecimentoId: string): Promise<TrinksServico[]> {
-    return this.emCache(`servicos:${estabelecimentoId}`, 6 * HORA, () =>
+    return this.emCacheDuravel('servicos', estabelecimentoId, 6 * HORA, () =>
       this.todasAsPaginas<TrinksServico>(estabelecimentoId, '/v1/servicos', { pageSize: '50' }),
     );
   }
 
   async listarProfissionais(estabelecimentoId: string): Promise<TrinksProfissional[]> {
-    return this.emCache(`profissionais:${estabelecimentoId}`, 6 * HORA, () =>
+    return this.emCacheDuravel('profissionais', estabelecimentoId, 6 * HORA, () =>
       this.todasAsPaginas<TrinksProfissional>(estabelecimentoId, '/v1/profissionais', { pageSize: '50' }),
     );
   }

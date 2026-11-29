@@ -3,6 +3,7 @@ import type { Agendamento, Conversa, Etapa } from '../domain.js';
 import { agendar, agendaDaUnidade, ErroAgendamento, horariosLivres } from '../agenda/agendar.js';
 import { ErroAgenda, ErroIntegracaoPendente, type AgendamentoDoSistema, type FonteAgenda, type ServicoAgenda } from '../agenda/sistema.js';
 import { dataISO, deDataEHora, DIA, horaHHmm } from '../util/tempo.js';
+import { desatualizadoDesde, ErroLimiteAgenda } from '../agenda/fila-http.js'; // trinks-limite
 import { idsUnidades, primeiraUnidade, unidadeDe, unidadesComAgenda, zUnidade } from '../unidades.js';
 import { horaDoSistema } from '../agenda/agenda-externa.js';
 import { espelhoAtivo, servicoParaAgendar } from '../agenda/espelho.js';
@@ -325,6 +326,11 @@ export async function executarFerramenta(
     if (e instanceof RecusaFerramenta) return { conteudo: e.message, erro: true };
     // Integração que ainda depende do fornecedor (Avec/AppBarber): não é "fora do ar", é "ainda não faz".
     if (e instanceof ErroIntegracaoPendente) return { conteudo: e.message, erro: true };
+    // trinks-limite: o sistema de agenda está no limite de consultas (429): nada sai até a hora dita.
+    if (e instanceof ErroLimiteAgenda) {
+      if (unidade) anotarAgenda(unidade, false, e.message, ctx.agora);
+      return { conteudo: `${AVISO_AGENDA_FORA} (o sistema de agenda está no limite de consultas${e.ate ? ` até ${horaHHmm(e.ate)}` : ''}; não chame de novo as ferramentas da agenda nesta resposta)`, erro: true };
+    }
     const msg = e instanceof Error ? e.message : String(e);
     if (DA_AGENDA.has(nome)) {
       if (unidade) anotarAgenda(unidade, false, msg, ctx.agora);
@@ -470,7 +476,12 @@ async function rodar(nome: string, entrada: unknown, ctx: ContextoFerramentas): 
           preco: s.preco,
           preco_promocional_hoje: s.valorPromocional ?? null,
         }));
-      return l.length ? l : 'Nenhum serviço cadastrado na agenda desta unidade. Não invente serviço nem preço: use passar_para_humano.';
+      if (!l.length) return 'Nenhum serviço cadastrado na agenda desta unidade. Não invente serviço nem preço: use passar_para_humano.';
+      // trinks-limite: lista guardada (o sistema está no limite ou fora): serve, mas pode estar desatualizada.
+      const velha = desatualizadoDesde(servicos);
+      return velha
+        ? { aviso: `Lista guardada em ${dataISO(velha)} (a agenda não respondeu agora): pode estar desatualizada. Confirme o preço com a equipe antes de prometer.`, servicos: l }
+        : l;
     }
     case 'consultar_horarios': {
       const i = ENTRADAS.consultar_horarios.parse(entrada);

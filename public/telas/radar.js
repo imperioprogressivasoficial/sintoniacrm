@@ -20,6 +20,12 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     radar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5" opacity=".5"/><path d="M12 12 18.2 5.8"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/></svg>',
     sino: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4a5.5 5.5 0 0 1 5.5 5.5v4.2l1.6 2.3a.8.8 0 0 1-.7 1.2H5.6a.8.8 0 0 1-.7-1.2l1.6-2.3V9.5A5.5 5.5 0 0 1 12 4Z"/><path d="M10.2 20.2h3.6"/></svg>',
     ia: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.6 4.6L18 9.2l-4.4 1.6L12 15.4l-1.6-4.6L6 9.2l4.4-1.6L12 3Z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8Z"/></svg>',
+    relogio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    seta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    abre: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>',
+    dinheiro: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v5M17.5 9.5v5"/></svg>',
+    etiqueta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.4 1.4 0 0 1 0 2l-6.7 6.7a1.4 1.4 0 0 1-2 0Z"/><circle cx="8.2" cy="8.2" r="1.4"/></svg>',
+    ampulheta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h11M6.5 20.5h11M7.5 3.5c0 4.5 4.5 5.5 4.5 8.5s-4.5 4-4.5 8.5M16.5 3.5c0 4.5-4.5 5.5-4.5 8.5s4.5 4 4.5 8.5"/></svg>',
   };
 
   const CSS = `
@@ -83,6 +89,68 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   .rd-hist small { color: var(--sub); font-size: 12px; }
   .rd-tit { margin: 6px 0 -6px; font-size: 12.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--sub); }
   .rd-erro { color: #ea0038; font-size: 13.5px; min-height: 0; }
+
+  /* Formulário (modelo 5 escolhido pelo dono em 29/11): radar no topo, campo grande, ideias, e embaixo, perto do dedo,
+     os botões de prazo e de ação + o botão de enviar. */
+  .rd5 { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
+  .rd5-rolar { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 18px 22px; display: grid; gap: 16px; align-content: start; }
+  .rd5-hero { display: grid; justify-items: center; gap: 6px; text-align: center; padding-top: 4px; }
+  .rd5-anel { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; position: relative; margin-bottom: 4px;
+    background: radial-gradient(circle, color-mix(in srgb, #106ebe 10%, var(--fundo)) 0 30%, transparent 31%), repeating-radial-gradient(circle, transparent 0 13px, rgba(16,110,190,.16) 14px 15px); }
+  .rd5-anel::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 20deg, rgba(15,252,190,.5), transparent 70deg); }
+  .rd5-anel svg { width: 32px; height: 32px; color: #106ebe; position: relative; z-index: 1; }
+  html[data-tema="escuro"] .rd5-anel svg { color: #0ffcbe; }
+  html[data-tema="escuro"] .rd5-anel { background: radial-gradient(circle, rgba(58,160,255,.16) 0 30%, transparent 31%), repeating-radial-gradient(circle, transparent 0 13px, rgba(58,160,255,.2) 14px 15px); }
+  .rd5-hero b { font-size: 17px; color: var(--texto); }
+  .rd5-hero span { font-size: 13.5px; color: var(--sub); }
+  .rd5-campo { font: inherit; font-size: 17px; font-weight: 600; line-height: 24px; color: var(--texto); background: transparent; border: 0; border-bottom: 2px solid #106ebe; border-radius: 0;
+    padding: 8px 0; width: 100%; box-sizing: border-box; resize: none; overflow: hidden; min-height: 42px; outline: none; }
+  .rd5-campo::placeholder { color: var(--sub); font-weight: 500; opacity: .8; }
+  html[data-tema="escuro"] .rd5-campo { border-bottom-color: #3aa0ff; }
+  .rd5-tit { margin: 0 0 -8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--sub); }
+  .rd5-sug { display: grid; border: 1px solid var(--linha); border-radius: 14px; overflow: hidden; }
+  .rd5-sug button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 11px; padding: 12px 14px; font-size: 14.5px; color: var(--texto); border-bottom: 1px solid var(--linha); }
+  .rd5-sug button:last-child { border-bottom: 0; }
+  .rd5-sug button:hover { background: var(--sel); }
+  .rd5-sug button:focus-visible { outline: 2px solid #3aa0ff; outline-offset: -2px; }
+  .rd5-sug svg { width: 20px; height: 20px; color: #106ebe; flex: none; }
+  html[data-tema="escuro"] .rd5-sug svg { color: #0ffcbe; }
+  .rd5 .rd5-instr { display: grid; gap: 6px; font-size: 13.5px; color: var(--sub); }
+  .rd5 .rd5-instr b { color: var(--texto); font-size: 14.5px; }
+  .rd5 .rd5-instr textarea { font: inherit; font-size: 16px; color: var(--texto); background: var(--entrada, var(--painel)); border: 1px solid var(--linha); border-radius: 12px; padding: 11px 13px; box-sizing: border-box; width: 100%; resize: vertical; min-height: 70px; }
+  .rd5-barra { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--linha); background: var(--fundo); }
+  .rd5-pilula { all: unset; cursor: pointer; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--linha);
+    font-size: 13.5px; font-weight: 600; color: var(--texto); white-space: nowrap; flex: none; }
+  .rd5-pilula span { flex: none; overflow: hidden; text-overflow: ellipsis; max-width: 132px; }
+  @media (max-width: 360px) { .rd5-pilula span { max-width: 96px; } }
+  .rd5-pilula svg { width: 18px; height: 18px; flex: none; }
+  .rd5-pilula .rd5-v { width: 14px; height: 14px; opacity: .7; }
+  .rd5-pilula.ativa { border-color: #106ebe; color: #106ebe; background: color-mix(in srgb, #106ebe 7%, transparent); }
+  html[data-tema="escuro"] .rd5-pilula.ativa { border-color: #3aa0ff; color: #8cc8ff; }
+  .rd5-pilula[aria-expanded="true"] { box-shadow: 0 0 0 2px rgba(16,110,190,.3); }
+  .rd5-pilula:focus-visible, .rd5-enviar:focus-visible { outline: 2px solid #3aa0ff; outline-offset: 2px; }
+  .rd5-enviar { all: unset; cursor: pointer; margin-left: auto; flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+    background: linear-gradient(135deg, #106ebe, #3aa0ff); box-shadow: 0 6px 16px rgba(16,110,190,.3); }
+  .rd5-enviar svg { width: 22px; height: 22px; }
+  .rd5-enviar:disabled, .rd5-enviar[aria-disabled="true"] { opacity: .45; box-shadow: none; }
+  .rd5-pop { position: absolute; left: 12px; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 5; background: var(--painel, #fff); border: 1px solid var(--linha); border-radius: 18px;
+    box-shadow: 0 14px 40px rgba(13,34,64,.22); padding: 6px; display: grid; gap: 2px; }
+  html[data-tema="escuro"] .rd5-pop { box-shadow: 0 14px 40px rgba(0,0,0,.5); }
+  .rd5-pop[hidden] { display: none; }
+  .rd5-pop > button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 11px; padding: 11px 12px; border-radius: 12px; font-size: 14.5px; color: var(--texto); }
+  .rd5-pop > button:hover { background: var(--sel); }
+  .rd5-pop > button[aria-checked="true"] { background: color-mix(in srgb, #106ebe 10%, transparent); font-weight: 600; }
+  .rd5-pop > button:focus-visible { outline: 2px solid #3aa0ff; outline-offset: -2px; }
+  .rd5-pop > button svg { width: 20px; height: 20px; color: #106ebe; flex: none; }
+  html[data-tema="escuro"] .rd5-pop > button svg { color: #0ffcbe; }
+  .rd5-pop small { display: block; font-size: 12px; color: var(--sub); font-weight: 400; }
+  .rd5-pop .rd5-ok { margin-left: auto; color: #106ebe; font-weight: 700; }
+  .rd5-data { display: grid; gap: 6px; padding: 6px 8px 8px; font-size: 13px; color: var(--sub); }
+  .rd5-data input { display: block; min-width: 0; max-width: 100%; width: 100%; box-sizing: border-box; -webkit-appearance: none; appearance: none; font: inherit; font-size: 16px; color: var(--texto);
+    background: var(--entrada, var(--painel)); border: 1px solid var(--linha); border-radius: 12px; padding: 10px 12px; min-height: 44px; text-align: left; }
+  html[data-tema="escuro"] .rd5-data input { color-scheme: dark; }
+  .rd5-tirar { all: unset; cursor: pointer; justify-self: center; font-size: 14px; font-weight: 600; color: #c4313b; padding: 6px 10px; border-radius: 10px; }
+  html[data-tema="escuro"] .rd5-tirar { color: #ff8a8f; }
   `;
   document.head.append(el('style', { text: CSS }));
 
@@ -169,7 +237,6 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   montarTopo();
 
   // ------------------------------------------------------------ formulário
-  const EXEMPLOS = ['Se ela falar que recebeu o salário', 'Se não responder até sexta', 'Quando pedir desconto'];
   function proxima(diaSemana, hora = 18) { const d = new Date(); d.setHours(hora, 0, 0, 0); let add = (diaSemana - d.getDay() + 7) % 7; if (add === 0 && d <= new Date()) add = 7; d.setDate(d.getDate() + add); return d; }
   const PRAZOS = [
     ['Sem prazo', () => null],
@@ -186,67 +253,109 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const atual = d.item;
     const P = window.SintoniaPainel;
     if (!P) return;
-    P.abrir({ id: 'radar', titulo: atual ? 'Radar desta conversa' : 'Colocar no radar', montar: (corpo) => desenharForm(corpo, id, c, atual, d.historico) });
+    P.abrir({ id: 'radar', semMargem: true, titulo: atual ? 'Radar desta conversa' : 'Colocar no radar', montar: (corpo) => desenharForm(corpo, id, c, atual, d.historico) });
   }
 
+  const IDEIAS = [['dinheiro', 'Se ela falar que recebeu o salário'], ['etiqueta', 'Quando pedir desconto'], ['ampulheta', 'Se não responder até sexta']];
+  const rotuloPrazo = (v) => { if (!v) return 'Sem prazo'; const x = new Date(v); if (isNaN(x)) return 'Sem prazo'; return 'Até ' + dataCurta(x); };
+
   function desenharForm(corpo, id, c, atual, historico) {
-    const f = { vigiar: atual?.vigiar || '', prazo: atual?.prazo || null, acao: atual?.acao || 'avisar', instrucao: atual?.instrucao || '' };
-    const form = el('form', { class: 'rd-form', novalidate: '' });
+    const f = { prazo: atual?.prazo ? paraInput(atual.prazo) : '', acao: atual?.acao || 'avisar' };
     const nome = c ? ui.nomeDe(c) : 'esta cliente';
-    form.append(el('p', { style: 'margin:0;font-size:14.5px;line-height:20px;color:var(--sub)', text: `Diga o que vigiar na conversa com ${nome}. A IA confere cada mensagem nova dela e, quando acontecer (ou chegar o prazo), age.` }));
+    const raiz = el('form', { class: 'rd5', novalidate: '' });
+    const rolar = el('div', { class: 'rd5-rolar' });
 
-    // O que vigiar
-    const vigiar = el('textarea', { maxlength: '300', rows: '2', placeholder: 'Ex.: se ela falar que recebeu o salário', 'aria-label': 'O que vigiar' });
-    vigiar.value = f.vigiar;
-    const exemplos = el('div', { class: 'rd-chips' }, ...EXEMPLOS.map((t) => el('button', { type: 'button', text: t, onclick: () => { vigiar.value = t; vigiar.focus(); } })));
-    form.append(el('label', {}, el('b', { text: 'O que vigiar' }), vigiar, exemplos));
+    const anel = el('div', { class: 'rd5-anel', html: SVG.radar });
+    rolar.append(el('div', { class: 'rd5-hero' }, anel, el('b', { text: atual ? `Vigiando a conversa com ${nome}` : `O que vigiar na ${nome}?` }), el('span', { text: 'A IA lê cada mensagem nova dela e age quando acontecer.' })));
 
-    // Prazo
-    const prazo = el('input', { type: 'datetime-local', 'aria-label': 'Prazo' });
-    prazo.value = paraInput(f.prazo);
-    const chipsPrazo = el('div', { class: 'rd-chips' });
-    const marcarPrazo = () => chipsPrazo.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === 0 ? !prazo.value : false)));
-    PRAZOS.forEach(([t, fn]) => chipsPrazo.append(el('button', { type: 'button', text: t, 'aria-pressed': 'false', onclick: () => { prazo.value = paraInput(fn()); marcarPrazo(); } })));
-    prazo.addEventListener('input', marcarPrazo); marcarPrazo();
-    form.append(el('div', { class: 'rd-campo' }, el('b', { text: 'Prazo (opcional)' }), el('span', { text: 'Chegou o prazo e não aconteceu? O radar dispara do mesmo jeito.' }), chipsPrazo, prazo));
+    const vigiar = el('textarea', { class: 'rd5-campo', maxlength: '300', rows: '1', placeholder: 'Ex.: se ela falar que recebeu o salário', 'aria-label': 'O que vigiar' });
+    vigiar.value = atual?.vigiar || '';
+    const crescer = () => { vigiar.style.height = 'auto'; vigiar.style.height = vigiar.scrollHeight + 'px'; };
+    vigiar.addEventListener('input', () => { crescer(); erroTxt.textContent = ''; pronto(); });
+    vigiar.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover)').matches) { e.preventDefault(); raiz.requestSubmit(); } });
+    rolar.append(vigiar);
 
-    // Quando acontecer
-    const instr = el('textarea', { maxlength: '600', rows: '2', placeholder: 'Ex.: ofereça o horário de sábado e lembre do Pix com desconto', 'aria-label': 'Instrução para a IA' });
-    instr.value = f.instrucao;
-    const caixaInstr = el('label', {}, el('b', { text: 'Instrução para a IA (opcional)' }), instr);
+    const instr = el('textarea', { maxlength: '600', rows: '2', placeholder: 'Ex.: ofereça o horário de sábado e lembre do Pix com desconto', 'aria-label': 'O que a IA deve fazer' });
+    instr.value = atual?.instrucao || '';
+    const caixaInstr = el('label', { class: 'rd5-instr' }, el('b', { text: 'O que a IA deve fazer (opcional)' }), instr);
     const avisoIa = el('div', { class: 'rd-aviso', text: 'A IA está desligada ou sem chave agora: quando acontecer, só avisamos você.' });
-    const ops = el('div', { class: 'rd-ops', role: 'group', 'aria-label': 'Quando acontecer' });
-    const op = (valor, ic, t, sub) => el('button', { type: 'button', class: 'rd-op', 'data-v': valor, html: ic, onclick: () => { f.acao = valor; marcar(); } }, el('b', { text: t }), el('small', { text: sub }));
-    ops.append(op('avisar', SVG.sino, 'Me avisar', 'Aviso no sino e no celular.'), op('ia', SVG.ia, 'A IA responde', 'A IA responde a cliente e te avisa.'));
-    const marcar = () => { ops.querySelectorAll('.rd-op').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === f.acao))); caixaInstr.hidden = f.acao !== 'ia'; avisoIa.hidden = f.acao !== 'ia' || R.iaLigada; };
-    form.append(el('div', { class: 'rd-campo' }, el('b', { text: 'Quando acontecer' }), ops), avisoIa, caixaInstr);
-    marcar();
-
     const erroTxt = el('div', { class: 'rd-erro', role: 'alert' });
-    const salvar = el('button', { type: 'submit', class: 'botao rd-principal', text: atual ? 'Salvar' : 'Colocar no radar' });
-    const acoes = el('div', { class: 'rd-acoes' }, salvar);
-    if (atual) acoes.append(el('button', { type: 'button', class: 'botao leve rd-tirar', text: 'Tirar do radar', onclick: async () => {
+    rolar.append(caixaInstr, avisoIa, erroTxt);
+
+    rolar.append(el('p', { class: 'rd5-tit', text: 'Ideias' }), el('div', { class: 'rd5-sug' }, ...IDEIAS.map(([ic, t]) => el('button', { type: 'button', html: SVG[ic], onclick: () => { vigiar.value = t; crescer(); pronto(); vigiar.focus(); } }, el('span', { text: t })))));
+
+    if (historico?.length) {
+      rolar.append(el('p', { class: 'rd-tit', text: 'Histórico' }), el('ul', { class: 'rd-hist' }, ...historico.map((h) => el('li', {}, el('span', { text: h.texto }), el('small', { text: quando(h.em) + (h.por ? ` · ${h.por}` : '') })))));
+    }
+    if (atual) rolar.append(el('button', { type: 'button', class: 'rd5-tirar', text: 'Tirar do radar', onclick: async () => {
       try { await ui.api(`/api/radar/conversa/${id}`, { method: 'DELETE' }); tira(id); window.SintoniaPainel.fechar(); toast('Saiu do radar.'); } catch (e) { toast(e.message || 'Não deu agora.'); }
     } }));
-    form.append(erroTxt, acoes);
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault(); erroTxt.textContent = '';
-      const corpoReq = { vigiar: vigiar.value.trim(), acao: f.acao, prazo: prazo.value ? new Date(prazo.value).toISOString() : null, instrucao: f.acao === 'ia' ? instr.value.trim() || null : null };
+
+    // ---- barra de baixo: prazo, ação e enviar
+    const btPrazo = el('button', { type: 'button', class: 'rd5-pilula', 'aria-haspopup': 'true', 'aria-expanded': 'false' });
+    const btAcao = el('button', { type: 'button', class: 'rd5-pilula', 'aria-haspopup': 'true', 'aria-expanded': 'false' });
+    const enviar = el('button', { type: 'submit', class: 'rd5-enviar', html: SVG.seta, 'aria-label': atual ? 'Salvar o radar' : 'Colocar no radar', title: atual ? 'Salvar' : 'Colocar no radar' });
+    const barra = el('div', { class: 'rd5-barra' }, btPrazo, btAcao, enviar);
+
+    const popPrazo = el('div', { class: 'rd5-pop', role: 'menu', 'aria-label': 'Prazo', hidden: '' });
+    const popAcao = el('div', { class: 'rd5-pop', role: 'menu', 'aria-label': 'Quando acontecer', hidden: '' });
+    const dataLivre = el('input', { type: 'datetime-local', 'aria-label': 'Escolher data e hora' });
+    dataLivre.addEventListener('change', () => { if (dataLivre.value) { f.prazo = dataLivre.value; marcar(); } });
+    const caixaData = el('label', { class: 'rd5-data', hidden: '' }, el('span', { text: 'Escolha a data e a hora' }), dataLivre);
+    const opPrazo = (t, fn) => el('button', { type: 'button', role: 'menuitemradio', html: SVG.relogio, onclick: () => { f.prazo = paraInput(fn()); marcar(); fecharPop(); } }, el('span', { text: t }));
+    PRAZOS.forEach(([t, fn]) => popPrazo.append(opPrazo(t, fn)));
+    popPrazo.append(el('button', { type: 'button', role: 'menuitemradio', 'data-livre': '1', html: SVG.relogio, onclick: (e) => { popPrazo.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget))); caixaData.hidden = false; dataLivre.value = f.prazo || paraInput(PRAZOS[1][1]()); dataLivre.min = paraInput(new Date()); dataLivre.focus(); try { dataLivre.showPicker?.(); } catch {} } }, el('span', { text: 'Escolher data e hora…' })), caixaData);
+    const opAcao = (v, ic, t, sub) => el('button', { type: 'button', role: 'menuitemradio', 'data-v': v, html: ic, onclick: () => { f.acao = v; marcar(); fecharPop(); if (v === 'ia') setTimeout(() => instr.focus(), 50); } }, el('span', {}, document.createTextNode(t), el('small', { text: sub })));
+    popAcao.append(opAcao('avisar', SVG.sino, 'Me avisar', 'Aviso no sino e no celular.'), opAcao('ia', SVG.ia, 'A IA responde', `Ela responde a ${nome} e te avisa.`));
+
+    let aberto = null;
+    function fecharPop() { [popPrazo, popAcao].forEach((p) => { p.hidden = true; }); [btPrazo, btAcao].forEach((b) => b.setAttribute('aria-expanded', 'false')); aberto = null; }
+    function abrirPop(pop, bt) {
+      if (aberto === pop) { fecharPop(); return; }
+      fecharPop(); pop.hidden = false; bt.setAttribute('aria-expanded', 'true'); aberto = pop;
+      caixaData.hidden = !(pop === popPrazo && f.prazo && !PRAZOS.some(([, fn]) => paraInput(fn()) === f.prazo));
+      if (!caixaData.hidden) dataLivre.value = f.prazo;
+      (pop.querySelector('[aria-checked="true"]') || pop.querySelector('button'))?.focus({ preventScroll: true });
+    }
+    btPrazo.addEventListener('click', () => abrirPop(popPrazo, btPrazo));
+    btAcao.addEventListener('click', () => abrirPop(popAcao, btAcao));
+    // tocar fora fecha (pedido do dono: menus fecham ao tocar fora); Esc fecha o menu antes de fechar o painel
+    raiz.addEventListener('pointerdown', (e) => { if (aberto && !aberto.contains(e.target) && !barra.contains(e.target)) fecharPop(); });
+    raiz.addEventListener('keydown', (e) => { if (e.key === 'Escape' && aberto) { e.preventDefault(); e.stopPropagation(); const b = aberto === popPrazo ? btPrazo : btAcao; fecharPop(); b.focus(); } });
+
+    function marcar() {
+      btPrazo.innerHTML = SVG.relogio; btPrazo.append(el('span', { text: rotuloPrazo(f.prazo) }));
+      btPrazo.classList.toggle('ativa', !!f.prazo);
+      btAcao.innerHTML = f.acao === 'ia' ? SVG.ia : SVG.sino; btAcao.append(el('span', { text: f.acao === 'ia' ? 'A IA responde' : 'Me avisar' })); btAcao.insertAdjacentHTML('beforeend', SVG.abre.replace('<svg', '<svg class="rd5-v"'));
+      btAcao.classList.add('ativa');
+      const livre = f.prazo && !PRAZOS.some(([, fn]) => paraInput(fn()) === f.prazo);
+      popPrazo.querySelectorAll('button').forEach((b, i) => {
+        const on = b.dataset.livre ? !!livre : (i === 0 ? !f.prazo : !livre && !!f.prazo && paraInput(PRAZOS[i][1]()) === f.prazo);
+        b.setAttribute('aria-checked', String(on));
+      });
+      popAcao.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === f.acao)));
+      caixaInstr.hidden = f.acao !== 'ia'; avisoIa.hidden = f.acao !== 'ia' || R.iaLigada;
+    }
+    function pronto() { enviar.setAttribute('aria-disabled', String(vigiar.value.trim().length < 3)); }
+
+    raiz.addEventListener('submit', async (e) => {
+      e.preventDefault(); erroTxt.textContent = ''; fecharPop();
+      const corpoReq = { vigiar: vigiar.value.trim(), acao: f.acao, prazo: f.prazo ? new Date(f.prazo).toISOString() : null, instrucao: f.acao === 'ia' ? instr.value.trim() || null : null };
       if (corpoReq.vigiar.length < 3) { erroTxt.textContent = 'Diga o que vigiar.'; vigiar.focus(); return; }
-      if (corpoReq.prazo && new Date(corpoReq.prazo) <= new Date()) { erroTxt.textContent = 'O prazo precisa ser no futuro.'; prazo.focus(); return; }
-      salvar.disabled = true;
+      if (corpoReq.prazo && new Date(corpoReq.prazo) <= new Date()) { erroTxt.textContent = 'O prazo precisa ser no futuro.'; abrirPop(popPrazo, btPrazo); return; }
+      enviar.disabled = true;
       try {
         const r = await ui.api(`/api/radar/conversa/${id}`, { method: 'PUT', body: JSON.stringify(corpoReq), headers: { 'content-type': 'application/json' } });
         poe(r.item); window.SintoniaPainel.fechar();
         toast(atual ? 'Radar atualizado.' : 'No radar. A IA vai ficar de olho.');
       } catch (x) { erroTxt.textContent = x.message || 'Não deu para salvar.'; }
-      salvar.disabled = false;
+      enviar.disabled = false;
     });
 
-    if (historico?.length) {
-      form.append(el('p', { class: 'rd-tit', text: 'Histórico' }), el('ul', { class: 'rd-hist' }, ...historico.map((h) => el('li', {}, el('span', { text: h.texto }), el('small', { text: quando(h.em) + (h.por ? ` · ${h.por}` : '') })))));
-    }
-    corpo.append(form);
+    raiz.append(rolar, popPrazo, popAcao, barra);
+    corpo.append(raiz);
+    marcar(); pronto();
+    requestAnimationFrame(crescer);
     if (!atual) setTimeout(() => vigiar.focus(), 250);
   }
 

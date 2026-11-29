@@ -39,10 +39,11 @@ import { registrarRemarcarEquipe } from './agenda/remarcar-equipe.js'; /* reagen
 import { mesmoNome } from './ai/cliente-conhecida.js'; /* reagendar: agendar para outra pessoa */
 import { normalizarCelular } from './util/telefone.js'; /* reagendar */
 import { ErroIntegracaoPendente } from './agenda/sistema.js';
+import { desatualizadoDesde, ErroLimiteAgenda, type EstadoFila } from './agenda/fila-http.js'; /* trinks-limite */
 import { registrarGestao, type OpcoesGestao } from './rotas/gestao.js';
 import { fontePainelPara } from './painel/painel.js';
 import { cabecalhoNotificacoes, problemasDaSituacao, registrarNotificacoes, type OpcoesNotificacoes } from './notificacoes/rotas.js';
-import { zUnidade } from './unidades.js';
+import { unidadesComAgenda, zUnidade } from './unidades.js'; /* trinks-limite: unidadesComAgenda */
 import { registrarProtecao, type OpcoesProtecao } from './seguranca/protecao.js'; /* banco-seguranca */
 import { CacheLid } from './channels/lid-cache.js'; /* aud-numeros */
 import { lembrarServicos, registrarSugestaoAgendamento } from './agenda/sugestao-agendamento.js'; /* agendar-ficha */
@@ -909,10 +910,18 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     return d.agenda;
   }
 
-  app.get('/api/agenda/servicos', async (req) => {
+  /* trinks-limite: lista que veio do cache guardado porque o sistema está no limite ou fora: avisa no cabeçalho
+     (x-agenda-desatualizada = quando foi lida), sem mudar o formato da resposta. */
+  const avisarDesatualizada = (lista: unknown, reply: import('fastify').FastifyReply) => {
+    const desde = desatualizadoDesde(lista);
+    if (desde) reply.header('x-agenda-desatualizada', desde.toISOString());
+  };
+
+  app.get('/api/agenda/servicos', async (req, reply) => {
     const { unidade } = z.object({ unidade: UnidadeQ }).parse(req.query);
     const { sistema, local } = agendaDaUnidade(exigeAgenda(), unidade);
     const servicos = await sistema.listarServicos(local);
+    avisarDesatualizada(servicos, reply);
     const lista = servicos
       .filter((s) => s.visivelParaCliente !== false)
       .map((s) => ({ id: s.id, nome: s.nome, categoria: s.categoria ?? null, duracaoMin: s.duracaoEmMinutos, preco: s.preco, precoHoje: s.valorPromocional ?? s.preco }));
@@ -920,11 +929,43 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     return lista;
   });
 
-  app.get('/api/agenda/profissionais', async (req) => {
+  app.get('/api/agenda/profissionais', async (req, reply) => {
     const { unidade } = z.object({ unidade: UnidadeQ }).parse(req.query);
     const { sistema, local } = agendaDaUnidade(exigeAgenda(), unidade);
     const lista = await sistema.listarProfissionais(local);
+    avisarDesatualizada(lista, reply);
     return lista.filter((p) => p.possuiAgenda !== false).map((p) => ({ id: p.id, nome: p.apelido || p.nome }));
+  });
+
+  /* trinks-limite: o sistema de agenda de cada unidade está no limite? ("Trinks no limite até HH:MM", uso do mês). */
+  app.get('/api/agenda/limite', async (req) => {
+    const { unidade } = z.object({ unidade: UnidadeQ.optional() }).parse(req.query);
+    const fonte = exigeAgenda();
+    const unidades = unidade ? [unidade] : unidadesComAgenda();
+    return {
+      unidades: unidades.map((u) => {
+        let estado: EstadoFila | null = null;
+        let sistema: string | null = null;
+        try {
+          const a = agendaDaUnidade(fonte, u);
+          sistema = a.tipo;
+          const comLimite = a.sistema as Partial<{ estadoLimite(): EstadoFila }>;
+          estado = comLimite.estadoLimite?.() ?? null;
+        } catch {
+          /* unidade sem agenda conectada */
+        }
+        return {
+          unidade: u,
+          sistema,
+          noLimite: estado?.noLimite ?? false,
+          ate: estado?.ate?.toISOString() ?? null,
+          motivo: estado?.motivo ?? null,
+          fundoPausado: estado?.fundoPausado ?? false,
+          mensagem: estado?.mensagem ?? null,
+          uso: estado?.uso ?? null,
+        };
+      }),
+    };
   });
 
   app.get('/api/agenda/horarios', async (req) => {
@@ -1022,6 +1063,12 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
       return reply.code(erro.statusCode).send({ erro: erro.message, codigo: erro.codigo });
     }
     if (erro instanceof ErroIntegracaoPendente) return reply.code(501).send({ erro: erro.message, codigo: 'integracao_pendente', sistema: erro.tipo });
+    /* trinks-limite: sistema de agenda no limite: 429 com a mensagem pronta e até quando (a tela mostra como está). */
+    if (erro instanceof ErroLimiteAgenda) {
+      const segundos = erro.ate ? Math.max(1, Math.ceil((erro.ate.getTime() - Date.now()) / 1000)) : null;
+      if (segundos) reply.header('retry-after', String(segundos));
+      return reply.code(429).send({ erro: erro.message, codigo: erro.codigo, ate: erro.ate?.toISOString() ?? null, motivo: erro.motivo });
+    }
     // Recusa da Graph API (API oficial): a mensagem explicada chega à tela. Fora da janela de 24 h = 422.
     if (erro instanceof ErroMeta) {
       return erro.codigo === 131047
@@ -1032,7 +1079,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
        429 = limite de consultas da API (a tela mostra "Tentar de novo"). */
     if (erro instanceof ErroAgenda) {
       const nome = erro.constructor.name === 'ErroAvec' ? 'O Avec' : erro.constructor.name === 'ErroAppBarber' ? 'O AppBarber' : erro.constructor.name === 'ErroTrinks' ? 'O Trinks' : 'O sistema de agenda';
-      if (erro.status === 429) return reply.code(429).send({ erro: `${nome} está no limite de consultas agora. Tente de novo em alguns minutos.`, codigo: 'agenda_limite' });
+      if (erro.status === 429) return reply.code(429).send({ erro: `${nome} está no limite de consultas agora. Tente de novo em alguns minutos.`, codigo: 'agenda_no_limite' });
       log('Erro do sistema de agenda', erro.message.slice(0, 300));
       return reply.code(502).send({ erro: `${nome} não respondeu direito agora (erro ${erro.status}). Tente de novo em instantes.`, codigo: 'agenda' });
     }

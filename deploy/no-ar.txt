@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-29 18:18 UTC (na Bahia -3h)
-commit: 5d48bd4
-pacote sha256: 2b326ba813e11505b882015992a16198524c33aca9afba26bfb25540ccc8567a
+data: 2026-11-29 18:28 UTC (na Bahia -3h)
+commit: 26afab7
+pacote sha256: 631a65e79008e2fbd9523dac0960e2ddf6a11268fc7f279002c3068822947ca8
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-5d48bd4.b64); pode apagar depois.
-observação: em cima do bfb12a3. Entra: mensagem mandada direto pelo WhatsApp aparece como "Usuário desconhecido (aparelho)".
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-26afab7.b64); pode apagar depois.
+observação: em cima do 5d48bd4. Entra: tela do Radar no modelo 5.
