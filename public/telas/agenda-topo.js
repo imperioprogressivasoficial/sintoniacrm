@@ -171,10 +171,14 @@
   }
 
   // O clique no botão do topo chega aqui antes do app.html (fase de captura) e vira o menu.
+  /* agendar-ficha (dono 29/11): com a ficha (telas/agendar-ficha.js) o botão abre a ficha direto: "outra pessoa" é o
+     "trocar" da linha Cliente e o Reagendar aparece na própria ficha quando ela já tem horário. Sem a ficha, o menu. */
   document.addEventListener('click', (e) => {
     const b = e.target instanceof Element ? e.target.closest('#topo-agendar') : null;
     if (!b || !ui()) return;
     e.preventDefault(); e.stopPropagation();
+    const ficha = window.SintoniaTelas?.agendarFicha;
+    if (ficha) { ficha.abrir(); return; }
     void abrirMenu(b);
   }, true);
   // Começa a conferir assim que o dedo/mouse encosta (a resposta chega junto com o menu).
@@ -215,6 +219,8 @@
     if (nomeAg) { if (ligar) { nomeAg.value = ''; nomeAg.placeholder = 'Nome e sobrenome'; } else nomeAg.placeholder = ''; }
   }
   function abrirAgendar(paraOutra) {
+    const ficha = window.SintoniaTelas?.agendarFicha; /* agendar-ficha */
+    if (ficha) { ficha.abrir({ outra: Boolean(paraOutra) }); return; }
     const u = ui(); if (!u?.abrirAgendar) return;
     modoOutra(false);
     void u.abrirAgendar();
@@ -353,5 +359,6 @@
   }
 
   window.SintoniaTelas = window.SintoniaTelas || {};
-  window.SintoniaTelas.agendaTopo = { extraAgendar, abrirMenu: () => { const b = $('topo-agendar'); if (b) void abrirMenu(b); } };
+  window.SintoniaTelas.agendaTopo = { extraAgendar, abrirMenu: () => { const b = $('topo-agendar'); if (b) void abrirMenu(b); },
+    /* agendar-ficha: a ficha mostra "Já tem horário · Reagendar" com estes */ marcados, abrirReagendar, esquecer: (id) => cache.delete(id) };
 })();

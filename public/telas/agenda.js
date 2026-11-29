@@ -982,6 +982,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     if (!ui.agendar) { ui.abrir(c.id); return; }
     await ui.agendar(c.id);
     if (!horario) return;
+    const ficha = window.SintoniaTelas?.agendarFicha; /* agendar-ficha: já põe o dia e a hora tocados na ficha */
+    if (ficha) { ficha.preencher({ data: horario.dia, hora: hhmm(horario.min) }); return; }
     const data = document.getElementById('ag-data');
     const caixa = document.getElementById('ag-horarios');
     if (!data || data.disabled) return;

@@ -1,0 +1,818 @@
+/* agendar-ficha (dono 29/11): a folha "Agendar" da conversa vira uma FICHA (modelo 3) com o cartão "A IA entendeu
+ * da conversa" em cima (modelo 5).
+ *
+ * - Ficha: linhas tocáveis, como os Ajustes do iPhone — Cliente (com "trocar": esta cliente ou OUTRA pessoa, no lugar
+ *   do antigo "Agendar para outra pessoa"), Unidade, Serviço, Profissional, Dia e Horário — e o interruptor "Mandar
+ *   confirmação no WhatsApp da <nome>". O que falta fica em laranja; o rodapé diz "Falta: serviço e horário" e o
+ *   Confirmar só acende com tudo pronto. Tocar numa linha abre a escolha na própria folha (com "‹" para voltar).
+ * - Cartão da IA: GET /api/conversas/:id/sugestao-agendamento (regras de texto, sem custo de IA). O que ela pediu já
+ *   entra na ficha (as linhas preenchidas assim ganham um ✦) e o cartão explica, com a frase dela e se o horário está
+ *   livre. Sem nada entendido, o cartão não aparece.
+ * - Carregando e erro de verdade: "Buscando serviços…" enquanto carrega; erro do sistema de agenda (ex.: 429 do Trinks)
+ *   com a frase do servidor e "Tentar de novo". "Nenhum serviço" só quando a lista vem vazia.
+ * - Unidade sem sistema de agenda (Avec/AppBarber sem chave, "nenhum"): a caixa "Agenda pronta — falta só conectar…".
+ * - Ela já tem horário futuro: uma faixa "Já tem horário … · Reagendar" (a folha Reagendar de telas/agenda-topo.js).
+ *
+ * Usa a mesma <dialog id="d-agendar"> (no celular, folha de baixo; no computador, diálogo): o formulário antigo fica
+ * escondido e este manda o mesmo POST /api/conversas/:id/agendar (com paraOutra quando é outra pessoa).
+ * Texto do servidor entra sempre por textContent.
+ */
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const dlg = $('d-agendar');
+  const formVelho = $('f-agendar');
+  const selUni = $('ag-unidade');
+  if (!dlg || !formVelho || window.SintoniaTelas?.agendarFicha) return;
+  const ui = () => window.Sintonia?.ui;
+
+  const MAX = 5;       // itens visíveis nas listas
+  const MIN_BUSCA = 3; // letras para filtrar
+  const DIAS = 14;     // botões de dia (2 semanas)
+
+  // ---------------------------------------------------------------- utilidades
+  function el(tag, a = {}, ...filhos) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(a)) {
+      if (v == null || v === false) continue;
+      if (k === 'text') n.textContent = v;
+      else if (k === 'html') n.innerHTML = v; // só ícones fixos deste arquivo
+      else if (k === 'class') n.className = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v === true ? '' : v);
+    }
+    for (const f of filhos.flat()) if (f != null && f !== false) n.append(f);
+    return n;
+  }
+  const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const IC = {
+    cliente: svg('<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6"/>'),
+    unidade: svg('<path d="M12 21s-6.5-5.6-6.5-11A6.5 6.5 0 0 1 18.5 10c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>'),
+    servico: svg('<circle cx="6.5" cy="7" r="2.6"/><circle cx="6.5" cy="17" r="2.6"/><path d="M8.6 8.6 19 17M8.6 15.4 19 7"/>'),
+    prof: svg('<circle cx="12" cy="7.5" r="3.3"/><path d="M6 20.5v-1.8A4.7 4.7 0 0 1 10.7 14h2.6a4.7 4.7 0 0 1 4.7 4.7v1.8"/><path d="m10.4 14 1.6 3 1.6-3"/>'),
+    dia: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+    hora: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+    zap: svg('<path d="M4.5 19.5 5.6 16A8 8 0 1 1 8.4 18.6Z"/><path d="M9.5 9.5c.3 2.3 2.3 4.4 5 5l1-1.2-1.8-1-.8.8c-1-.4-1.8-1.2-2.2-2.2l.8-.8-1-1.8Z"/>'),
+    seta: svg('<path d="m9.5 6 6 6-6 6"/>'),
+    voltar: svg('<path d="m14.5 6-6 6 6 6"/>'),
+    lupa: svg('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
+    x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+    trocar: svg('<path d="M4 9h13l-3.5-3.5M20 15H7l3.5 3.5"/>'),
+    ok: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+  };
+  const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const meioDia = (v) => new Date(v + 'T12:00:00');
+  const hoje = () => iso(new Date());
+  const maiuscula = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const diaLongo = (v) => maiuscula(meioDia(v).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }));
+  function diaCurto(v) {
+    const d = meioDia(v);
+    if (v === hoje()) return 'hoje';
+    if (v === iso(new Date(Date.now() + 864e5))) return 'amanhã';
+    return `${DSEM[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+  const duracao = (m) => { m = Number(m) || 0; if (!m) return ''; if (m < 60) return `${m} min`; const h = Math.floor(m / 60), r = m % 60; return r ? `${h}h${String(r).padStart(2, '0')}` : `${h}h`; };
+  const reais = (v) => (v == null || Number.isNaN(Number(v)) ? '' : `R$ ${Number(v).toFixed(2).replace('.', ',')}`);
+  const ddmm = (v) => v.slice(8, 10) + '/' + v.slice(5, 7);
+  const horaCurta = (h) => (h.endsWith(':00') ? `${Number(h.slice(0, 2))}h` : `${Number(h.slice(0, 2))}h${h.slice(3)}`);
+  const primeiroNome = (s) => String(s || '').trim().split(/\s+/)[0] || '';
+
+  // ---------------------------------------------------------------- estilo
+  document.head.append(el('style', { id: 'agf-estilo', text: `
+  #d-agendar { width: min(500px, calc(100vw - 24px)); }
+  #d-agendar #f-agendar { display: none !important; }
+  #d-agendar .agf { padding: 20px 20px 0; display: grid; gap: 14px; min-width: 0; --agf-falta: #c2410c; --agf-falta-fundo: #fff1e8; --agf-ok: #0b7a5e; }
+  html[data-tema="escuro"] #d-agendar .agf { --agf-falta: #fb923c; --agf-falta-fundo: color-mix(in srgb, #fb923c 16%, transparent); --agf-ok: #34d399; }
+  .agf h2 { margin: 0; font-size: 21px; font-weight: 700; }
+  .agf-topo { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+  .agf-topo h2 { flex: 1; min-width: 0; }
+  .agf-voltar { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 2px; margin-left: -6px; border-radius: 10px; color: var(--marca-azul, #106ebe); font-size: 15px; font-weight: 600; }
+  .agf-voltar svg { width: 22px; height: 22px; }
+  html[data-tema="escuro"] .agf-voltar { color: var(--marca-menta, #0ffcbe); }
+  /* ficha */
+  .agf-ficha { border: 1px solid var(--linha); border-radius: 18px; overflow: hidden; background: var(--entrada); }
+  .agf-linha { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px 8px 14px; color: var(--texto); }
+  .agf-linha + .agf-linha { border-top: 1px solid var(--linha); }
+  .agf-linha:hover, .agf-linha:focus-visible { background: color-mix(in srgb, var(--marca-azul, #106ebe) 7%, transparent); }
+  .agf-linha:focus-visible { outline: 2px solid var(--marca-azul, #106ebe); outline-offset: -2px; }
+  .agf-linha[aria-disabled="true"] { cursor: default; opacity: .55; }
+  .agf-linha[aria-disabled="true"]:hover { background: none; }
+  .agf-ic { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: var(--marca-azul, #106ebe); background: color-mix(in srgb, var(--marca-azul, #106ebe) 11%, transparent); }
+  .agf-ic svg { width: 18px; height: 18px; }
+  html[data-tema="escuro"] .agf-ic { color: var(--marca-menta, #0ffcbe); background: color-mix(in srgb, var(--marca-menta, #0ffcbe) 11%, transparent); }
+  .agf-txt { flex: 1; min-width: 0; display: grid; gap: 1px; }
+  .agf-k { font-size: 12px; color: var(--sub); display: flex; align-items: center; gap: 5px; }
+  .agf-k .agf-ia { color: var(--agf-ok); font-weight: 700; font-size: 11px; }
+  .agf-v { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; line-height: 1.3; }
+  .agf-d { font-size: 12.5px; color: var(--sub); overflow-wrap: anywhere; }
+  .agf-s { flex: none; display: inline-flex; align-items: center; gap: 2px; color: var(--sub); font-size: 13.5px; }
+  .agf-s svg { width: 18px; height: 18px; }
+  .agf-s b { font-weight: 600; color: var(--marca-azul, #106ebe); }
+  html[data-tema="escuro"] .agf-s b { color: var(--marca-menta, #0ffcbe); }
+  .agf-linha.agf-falta .agf-v { color: var(--agf-falta); }
+  .agf-linha.agf-falta .agf-ic { color: var(--agf-falta); background: var(--agf-falta-fundo); }
+  .agf-linha.agf-espera .agf-v { color: var(--sub); font-weight: 500; }
+  /* interruptor */
+  .agf-chave { flex: none; width: 48px; height: 30px; border-radius: 999px; background: var(--linha); position: relative; }
+  .agf-chave::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s ease; }
+  .agf-linha[aria-checked="true"] .agf-chave { background: linear-gradient(135deg, #106ebe, #3aa0ff); }
+  .agf-linha[aria-checked="true"] .agf-chave::after { transform: translateX(18px); }
+  .agf-falta-txt { margin: -4px 0 0; text-align: center; font-size: 13px; color: var(--sub); }
+  .agf-falta-txt b { color: var(--agf-falta); font-weight: 600; }
+  .agf-erro { color: #dc2626; font-size: 13.5px; text-align: center; }
+  html[data-tema="escuro"] .agf-erro { color: #f87171; }
+  .agf .rodape { display: flex; gap: 10px; padding: 12px 0 18px; border-top: 1px solid var(--linha); }
+  .agf .rodape .botao { flex: 1; min-height: 46px; box-sizing: border-box; display: inline-grid; place-items: center; padding-left: 12px; padding-right: 12px; white-space: nowrap; }
+  .agf .rodape .botao.leve { flex: .6; }
+  .agf .rodape .botao:only-child { flex: 1; }
+  .agf .rodape .agf-ok { background: linear-gradient(135deg, #106ebe, #3aa0ff); color: #fff !important; }
+  .agf .rodape .agf-ok:disabled { opacity: .45; cursor: default; }
+  /* cartão da IA */
+  .agf-ia-cartao { display: grid; gap: 7px; padding: 13px 14px; border-radius: 18px; background: linear-gradient(135deg, #eef6ff, #e9fff8); border: 1px solid #bfe1ff; }
+  html[data-tema="escuro"] .agf-ia-cartao { background: linear-gradient(135deg, color-mix(in srgb, #106ebe 22%, transparent), color-mix(in srgb, #0ffcbe 10%, transparent)); border-color: color-mix(in srgb, #3aa0ff 40%, transparent); }
+  .agf-ia-t { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--agf-ok); }
+  .agf-cita { margin: 0; font-size: 13px; color: var(--sub); border-left: 3px solid #0ffcbe; padding-left: 9px; font-style: italic; overflow-wrap: anywhere; }
+  .agf-dados { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; font-size: 14.5px; line-height: 1.35; }
+  .agf-dados b { font-weight: 600; overflow-wrap: anywhere; }
+  .agf-dados .agf-pt { color: var(--sub); }
+  .agf-livre { color: var(--agf-ok); }
+  .agf-ocupado { color: var(--agf-falta); }
+  .agf-dados i { font-style: normal; font-weight: 500; color: var(--sub); }
+  .agf-ia-nota { font-size: 12.5px; color: var(--sub); }
+  .agf-ia-nota.agf-ocupado { color: var(--agf-falta); font-weight: 600; }
+  .agf-cita { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .agf h2[tabindex] { outline: none; }
+  /* faixas */
+  .agf-ja { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--linha); background: var(--entrada); font-size: 13.5px; }
+  .agf-ja .agf-txt b { font-weight: 600; font-size: 14px; }
+  .agf-ja .agf-txt span { color: var(--sub); font-size: 12.5px; }
+  .agf-mini { all: unset; box-sizing: border-box; cursor: pointer; flex: none; min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 700; color: var(--marca-azul, #106ebe); background: color-mix(in srgb, var(--marca-azul, #106ebe) 10%, transparent); display: inline-grid; place-items: center; }
+  html[data-tema="escuro"] .agf-mini { color: var(--marca-menta, #0ffcbe); background: color-mix(in srgb, var(--marca-menta, #0ffcbe) 10%, transparent); }
+  .agf .ag-pendente { margin: 0; }
+  /* páginas de escolha */
+  .agf-busca { display: flex; align-items: center; gap: 8px; min-height: 46px; box-sizing: border-box; padding: 0 6px 0 12px; border-radius: 12px; border: 1px solid var(--linha); background: var(--entrada); color: var(--sub); }
+  .agf-busca:focus-within { border-color: var(--marca-azul, #106ebe); }
+  .agf-busca svg { width: 18px; height: 18px; flex: none; }
+  #d-agendar .agf-busca input { all: unset; flex: 1; min-width: 0; min-height: 42px; font-size: 15px; color: var(--texto); }
+  .agf-busca input::-webkit-search-cancel-button { display: none; }
+  .agf-lista { display: grid; border: 1px solid var(--linha); border-radius: 14px; overflow: hidden; background: var(--entrada); }
+  .agf-opcao { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 6px 14px; color: var(--texto); font-size: 15px; }
+  .agf-opcao + .agf-opcao { border-top: 1px solid var(--linha); }
+  .agf-opcao span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .agf-opcao small { flex: none; color: var(--sub); font-size: 12.5px; text-align: right; }
+  .agf-opcao mark { background: color-mix(in srgb, var(--marca-menta, #0ffcbe) 45%, transparent); color: inherit; border-radius: 3px; }
+  .agf-opcao[aria-selected="true"] { font-weight: 600; background: color-mix(in srgb, var(--marca-azul, #106ebe) 10%, transparent); }
+  .agf-opcao[aria-selected="true"]::after { content: "✓"; color: var(--marca-azul, #106ebe); font-weight: 700; }
+  html[data-tema="escuro"] .agf-opcao[aria-selected="true"]::after { color: var(--marca-menta, #0ffcbe); }
+  .agf-opcao:hover, .agf-opcao:focus-visible { background: color-mix(in srgb, var(--marca-azul, #106ebe) 7%, transparent); }
+  .agf-nota { font-size: 13px; color: var(--sub); line-height: 1.4; }
+  .agf-estado { display: grid; gap: 10px; justify-items: start; padding: 14px; border-radius: 14px; border: 1px dashed var(--linha); font-size: 14px; color: var(--sub); }
+  .agf-estado.agf-mal { border-style: solid; border-color: color-mix(in srgb, var(--agf-falta) 45%, transparent); background: var(--agf-falta-fundo); color: var(--texto); }
+  .agf-dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .agf-dia { all: unset; box-sizing: border-box; cursor: pointer; display: grid; place-items: center; min-height: 52px; padding: 4px 0; border-radius: 12px; border: 1px solid var(--linha); background: var(--entrada); color: var(--texto); text-align: center; }
+  .agf-dia small { font-size: 11px; color: var(--sub); line-height: 1.2; }
+  .agf-dia b { font-size: 16px; font-weight: 600; line-height: 1.2; }
+  .agf-dia[aria-pressed="true"], .agf-hora[aria-pressed="true"], .agf-com[aria-pressed="true"] { background: linear-gradient(135deg, #106ebe, #3aa0ff); border-color: transparent; color: #fff; }
+  .agf-dia[aria-pressed="true"] small { color: rgba(255,255,255,.85); }
+  .agf-outra { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--sub); }
+  .agf-outra svg { width: 18px; height: 18px; flex: none; }
+  #d-agendar .agf-outra input { flex: 1; min-width: 0; min-height: 44px; }
+  html[data-tema="escuro"] #d-agendar .agf input[type=date] { color-scheme: dark; }
+  .agf-turno { font-size: 12px; font-weight: 700; color: var(--sub); text-transform: uppercase; letter-spacing: .04em; margin-top: 2px; }
+  .agf-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 7px; }
+  .agf-hora, .agf-com { all: unset; box-sizing: border-box; cursor: pointer; display: grid; place-items: center; min-height: 46px; padding: 0 8px; border-radius: 12px; border: 1px solid var(--linha); background: var(--entrada); color: var(--texto); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .agf-com { min-height: 40px; font-size: 13.5px; font-weight: 500; padding: 0 12px; border-radius: 999px; }
+  .agf-com-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--sub); }
+  .agf-quem { display: grid; gap: 10px; }
+  .agf-quem .agf-opcao { min-height: 60px; }
+  .agf-quem .agf-opcao span { display: grid; gap: 1px; }
+  .agf-quem .agf-opcao b { font-weight: 600; }
+  .agf-quem .agf-opcao small { text-align: left; }
+  .agf-campos { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+  .agf-campos label { min-width: 0; font-size: 13px; font-weight: 600; }
+  .agf-campos label.agf-largo { grid-column: 1 / -1; }
+  .agf-campos input { width: 100%; min-width: 0; box-sizing: border-box; font-weight: 400; }
+  .agf-dia:focus-visible, .agf-hora:focus-visible, .agf-com:focus-visible, .agf-opcao:focus-visible, .agf-mini:focus-visible { outline: 2px solid var(--marca-azul, #106ebe); outline-offset: 1px; }
+  @media (hover: hover) { .agf-dia:hover, .agf-hora:hover, .agf-com:hover { border-color: var(--marca-azul, #106ebe); } }
+  @media (max-width: 760px) {
+    #d-agendar { width: 100vw; }
+    #d-agendar .agf { padding: 16px 16px 0; gap: 12px; }
+    #d-agendar .agf .rodape { margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+    #d-agendar .agf-busca input, #d-agendar .agf input { font-size: 16px; } /* 16 px: o iPhone não dá zoom no campo */
+    .agf-dias { gap: 4px; }
+    .agf-grade { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .agf-campos { grid-template-columns: 1fr; }
+    .agf-linha { min-height: 54px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .agf-chave::after { transition: none; } }
+  ` }));
+
+  // ---------------------------------------------------------------- estado
+  const form = el('form', { method: 'dialog', class: 'agf', id: 'agf', novalidate: true });
+  dlg.append(form);
+  formVelho.style.display = 'none';
+  /** Troca o conteúdo da folha (null/false ficam de fora: replaceChildren escreveria "null"). */
+  const por = (...xs) => form.replaceChildren(...xs.flat().filter((x) => x != null && x !== false));
+
+  const st = {};
+  function zerar() {
+    Object.assign(st, {
+      id: null, pagina: 'ficha', unidade: '', nome: '', outra: false, outraDados: { nome: '', tel: '', nasc: '', email: '' },
+      servicoId: '', profId: '', data: hoje(), hora: '', horaProfId: null, horaProf: '',
+      horas: { chave: '', estado: '', lista: [], erro: '' }, confirmar: true, podeEnviar: true, enviando: false, erro: '',
+      sug: null, sugPedida: false, sugRefeita: false, sugListaFaltou: false, ia: new Set(), mexeu: new Set(), desejo: { servicoId: null, servicoNome: '', hora: '', horaIa: false },
+      marcados: null, termo: '', focar: null, verTodasCom: false,
+    });
+  }
+  zerar();
+
+  // ---------------------------------------------------------------- unidades e "agenda pronta"
+  const unidades = () => [...(selUni?.options || [])].filter((o) => o.value).map((o) => ({ id: o.value, nome: o.textContent || o.value }));
+  const nomeUnidade = (id) => unidades().find((u) => u.id === id)?.nome || '';
+  function infoAgenda() {
+    const s = ui()?.estado?.situacao || {};
+    const ag = s.agenda || { chave: s.agendaLigada, unidades: [] };
+    return { ag, u: (ag.unidades || []).find((x) => x.id === st.unidade) };
+  }
+  function pendencias() {
+    const { ag, u } = infoAgenda();
+    if (!st.unidade) return ['Escolher a unidade'];
+    if (u && u.sistema === 'nenhum') return ['Escolher o sistema de agenda desta unidade'];
+    if (u && Array.isArray(u.falta)) return u.falta;
+    const falta = [];
+    if (!ag.chave) falta.push('Chave da API do Trinks');
+    if (u && !u.estabelecimento) falta.push(`ID do estabelecimento (${u.nome})`);
+    return falta;
+  }
+  const agendaPronta = () => Boolean(st.unidade) && !pendencias().length;
+
+  // ---------------------------------------------------------------- catálogo (serviços e profissionais) por unidade
+  const catalogos = new Map(); // unidade -> { servicos: {estado, lista, erro, em}, profs: {...} }
+  const VALIDADE = 10 * 60 * 1000;
+  function cat(u = st.unidade) {
+    if (!catalogos.has(u)) catalogos.set(u, { servicos: { estado: '', lista: [], erro: '' }, profs: { estado: '', lista: [], erro: '' } });
+    return catalogos.get(u);
+  }
+  const fraseErro = (x, oque) => (x && x.message && x.message !== 'Erro interno' && x.message !== 'Algo deu errado' ? x.message : `Não deu para buscar ${oque} agora.`);
+  async function carregarLista(tipo, forcar) {
+    const u = st.unidade; if (!u || !agendaPronta()) return;
+    const c = cat(u)[tipo];
+    if (!forcar && (c.estado === 'carregando' || (c.estado === 'ok' && Date.now() - c.em < VALIDADE))) return;
+    Object.assign(c, { estado: 'carregando', erro: '' });
+    desenhar();
+    try {
+      const l = await ui().api(`/api/agenda/${tipo === 'servicos' ? 'servicos' : 'profissionais'}?unidade=${encodeURIComponent(u)}`);
+      Object.assign(c, { estado: 'ok', lista: Array.isArray(l) ? l : [], em: Date.now() });
+    } catch (x) {
+      Object.assign(c, { estado: 'erro', erro: fraseErro(x, tipo === 'servicos' ? 'os serviços' : 'as profissionais'), status: x.status || 0 });
+    }
+    if (u !== st.unidade) return;
+    if (tipo === 'servicos') aplicarDesejoServico();
+    desenhar();
+    if (tipo === 'servicos' && c.estado === 'ok' && st.sug && !st.sug.servico && st.sugListaFaltou && !st.sugRefeita) { st.sugRefeita = true; void pedirSugestao(); }
+  }
+  function carregarCatalogo(forcar) { void carregarLista('servicos', forcar); void carregarLista('profs', forcar); carregarUsados(st.unidade); }
+  const servicoAtual = () => cat().servicos.lista.find((s) => String(s.id) === String(st.servicoId));
+  const profAtual = () => cat().profs.lista.find((p) => String(p.id) === String(st.profId));
+
+  // ---------------------------------------------------------------- mais usados (servidor) + recentes (este aparelho)
+  const usados = new Map();
+  function carregarUsados(u) {
+    if (!u || usados.has(u)) return;
+    usados.set(u, { servicos: new Map(), profissionais: new Map() });
+    fetch('/api/agenda/mais-usados?unidade=' + encodeURIComponent(u), { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
+      .then((j) => {
+        const mapa = (l) => new Map((Array.isArray(l) ? l : []).map((x) => [semAcento(x.nome), Number(x.vezes) || 0]));
+        usados.set(u, { servicos: mapa(j.servicos), profissionais: mapa(j.profissionais) });
+        if (st.pagina === 'servico' || st.pagina === 'prof') desenhar();
+      });
+  }
+  const chaveRec = (tipo) => `sintonia.agendar.recentes.${st.unidade || '-'}.${tipo}`; // a mesma do Agendar anterior
+  function recentes(tipo) { try { const v = JSON.parse(localStorage.getItem(chaveRec(tipo)) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } }
+  function lembrar(tipo, nome) { try { localStorage.setItem(chaveRec(tipo), JSON.stringify([semAcento(nome), ...recentes(tipo).filter((x) => x !== semAcento(nome))].slice(0, MAX))); } catch { /* sem armazenamento: tudo bem */ } }
+  function ordenar(lista, tipo, tipoUsados) {
+    const u = usados.get(st.unidade)?.[tipoUsados] || new Map();
+    const rec = recentes(tipo);
+    const pos = (n) => { const i = rec.indexOf(semAcento(n)); return i < 0 ? 99 : i; };
+    return lista.slice().sort((a, b) => pos(a.nome) - pos(b.nome) || (u.get(semAcento(b.nome)) || 0) - (u.get(semAcento(a.nome)) || 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
+  const temHistorico = (tipo, tipoUsados) => (usados.get(st.unidade)?.[tipoUsados]?.size || 0) + recentes(tipo).length > 0;
+  function filtrar(lista, tipo, tipoUsados) {
+    const q = semAcento(st.termo);
+    if (q.length < MIN_BUSCA) return { lista: ordenar(lista, tipo, tipoUsados).slice(0, MAX), total: lista.length, achados: lista.length, buscou: false };
+    const partes = q.split(' ').filter(Boolean);
+    const achados = lista.filter((i) => { const n = semAcento(i.nome); return partes.every((p) => n.includes(p)); });
+    const comeca = (i) => (semAcento(i.nome).split(' ').some((w) => w.startsWith(partes[0])) ? 0 : 1);
+    return { lista: ordenar(achados, tipo, tipoUsados).sort((a, b) => comeca(a) - comeca(b)).slice(0, MAX), total: lista.length, achados: achados.length, buscou: true };
+  }
+  function realce(nome) {
+    const q = semAcento(st.termo);
+    if (q.length < MIN_BUSCA) return [nome];
+    const p = q.split(' ')[0];
+    const base = semAcento(nome);
+    const i = base.length === nome.length ? base.indexOf(p) : -1;
+    if (i < 0) return [nome];
+    return [nome.slice(0, i), el('mark', { text: nome.slice(i, i + p.length) }), nome.slice(i + p.length)];
+  }
+
+  // ---------------------------------------------------------------- horários livres
+  const chaveHoras = () => [st.unidade, st.servicoId, st.data, st.profId].join('|');
+  async function carregarHoras(forcar) {
+    if (!st.servicoId || !st.data || !agendaPronta()) { st.horas = { chave: '', estado: '', lista: [], erro: '' }; return; }
+    const chave = chaveHoras();
+    if (!forcar && st.horas.chave === chave && st.horas.estado !== 'erro') return;
+    st.horas = { chave, estado: 'carregando', lista: [], erro: '' };
+    desenhar();
+    try {
+      const q = new URLSearchParams({ unidade: st.unidade, data: st.data, servicoId: String(st.servicoId) });
+      if (st.profId) q.set('profissionalId', String(st.profId));
+      const l = await ui().api('/api/agenda/horarios?' + q);
+      if (st.horas.chave !== chave) return;
+      st.horas = { chave, estado: 'ok', lista: Array.isArray(l) ? l : [], erro: '' };
+    } catch (x) {
+      if (st.horas.chave !== chave) return;
+      st.horas = { chave, estado: 'erro', lista: [], erro: fraseErro(x, 'os horários') };
+    }
+    // a hora escolhida ainda está livre? (com a profissional escolhida)
+    if (st.hora && !opcoesDaHora(st.hora).some((o) => o.profissionalId === st.horaProfId)) { const o = opcoesDaHora(st.hora)[0]; if (o) { st.horaProfId = o.profissionalId; st.horaProf = o.profissional || ''; } else limparHora(); }
+    aplicarDesejoHora();
+    desenhar();
+  }
+  /** hora → [{ profissionalId, profissional }] */
+  function porHora() {
+    const m = new Map();
+    for (const p of st.horas.lista) for (const h0 of p.horarios || []) {
+      const h = String(h0).padStart(5, '0');
+      if (!m.has(h)) m.set(h, []);
+      m.get(h).push({ profissionalId: p.profissionalId, profissional: p.profissional || '' });
+    }
+    return m;
+  }
+  const opcoesDaHora = (h) => porHora().get(h) || [];
+  function limparHora() { st.hora = ''; st.horaProfId = null; st.horaProf = ''; }
+  function escolherHora(h, op) {
+    const ops = opcoesDaHora(h); if (!ops.length) return;
+    const o = op || ops.find((x) => x.profissionalId === st.horaProfId) || ops[0];
+    st.hora = h; st.horaProfId = o.profissionalId; st.horaProf = o.profissional || '';
+  }
+
+  // ---------------------------------------------------------------- sugestão da conversa ("A IA entendeu")
+  async function pedirSugestao() {
+    const id = st.id; if (!id) return;
+    st.sugPedida = true;
+    try {
+      const r = await fetch(`/api/conversas/${encodeURIComponent(id)}/sugestao-agendamento`, { credentials: 'same-origin' });
+      const j = r.ok ? await r.json() : {};
+      if (st.id !== id) return;
+      st.sugListaFaltou = j.listaServicos === false;
+      if (!j.sugestao) { if (st.sug) return; st.sug = null; desenhar(); return; }
+      const novaServico = st.sug && !st.sug.servico && j.sugestao.servico;
+      st.sug = j.sugestao;
+      aplicarSugestao(Boolean(novaServico));
+    } catch { /* sem sugestão: fica só a ficha */ }
+  }
+  function aplicarSugestao(soServico) {
+    const s = st.sug; if (!s || st.outra) { desenhar(); return; }
+    if (!soServico) {
+      if (s.unidade?.id && !st.mexeu.has('unidade') && unidades().some((u) => u.id === s.unidade.id) && s.unidade.id !== st.unidade) {
+        trocarUnidade(s.unidade.id, false); st.ia.add('unidade');
+      } else if (s.unidade?.id === st.unidade) st.ia.add('unidade');
+      if (s.data && s.data >= hoje() && !st.mexeu.has('data')) { st.data = s.data; st.ia.add('data'); limparHora(); }
+      if (s.hora && !st.mexeu.has('hora')) { st.desejo.hora = s.hora; st.desejo.horaIa = true; }
+    }
+    if (s.servico && !st.mexeu.has('servico')) { st.desejo.servicoId = s.servico.id ?? null; st.desejo.servicoNome = s.servico.nome || ''; }
+    aplicarDesejoServico();
+    void carregarHoras();
+    desenhar();
+  }
+  function aplicarDesejoServico() {
+    const d = st.desejo; if (!d.servicoId && !d.servicoNome) return;
+    const c = cat().servicos; if (c.estado !== 'ok') return;
+    const s = c.lista.find((x) => d.servicoId != null && String(x.id) === String(d.servicoId)) || c.lista.find((x) => semAcento(x.nome) === semAcento(d.servicoNome));
+    d.servicoId = null; d.servicoNome = '';
+    if (!s || st.mexeu.has('servico')) return;
+    st.servicoId = String(s.id); st.ia.add('servico'); limparHora();
+    void carregarHoras();
+  }
+  function aplicarDesejoHora() {
+    const { hora: h, horaIa } = st.desejo; if (!h || st.horas.estado !== 'ok' || st.horas.chave !== chaveHoras()) return;
+    st.desejo.hora = ''; st.desejo.horaIa = false;
+    if (horaIa && st.mexeu.has('hora')) return;
+    if (opcoesDaHora(h).length) { escolherHora(h); if (horaIa) st.ia.add('hora'); }
+  }
+  /** Situação do horário que ela pediu: 'livre' | 'ocupado' | 'conferindo' | 'sem-servico' | 'outro-dia' | ''. */
+  function situacaoPedida() {
+    const s = st.sug; if (!s?.hora) return '';
+    if (s.data && s.data !== st.data) return 'outro-dia';
+    if (!st.servicoId) return 'sem-servico';
+    if (st.horas.estado === 'carregando' || st.horas.chave !== chaveHoras()) return 'conferindo';
+    if (st.horas.estado !== 'ok') return '';
+    return opcoesDaHora(s.hora).length ? 'livre' : 'ocupado';
+  }
+
+  // ---------------------------------------------------------------- trocas
+  function trocarUnidade(id, pelaPessoa = true) {
+    if (id === st.unidade) return;
+    st.unidade = id; st.servicoId = ''; st.profId = ''; limparHora();
+    st.horas = { chave: '', estado: '', lista: [], erro: '' };
+    st.ia.delete('servico'); st.ia.delete('hora'); st.ia.delete('unidade');
+    if (pelaPessoa) st.mexeu.add('unidade');
+    carregarCatalogo();
+  }
+  function ir(pagina, focar) { st.pagina = pagina; st.termo = ''; st.erro = ''; st.focar = focar || null; st.verTodasCom = false; desenhar(); form.scrollTop = 0; dlg.scrollTop = 0; }
+  const voltar = (foco) => ir('ficha', foco);
+
+  // ---------------------------------------------------------------- desenho: ficha
+  function linha({ id, ic, k, v, d, s, falta, espera, ia, onclick, desligada, extra }) {
+    return el('button', { type: 'button', class: `agf-linha${falta ? ' agf-falta' : ''}${espera ? ' agf-espera' : ''}`, id, 'aria-disabled': desligada ? 'true' : null, onclick: desligada ? null : onclick },
+      el('span', { class: 'agf-ic', html: ic }),
+      el('span', { class: 'agf-txt' }, el('span', { class: 'agf-k' }, el('span', { text: k }), ia ? el('span', { class: 'agf-ia', text: '✦ IA', title: 'Preenchido pela IA a partir da conversa' }) : null), el('span', { class: 'agf-v', text: v }), d ? el('span', { class: 'agf-d', text: d }) : null),
+      extra || el('span', { class: 'agf-s' }, s ? el('b', { text: s }) : null, el('span', { html: IC.seta, style: 'display:grid' })));
+  }
+  function faltando() {
+    const f = [];
+    if (!clienteOk()) f.push(st.outra ? 'nome da outra pessoa' : 'nome da cliente');
+    if (!st.unidade) f.push('unidade');
+    if (!st.servicoId) f.push('serviço');
+    if (!st.data) f.push('dia');
+    if (!st.hora) f.push('horário');
+    return f;
+  }
+  const juntar = (l) => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}`);
+  function clienteOk() {
+    if (!st.outra) return st.nome.trim().length >= 3;
+    return st.outraDados.nome.trim().split(/\s+/).filter(Boolean).length >= 2;
+  }
+  const nomeConversa = () => primeiroNome(ui()?.estado?.detalhe?.conversa?.nome) || primeiroNome(st.nome) || 'cliente';
+
+  function cartaoIa() {
+    const s = st.sug; if (!s || st.outra) return null;
+    const sv = servicoAtual();
+    // Uma linha só com o que ela pediu (as linhas da ficha mostram o resto): serviço · unidade · dia · hora (livre?)
+    const itens = [];
+    if (s.servico) itens.push(el('b', { text: s.servico.nome }));
+    if (s.unidade) itens.push(el('b', { text: nomeUnidade(s.unidade.id) || s.unidade.nome }));
+    if (s.data) itens.push(el('b', { text: diaCurto(s.data) }));
+    const sit = situacaoPedida();
+    if (s.hora) {
+      itens.push(el('b', {}, s.hora, sit === 'livre' ? el('span', { class: 'agf-livre', text: ' livre ✓' })
+        : sit === 'ocupado' ? el('span', { class: 'agf-ocupado', text: ' ocupado' })
+        : sit === 'conferindo' ? el('i', { text: ' conferindo…' }) : null));
+    }
+    if (sv && st.ia.has('servico') && Number(sv.precoHoje) > 0) itens.push(el('b', { text: reais(sv.precoHoje) }));
+    const nota = sit === 'ocupado' ? `As ${s.hora} estão ocupadas nesse dia. Escolha outro horário na ficha.`
+      : sit === 'sem-servico' ? 'Escolha o serviço para conferir se o horário está livre.'
+      : sit === 'outro-dia' ? '' : 'Já está na ficha abaixo. Confira e confirme.';
+    const linhaDados = el('div', { class: 'agf-dados' });
+    itens.forEach((x, i) => { if (i) linhaDados.append(el('span', { class: 'agf-pt', text: '·', 'aria-hidden': 'true' })); linhaDados.append(x); });
+    return el('section', { class: 'agf-ia-cartao', 'aria-label': 'O que a IA entendeu da conversa' },
+      el('div', { class: 'agf-ia-t', text: '✦ A IA entendeu da conversa' }),
+      s.trecho ? el('p', { class: 'agf-cita', text: `“${s.trecho}”` }) : null,
+      linhaDados,
+      nota ? el('div', { class: `agf-ia-nota${sit === 'ocupado' ? ' agf-ocupado' : ''}`, text: nota }) : null);
+  }
+  function faixaJaTem() {
+    const m = st.marcados; if (!m || !m.horarios?.length || st.outra) return null;
+    const h = m.horarios[0];
+    const topo = window.SintoniaTelas?.agendaTopo;
+    return el('div', { class: 'agf-ja' },
+      el('span', { class: 'agf-ic', html: IC.dia }),
+      el('span', { class: 'agf-txt' }, el('b', { text: m.horarios.length > 1 ? `Já tem ${m.horarios.length} horários marcados` : `Já tem horário: ${diaCurto(h.data)} às ${h.hora}` }), el('span', { text: m.horarios.length > 1 ? `O próximo: ${diaCurto(h.data)} às ${h.hora}` : [h.servico, m.unidadeNome].filter(Boolean).join(' · ') })),
+      topo?.abrirReagendar ? el('button', { type: 'button', class: 'agf-mini', text: 'Reagendar', onclick: () => { const id = st.id; dlg.close(); topo.abrirReagendar(id, m); } }) : null);
+  }
+  function caixaPendente() {
+    const falta = pendencias();
+    const gestor = ['admin', 'direcao'].includes(ui()?.estado?.eu?.papel);
+    const { u } = infoAgenda();
+    if (!st.unidade) return el('div', { class: 'ag-pendente' }, el('b', { text: 'Escolha a unidade para agendar.' }));
+    const sis = u?.sistemaNome || (u?.sistema === 'nenhum' ? null : 'Trinks');
+    const art = sis === 'Avec' ? 'a' : 'o';
+    return el('div', { class: 'ag-pendente' },
+      el('b', { text: sis ? `Agenda pronta — falta só conectar ${art} ${sis}` : 'Agenda pronta — falta só escolher o sistema de agenda' }),
+      el('ul', {}, ...falta.map((f) => el('li', { text: f }))),
+      el('p', { text: gestor ? `Preencha em Conexões › Agenda. Assim que salvar, o Agendar e a IA já marcam horário direto ${sis ? (art === 'a' ? 'na ' : 'no ') + sis : 'no sistema escolhido'}.` : 'Peça para a administração preencher em Conexões › Agenda.' }),
+      gestor ? el('a', { class: 'botao', href: '/conexoes#agenda', text: 'Abrir Conexões' }) : null);
+  }
+
+  function desenharFicha() {
+    const pronto = agendaPronta();
+    const c = cat();
+    const sv = servicoAtual();
+    const nUni = unidades().length;
+    // Serviço
+    let lServ;
+    if (!pronto) lServ = { v: 'Aparece depois de conectar', espera: true };
+    else if (c.servicos.estado === 'carregando' || (!c.servicos.estado && st.unidade)) lServ = { v: 'Buscando serviços…', espera: true };
+    else if (c.servicos.estado === 'erro') lServ = { v: 'Não carregou — toque para tentar de novo', d: c.servicos.erro, falta: true };
+    else if (sv) lServ = { v: sv.nome, d: [duracao(sv.duracaoMin), reais(sv.precoHoje)].filter(Boolean).join(' · ') };
+    else if (!c.servicos.lista.length) lServ = { v: 'Nenhum serviço disponível nesta unidade', falta: true };
+    else lServ = { v: 'Escolher serviço', falta: true };
+    // Horário
+    let lHora;
+    if (!pronto) lHora = { v: 'Aparece depois de conectar', espera: true };
+    else if (!st.servicoId) lHora = { v: 'Escolha o serviço antes', falta: true };
+    else if (st.hora) lHora = { v: st.hora, d: st.horaProf ? `com ${st.horaProf}` : '' };
+    else if (st.horas.estado === 'carregando') lHora = { v: 'Buscando horários livres…', espera: true };
+    else if (st.horas.estado === 'erro') lHora = { v: 'Não carregou — toque para tentar de novo', d: st.horas.erro, falta: true };
+    else if (st.horas.estado === 'ok' && !porHora().size) lHora = { v: 'Sem horário livre nesse dia', d: 'Toque para trocar o dia', falta: true };
+    else lHora = { v: 'Escolher horário', falta: true };
+    const nomeCli = st.outra ? (st.outraDados.nome.trim() || 'Nome da outra pessoa') : (st.nome.trim() || 'Nome da cliente');
+    const falta = faltando();
+    const permitido = st.podeEnviar;
+    const chave = el('button', { type: 'button', class: 'agf-linha', role: 'switch', 'aria-checked': String(st.confirmar && permitido), 'aria-disabled': permitido ? null : 'true', id: 'agf-confirmar',
+      onclick: permitido ? () => { st.confirmar = !st.confirmar; desenhar(); $('agf-confirmar')?.focus({ preventScroll: true }); } : null },
+    el('span', { class: 'agf-ic', html: IC.zap }),
+    el('span', { class: 'agf-txt' }, el('span', { class: 'agf-v', text: 'Mandar confirmação' }), el('span', { class: 'agf-d', text: permitido ? `no WhatsApp da ${nomeConversa()}${st.outra ? ' (com o horário da outra pessoa)' : ''}` : 'Você não tem permissão para responder clientes' })),
+    el('span', { class: 'agf-chave', 'aria-hidden': 'true' }));
+
+    por(
+      el('h2', { id: 'agf-titulo', tabindex: '-1', text: st.outra ? 'Agendar para outra pessoa' : 'Agendar' }),
+      pronto ? null : caixaPendente(),
+      faixaJaTem(),
+      pronto ? cartaoIa() : null,
+      el('div', { class: 'agf-ficha' },
+        linha({ id: 'agf-l-cliente', ic: IC.cliente, k: st.outra ? 'Outra pessoa' : 'Cliente', v: nomeCli, d: st.outra ? `Marca no cadastro dela · conversa da ${nomeConversa()}` : '', s: 'trocar', falta: !clienteOk(), onclick: () => ir('cliente') }),
+        nUni > 1 || !st.unidade ? linha({ id: 'agf-l-unidade', ic: IC.unidade, k: 'Unidade', v: nomeUnidade(st.unidade) || 'Escolher unidade', falta: !st.unidade, ia: st.ia.has('unidade'), onclick: () => ir('unidade') }) : null,
+        linha({ id: 'agf-l-servico', ic: IC.servico, k: 'Serviço', ...lServ, ia: st.ia.has('servico') && Boolean(sv), desligada: !pronto, onclick: () => { if (c.servicos.estado === 'erro') { void carregarLista('servicos', true); } ir('servico', 'busca'); } }),
+        linha({ id: 'agf-l-prof', ic: IC.prof, k: 'Profissional', v: profAtual()?.nome || 'Qualquer uma', desligada: !pronto, onclick: () => { if (c.profs.estado === 'erro') void carregarLista('profs', true); ir('prof', 'busca'); } }),
+        linha({ id: 'agf-l-dia', ic: IC.dia, k: 'Dia', v: st.data ? diaLongo(st.data) : 'Escolher dia', falta: !st.data, ia: st.ia.has('data'), desligada: !pronto, onclick: () => ir('dia') }),
+        linha({ id: 'agf-l-hora', ic: IC.hora, k: 'Horário', ...lHora, ia: st.ia.has('hora') && Boolean(st.hora), desligada: !pronto, onclick: () => { if (!st.servicoId) return ir('servico', 'busca'); if (st.horas.estado === 'erro') void carregarHoras(true); ir('hora'); } })),
+      el('div', { class: 'agf-ficha' }, chave),
+      st.erro ? el('div', { class: 'agf-erro', role: 'alert', text: st.erro }) : null,
+      pronto && falta.length ? el('p', { class: 'agf-falta-txt' }, 'Falta: ', el('b', { text: juntar(falta) })) : null,
+      el('div', { class: 'rodape' },
+        el('button', { type: 'button', class: 'botao leve', text: 'Fechar', onclick: () => dlg.close() }),
+        pronto ? el('button', { type: 'submit', class: 'botao agf-ok', id: 'agf-ok', value: 'ok', disabled: falta.length || st.enviando ? true : null, text: st.enviando ? 'Agendando…' : st.hora && st.data ? `Confirmar ${ddmm(st.data)} · ${horaCurta(st.hora)}` : 'Confirmar' }) : null));
+  }
+
+  // ---------------------------------------------------------------- desenho: páginas de escolha
+  function topo(titulo) {
+    return el('div', { class: 'agf-topo' }, el('button', { type: 'button', class: 'agf-voltar', 'aria-label': 'Voltar para a ficha', onclick: () => voltar() }, el('span', { html: IC.voltar, style: 'display:grid' }), el('span', { text: 'Ficha' })), el('h2', { id: 'agf-titulo', tabindex: '-1', text: titulo }));
+  }
+  function estadoLista(c, oque, recarregar) {
+    if (c.estado === 'carregando' || !c.estado) return el('div', { class: 'agf-estado', 'aria-live': 'polite', text: `Buscando ${oque}…` });
+    if (c.estado === 'erro') return el('div', { class: 'agf-estado agf-mal', role: 'alert' }, el('span', { text: c.erro }), el('button', { type: 'button', class: 'agf-mini', text: 'Tentar de novo', onclick: recarregar }));
+    return null;
+  }
+  function paginaLista({ titulo, tipo, tipoUsados, c, oque, placeholder, vazio, valor, qualquer, detalhe, escolher, recarregar }) {
+    const espera = estadoLista(c, oque, recarregar);
+    if (espera) { por(topo(titulo), espera); return; }
+    const campo = el('input', { type: 'search', id: 'agf-busca', placeholder, 'aria-label': placeholder, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', value: st.termo });
+    const lista = el('div', { class: 'agf-lista', role: 'listbox', 'aria-label': titulo });
+    const nota = el('div', { class: 'agf-nota', 'aria-live': 'polite' });
+    function desenharLista() {
+      const f = filtrar(c.lista, tipo, tipoUsados);
+      const ops = [];
+      if (qualquer && !f.buscou) ops.push({ id: '', nome: qualquer });
+      // o escolhido aparece sempre (mesmo fora dos 5)
+      const atual = c.lista.find((x) => String(x.id) === String(valor));
+      if (atual && !f.buscou && !f.lista.includes(atual)) f.lista.unshift(atual), f.lista.length > MAX && f.lista.pop();
+      ops.push(...f.lista);
+      lista.hidden = !ops.length;
+      lista.replaceChildren(...ops.map((it) => el('button', {
+        type: 'button', class: 'agf-opcao', role: 'option', 'aria-selected': String(String(it.id) === String(valor ?? '')),
+        onclick: () => escolher(it.id === '' ? null : it),
+        onkeydown: (e) => {
+          if (e.key === 'ArrowDown') { e.preventDefault(); e.currentTarget.nextElementSibling?.focus(); }
+          if (e.key === 'ArrowUp') { e.preventDefault(); (e.currentTarget.previousElementSibling || campo).focus(); }
+        },
+      }, el('span', {}, ...(it.id === '' ? [it.nome] : realce(it.nome))), it.id !== '' && detalhe ? el('small', { text: detalhe(it) }) : null)));
+      let t = '';
+      if (!f.total) t = vazio;
+      else if (f.buscou && !f.achados) t = `Nada com “${st.termo.trim()}”. Tente outra palavra.`;
+      else if (f.buscou && f.achados > MAX) t = `Mais ${f.achados - MAX} — continue digitando.`;
+      else if (!f.buscou && f.total > MAX) t = semAcento(st.termo).length ? `Digite ${MIN_BUSCA} letras para buscar entre os ${f.total}.` : `${temHistorico(tipo, tipoUsados) ? 'Os mais marcados aqui' : 'Os primeiros em ordem alfabética'}. Busque para ver os outros ${f.total - MAX}.`;
+      nota.textContent = t; nota.hidden = !t;
+    }
+    campo.addEventListener('input', () => { st.termo = campo.value; desenharLista(); });
+    campo.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); const p = filtrar(c.lista, tipo, tipoUsados).lista[0]; if (p && semAcento(st.termo).length >= MIN_BUSCA) escolher(p); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); lista.querySelector('.agf-opcao')?.focus(); }
+    });
+    por(topo(titulo),
+      c.lista.length > MAX ? el('label', { class: 'agf-busca' }, el('span', { html: IC.lupa, style: 'display:grid' }), campo) : null,
+      lista, nota);
+    desenharLista();
+  }
+
+  function paginaServico() {
+    paginaLista({
+      titulo: 'Serviço', tipo: 'servico', tipoUsados: 'servicos', c: cat().servicos, oque: 'serviços', placeholder: 'Buscar serviço',
+      vazio: 'Nenhum serviço disponível nesta unidade.', valor: st.servicoId,
+      detalhe: (s) => [duracao(s.duracaoMin), reais(s.precoHoje)].filter(Boolean).join(' · '),
+      recarregar: () => void carregarLista('servicos', true),
+      escolher: (s) => {
+        if (!s) return;
+        st.mexeu.add('servico'); st.ia.delete('servico');
+        if (String(s.id) !== String(st.servicoId)) { st.servicoId = String(s.id); const h = st.hora; limparHora(); if (h) { st.desejo.hora = h; st.desejo.horaIa = st.ia.has('hora'); } }
+        lembrar('servico', s.nome);
+        voltar('agf-l-servico');
+        void carregarHoras();
+      },
+    });
+  }
+  function paginaProf() {
+    paginaLista({
+      titulo: 'Profissional', tipo: 'prof', tipoUsados: 'profissionais', c: cat().profs, oque: 'as profissionais', placeholder: 'Buscar profissional',
+      vazio: 'Nenhuma profissional com agenda nesta unidade. Fica “Qualquer uma”.', valor: st.profId, qualquer: 'Qualquer uma',
+      recarregar: () => void carregarLista('profs', true),
+      escolher: (p) => {
+        const novo = p ? String(p.id) : '';
+        if (p) lembrar('prof', p.nome);
+        if (novo !== st.profId) { st.profId = novo; const h = st.hora; limparHora(); if (h) { st.desejo.hora = h; st.desejo.horaIa = st.ia.has('hora'); } }
+        voltar('agf-l-prof');
+        void carregarHoras();
+      },
+    });
+  }
+  function paginaUnidade() {
+    por(topo('Unidade'), el('div', { class: 'agf-lista', role: 'listbox', 'aria-label': 'Unidade' }, ...unidades().map((u) => el('button', {
+      type: 'button', class: 'agf-opcao', role: 'option', 'aria-selected': String(u.id === st.unidade),
+      onclick: () => { st.ia.delete('unidade'); trocarUnidade(u.id); voltar('agf-l-unidade'); },
+    }, el('span', { text: u.nome })))));
+  }
+  function paginaDia() {
+    const base = new Date();
+    const dias = Array.from({ length: DIAS }, (_, i) => { const d = new Date(base); d.setDate(d.getDate() + i); return iso(d); });
+    const escolher = (v) => { if (!v) return; st.mexeu.add('data'); st.ia.delete('data'); if (v !== st.data) { st.data = v; const h = st.hora; limparHora(); if (h) { st.desejo.hora = h; st.desejo.horaIa = st.ia.has('hora'); } } voltar('agf-l-dia'); void carregarHoras(); };
+    const outra = el('input', { type: 'date', id: 'agf-outra-data', min: hoje(), value: st.data && !dias.includes(st.data) ? st.data : '', 'aria-label': 'Outra data' });
+    outra.addEventListener('change', () => escolher(outra.value));
+    por(topo('Dia'),
+      el('div', { class: 'agf-dias', role: 'group', 'aria-label': 'Próximos dias' }, ...dias.map((v, i) => {
+        const d = meioDia(v);
+        return el('button', { type: 'button', class: 'agf-dia', 'aria-pressed': String(v === st.data), 'aria-label': d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }), onclick: () => escolher(v) },
+          el('small', { text: i === 0 ? 'hoje' : i === 1 ? 'amanhã' : DSEM[d.getDay()] }), el('b', { text: String(d.getDate()) }));
+      })),
+      el('label', { class: 'agf-outra' }, el('span', { html: IC.dia, style: 'display:grid' }), el('span', { text: 'Outra data' }), outra));
+  }
+  function paginaHora() {
+    const cab = el('div', { class: 'agf-ja' }, el('span', { class: 'agf-ic', html: IC.dia }),
+      el('span', { class: 'agf-txt' }, el('b', { text: diaLongo(st.data) }), el('span', { text: [servicoAtual()?.nome, profAtual()?.nome ? `com ${profAtual().nome}` : 'qualquer profissional'].filter(Boolean).join(' · ') })),
+      el('button', { type: 'button', class: 'agf-mini', text: 'Trocar dia', onclick: () => ir('dia') }));
+    const partes = [topo('Horário'), cab];
+    if (st.horas.estado === 'carregando' || !st.horas.estado) partes.push(el('div', { class: 'agf-estado', 'aria-live': 'polite', text: 'Buscando horários livres…' }));
+    else if (st.horas.estado === 'erro') partes.push(el('div', { class: 'agf-estado agf-mal', role: 'alert' }, el('span', { text: st.horas.erro }), el('button', { type: 'button', class: 'agf-mini', text: 'Tentar de novo', onclick: () => void carregarHoras(true) })));
+    else {
+      const m = porHora();
+      const horas = [...m.keys()].sort();
+      if (!horas.length) partes.push(el('div', { class: 'agf-estado', text: 'Sem horário livre nesse dia. Toque em “Trocar dia”.' }));
+      const turnos = [['Manhã', (h) => h < '12:00'], ['Tarde', (h) => h >= '12:00' && h < '18:00'], ['Noite', (h) => h >= '18:00']];
+      for (const [nome, cabe] of turnos) {
+        const hs = horas.filter(cabe); if (!hs.length) continue;
+        partes.push(el('div', { class: 'agf-turno', text: nome }), el('div', { class: 'agf-grade', role: 'group', 'aria-label': nome }, ...hs.map((h) => el('button', {
+          type: 'button', class: 'agf-hora', 'aria-pressed': String(h === st.hora), text: h,
+          onclick: () => {
+            st.mexeu.add('hora'); st.ia.delete('hora'); st.desejo.hora = '';
+            escolherHora(h);
+            // mais de uma profissional livre nessa hora e "Qualquer uma": mostra com quem (dá para trocar), senão volta
+            if (!st.profId && opcoesDaHora(h).filter((x) => x.profissional).length > 1) { desenhar(); $('agf-com')?.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); }
+            else voltar('agf-l-hora');
+          },
+        }))));
+        if (st.hora && hs.includes(st.hora)) {
+          const ops = opcoesDaHora(st.hora).filter((x) => x.profissional);
+          if (ops.length > 1 && !st.profId) {
+            const ord = ops.slice().sort((a, b) => (b.profissionalId === st.horaProfId) - (a.profissionalId === st.horaProfId));
+            const vis = st.verTodasCom || ord.length <= MAX ? ord : ord.slice(0, MAX - 1);
+            partes.push(el('div', { class: 'agf-com-linha', id: 'agf-com' }, el('span', { text: `Às ${st.hora}, com:` }),
+              ...vis.map((o) => el('button', { type: 'button', class: 'agf-com', 'aria-pressed': String(o.profissionalId === st.horaProfId), text: o.profissional, onclick: () => { escolherHora(st.hora, o); voltar('agf-l-hora'); } })),
+              vis.length < ord.length ? el('button', { type: 'button', class: 'agf-mini', text: `mais ${ord.length - vis.length}`, onclick: () => { st.verTodasCom = true; desenhar(); } }) : null));
+            partes.push(el('div', { class: 'rodape' }, el('button', { type: 'button', class: 'botao agf-ok', text: `Usar ${st.hora}${st.horaProf ? ` com ${primeiroNome(st.horaProf)}` : ''}`, onclick: () => voltar('agf-l-hora') })));
+          }
+        }
+      }
+    }
+    por(...partes);
+  }
+  function paginaCliente() {
+    const conv = ui()?.estado?.detalhe?.conversa;
+    const nomeConv = conv?.nome || 'Esta cliente';
+    const ela = el('button', { type: 'button', class: 'agf-opcao', role: 'radio', 'aria-checked': String(!st.outra), 'aria-selected': String(!st.outra), onclick: () => { st.outra = false; desenhar(); } },
+      el('span', {}, el('b', { text: nomeConv }), el('small', { text: 'Esta conversa' })));
+    const outra = el('button', { type: 'button', class: 'agf-opcao', role: 'radio', 'aria-checked': String(st.outra), 'aria-selected': String(st.outra), onclick: () => { st.outra = true; desenhar(); setTimeout(() => $('agf-outra-nome')?.focus(), 30); } },
+      el('span', {}, el('b', { text: 'Outra pessoa' }), el('small', { text: 'Mãe, filha, amiga… marca no cadastro dela' })));
+    const campo = (rotulo, id, attrs, chave, largo) => {
+      const i = el('input', { id, ...attrs, value: st.outraDados[chave] || '' });
+      i.addEventListener('input', () => { st.outraDados[chave] = i.value; });
+      return el('label', { class: largo ? 'agf-largo' : null }, rotulo, i);
+    };
+    let corpo;
+    if (st.outra) {
+      corpo = el('div', { class: 'agf-campos' },
+        campo('Nome completo dela', 'agf-outra-nome', { autocomplete: 'off', maxlength: '120', placeholder: 'Nome e sobrenome' }, 'nome', true),
+        campo('Telefone (opcional)', 'agf-outra-tel', { type: 'tel', inputmode: 'tel', autocomplete: 'off', maxlength: '30', placeholder: '(71) 99999-9999' }, 'tel'),
+        campo('Nascimento (opcional)', 'agf-outra-nasc', { type: 'date' }, 'nasc'),
+        campo('E-mail (opcional)', 'agf-outra-email', { type: 'email', autocomplete: 'off', maxlength: '200', placeholder: 'nome@email.com' }, 'email', true));
+    } else {
+      const i = el('input', { id: 'agf-nome', autocomplete: 'off', maxlength: '120', value: st.nome });
+      i.addEventListener('input', () => { st.nome = i.value; });
+      corpo = el('div', { class: 'agf-campos' }, el('label', { class: 'agf-largo' }, 'Nome no cadastro da agenda', i));
+    }
+    por(topo('Para quem é?'),
+      el('div', { class: 'agf-quem' }, el('div', { class: 'agf-lista', role: 'radiogroup', 'aria-label': 'Para quem é o horário' }, ela, outra), corpo,
+        st.erro ? el('div', { class: 'agf-erro', role: 'alert', text: st.erro }) : null),
+      el('div', { class: 'rodape' }, el('button', { type: 'button', class: 'botao agf-ok', text: 'Pronto', onclick: () => {
+        if (st.outra && !clienteOk()) { st.erro = 'Informe o nome completo da outra pessoa (nome e sobrenome).'; desenhar(); $('agf-outra-nome')?.focus(); return; }
+        if (!st.outra && !clienteOk()) { st.erro = 'Informe o nome da cliente (pelo menos 3 letras).'; desenhar(); $('agf-nome')?.focus(); return; }
+        voltar('agf-l-cliente');
+      } })));
+  }
+
+  function desenhar() {
+    if (!dlg.open && st.id == null) return;
+    const ativo = document.activeElement;
+    const focoId = ativo && form.contains(ativo) ? ativo.id : '';
+    const p = st.pagina;
+    if (p === 'servico') paginaServico();
+    else if (p === 'prof') paginaProf();
+    else if (p === 'unidade') paginaUnidade();
+    else if (p === 'dia') paginaDia();
+    else if (p === 'hora') paginaHora();
+    else if (p === 'cliente') paginaCliente();
+    else desenharFicha();
+    dlg.setAttribute('aria-labelledby', 'agf-titulo');
+    const alvo = st.focar === 'busca' ? $('agf-busca') : st.focar ? $(st.focar) : focoId ? $(focoId) : null;
+    if (st.focar && !alvo && st.focar === 'busca') { /* lista curta ou ainda carregando: foca a primeira opção */ form.querySelector('.agf-opcao[aria-selected="true"], .agf-opcao')?.focus({ preventScroll: true }); st.focar = null; }
+    else if (alvo) { alvo.focus({ preventScroll: true }); if (st.focar && st.focar !== 'busca') alvo.scrollIntoView?.({ block: 'nearest' }); st.focar = null; }
+  }
+
+  // ---------------------------------------------------------------- enviar
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (st.pagina !== 'ficha' || st.enviando || faltando().length || !agendaPronta()) return;
+    const u = ui(); if (!u) return;
+    const corpo = {
+      unidade: st.unidade, servicoId: Number(st.servicoId), profissionalId: st.horaProfId, data: st.data, hora: st.hora,
+      nomeCliente: (st.outra ? st.outraDados.nome : st.nome).trim(), enviarConfirmacao: Boolean(st.confirmar && st.podeEnviar),
+      ...(u.estado?.eu?.nome ? { atendente: u.estado.eu.nome } : {}),
+    };
+    if (st.outra) {
+      const o = st.outraDados, p = {};
+      if (o.tel.trim()) p.telefone = o.tel.trim();
+      if (o.nasc) p.dataNascimento = o.nasc;
+      if (o.email.trim()) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.email.trim())) { st.erro = 'Esse e-mail não parece certo. Corrija ou apague.'; desenhar(); return; }
+        p.email = o.email.trim();
+      }
+      corpo.paraOutra = p;
+    }
+    const id = st.id;
+    st.enviando = true; st.erro = ''; desenhar();
+    try {
+      await u.post(`/api/conversas/${encodeURIComponent(id)}/agendar`, corpo);
+      const quando = `${diaCurto(st.data)} às ${st.hora}`;
+      window.SintoniaTelas?.agendaTopo?.esquecer?.(id);
+      dlg.close();
+      u.toast(`Agendado ✓ ${quando}${st.outra ? ` para ${primeiroNome(corpo.nomeCliente)}` : ''}`);
+      await u.atualizar?.();
+    } catch (x) {
+      st.erro = x.status === 409 ? 'Esse horário acabou de ser ocupado. Escolha outro.' : x.message || 'Não deu para agendar agora.';
+      if (x.status === 409) { limparHora(); void carregarHoras(true); }
+    } finally {
+      st.enviando = false;
+      if (dlg.open) desenhar();
+    }
+  });
+  // Esc numa página de escolha volta para a ficha (não fecha a folha).
+  dlg.addEventListener('cancel', (e) => { if (dlg.open && st.pagina !== 'ficha' && st.id) { e.preventDefault(); voltar(); } });
+  dlg.addEventListener('close', () => { st.id = null; });
+
+  // ---------------------------------------------------------------- abrir
+  function abrir(op = {}) {
+    const u = ui(); const c = u?.estado?.detalhe?.conversa; if (!c) return;
+    $('menu-mais') && ($('menu-mais').hidden = true);
+    zerar();
+    st.id = c.id;
+    const us = unidades();
+    st.unidade = us.some((x) => x.id === c.unidade) ? c.unidade : (us.length === 1 ? us[0].id : '');
+    st.nome = c.nome || '';
+    st.podeEnviar = u.estado?.eu?.permissoes?.responder !== false;
+    st.confirmar = st.podeEnviar;
+    if (op.outra) st.outra = true;
+    desenhar();
+    if (!dlg.open) dlg.showModal();
+    form.scrollTop = 0; dlg.scrollTop = 0;
+    if (op.outra) ir('cliente');
+    else $('agf-titulo')?.focus({ preventScroll: true }); // sem anel de foco na 1ª linha ao abrir
+    if (agendaPronta()) carregarCatalogo();
+    void pedirSugestao();
+    const topo = window.SintoniaTelas?.agendaTopo;
+    if (topo?.marcados) topo.marcados(c.id).then((m) => { if (st.id === c.id) { st.marcados = m; if (st.pagina === 'ficha') desenhar(); } }).catch(() => {});
+    if (op.data || op.hora) preencher(op);
+  }
+  /** Já põe o dia e/ou a hora (ex.: toque num horário vago da aba Agenda). */
+  function preencher({ data, hora } = {}) {
+    if (!st.id) return;
+    if (data && data >= hoje()) { st.data = data; st.mexeu.add('data'); limparHora(); }
+    if (hora) { st.desejo.hora = hora; st.desejo.horaIa = false; }
+    void carregarHoras();
+    aplicarDesejoHora();
+    desenhar();
+  }
+
+  window.SintoniaTelas = window.SintoniaTelas || {};
+  window.SintoniaTelas.agendarFicha = { abrir, preencher, estado: () => st };
+})();
