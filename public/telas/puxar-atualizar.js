@@ -6,9 +6,11 @@
   const LIMITE = 72; // px para atualizar
   const MAX = 120;
   const CSS = `
+  .pxa { display: none; }
+  .pxa img { width: 24px; height: 24px; }
   @media (max-width: 760px) {
     #itens { overscroll-behavior-y: contain; }
-    .pxa { position: absolute; left: 0; right: 0; top: 0; height: 0; display: grid; place-items: center; overflow: visible; pointer-events: none; z-index: 2; }
+    .pxa { display: grid; position: absolute; left: 0; right: 0; top: 0; height: 0; display: grid; place-items: center; overflow: visible; pointer-events: none; z-index: 2; }
     .pxa-anel { --p: 0; width: 44px; height: 44px; opacity: 0; transform: translateY(-10px) scale(.8); }
     .pxa-roda { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
       background: conic-gradient(var(--marca-azul, #106ebe) calc(var(--p) * 1turn), color-mix(in srgb, var(--texto, #0d2240) 10%, transparent) 0); }
@@ -28,7 +30,7 @@
     const pai = lista.parentElement; if (getComputedStyle(pai).position === 'static') pai.style.position = 'relative';
     const ind = document.createElement('div'); ind.className = 'pxa'; ind.setAttribute('aria-hidden', 'true');
     const escuro = () => document.documentElement.dataset.tema === 'escuro';
-    ind.innerHTML = '<div class="pxa-anel"><div class="pxa-roda"><span><img alt="" src="/simbolo.png"></span></div></div>';
+    ind.innerHTML = '<div class="pxa-anel"><div class="pxa-roda"><span><img alt="" width="24" height="24" src="/simbolo.png"></span></div></div>';
     pai.insertBefore(ind, lista);
     const anel = ind.firstElementChild; const img = anel.querySelector('img');
     let y0 = null, puxado = 0, ocupado = false;
