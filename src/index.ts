@@ -5,6 +5,7 @@ import { PresencasMemoria, PresencasPostgres } from './presenca/presenca.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { lerChaveDeArquivo, lerConfig } from './config.js';
 import { ClienteTrinks } from './agenda/trinks.js';
+import { GuardaAgendaPostgres } from './agenda/guarda-agenda.js'; // trinks-limite
 import { AgendasDasUnidades, unidadesAgenda } from './agenda/unidades-agenda.js';
 import { AgendaExterna } from './agenda/agenda-externa.js';
 import { ArmazemEspelhoMemoria, ArmazemEspelhoPostgres, definirEspelho, EspelhoAgenda } from './agenda/espelho.js'; /* serena-regras */
@@ -235,7 +236,14 @@ let claudeAtual = new Anthropic({ apiKey: cfg.ANTHROPIC_API_KEY || 'sem-chave' }
 let anotarUso: Anotar = () => {};
 let porteiroIa: PorteiroCliente = async () => ({ pode: true });
 const claude = medirCliente(new Proxy({} as Anthropic, { get: (_alvo, prop) => Reflect.get(claudeAtual, prop) }), (r) => anotarUso(r), () => porteiroIa());
-const trinks = new ClienteTrinks({ apiKey: cfg.TRINKS_API_KEY ?? '', intervaloMs: cfg.TRINKS_INTERVALO_MS });
+/* trinks-limite: cota do mês dividida entre gente e segundo plano, e disjuntor no 429 (src/agenda/fila-http.ts). */
+const limitesTrinks = {
+  cotaMes: cfg.TRINKS_COTA_MES,
+  fundoPct: cfg.TRINKS_COTA_FUNDO_PCT,
+  descansosMin: cfg.TRINKS_DESCANSOS_MIN.split(',').map((x) => Number(x.trim())).filter((n) => Number.isFinite(n) && n > 0),
+  tentativas429: cfg.TRINKS_TENTATIVAS_429,
+};
+const trinks = new ClienteTrinks({ apiKey: cfg.TRINKS_API_KEY ?? '', intervaloMs: cfg.TRINKS_INTERVALO_MS, limites: limitesTrinks });
 // Sistema de agenda de cada unidade, lido das Conexões a cada uso (vale o que está na tela agora;
 // `conexoes` é criada mais abaixo e só é lida depois, quando alguém usa a agenda).
 const agendas = new AgendasDasUnidades({ ler: (campo) => conexoes.get(campo as Parameters<typeof conexoes.get>[0]), trinks, intervaloMs: cfg.TRINKS_INTERVALO_MS });
@@ -252,6 +260,9 @@ if (cfg.DATABASE_URL) {
   await esperarBanco(pool, log);
   const aplicadas = await migrar(pool);
   if (aplicadas.length) log('Migrações aplicadas', aplicadas);
+  // trinks-limite: o descanso do disjuntor, o uso do mês e os serviços/profissionais sobrevivem a publicação.
+  await trinks.usarGuarda(new GuardaAgendaPostgres(pool, cfg.SINTONIA_EMPRESA_ID)).catch((e) => log('Agenda: falha ao ler o uso do Trinks', String(e)));
+  if (trinks.limitado()) log('Trinks no limite (de antes de reiniciar)', trinks.estadoLimite().mensagem ?? '');
   repo = new RepositorioPostgres(pool);
   // Banco fora: o webhook guarda a mensagem no disco e ela entra na fila quando o banco voltar (src/fila/reserva.ts).
   reservaEntrada = new FilaComReserva(new FilaPostgres(pool), process.env.SINTONIA_RESERVA_DIR || path.join(homedir(), 'sintonia-reserva'), log);
@@ -1350,6 +1361,7 @@ const importadorTrinks = new ImportadorTrinks({
   trinks,
   unidades: unidadesTrinks,
   automatica: producao,
+  pausaMs: cfg.TRINKS_IMPORTACAO_PAUSA_MS, // trinks-limite
   log,
 });
 registrarImportarTrinks(app, { importador: importadorTrinks, unidades: unidadesTrinks, empresaId: cfg.SINTONIA_EMPRESA_ID });
@@ -1396,13 +1408,23 @@ const extras = montarExtras({
 const espelho =
   process.env.SINTONIA_ESPELHO === '0'
     ? null
-    : new EspelhoAgenda({ empresaId: cfg.SINTONIA_EMPRESA_ID, fonte: agendas, armazem: pool ? new ArmazemEspelhoPostgres(pool) : new ArmazemEspelhoMemoria(), log });
+    : new EspelhoAgenda({
+        empresaId: cfg.SINTONIA_EMPRESA_ID,
+        fonte: agendas,
+        armazem: pool ? new ArmazemEspelhoPostgres(pool) : new ArmazemEspelhoMemoria(),
+        log,
+        // trinks-limite: mais devagar (a cota do Trinks é de 5.000 chamadas por mês); tudo por variável de ambiente.
+        ttlPertoMs: cfg.ESPELHO_TTL_PERTO_MIN * 60_000,
+        ttlLongeMs: cfg.ESPELHO_TTL_LONGE_MIN * 60_000,
+        porRodada: cfg.ESPELHO_POR_RODADA,
+      });
 if (espelho) {
   await espelho.carregar().catch((e) => log('Falha ao ler o espelho da agenda', String(e)));
   definirEspelho(espelho);
-  espelho.iniciar(60_000);
+  espelho.iniciar(cfg.ESPELHO_INTERVALO_MIN * 60_000);
 }
-const agendaExterna = new AgendaExterna({ roteador: agendas, log, espelho: () => espelho });
+// trinks-limite: sem espelho em dia, a aba Agenda lê o sistema direto: no máximo 1 vez a cada AGENDA_EXTERNA_TTL_MIN por unidade.
+const agendaExterna = new AgendaExterna({ roteador: agendas, log, espelho: () => espelho, ttlMs: cfg.AGENDA_EXTERNA_TTL_MIN * 60_000 });
 registrarExtras(app, { repo, empresaId: cfg.SINTONIA_EMPRESA_ID, relatorios: extras.relatorios, leads: extras.leads, contas, agendaExterna });
 // Comercial: metas individuais, comissão, ranking, serviços mais agendados e o Painel na TV (/tv/:token).
 /* empresa-conta: o Comercial (e Desempenho, Análises, Plano, Criativos) lê os preços de Empresa › Produtos e serviços */
