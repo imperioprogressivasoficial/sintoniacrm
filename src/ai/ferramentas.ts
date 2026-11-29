@@ -35,6 +35,8 @@ export type AcaoAgente =
   | { tipo: 'etapa'; etapa: Etapa; motivo: string }
   /** dono 28/11: a cliente disse ou corrigiu o próprio nome: vira o nome do contato. */
   | { tipo: 'nome'; nome: string }
+  /** unidade-cliente: a cliente escolheu a unidade: a conversa passa para ela. */
+  | { tipo: 'unidade'; unidade: string }
   /** Marcar uma tag que JÁ EXISTE na empresa (a IA nunca cria tag). */
   | { tipo: 'marcar_tag'; nome: string }
   /** ia-completa: remarcou (o novo já está gravado na agenda; o antigo foi cancelado ou ficou para a equipe cancelar). */
@@ -96,6 +98,9 @@ export const FERRAMENTAS_LEITURA: Ferramenta[] = [
   }),
   def('corrigir_nome', 'Guarda o nome da cliente quando ELA disser como se chama ou corrigir o nome (ex.: "meu nome não é esse, é Ana Paula"). Não use para o nome do perfil do WhatsApp.', {
     nome: { type: 'string', description: 'Nome como ela disse (nome e sobrenome, se ela disse)' },
+  }),
+  def('definir_unidade', 'Liga a conversa à unidade que a cliente escolheu (ex.: respondeu "Sumaré" à pergunta "Para qual unidade…", ou disse a unidade em que quer ser atendida). Use logo que ela escolher, mesmo antes de ver os horários; a equipe dessa unidade passa a ver a conversa. Não precisa avisar a cliente.', {
+    unidade: unidadeProp,
   }),
   def('registrar_etapa', 'Atualiza a etapa da cliente no funil quando o momento dela ficar claro. em_conversa = "Em atendimento" (tirando dúvidas, quer saber preço ou horário); reagendar = "Reagendar" (quer remarcar ou disse que não vai conseguir ir e ainda não escolheu outro horário); perdida = "Perdido" (disse que não quer ou desistiu). "Agendado" e "Finalizado" mudam sozinhos pela agenda.', {
     etapa: { type: 'string', enum: ['em_conversa', 'reagendar', 'perdida'] },
@@ -186,6 +191,7 @@ const ENTRADAS = {
   buscar_cliente: z.object({ unidade: Unidade, telefone: z.string().trim().max(30).nullable().optional(), nome: z.string().trim().max(120).nullable().optional() }),
   ver_agendamentos_da_cliente: z.object({ unidade: Unidade }),
   corrigir_nome: z.object({ nome: z.string().trim().min(2).max(80).regex(/\p{L}/u) }),
+  definir_unidade: z.object({ unidade: Unidade }),
   /* funil-atendimento: 'interessada' (antiga) ainda é aceita e vale como Em atendimento. */
   registrar_etapa: z.object({ etapa: z.enum(['em_conversa', 'reagendar', 'perdida', 'interessada']).transform((e) => (e === 'interessada' ? 'em_conversa' : e)), motivo: z.string() }),
   agendar: z.object({
@@ -574,6 +580,15 @@ async function rodar(nome: string, entrada: unknown, ctx: ContextoFerramentas): 
       const i = ENTRADAS.corrigir_nome.parse(entrada);
       ctx.acoes.push({ tipo: 'nome', nome: i.nome });
       return 'ok: nome guardado. Chame a cliente por ele daqui para frente.';
+    }
+    case 'definir_unidade': {
+      // unidade-cliente: só as unidades que agendam (as mesmas da pergunta "Para qual unidade…").
+      const i = ENTRADAS.definir_unidade.parse(entrada);
+      if (!unidadesParaIa().includes(i.unidade)) throw new RecusaFerramenta(`Essa unidade não está marcando horário agora. Ofereça: ${unidadesParaIa().map((u) => unidadeDe(u).nome).join(', ')}.`);
+      const antes = ctx.acoes.findIndex((a) => a.tipo === 'unidade');
+      if (antes >= 0) ctx.acoes.splice(antes, 1); // vale a última escolha
+      ctx.acoes.push({ tipo: 'unidade', unidade: i.unidade });
+      return `ok: conversa ligada à unidade ${unidadeDe(i.unidade).nome}.`;
     }
     case 'registrar_etapa': {
       const i = ENTRADAS.registrar_etapa.parse(entrada);

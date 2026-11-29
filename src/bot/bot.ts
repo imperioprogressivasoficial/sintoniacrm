@@ -13,7 +13,7 @@ import { casaPalavra, normalizar, preencher } from '../automacoes/esquema.js';
 import { contatoVazio, validarCampos, type ArmazemContatos } from '../contatos/contatos.js';
 import { tipoPeloMimetype } from '../midia.js';
 import { estaAberta, proximaAbertura } from '../engine/horario.js';
-import { unidadeDe } from '../unidades.js';
+import { nomeUnidade, unidadeDe } from '../unidades.js';
 import { bahia, DIA, horaHHmm, MIN, partesBahia, dataISO } from '../util/tempo.js';
 import { buscarSeguro } from '../integracoes/ssrf.js';
 import {
@@ -946,8 +946,8 @@ export class Bots {
   }
 
   private vars(e: ExecucaoBot, c: Conversa) {
-    const u = unidadeDe(c.unidade);
-    return (t: string) => preencherVariaveis(preencher(t, { nome: c.nome, unidade: u.nome, atendente: c.responsavelNome }), e.estado.vars);
+    // unidade-cliente: {unidade} vai para a cliente: vazio quando a conversa ainda não tem unidade.
+    return (t: string) => preencherVariaveis(preencher(t, { nome: c.nome, unidade: nomeUnidade(c.unidade), atendente: c.responsavelNome }), e.estado.vars);
   }
 
   /** Envia (texto e/ou mídia) respeitando o limite diário (só o que não responde a cliente conta) e a janela da Meta. */

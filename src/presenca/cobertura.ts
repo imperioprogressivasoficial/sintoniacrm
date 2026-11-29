@@ -198,7 +198,7 @@ export class CoberturaIa {
    */
   async equipeAgora(c: Conversa): Promise<EquipeAgora | undefined> {
     try {
-      const pessoas = (await this.o.contas.listarUsuarios(c.empresaId)).filter((u) => u.ativo && (!u.unidades.length || u.unidades.includes(c.unidade)));
+      const pessoas = (await this.o.contas.listarUsuarios(c.empresaId)).filter((u) => u.ativo && (!u.unidades.length || !c.unidade /* unidade-cliente: sem unidade = todas */ || u.unidades.includes(c.unidade)));
       const atende: Usuario[] = [];
       for (const u of pessoas) if (!this.o.podeAtender || (await this.o.podeAtender(u).catch(() => true))) atende.push(u);
       const ids = atende.map((u) => u.id);

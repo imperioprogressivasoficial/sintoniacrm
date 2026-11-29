@@ -3,7 +3,7 @@ import type { PedidoAgente, RespostaAgente } from '../ai/agente.js';
 import type { Conversa, ModoAtendimento } from '../domain.js';
 import { estaAberta } from '../engine/horario.js';
 import type { Evento, Repositorio } from '../store/repositorio.js';
-import { unidadeDe } from '../unidades.js';
+import { temUnidade, unidadeDe, unidadePadrao } from '../unidades.js';
 import { minutosDoDia, MIN, partesBahia } from '../util/tempo.js';
 import type { ArmazemAgentesIa } from './armazem.js';
 import type { ExecutorAgentes } from './executor.js';
@@ -63,7 +63,8 @@ export class ControleIa {
 
   private async configDa(unidade: Conversa['unidade']): Promise<ConfigUnidadeControle | undefined> {
     const c = await this.d.armazem.controle(this.d.empresaId);
-    return c[unidade];
+    // unidade-cliente: conversa sem unidade segue o "IA atende primeiro" da unidade padrão (a primeira que agenda).
+    return c[temUnidade(unidade) ? unidade : unidadePadrao(this.d.empresaId)];
   }
 
   /** Modo inicial da conversa nova (gancho da Sintonia). undefined = o de sempre. */
@@ -142,7 +143,7 @@ export class ControleIa {
     for (const dono of await this.d.armazem.conversasComAgente()) {
       const c = await this.d.repo.buscarConversa(dono.conversaId).catch(() => undefined);
       if (!c || c.modo === 'ia' || c.empresaId !== this.d.empresaId) continue;
-      const cfg = ctrl[c.unidade];
+      const cfg = ctrl[temUnidade(c.unidade) ? c.unidade : unidadePadrao(this.d.empresaId)]; /* unidade-cliente */
       if (!cfg?.ligado || cfg.voltarAposMin == null) continue;
       if (c.etiquetas.includes('precisa da equipe')) continue;
       const cli = c.ultimaMensagemCliente?.getTime() ?? 0;

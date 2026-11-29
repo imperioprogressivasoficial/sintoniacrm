@@ -3,7 +3,7 @@ import { ehGestor, podeVer, veTudo } from '../auth/acesso.js';
 import { ehEmailDemo } from '../demo/dados.js';
 import type { Conversa } from '../domain.js';
 import type { Evento, Repositorio } from '../store/repositorio.js';
-import { unidadeDe } from '../unidades.js';
+import { temUnidade, unidadeDe, unidadePadrao } from '../unidades.js';
 import { MIN } from '../util/tempo.js';
 import type { ArmazemNotificacoes, Cursor } from './armazem.js';
 import type { CargaPush, ChavesPush, EnviadorPush } from './push.js';
@@ -346,6 +346,8 @@ export class Notificador {
     return this.regrasCache.regras;
   }
   regraDaUnidade(regras: RegrasEspera, unidade: UnidadeId): RegraEspera {
+    // unidade-cliente: conversa sem unidade usa os prazos da unidade padrão (a primeira que agenda).
+    if (!temUnidade(unidade)) unidade = unidadePadrao(this.o.empresaId);
     const r = regraDa(regras, unidade);
     if (!regras[unidade] && this.o.esperaMin) return { ...r, avisoMin: this.o.esperaMin, forteMin: Math.max(r.forteMin, this.o.esperaMin + 1) };
     return r;

@@ -82,6 +82,8 @@ export const HORARIO_SHOPPING: Partial<Record<DiaSemana, Faixa>> = {
 export const UNIDADES_IMPERIO: ReadonlyArray<UnidadeDoCadastro & { trinks: string | null }> = [
   { id: 'norte', nome: 'Salvador Norte', nomeCliente: 'Salvador Norte Shopping', ativa: true, ordem: 0, horario: HORARIO_SHOPPING, trinks: '240643' },
   { id: 'sumare', nome: 'Sumaré', nomeCliente: 'Shopping Sumaré', ativa: true, ordem: 1, horario: HORARIO_SHOPPING, trinks: '222074' },
+  // unidade-cliente: 3ª unidade (em obras). Sem sistema de agenda até a gestão ligar (Conexões › Agenda): não aparece
+  // na pergunta da Serena nem nas etapas "Agendado <unidade>"; endereço e horário ficam para preencher em Empresa › Unidades.
   { id: 'feira', nome: 'Feira de Santana', nomeCliente: 'Feira de Santana', ativa: true, ordem: 2, horario: {}, trinks: null },
 ];
 /**
@@ -166,9 +168,44 @@ function montar(u: UnidadeDoCadastro): Unidade {
 /** Unidade fora do cadastro (dado antigo): o id vira o nome e ela nunca está "aberta". */
 const avulsa = (id: string): Unidade => ({ id, nome: id, nomeApp: id, trinksEstabelecimentoId: null, horario: {}, agendaAberta: false, ativa: false, ordem: 999, horariosPadrao: [], ultimoHorarioEspecial: null, servicoPadraoId: null, endereco: '' });
 
-/** A unidade (sempre devolve algo: id desconhecido vira uma unidade sem horário com o próprio id como nome). */
+// ---------------------------------------------------------------- unidade-cliente: conversa sem unidade
+
+/**
+ * unidade-cliente (dono 29/11): o chip não é de uma unidade. Conversa que chega por um número não amarrado nasce
+ * SEM unidade (`unidade = ''`) e passa para a unidade da cliente quando ela escolhe (IA: definir_unidade), quando
+ * agenda ou quando a equipe troca na ficha. Texto vazio (e não null) porque o banco guarda `unidade text not null`
+ * e o código compara `c.unidade` em muitos lugares: '' nunca bate com uma unidade do cadastro.
+ */
+export const SEM_UNIDADE = '' as const;
+/** Nome que aparece no app para a conversa sem unidade. */
+export const NOME_SEM_UNIDADE = 'Sem unidade';
+/** Valor do filtro "Sem unidade" nas telas e na API (não é um id válido de unidade: tem sublinhado). */
+export const FILTRO_SEM_UNIDADE = 'sem_unidade';
+/** A conversa (ou o valor) já tem unidade? */
+export const temUnidade = (id: string | null | undefined): id is string => Boolean(id);
+
+/**
+ * Unidade padrão da empresa: a primeira que agenda (Conexões › Agenda), senão a primeira ativa. Serve SÓ para o que
+ * precisa de um horário de funcionamento (a equipe está aberta? follow-up no horário da loja?) quando a conversa
+ * ainda não tem unidade. Nunca decide quem vê, nem para onde a conversa vai.
+ */
+export function unidadePadrao(empresaId?: string): UnidadeId {
+  return unidadesComAgenda(empresaId)[0] ?? primeiraUnidade(empresaId);
+}
+
+/** Conversa sem unidade: nome "Sem unidade", sem agenda, e o horário de funcionamento da unidade padrão. */
+function semUnidade(empresaId?: string): Unidade {
+  const padrao = listaDa(empresaId).find((x) => x.id === unidadePadrao(empresaId));
+  return { ...avulsa(SEM_UNIDADE), nome: NOME_SEM_UNIDADE, nomeApp: NOME_SEM_UNIDADE, horario: padrao?.horario ?? {} };
+}
+
+/**
+ * A unidade (sempre devolve algo: id desconhecido vira uma unidade sem horário com o próprio id como nome).
+ * unidade-cliente: '' (conversa sem unidade) devolve "Sem unidade" com o horário da unidade padrão.
+ */
 export function unidadeDe(id: string | null | undefined, empresaId?: string): Unidade {
   const s = String(id ?? '');
+  if (!s) return semUnidade(empresaId);
   const u = listaDa(empresaId).find((x) => x.id === s);
   return u ? montar(u) : avulsa(s);
 }

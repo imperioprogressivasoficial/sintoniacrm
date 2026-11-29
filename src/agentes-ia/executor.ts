@@ -68,6 +68,8 @@ export function ferramentasPermitidas(permitidas: FerramentaAgente[], memoria: b
   const s = new Set<string>();
   const tem = (f: FerramentaAgente) => permitidas.includes(f);
   if (tem('consultar_agenda') || tem('agendar')) ['ver_servicos', 'consultar_horarios', 'buscar_cliente', 'ver_agendamentos_da_cliente', 'ver_produtos'].forEach((n) => s.add(n));
+  // unidade-cliente: quem pergunta "Para qual unidade…" liga a conversa à unidade que a cliente escolheu.
+  if (tem('consultar_agenda') || tem('agendar') || tem('mover_etapa')) s.add('definir_unidade');
   if (tem('agendar')) ['agendar', 'remarcar_agendamento', 'cancelar_agendamento'].forEach((n) => s.add(n));
   if (tem('mover_etapa')) ['registrar_etapa', 'ver_funis', 'mover_no_funil'].forEach((n) => s.add(n));
   if (tem('produtos')) ['ver_produtos', 'vincular_produto'].forEach((n) => s.add(n));

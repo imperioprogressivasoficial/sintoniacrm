@@ -16,7 +16,7 @@ import type { Repositorio } from '../store/repositorio.js';
 import { montarTexto, sorteador } from '../transmissoes/texto.js';
 import { ErroTransmissao, type Transmissoes } from '../transmissoes/transmissoes.js';
 import { LIMITES } from '../transmissoes/tipos.js';
-import { unidadeDe } from '../unidades.js';
+import { nomeUnidade, unidadeDe } from '../unidades.js';
 import { dataISO } from '../util/tempo.js';
 import { LIMITE_DIRETO, LIMITE_ENVIO, LIMITE_MOVER, quandoCurto, type PodeFazer } from './fazer.js';
 import { aplicarMudanca } from './mudar.js';
@@ -268,7 +268,7 @@ export function registrarSerenaFaz(app: FastifyInstance, o: OpcoesSerenaFaz): vo
     const autor = autorDe(req);
     const falhas: Array<{ nome: string; erro: string }> = [];
     const mandar = async (a: { c: Conversa; texto: string }) => {
-      const final = montarTexto(a.texto, { nome: nomeEhReal(a.c.nome) ? a.c.nome : '', telefone: a.c.telefone, unidade: unidadeDe(a.c.unidade).nome }, sorteador(a.c.id));
+      const final = montarTexto(a.texto, { nome: nomeEhReal(a.c.nome) ? a.c.nome : '', telefone: a.c.telefone, unidade: nomeUnidade(a.c.unidade) /* unidade-cliente */ }, sorteador(a.c.id));
       await o.sintonia.equipeEnviou(a.c.id, final, autor, req.usuario);
       await evento(req, a.c, { acao: 'enviou', texto: final.slice(0, 300) });
     };

@@ -53,6 +53,8 @@ export interface AlvoNumero {
   corte: Date;
   /** Leva também as que já estão arquivadas (apagar leva; arquivar não precisa). */
   arquivadas: boolean;
+  /** unidade-cliente: chip sem amarra: as conversas dele estão em qualquer unidade (ou sem unidade). Grupos seguem a loja. */
+  todasUnidades?: boolean;
 }
 
 export interface Resumo {
@@ -118,7 +120,7 @@ export interface OpcoesTroca {
   limpeza: LimpezaNumero;
   auditoria?: Auditoria;
   /** Loja de cada canal (Conexões): para o webhook de conexão. */
-  canais?: () => Array<{ canalId: string; unidade: string }>;
+  canais?: () => Array<{ canalId: string; unidade: string; amarrado?: boolean }>;
   agora?: () => Date;
   log?: (msg: string, extra?: unknown) => void;
   /** Conversas por lote ao apagar. */
@@ -190,7 +192,9 @@ export class TrocaNumero {
   }
 
   private alvo(canalId: string, unidade: string, corte: Date, arquivadas: boolean): AlvoNumero {
-    return { empresaId: this.o.empresaId, canalId, unidade, corte, arquivadas };
+    // unidade-cliente: o número sem amarra (amarrado: false) leva as conversas dele de qualquer unidade.
+    const todasUnidades = this.o.canais?.().find((c) => c.canalId === canalId)?.amarrado === false;
+    return { empresaId: this.o.empresaId, canalId, unidade, corte, arquivadas, ...(todasUnidades ? { todasUnidades } : {}) };
   }
 
   /** Troca esperando a decisão, com o que existe do número anterior. Sem nada para decidir, encerra a pendência. */
@@ -374,10 +378,10 @@ export class ArmazemNumerosPostgres implements ArmazemNumeros {
 // ---------------------------------------------------------------- arquivar e apagar no banco
 
 /** As conversas do alvo (sobre `c`): $1 empresa, $2 canal, $3 loja, $4 corte, $5 leva arquivadas. */
-const ALVO = `c.empresa_id = $1 and c.canal_id = $2 and c.unidade = $3 and c.criada_em < $4
+const ALVO = `c.empresa_id = $1 and c.canal_id = $2 and ($3::text is null or c.unidade = $3) and c.criada_em < $4
   and ($5::boolean or c.arquivada_em is null)
   and not exists (select 1 from sintonia.mensagens m where m.conversa_id = c.id and m.em >= $4)`;
-const valoresAlvo = (a: AlvoNumero) => [a.empresaId, a.canalId, a.unidade, a.corte, a.arquivadas];
+const valoresAlvo = (a: AlvoNumero) => [a.empresaId, a.canalId, a.todasUnidades ? null : a.unidade, a.corte, a.arquivadas];
 /** Outra conversa da empresa (fora das que vão sair) com o mesmo telefone do contato `k`. */
 const OUTRA_CONVERSA = (k: string) => `exists (select 1 from sintonia.conversas x where x.empresa_id = ${k}.empresa_id
   and (x.telefone = ${k}.telefone or (${k}.telefone_chave is not null and x.telefone_chave = ${k}.telefone_chave)))`;
@@ -532,7 +536,7 @@ export class LimpezaNumeroMemoria implements LimpezaNumero {
 
   private async ids(a: AlvoNumero): Promise<string[]> {
     const todas = (await this.repo.listarConversas({ empresaId: a.empresaId, incluirArquivadas: true })).filter(
-      (c) => c.canalId === a.canalId && c.unidade === a.unidade && c.criadaEm < a.corte && (a.arquivadas || !c.arquivadaEm),
+      (c) => c.canalId === a.canalId && (a.todasUnidades || c.unidade === a.unidade) && c.criadaEm < a.corte && (a.arquivadas || !c.arquivadaEm),
     );
     const { ultima } = this.repo.contarMensagensMemoria(todas.map((c) => c.id));
     return todas.filter((c) => !(ultima.get(c.id) && ultima.get(c.id)! >= a.corte)).map((c) => c.id);

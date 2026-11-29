@@ -689,6 +689,22 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     return { ok: true };
   });
 
+  /*
+   * unidade-cliente: a equipe troca a unidade da conversa (ficha ou topo). unidade '' = "Sem unidade" (todas veem).
+   * Quem vê a conversa pode trocar; depois de trocar, quem não é da unidade nova deixa de ver (devolve visivel: false).
+   */
+  const UnidadeConversa = z.object({ unidade: z.union([z.literal(''), zUnidade({ ativa: true })]) });
+  app.post('/api/conversas/:id/unidade', async (req) => {
+    const { unidade } = UnidadeConversa.parse(req.body);
+    const c = await conversaVisivel(req);
+    const por = { nome: nomeDe(req, 'Equipe'), ...(req.usuario ? { id: req.usuario.id } : {}) };
+    const r = await d.sintonia.definirUnidade(c.id, unidade, por);
+    if (!r) throw Object.assign(new Error('Conversa não encontrada'), { statusCode: 404 });
+    if (r.resultado === 'conflito') throw Object.assign(new Error('Esta cliente já tem outra conversa nessa unidade. Junte as duas (Conversa única) antes de trocar.'), { statusCode: 409 });
+    if (r.resultado === 'invalida') throw Object.assign(new Error('Essa unidade não está cadastrada (Empresa › Unidades).'), { statusCode: 400 });
+    return { ok: true, unidade: r.conversa.unidade, mudou: r.resultado === 'mudou', visivel: visivelPara(req)(r.conversa) };
+  });
+
   const Rascunho = z.object({ rascunho: z.string().min(1) });
   app.post('/api/conversas/:id/revisar', async (req, reply) => {
     const rascunho = Rascunho.parse(req.body).rascunho;

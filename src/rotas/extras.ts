@@ -210,7 +210,7 @@ export function registrarExtras(app: FastifyInstance, o: OpcoesExtras): void {
       if (esc.unidades && !esc.unidades.includes(q.unidade)) throw proibido('Você não vê a agenda dessa unidade.');
       esc.unidades = [q.unidade];
     }
-    const unidadesVistas = (esc.unidades ?? permitidas.map((x) => x.id)) as UnidadeId[];
+    const unidadesVistas = (esc.unidades?.filter(Boolean) /* unidade-cliente: sem o '' das conversas sem unidade */ ?? permitidas.map((x) => x.id)) as UnidadeId[];
     // A Sintonia (banco) e o sistema do salão ao mesmo tempo; o sistema nunca derruba a agenda.
     const [doBanco, externo] = await Promise.all([
       agendamentosEntre(o.repo, inicio, fim, esc),

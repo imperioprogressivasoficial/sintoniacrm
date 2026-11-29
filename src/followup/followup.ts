@@ -2,7 +2,7 @@ import type { Conversa } from '../domain.js';
 import type { PedidoAgente, RespostaAgente } from '../ai/agente.js';
 import { ajustarParaJanelaAtiva, estaAberta, proximaAbertura } from '../engine/horario.js';
 import type { Evento, Repositorio } from '../store/repositorio.js';
-import { unidadeDe } from '../unidades.js';
+import { nomeUnidade, unidadeDe } from '../unidades.js';
 import { bahia, DIA, HORA, MIN, partesBahia } from '../util/tempo.js';
 import type { ArmazemFollowup } from './armazem.js';
 import { identidade } from '../empresa/identidade.js';
@@ -661,9 +661,10 @@ export class Followup {
     await this.o.tags.marcar(c, tag.id, 'Sintonia');
   }
 
-  private variaveis(c: Conversa, conf: Partial<Pick<Confirmacao, 'servico' | 'inicio'>>): Record<string, string> {
+  private variaveis(c: Conversa, conf: Partial<Pick<Confirmacao, 'servico' | 'inicio' | 'unidade'>>): Record<string, string> {
     const dh = conf.inicio ? dataHora(conf.inicio) : { data: '', hora: '' };
-    return { nome: c.nome ?? '', servico: conf.servico ?? '', unidade: unidadeDe(c.unidade)?.nome ?? '', data: dh.data, hora: dh.hora };
+    // unidade-cliente: a unidade do horário (a conversa pode estar sem unidade ou em outra).
+    return { nome: c.nome ?? '', servico: conf.servico ?? '', unidade: nomeUnidade(conf.unidade || c.unidade), data: dh.data, hora: dh.hora };
   }
 
   private paraEmail(v: Record<string, string>): Record<string, string> {

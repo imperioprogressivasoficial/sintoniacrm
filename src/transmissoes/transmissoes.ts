@@ -2,6 +2,7 @@ import { ehCanalSocial } from '../channels/meta-social.js';
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import type { NumeroConectado } from '../app/sintonia.js';
+import { numeroParaUnidade } from '../conexoes/numeros.js';
 import type { CanalMeta } from '../channels/meta.js';
 import { ehCanalTeste } from '../channels/teste.js';
 import type { EnvioResultado, StatusRecebido } from '../channels/tipos.js';
@@ -12,7 +13,7 @@ import type { Leads, RelatorioImportacao } from '../leads/leads.js';
 import { textoDoAnexo } from '../midia.js';
 import type { Repositorio } from '../store/repositorio.js';
 import type { Tag, Tags } from '../tags/tags.js';
-import { idsUnidades, unidadeDe } from '../unidades.js';
+import { idsUnidades, nomeUnidade, unidadeDe } from '../unidades.js';
 import { dataISO, DIA, MIN, partesBahia } from '../util/tempo.js';
 import { ClienteModelosMeta, componentesDoModelo, ModeloNovo, statusLocal } from './meta-modelos.js';
 import { contarVariaveis, dentroDaJanela, ehDescadastro, esperaDepois, montarTexto, parametrosDoModelo, preencherModelo, sorteador, type DadosPessoa } from './texto.js';
@@ -190,7 +191,8 @@ export class Transmissoes {
     const lista = this.o.numeros();
     // Transmissão é só por WhatsApp: Messenger/Instagram/TikTok não aceitam envio em massa fora da janela.
     const whats = lista.filter((n) => !ehCanalSocial(n.canalId));
-    return whats.find((n) => n.unidade === unidade && !ehCanalTeste(n.canalId)) ?? whats.find((n) => n.unidade === unidade);
+    // unidade-cliente: sem número da unidade, o chip sem amarra (atende todas as unidades).
+    return numeroParaUnidade(whats, unidade, (n) => !ehCanalTeste(n.canalId)) ?? whats.find((n) => n.unidade === unidade);
   }
 
   /** Para a tela: por qual número e API cada unidade envia, e os limites recomendados. */
@@ -1043,7 +1045,7 @@ export class Transmissoes {
     }
     if (ficha?.email) campos.email = ficha.email;
     if (ficha?.nascimento) campos.nascimento = ficha.nascimento.split('-').reverse().join('/');
-    return { nome: ficha?.nome || nome, telefone, unidade: unidadeDe(unidade).nome, campos };
+    return { nome: ficha?.nome || nome, telefone, unidade: nomeUnidade(unidade) /* unidade-cliente: vazio sem unidade */, campos };
   }
 
   /** Canal de teste: simula "entregue" (3 s) e "lida" (mais 4 s) para ver o funil andar sem número real. */

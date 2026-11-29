@@ -66,6 +66,9 @@ const POR_UNIDADE: Record<Exclude<BaseUnidade, 'metaVerifyToken'>, z.ZodTypeAny>
   metaWabaId: IdMeta,
   metaToken: Segredo,
   metaAppSecret: Segredo,
+  /* unidade-cliente: nome livre do número oficial e "Amarrar este número a uma unidade" ("1" ligado, "" desligado) */
+  metaNome: z.string().trim().max(40).optional(),
+  metaAmarrar: z.enum(['', '1']).optional(),
 };
 
 const SalvarFixo = z.object({
@@ -326,6 +329,7 @@ export function registrarConexoes(app: FastifyInstance, o: OpcoesConexoes): void
   // Cada canal é uma instância da Evolution "sintonia-…". A pessoa cria quantos quiser e dá o nome que quiser.
   const IdCanal = z.string().regex(/^sintonia-[a-z0-9-]{2,40}$/);
   const NomeCanal = z.string().trim().min(1, 'Dê um nome ao canal.').max(40);
+  const Amarrado = z.boolean({ message: 'Amarrar: use sim ou não.' }).optional(); /* unidade-cliente */
   const ehCanalEvo = (n: NumeroCfg) => n.canalId.startsWith(PREFIXO_INSTANCIA);
   const canaisSalvos = () => c.numeros().filter(ehCanalEvo);
   const nomeDe = (n: NumeroCfg, i: number) => n.nome?.trim() || `WhatsApp ${i + 1}`;
@@ -391,6 +395,8 @@ export function registrarConexoes(app: FastifyInstance, o: OpcoesConexoes): void
           // Unidade que recebe as conversas deste número (Empresa › Unidades).
           unidade: n.unidade,
           unidadeNome: unidadeDe(n.unidade).nomeApp,
+          // unidade-cliente: "Amarrar este número a uma unidade" (desligado = a conversa nasce sem unidade e segue a cliente).
+          amarrado: n.amarrado === true,
           estado: erro ? 'erro' : (info?.estado ?? 'inexistente'),
           numero: info?.numero ?? null,
           perfil: info?.perfil ?? null,
@@ -418,22 +424,30 @@ export function registrarConexoes(app: FastifyInstance, o: OpcoesConexoes): void
     let id: string;
     do id = `${PREFIXO_INSTANCIA}c${Math.random().toString(36).slice(2, 8)}`; while (salvos.some((n) => n.canalId === id));
     const unidade = unidadeDoCanal(req);
-    await salvarCanais([...salvos, { canalId: id, unidade, nome }], autor);
-    return { id, nome, unidade };
+    const amarrado = Amarrado.parse((req.body as { amarrado?: unknown } | undefined)?.amarrado) ?? false; /* unidade-cliente */
+    await salvarCanais([...salvos, { canalId: id, unidade, nome, ...(amarrado ? { amarrado } : {}) }], autor);
+    return { id, nome, unidade, amarrado };
   });
 
   app.patch('/api/conexoes/whatsapp/canais/:id', async (req) => {
     const autor = await quem(req);
     const id = IdCanal.parse((req.params as { id: string }).id);
-    const corpo = (req.body ?? {}) as { nome?: unknown; unidade?: unknown };
+    const corpo = (req.body ?? {}) as { nome?: unknown; unidade?: unknown; amarrado?: unknown };
     const salvos = canaisSalvos();
     const atual = salvos.find((n) => n.canalId === id);
-    // Muda o nome, a unidade ou os dois (o que vier).
+    // Muda o nome, a unidade, a amarra ou tudo (o que vier).
     const nome = corpo.nome === undefined && atual ? (atual.nome ?? nomeDe(atual, salvos.indexOf(atual))) : NomeCanal.parse(corpo.nome);
     const unidade = corpo.unidade === undefined && atual ? atual.unidade : unidadeDoCanal(req);
+    // unidade-cliente: "Amarrar este número a uma unidade" (sem nada salvo = desligado).
+    const amarrado = Amarrado.parse(corpo.amarrado) ?? atual?.amarrado === true;
+    const novo = (n: NumeroCfg): NumeroCfg => {
+      const { amarrado: _a, ...resto } = n;
+      return { ...resto, nome, unidade, ...(amarrado ? { amarrado: true } : {}) };
+    };
     // Canal antigo que só existia na Evolution: passa a ficar salvo com o nome novo.
-    await salvarCanais(atual ? salvos.map((n) => (n.canalId === id ? { ...n, nome, unidade } : n)) : [...salvos, { canalId: id, unidade, nome }], autor);
-    return { id, nome, unidade };
+    await salvarCanais(atual ? salvos.map((n) => (n.canalId === id ? novo(n) : n)) : [...salvos, novo({ canalId: id, unidade, nome })], autor);
+    if (atual && (atual.amarrado === true) !== amarrado) req.log.info({ canal: id, amarrado, unidade }, 'unidade-cliente: amarra do número mudou');
+    return { id, nome, unidade, amarrado };
   });
 
   app.delete('/api/conexoes/whatsapp/canais/:id', async (req) => {
