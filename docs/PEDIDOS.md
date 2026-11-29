@@ -1,6 +1,10 @@
 # Regra do dono (29/11): logos sempre reais
 Em tudo (origens, canais, integrações, conexões, páginas), use sempre a logo REAL e oficial da marca (WhatsApp, Instagram,
 Facebook, Meta, Google Ads, TikTok, YouTube, Trinks etc.), nunca desenho parecido nem emoji. O dono autoriza o uso.
+- **Onde ficam (29/11):** todas as logos de marca saem de UM arquivo, `public/telas/logos.js` (`window.SintoniaLogos.svg('whatsapp')`).
+  Precisa de uma marca numa tela? Use a central; se a marca não estiver lá, pegue o arquivo oficial (site de marca do dono
+  da logo) e acrescente o corpo inteiro, sem redesenhar. As páginas públicas (vendas, suporte, termos, privacidade) trazem as
+  mesmas logos embutidas no HTML; o teste `test/logos-reais.test.ts` acusa se alguma ficar diferente da central.
 
 # Regra do dono (28/11): tudo que for criado vira funcionalidade configurável
 Cada automação nova (follow-up, movimento de funil, pós-venda etc.) nasce ligada e preenchida para a Império, mas sempre

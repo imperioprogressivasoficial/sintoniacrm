@@ -148,7 +148,11 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   '/telas/sincronizando.js': { arquivo: 'telas/sincronizando.js', tipo: 'text/javascript; charset=utf-8' }, // sincronizando: folha das outras conexões
   '/telas/troca-numero.js': { arquivo: 'telas/troca-numero.js', tipo: 'text/javascript; charset=utf-8' }, // trocar-numero: Conexões › WhatsApp
   '/telas/arquivadas-numero.js': { arquivo: 'telas/arquivadas-numero.js', tipo: 'text/javascript; charset=utf-8' }, // trocar-numero: Conversas › Arquivadas do número antigo
-  '/telas/logos-conexoes.js': { arquivo: 'telas/logos-conexoes.js', tipo: 'text/javascript; charset=utf-8' },
+  /* logos-reais: central única das logos de marca (SVG oficial) e os ícones oficiais em PNG de quem não publica vetor */
+  '/telas/logos.js': { arquivo: 'telas/logos.js', tipo: 'text/javascript; charset=utf-8' },
+  '/logos/trinks.png': { arquivo: 'logos/trinks.png', tipo: 'image/png' },
+  '/logos/avec.png': { arquivo: 'logos/avec.png', tipo: 'image/png' },
+  '/logos/appbarber.png': { arquivo: 'logos/appbarber.png', tipo: 'image/png' },
   '/telas/catalogo-conexoes.js': { arquivo: 'telas/catalogo-conexoes.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/agenda.js': { arquivo: 'telas/agenda.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/agendar-compacto.js': { arquivo: 'telas/agendar-compacto.js', tipo: 'text/javascript; charset=utf-8' }, // agendar-compacto: Agendar da conversa com busca

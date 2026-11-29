@@ -169,7 +169,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   const SVG_OK = IC('<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>');
   const SVG_INFO = IC('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>');
   const SVG_COPIAR = IC('<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>');
-  const SVG_ZAP = IC('<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7Z"/><path d="M9.5 9.5c.3 1.6 1.5 3.6 4 4.6l1.2-1.1 1.8.8-.4 1.7c-3.6.2-7.2-3.4-7.3-7l1.7-.4.8 1.8Z"/>');
+  const SVG_ZAP = window.SintoniaLogos?.svg('whatsapp-glifo', { cor: 'currentColor' }) || ''; /* logos-reais: glifo oficial do WhatsApp, na cor do botão */
   const SVG_VOLTAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
 
   let eu = null, cat = null, dados = null, aba = 'pessoas', raiz = null, perfilSel = 'atendente', naVista = false;

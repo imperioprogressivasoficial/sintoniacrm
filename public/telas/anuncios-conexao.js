@@ -7,7 +7,6 @@
 (() => {
   const caixa = document.getElementById('capi');
   if (!caixa) return;
-  const ICONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
   const CSS = `
   #capi .an-parte { border-radius: 18px; padding: 16px; display: grid; gap: 12px; background: var(--vidro-item); box-shadow: inset 0 0 0 1px var(--vidro-borda); min-width: 0; }
   #capi .an-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
@@ -242,8 +241,8 @@
   }
 
   function desenhar() {
-    const cab = el('h2', { id: 't-capi' }, el('span', { class: 'ic' }), el('span', {}, 'Anúncios da Meta', el('small', { text: 'Resultado dos anúncios e aviso à Meta de quem agenda' })));
-    cab.firstChild.innerHTML = ICONE;
+    const cab = el('h2', { id: 't-capi' }, el('span', { class: 'ic marca' }), el('span', {}, 'Anúncios da Meta', el('small', { text: 'Resultado dos anúncios e aviso à Meta de quem agenda' })));
+    cab.firstChild.innerHTML = window.SintoniaLogos?.svg('meta') || ''; /* logos-reais: logo oficial da Meta (SVG fixo da central, nada do servidor) */
     if (!d) { caixa.replaceChildren(cab, el('p', { text: 'Carregando…' })); return; }
     caixa.replaceChildren(cab,
       el('p', {}, 'Os leads de anúncio de clique para WhatsApp já aparecem na ', el('a', { href: '/app#criativos', text: 'Central de criativos' }), ' sem conectar nada. Conecte a conta de anúncios para ver também gasto e custo por lead.'),

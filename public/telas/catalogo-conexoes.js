@@ -2,34 +2,34 @@
  * Tocar abre só a seção daquela ferramenta (as seções de configuração continuam as mesmas da página);
  * "‹ Todas as conexões" volta para a lista. O estado (Conectado) vem do que já está salvo. */
 (() => {
-  const L = window.LOGOS_CONEXOES || {};
   const $ = (id) => document.getElementById(id);
-  const svgMarca = (k, cor) => {
-    const l = L[k];
-    return l ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="${cor || l.cor}" d="${l.path}"/></svg>` : '';
-  };
-  const OUTLOOK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="5" width="13" height="14" rx="2" fill="#28a8ea"/><path d="M9 8l6.5 4.5L22 8" fill="none" stroke="#fff" stroke-width="1.6"/><rect x="2" y="6.5" width="10" height="11" rx="2" fill="#0a64c8"/><circle cx="7" cy="12" r="2.6" fill="none" stroke="#fff" stroke-width="1.7"/></svg>';
+  const estado = {};
+  /* logos-reais: toda marca desta lista usa a logo oficial da central (public/telas/logos.js). */
+  const marca = (nome) => () => window.SintoniaLogos?.svg(nome) || '';
   const RELATORIO = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#3aa0ff" stroke-width="2" stroke-linecap="round"><path d="M5 20V11M11 20V5M17 20v-6M22 20H2"/></svg>';
+  const AGENDA = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#3aa0ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.75" y="5" width="16.5" height="15.25" rx="3"/><path d="M3.75 9.75h16.5M8.25 3v3.5M15.75 3v3.5"/></svg>';
+  /* Agenda serve a três sistemas: mostra a logo do sistema que a loja ligou (quando é um só); sem nenhum, o calendário de traço. */
+  const agenda = () => (estado.agendaSistema && window.SintoniaLogos?.svg(estado.agendaSistema)) || AGENDA;
 
-  // [id, seção, nome, descrição, logo, cor do logo (opcional)]
+  // [id, seção, nome, descrição, logo]
   const ITENS = [
-    ['whatsapp', 'nao-oficial', 'WhatsApp', 'Ligue os números da loja por QR Code ou código e responda tudo na Sintonia.', () => svgMarca('whatsapp')],
-    ['whatsapp-oficial', 'oficial', 'WhatsApp oficial (Meta)', 'API oficial da Meta: modelos aprovados, mensagens fora das 24 horas e custo do mês.', () => svgMarca('whatsapp')], /* api-oficial */
-    ['instagram', 'instagram', 'Instagram', 'Mensagens diretas da conta profissional viram conversas na Sintonia.', () => svgMarca('instagram')],
-    ['messenger', 'messenger', 'Facebook', 'Mensagens da sua Página do Facebook junto com o WhatsApp.', () => svgMarca('facebook')],
-    ['tiktok', 'tiktok', 'TikTok', 'Quem preenche o formulário do anúncio vira lead na hora.', () => svgMarca('tiktok', 'var(--cx-tiktok)')],
-    ['agenda', 'agenda', 'Agenda (Trinks, Avec, AppBarber)', 'Veja horários livres e agende direto pela conversa.', () => svgMarca('agenda')],
-    ['gmail', 'email', 'Gmail', 'Envie e-mails para as clientes pela sua conta do Gmail.', () => svgMarca('gmail')],
-    ['outlook', 'email', 'Outlook', 'Envie e-mails pela sua conta da Microsoft.', () => OUTLOOK],
-    ['hostinger', 'email', 'E-mail Hostinger', 'Use o e-mail do seu domínio para falar com as clientes.', () => svgMarca('hostinger')],
-    ['capi', 'capi', 'Meta Ads', 'Avisa a Meta quando o lead agenda e comparece, para o anúncio aprender.', () => svgMarca('meta')],
+    ['whatsapp', 'nao-oficial', 'WhatsApp', 'Ligue os números da loja por QR Code ou código e responda tudo na Sintonia.', marca('whatsapp')],
+    ['whatsapp-oficial', 'oficial', 'WhatsApp oficial (Meta)', 'API oficial da Meta: modelos aprovados, mensagens fora das 24 horas e custo do mês.', marca('whatsapp-oficial')], /* api-oficial */
+    ['instagram', 'instagram', 'Instagram', 'Mensagens diretas da conta profissional viram conversas na Sintonia.', marca('instagram')],
+    ['messenger', 'messenger', 'Facebook', 'Mensagens da sua Página do Facebook junto com o WhatsApp.', marca('facebook')],
+    ['tiktok', 'tiktok', 'TikTok', 'Quem preenche o formulário do anúncio vira lead na hora.', marca('tiktok')],
+    ['agenda', 'agenda', 'Agenda (Trinks, Avec, AppBarber)', 'Veja horários livres e agende direto pela conversa.', agenda],
+    ['gmail', 'email', 'Gmail', 'Envie e-mails para as clientes pela sua conta do Gmail.', marca('gmail')],
+    ['outlook', 'email', 'Outlook', 'Envie e-mails pela sua conta da Microsoft.', marca('outlook')],
+    ['hostinger', 'email', 'E-mail Hostinger', 'Use o e-mail do seu domínio para falar com as clientes.', marca('hostinger')],
+    ['capi', 'capi', 'Meta Ads', 'Avisa a Meta quando o lead agenda e comparece, para o anúncio aprender.', marca('meta')],
     ['relatorio', 'relatorio', 'Relatório do dia', 'Resumo das 20h no WhatsApp de quem você escolher.', () => RELATORIO],
   ];
 
   const css = document.createElement('style');
   css.textContent = `
-  :root { --cx-tile: #ffffff; --cx-tile-borda: rgba(8,36,63,.08); --cx-bt: #08243f; --cx-bt-txt: #fff; --cx-tiktok: #111; }
-  html[data-tema="escuro"] { --cx-tile: #151a22; --cx-tile-borda: rgba(255,255,255,.08); --cx-bt: #fff; --cx-bt-txt: #05080d; --cx-tiktok: #fff; }
+  :root { --cx-tile: #ffffff; --cx-tile-borda: rgba(8,36,63,.08); --cx-bt: #08243f; --cx-bt-txt: #fff; }
+  html[data-tema="escuro"] { --cx-tile: #151a22; --cx-tile-borda: rgba(255,255,255,.08); --cx-bt: #fff; --cx-bt-txt: #05080d; }
   #catalogo { background: none !important; box-shadow: none !important; padding: 16px !important; } /* aud-telas: respiro interno (busca e cartões não encostam na borda) */
   #catalogo .cx-busca { margin-top: 0; }
   .cx-busca { display: flex; align-items: center; gap: 10px; height: 50px; border-radius: 16px; padding: 0 16px; margin: 4px 0 8px;
@@ -72,7 +72,6 @@
   `;
   document.head.append(css);
 
-  const estado = {};
   function desenhar(filtro = '') {
     const q = filtro.trim().toLowerCase();
     const lista = $('cx-lista');
@@ -116,6 +115,9 @@
     estado.ia = def('anthropicApiKey');
     estado.transcricao = def('openaiApiKey');
     estado.agenda = def('trinksApiKey') || Object.keys(c).some((k) => /^agendaSistema/.test(k) && c[k]?.valor && c[k].valor !== 'nenhum'); /* unidades: qualquer unidade do cadastro */
+    /* logos-reais: qual sistema de agenda a loja usa (um só = mostra a logo dele no cartão da Agenda) */
+    const sistemas = [...new Set(Object.keys(c).filter((k) => /^agendaSistema/.test(k)).map((k) => String(c[k]?.valor || '').toLowerCase()).filter((v) => ['trinks', 'avec', 'appbarber'].includes(v)))];
+    estado.agendaSistema = sistemas.length === 1 ? sistemas[0] : !sistemas.length && def('trinksApiKey') ? 'trinks' : '';
     estado.messenger = lig('messengerLigado'); estado.instagram = lig('instagramLigado'); estado.tiktok = lig('tiktokLigado');
     estado.capi = lig('capiLigado');
     estado['whatsapp-oficial'] = Object.keys(c).some((k) => /^metaToken/.test(k) && c[k]?.definido); /* api-oficial */

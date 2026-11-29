@@ -7,6 +7,7 @@
 <script>/* Sem zoom com os dedos nem com toque duplo: a ferramenta já se ajusta à tela. */(()=>{const nao=(e)=>e.preventDefault();['gesturestart','gesturechange','gestureend'].forEach((t)=>document.addEventListener(t,nao,{passive:false}));document.addEventListener('touchmove',(e)=>{if(e.touches.length>1||(e.scale&&e.scale!==1))e.preventDefault()},{passive:false});})();</script>
 <!-- atualizando: durante uma publicação, mostra "Estamos atualizando melhorias" em vez de erro (antes de qualquer fetch). -->
 <script src="/telas/atualizando.js"></script>
+<script src="/telas/logos.js"></script><!-- logos-reais: logos oficiais das marcas (antes de quem as desenha) -->
 <title>Conexões · Sintonia</title>
 <meta name="theme-color" content="#eef4fb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#04121f" media="(prefers-color-scheme: dark)">
@@ -29,7 +30,6 @@
 <script src="/telas/email-conexoes.js" defer></script>
 <script src="/telas/anuncios-conexao.js" defer></script><!-- marketing -->
 <script src="/telas/modelos-oficiais.js" defer></script><!-- api-oficial: modelos do WhatsApp oficial, uso fora das 24 h e custo -->
-<script src="/telas/logos-conexoes.js" defer></script>
 <script src="/telas/catalogo-conexoes.js" defer></script>
 <style>
   :root { --erro: #c43a3a; --ok: #087a5c; --ok-fundo: rgba(15, 252, 190, .18); --raio: 22px; }
@@ -63,6 +63,9 @@
   .ic.menta { background: linear-gradient(135deg, #0ffcbe, #0a8f7a); color: #08243f; box-shadow: var(--brilho-menta); }
   .ic.tinta { background: linear-gradient(135deg, #1b4a74, #08243f); }
   .ic svg { width: 20px; height: 20px; }
+  /* logos-reais: seção de uma marca mostra a logo oficial, num quadro neutro (igual ao da lista de conexões) */
+  .ic.marca { background: var(--cx-tile, #fff); box-shadow: inset 0 0 0 1px var(--cx-tile-borda, rgba(8,36,63,.08)); }
+  .ic.marca svg { width: 26px; height: 26px; }
   h3 { margin: 0; font-size: 15px; font-weight: 700; }
   p { margin: 0; font-size: 14px; color: var(--sub); line-height: 1.5; }
   p b, li b { color: var(--texto); font-weight: 700; }
@@ -95,7 +98,7 @@
   .wa-linha:focus-visible { outline: 2px solid var(--marca-menta); border-radius: 12px; }
   .wa-linha .wa-logo { width: 42px; height: 42px; border-radius: 12px; }
   .wa-linha .wa-logo.off { background: #b9c5d6; }
-  .wa-linha .wa-logo svg { width: 22px; height: 22px; }
+  .wa-linha .wa-logo svg { width: 30px; height: 30px; }
   .wa-linha b { display: block; font-size: 15px; }
   .wa-linha small { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--sub); }
   .wa-linha small i { width: 8px; height: 8px; border-radius: 50%; background: #f2a93b; flex: none; }
@@ -115,7 +118,7 @@
   @media (max-width: 520px) { .wa-item { flex-wrap: wrap; } .wa-item .wa-reconectar { width: 100%; margin: 0 0 12px; } .wa-selo { display: none; } }
   .wa-novo { display: block; width: 100%; margin-top: 12px; padding: 13px 18px; font-size: 15px; }
   .wa-logo { width: 58px; height: 58px; border-radius: 16px; background: #25d366; display: grid; place-items: center; flex: none; }
-  .wa-logo svg { width: 30px; height: 30px; }
+  .wa-logo svg { width: 41px; height: 41px; } /* logos-reais: o glifo ocupa 71% do quadro, como no ícone do app */
   .wa-si { width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; position: relative; overflow: hidden; background: #0d2240; }
   .wa-si img { width: 100%; height: 100%; border-radius: 20px; padding: 0; background: none; aspect-ratio: auto; }
   .wa-si::after, .wa-folha::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: linear-gradient(135deg, var(--brilho-1, #0ffcbe), var(--brilho-2, #3aa0ff)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
@@ -292,13 +295,13 @@
   <div class="grupo">WhatsApp</div>
 
   <section id="lojas-canal" aria-labelledby="t-canal" hidden>
-    <h2 id="t-canal"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.4A8.5 8.5 0 1 1 20.5 11.5Z"/></svg></span><span>Qual WhatsApp cada loja usa<small>Uma loja usa um só caminho por vez</small></span></h2>
+    <h2 id="t-canal"><span class="ic marca" data-logo="whatsapp"></span><span>Qual WhatsApp cada loja usa<small>Uma loja usa um só caminho por vez</small></span></h2>
     <p><b>Não oficial (QR Code)</b>: liga o WhatsApp que a loja já tem, lendo um QR Code. Rápido, mas o número pode ser bloqueado pelo WhatsApp. <b>Oficial (Meta)</b>: a API da própria Meta, mais estável; exige uma conta no Gerenciador do WhatsApp e, depois de 24 horas sem a cliente escrever, só aceita modelos aprovados.</p>
     <div class="cartoes" id="escolhas"></div>
   </section>
 
   <section id="nao-oficial" aria-labelledby="t-nao-oficial">
-    <h2 id="t-nao-oficial"><span class="ic tinta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.01M14 21h3M21 18v3"/></svg></span><span>WhatsApp — API não oficial<small>QR Code ou código, sem custo por mensagem</small></span></h2>
+    <h2 id="t-nao-oficial"><span class="ic marca" data-logo="whatsapp"></span><span>WhatsApp — API não oficial<small>QR Code ou código, sem custo por mensagem</small></span></h2>
     <p id="wa-sem-evolution">O servidor de WhatsApp ainda não está configurado. Abra "Servidor do WhatsApp" logo abaixo.</p>
     <div class="wa-rotulo">Seus canais</div>
     <div id="lojas" class="wa-lista"></div>
@@ -316,7 +319,7 @@
   </section>
 
   <section id="oficial" aria-labelledby="t-oficial" hidden>
-    <h2 id="t-oficial"><span class="ic menta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span><span>WhatsApp — API oficial<small>WhatsApp Cloud API da Meta</small></span></h2>
+    <h2 id="t-oficial"><span class="ic marca" data-logo="whatsapp-oficial"></span><span>WhatsApp — API oficial<small>WhatsApp Cloud API da Meta</small></span></h2>
     <p>As mensagens chegam direto da Meta, sem celular ligado. Preencha os dados de cada loja (copiados do painel da Meta), cole a <b>URL do webhook</b> e o <b>Verify Token</b> lá, e depois escolha “Oficial” em <a href="#lojas-canal">Qual WhatsApp cada loja usa</a>.</p>
     <label>URL do webhook (igual para as duas lojas)
       <span class="copia"><input id="webhookUrl" readonly value="" aria-label="URL do webhook"><button class="botao leve mini" data-copiar="webhookUrl">Copiar</button></span>
@@ -338,7 +341,7 @@
   <div class="grupo">Redes sociais</div>
 
   <section id="messenger" aria-labelledby="t-messenger" data-rede="messenger">
-    <h2 id="t-messenger"><span class="ic "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3C6.9 3 3 6.7 3 11.4c0 2.6 1.2 4.9 3.2 6.4V21l2.9-1.6c.9.3 1.9.4 2.9.4 5.1 0 9-3.7 9-8.4S17.1 3 12 3Z"/><path d="m7.5 13.5 3-3 2.2 2 3.8-3"/></svg></span><span>Facebook Messenger<small>Mensagens da Página do Facebook (Messenger Platform)</small></span><span class="estado" id="soc-estado-messenger" style="margin-left:auto">…</span></h2>
+    <h2 id="t-messenger"><span class="ic marca" data-logo="messenger"></span><span>Facebook Messenger<small>Mensagens da Página do Facebook (Messenger Platform)</small></span><span class="estado" id="soc-estado-messenger" style="margin-left:auto">…</span></h2>
     <p class="soc-visto" id="soc-visto-messenger"></p>
     <p>As mensagens que chegam na <b>Página</b> viram conversas na Sintonia, com nome e foto da cliente. A loja responde até <b>24 horas</b> depois da última mensagem da cliente.</p>
     <div class="campos">
@@ -369,7 +372,7 @@
   </section>
 
   <section id="instagram" aria-labelledby="t-instagram" data-rede="instagram">
-    <h2 id="t-instagram"><span class="ic tinta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="3.8"/><circle cx="17" cy="7" r=".6" fill="currentColor"/></svg></span><span>Instagram Direct<small>Mensagens diretas da conta profissional (Instagram Messaging)</small></span><span class="estado" id="soc-estado-instagram" style="margin-left:auto">…</span></h2>
+    <h2 id="t-instagram"><span class="ic marca" data-logo="instagram"></span><span>Instagram Direct<small>Mensagens diretas da conta profissional (Instagram Messaging)</small></span><span class="estado" id="soc-estado-instagram" style="margin-left:auto">…</span></h2>
     <p class="soc-visto" id="soc-visto-instagram"></p>
     <p>As DMs da conta profissional do Instagram viram conversas na Sintonia. A loja responde até <b>24 horas</b> depois da última mensagem da cliente. Funciona pelo <b>login do Instagram</b> (token que começa com “IG”) ou pelo <b>login do Facebook</b> (token da Página ligada).</p>
     <div class="campos">
@@ -401,7 +404,7 @@
   </section>
 
   <section id="tiktok" aria-labelledby="t-tiktok" data-rede="tiktok">
-    <h2 id="t-tiktok"><span class="ic menta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.4 2.6 2.2 4.4 5 4.6"/></svg></span><span>TikTok<small>Leads dos formulários instantâneos (Lead Generation)</small></span><span class="estado" id="soc-estado-tiktok" style="margin-left:auto">…</span></h2>
+    <h2 id="t-tiktok"><span class="ic marca" data-logo="tiktok"></span><span>TikTok<small>Leads dos formulários instantâneos (Lead Generation)</small></span><span class="estado" id="soc-estado-tiktok" style="margin-left:auto">…</span></h2>
     <p class="soc-visto" id="soc-visto-tiktok"></p>
     <div class="aviso">Mensagens diretas do TikTok (Business Messaging API) só existem para <b>parceiros aprovados pelo TikTok</b>, com janela de 48 horas e até 10 mensagens por conversa. Por enquanto a Sintonia recebe os <b>leads dos formulários instantâneos</b> dos anúncios do TikTok.</div>
     <div class="campos">
@@ -430,7 +433,7 @@
   <div class="grupo">Inteligência e integrações</div>
 
   <section id="ia" aria-labelledby="t-ia">
-    <h2 id="t-ia"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/></svg></span><span>Inteligência artificial<small>Anthropic (Claude)</small></span></h2>
+    <h2 id="t-ia"><span class="ic marca" data-logo="claude"></span><span>Inteligência artificial<small>Anthropic (Claude)</small></span></h2>
     <p>Chave da API da Anthropic. Com ela, a IA responde, sugere e revisa mensagens.</p>
     <label>Chave da IA <input id="anthropicApiKey" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
     <div class="linha"><button class="botao" data-salvar="anthropicApiKey">Salvar</button><button class="botao leve" data-testar="ia">Testar</button><span class="res" id="res-ia" role="status"></span></div>
@@ -481,7 +484,7 @@
   <div class="wa-etapas" aria-hidden="true"><i></i><i></i><i></i></div>
   <!-- 1: autorizar -->
   <div id="wa-e1" class="wa-etapa">
-    <div class="wa-logos"><span class="wa-logo"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1.1c.2-.3.4-.2.6-.1l2 .9c.3.1.5.2.5.3.1.2.1.7-.1 1.2Z"/></svg></span><span class="wa-troca" aria-hidden="true">⇄</span><span class="wa-si"><img src="/icone-192.png" alt=""></span></div>
+    <div class="wa-logos"><span class="wa-logo" data-logo="whatsapp-glifo" data-logo-cor="#fff"></span><span class="wa-troca" aria-hidden="true">⇄</span><span class="wa-si"><img src="/icone-192.png" alt=""></span></div>
     <h2 id="wa-titulo">Conecte o seu WhatsApp</h2>
     <p class="wa-sub">Para a Sintonia atender suas clientes por esse número<span id="wa-canal-nome"></span></p>
     <label class="wa-chk"><input type="checkbox" id="wa-aceite"><span>Autorizo a Sintonia a atender no meu WhatsApp e não vou usar para envio em massa ou spam.</span></label>
@@ -799,7 +802,8 @@
     } catch (x) { alert(x.message); }
     finally { botao?.removeAttribute('aria-busy'); if (botao && botao.textContent === 'Reconectando…') botao.textContent = texto; }
   }
-  const LOGO_WA = '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1.1c.2-.3.4-.2.6-.1l2 .9c.3.1.5.2.5.3.1.2.1.7-.1 1.2Z"/></svg>';
+  /* logos-reais: glifo oficial do WhatsApp (branco, no quadro verde da linha) */
+  const LOGO_WA = window.SintoniaLogos?.svg('whatsapp-glifo', { cor: '#fff' }) || '';
   let canalMenu = null;
   function menuCanal(k, ok, info, caiu) {
     canalMenu = k;

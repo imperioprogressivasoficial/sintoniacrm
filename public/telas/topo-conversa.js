@@ -29,7 +29,7 @@
     fechar: ic('<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>'),
     x: ic('<path d="M6 6l12 12M18 6 6 18"/>'),
     cima: ic('<path d="m6 15 6-6 6 6"/>'),
-    zap: ic('<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7Z"/><path d="M9.5 9.5c.3 1.6 1.5 3.6 4 4.6l1.2-1.1 1.8.8-.4 1.7c-3.6.2-7.2-3.4-7.3-7l1.7-.4.8 1.8Z"/>'),
+    zap: window.SintoniaLogos?.svg('whatsapp-glifo', { cor: 'currentColor' }) || '', /* logos-reais: glifo oficial do WhatsApp, na cor do menu */
     link: ic('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
   };
 
