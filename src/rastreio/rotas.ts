@@ -179,6 +179,7 @@ export function registrarRastreio(app: FastifyInstance, o: OpcoesRotasRastreio):
     google: { canal: 'organico', fonte: 'google' },
     site: { canal: 'organico', fonte: 'site' },
     tiktok: { canal: 'organico', fonte: 'tiktok' },
+    youtube: { canal: 'organico', fonte: 'youtube' },
     indicacao: { canal: 'indicacao' },
     loja: { canal: 'outro', fonte: 'loja', detalhe: 'Estabelecimento' },
     whatsapp: { canal: 'organico', fonte: 'whatsapp' },

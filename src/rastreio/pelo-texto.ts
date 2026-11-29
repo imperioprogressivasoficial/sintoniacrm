@@ -30,6 +30,7 @@ const ANUNCIO = /\b(anuncios?|propaganda|patrocinad[oa]|publicidade|campanha)\b/
 const INSTAGRAM = /\b(instagram|insta|ig|stories|story|reels?|direct)\b|\bperfil de voces\b|\bseu perfil\b/;
 const FACEBOOK = /\b(facebook|face|fb)\b/;
 const TIKTOK = /\b(tik ?tok)\b/;
+const YOUTUBE = /\b(youtube|you tube|canal (de voces|do youtube))\b/;
 const GOOGLE = /\b(google|pesquisei na internet|pesquisando na internet|google maps|maps)\b/;
 const SITE = /\b(site|pagina de voces|seu site)\b/;
 const LOJA = /\b((vi|conheci|passei no|passei em frente ao) (o |seu )?estabelecimento|passei (na|em frente|pela)|vi a loja|vi a fachada|vi o espaco|passando (na|pela|em frente)|no shopping|aqui no shopping|na loja de voces|fui (na|ai na) loja)\b/;
@@ -41,7 +42,7 @@ const INDICADA_POR = /indicad[ao] (?:pela|pelo|por)\s+([a-zà-ú][a-zà-ú]{1,20
 export function origemPeloTexto(texto: string): PalpiteOrigem | undefined {
   const t = limpar(texto ?? '');
   if (t.length < 3 || t.length > 1500) return undefined;
-  const rede = INSTAGRAM.test(t) ? 'instagram' : FACEBOOK.test(t) ? 'facebook' : TIKTOK.test(t) ? 'tiktok' : undefined;
+  const rede = INSTAGRAM.test(t) ? 'instagram' : FACEBOOK.test(t) ? 'facebook' : TIKTOK.test(t) ? 'tiktok' : YOUTUBE.test(t) ? 'youtube' : undefined;
   if (TEXTO_DE_ANUNCIO.some((r) => r.test(t))) return { canal: 'anuncio_meta', fonte: rede ?? 'meta', detalhe: 'Texto pronto do anúncio' };
   // Textos prontos dos links da empresa: "Olá, vim pela bio do Instagram", "vim pelo direct do Instagram".
   if (rede === 'instagram' && /\bbio\b|\blink (da|na) bio\b/.test(t)) return { canal: 'organico', fonte: 'instagram', detalhe: 'Bio do Instagram' };

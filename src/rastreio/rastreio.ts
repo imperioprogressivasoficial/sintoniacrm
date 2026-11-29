@@ -25,7 +25,7 @@ export interface DependenciasRastreio {
  * - instagram / facebook: CANAIS (Direct, bio, perfil; Messenger, página).
  * - whatsapp (API não oficial, Evolution/QR) e whatsapp_oficial (Cloud API da Meta): pelo tipo do número da conversa.
  */
-export const ICONES = ['meta_ads', 'instagram', 'facebook', 'whatsapp', 'whatsapp_oficial', 'google_ads', 'indicacao', 'estabelecimento', 'organico', 'outro', 'desconhecido'] as const;
+export const ICONES = ['meta_ads', 'instagram', 'facebook', 'whatsapp', 'whatsapp_oficial', 'google_ads', 'tiktok', 'youtube', 'site', 'indicacao', 'estabelecimento', 'organico', 'outro', 'desconhecido'] as const;
 export type IconeOrigem = (typeof ICONES)[number];
 
 /** Tipo do número de WhatsApp da conversa. */
@@ -54,12 +54,18 @@ export function iconeDe(o: Origem | undefined, tipoCanal?: TipoCanalWhatsApp): I
     if (/instagram|\big\b/.test(pistas)) return 'instagram';
     if (/facebook|\bfb\b/.test(pistas)) return 'facebook';
     if (/whatsapp/.test(pistas)) return zap();
+    if (/tik ?tok/.test(pistas)) return 'tiktok';
+    if (/youtube|youtu\.be/.test(pistas)) return 'youtube';
+    if (/\b(site|landing|lp)\b/.test(pistas)) return 'site';
     return 'outro';
   }
   if (o.canal === 'indicacao') return 'indicacao';
   if (/\b(loja|fachada|estabelecimento|passou)\b/.test(pistas)) return 'estabelecimento';
   if (/instagram/.test(pistas)) return 'instagram';
   if (/facebook|messenger/.test(pistas)) return 'facebook';
+  if (/tik ?tok/.test(pistas)) return 'tiktok'; // dono 29/11
+  if (/youtube|youtu\.be/.test(pistas)) return 'youtube';
+  if (/\bsite\b/.test(pistas)) return 'site';
   if (google && o.gclid) return 'google_ads';
   if (o.canal === 'organico') return !o.fonte || o.fonte.toLowerCase() === 'whatsapp' ? zap() : 'outro'; // dono 29/11: sem "Orgânico"
   return 'outro';
