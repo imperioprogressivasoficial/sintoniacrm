@@ -79,14 +79,18 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     estabelecimento: generico('#12A594', '<path d="M3 9.5 4.6 4h14.8L21 9.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0Z"/><path d="M4.5 12.3V20h15v-7.7"/><path d="M10 20v-4.5h4V20"/>'),
     organico: generico('#2F9E5B', '<path d="M12 21v-8.5"/><path d="M12 12.5C12 8 15.2 4.5 21 4.5c0 4.6-3.4 8-9 8Z"/><path d="M12 15c0-3.6-2.8-6.3-8.5-6.3 0 3.6 3 6.3 8.5 6.3Z"/>'),
     outro: generico('#7C7F8C', '<circle cx="12" cy="12" r="9"/><path d="M7.8 12h.01M12 12h.01M16.2 12h.01" stroke-width="3.6"/>'),
+    // só no filtro (canal "Link rastreado" e as campanhas), para nenhuma linha ficar com bolinha cinza
+    link: generico('#19A0C3', '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1-1"/>'),
+    campanha: generico('#106EBE', '<path d="M3.5 10v4h3l7 4.5v-13l-7 4.5Z"/><path d="M6.5 14l1.2 5.5h2.6"/><path d="M17.5 9a4 4 0 0 1 0 6"/>'),
     desconhecido: generico('#8B8D98', '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 1 1 3.8 2.5c-.8.4-1.2.9-1.2 1.8"/><path d="M12 17h.01" stroke-width="3.4"/>'),
   };
   const NOME_ICONE = {
     meta_ads: 'Anúncio (Meta)', instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp (Não oficial)', whatsapp_oficial: 'WhatsApp (API oficial)', google_ads: 'Google Ads',
     indicacao: 'Indicação', estabelecimento: 'Estabelecimento', organico: 'Orgânico', outro: 'Outro', desconhecido: 'Sem origem',
   };
+  const NOME_EXTRA = { link: 'Link rastreado', campanha: 'Campanha' };
   /** Ícone de cada canal (para o selo do "último toque", que não traz o ícone). */
-  const ICONE_DO_CANAL = { anuncio_meta: 'meta_ads', link: 'outro', organico: 'organico', indicacao: 'indicacao', outro: 'outro' };
+  const ICONE_DO_CANAL = { anuncio_meta: 'meta_ads', link: 'link', organico: 'organico', indicacao: 'indicacao', outro: 'outro' };
   const CLASSE = { anuncio_meta: 'ra-anuncio', link: 'ra-link', organico: 'ra-organico', indicacao: 'ra-indicacao', outro: 'ra-outro' };
   const NOME_CANAL = { anuncio_meta: 'Anúncio (Meta)', link: 'Link rastreado', organico: 'Orgânico', indicacao: 'Indicação', outro: 'Outro' };
   const s = { selos: {}, em: 0, buscando: null, filtro: '', canais: [], canaisEm: 0 };
@@ -123,7 +127,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   function iconeEl(x) {
     const ic = (x && typeof x === 'object' ? x.icone : s.selos[x]?.icone) || 'desconhecido';
     const rot = (x && typeof x === 'object' && x.rotulo) || (typeof x === 'string' && s.selos[x]?.rotulo) || '';
-    const nome = NOME_ICONE[ic] || NOME_ICONE.desconhecido;
+    const nome = NOME_ICONE[ic] || NOME_EXTRA[ic] || NOME_ICONE.desconhecido;
     const e = document.createElement('span');
     e.className = `ra-ic ra-ic-${ic}`;
     e.setAttribute('role', 'img');
@@ -171,8 +175,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       { nome: 'Todas as origens', valor: '' },
       ...Object.keys(NOME_ICONE).filter((ic) => ic !== 'desconhecido').flatMap(porIcone),
       /* dono 29/11: sem repetir (ex.: "Indicação" do ícone e do canal) e sem emoji no nome */
-      ...[...canais].filter((c) => !Object.values(NOME_ICONE).some((n) => n.trim().toLowerCase() === String(NOME_CANAL[c] || c).trim().toLowerCase())).map((c) => ({ nome: `${NOME_CANAL[c] || c}`, valor: `canal:${c}` })),
-      ...[...campanhas].sort().map((c) => ({ nome: `Campanha: ${c}`, valor: `campanha:${c}` })),
+      ...[...canais].filter((c) => !Object.values(NOME_ICONE).some((n) => n.trim().toLowerCase() === String(NOME_CANAL[c] || c).trim().toLowerCase())).map((c) => ({ nome: `${NOME_CANAL[c] || c}`, valor: `canal:${c}`, icone: c === 'link' ? 'link' : ICONE_DO_CANAL[c] || 'outro' })),
+      ...[...campanhas].sort().map((c) => ({ nome: `Campanha: ${c}`, valor: `campanha:${c}`, icone: 'campanha' })),
       { nome: 'Sem origem', valor: 'sem', icone: 'desconhecido' },
     ];
   }
