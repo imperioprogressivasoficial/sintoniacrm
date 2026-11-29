@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-29 17:45 UTC (na Bahia -3h)
-commit: 41ba157
-pacote sha256: eac70185dc2d98cd09c635b38a7a73510f6435091c100ace1f197db0e2277fc9
+data: 2026-11-29 18:07 UTC (na Bahia -3h)
+commit: bfb12a3
+pacote sha256: 08a402c590ceaffa3162d8e599346521ab12c725a9de42e8246ec2b15a96904c
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-41ba157.b64); pode apagar depois.
-observação: em cima do 1ab4069. Entra: SintoniaPergunta no lugar de confirm/alert/prompt; menus fecham ao tocar fora; '---' vira mensagens separadas em toda IA.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-bfb12a3.b64); pode apagar depois.
+observação: em cima do 41ba157. Entra: puxar para atualizar (símbolo) e carregando do login.
