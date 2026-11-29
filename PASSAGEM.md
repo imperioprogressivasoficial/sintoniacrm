@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 29/11 (38ad3fd no ar): corrigido símbolo gigante da Sintonia no topo da lista no computador (puxar-atualizar.js: estilo só existia no celular).
+
 - 29/11 (982099c no ar): Agendar = ficha (modelo 3) + cartão da IA (modelo 5). O ícone de calendário abre a ficha direto (outra pessoa = "trocar" do Cliente; Reagendar = faixa dentro da ficha). agendar-compacto.js não é mais carregado. Confirmar com o dono: "segunda que vem" = próxima segunda; "às 3" sem período = 15h.
 
 - 29/11 (5ceb086 no ar): limite do Trinks (cota 5.000/mês esgotada; disjuntor, prioridade gente>fundo, cache em sintonia.agenda_cache; variáveis TRINKS_* e ESPELHO_* com padrão). Dono precisa pedir mais cota ou chave separada ao Trinks. Radar com feixe girando. Agendar 3+5 ainda com o agente (wt-agendar-ficha).

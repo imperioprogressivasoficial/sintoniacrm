@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-29 19:02 UTC (na Bahia -3h)
-commit: 982099c
-pacote sha256: 2f915693446a66b8e7bbb8750735f9cf35e792449d017d5b7604ee3e30ac1eba
+data: 2026-11-29 23:23 UTC (na Bahia -3h)
+commit: 38ad3fd
+pacote sha256: fbfbc401d7b2b518211ddcfa2067e62345940e0cb6d0229656f2744edefe3971
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-982099c.b64); pode apagar depois.
-observação: em cima do 5ceb086. Entra: Agendar novo (ficha + cartão "A IA entendeu da conversa", public/telas/agendar-ficha.js, GET /api/conversas/:id/sugestao-agendamento).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-38ad3fd.b64); pode apagar depois.
+observação: em cima do 982099c. Entra: símbolo do puxar-para-atualizar escondido no computador.
