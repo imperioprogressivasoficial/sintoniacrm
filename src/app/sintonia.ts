@@ -26,6 +26,11 @@ import { dataISO, horaHHmm } from '../util/tempo.js';
 import { nomeDoWhatsapp, nomeOuTelefone, nomeParaTrocar } from '../contatos/nome.js';
 import type { ModeloResolvido } from '../api-oficial/api-oficial.js'; /* api-oficial */
 import type { ValoresVariaveis } from '../api-oficial/tipos.js'; /* api-oficial */
+/* conversa-unica: a mesma cliente numa conversa só, por qualquer chip, Instagram ou Messenger */
+import { CONFIG_PADRAO, ehEnderecoSocial, enderecoNoCanal, registrarCanal, telefonesNoTexto, ultimaClienteNoCanal, type ConfigConversaUnica } from '../conversa-unica/canais.js';
+
+/** conversa-unica: começo da linha do sistema "A cliente passou a falar pelo…" (a tela desenha com o ícone do canal). */
+export const PREFIXO_TROCA_CANAL = 'A cliente passou a falar p';
 
 /**
  * api-oficial: o envio automático diz qual mensagem é (finalidade) e os valores conhecidos. Fora da janela de 24 h,
@@ -81,6 +86,14 @@ export interface DependenciasSintonia {
   log?: (msg: string, extra?: unknown) => void;
   /** api-oficial: modelos aprovados fora da janela de 24 h e custo dos números oficiais (src/api-oficial). */
   modelosOficiais?: ModelosOficiaisSintonia;
+  /**
+   * conversa-unica: configuração (Mais › Conversa única) e como descrever o canal na linha "A cliente passou a falar
+   * pelo número (71) 9…" / "pelo Instagram @fulana". Ausente = cada unidade com a sua conversa (como antes), sem linha.
+   */
+  conversaUnica?: {
+    config(): Promise<ConfigConversaUnica>;
+    descreverCanal?(p: { canalId: string; tipo: CanalWhatsApp['tipo']; endereco: string; unidade: string }): Promise<string | undefined>;
+  };
   /**
    * Rastreamento de leads (src/rastreio): tira o "(ref: ...)" do texto guardado e grava a origem
    * (anúncio de clique para WhatsApp, link rastreado). Ausente = nada muda. Falha nunca derruba o atendimento.
@@ -331,15 +344,16 @@ export class Sintonia {
     }
 
     const config = await this.configAgora();
-    const criada = await this.d.repo.buscarOuCriarConversa({
-      empresaId: this.d.empresaId,
-      unidade: numero.unidade,
-      canalId: numero.canalId,
-      telefone: msg.telefone,
+    const unica = await this.configUnica();
+    const criada = await this.conversaDaMensagem(numero, msg, unica, {
       // contato-nome: nome do perfil do WhatsApp limpo (sem invisíveis, até 60 letras); número, pontos ou emojis sozinhos não contam.
       nome: msg.deMim ? undefined : nomeDoWhatsapp(msg.nome),
-      agora: this.agora(),
     });
+    // conversa-unica: a cliente escreveu por outro número/canal: a linha "A cliente passou a falar pelo…" (texto pronto
+    // antes da trava, porque descrever o canal pode consultar a Meta).
+    const textoTroca = !msg.deMim && !criada.nova && unica?.avisarTroca && criada.conversa.canalId !== numero.canalId
+      ? await this.textoTrocaCanal(numero, msg.telefone, criada.conversa)
+      : undefined;
 
     // Toda alteração na conversa acontece sob a trava dela, lendo a versão mais nova:
     // dois processos nunca gravam um por cima do outro.
@@ -365,6 +379,8 @@ export class Sintonia {
         texto: this.d.rastreio ? this.d.rastreio.textoParaGuardar(msg) : msg.texto,
         em: msg.em,
         idExterno: msg.idExterno,
+        canalId: numero.canalId, /* conversa-unica: selinho do canal */
+        ...(criada.ponte ? { origemConversa: criada.ponte } : {}),
         ...(anexo ? { anexo } : {}),
         ...(msg.anexo?.ref ? { refMidia: msg.anexo.ref } : {}),
       });
@@ -417,10 +433,18 @@ export class Sintonia {
       // aud-numeros: dois WhatsApps na mesma unidade dividem a conversa (uma por unidade + telefone). Se a cliente
       // escreveu por outro número, as respostas (IA e equipe) passam a sair pelo número que ela usou por último.
       // Só mensagem nova da cliente troca (o histórico importado e as mensagens atrasadas não mexem).
-      if (conversa.canalId !== numero.canalId && (!conversa.ultimaMensagemCliente || msg.em.getTime() >= conversa.ultimaMensagemCliente.getTime())) {
-        this.log('Cliente escreveu por outro número da unidade: respostas passam a sair por ele', { conversa: conversa.id, de: conversa.canalId, para: numero.canalId });
+      const maisNova = !conversa.ultimaMensagemCliente || msg.em.getTime() >= conversa.ultimaMensagemCliente.getTime();
+      // conversa-unica: cada canal guarda a última mensagem dela (janela de 24 h por canal) e o endereço dela ali.
+      conversa.canais = registrarCanal(conversa, numero.canalId, msg.telefone, msg.em, criada.ponte);
+      if (maisNova) conversa.responderPor = undefined; // "Responder por" volta ao canal que ela acabou de usar
+      if (conversa.canalId !== numero.canalId && maisNova) {
+        this.log('Cliente escreveu por outro número/canal: respostas passam a sair por ele', { conversa: conversa.id, de: conversa.canalId, para: numero.canalId });
         conversa.canalId = numero.canalId;
+        // conversa-unica: linha no meio da conversa, logo antes da mensagem dela.
+        if (textoTroca) await this.d.repo.adicionarMensagem({ conversaId: conversa.id, autor: 'sistema', texto: textoTroca, em: new Date(msg.em.getTime() - 1), canalId: numero.canalId });
       }
+      // conversa-unica: no Instagram/Messenger a cliente informou um telefone que já tem conversa: "Juntar com a conversa de Fulana?"
+      if (unica?.sugerirJuntar && ehEnderecoSocial(conversa.telefone) && msg.texto) await this.sugerirJuntar(conversa, msg.texto, agora);
       // etapa-entrada: lead novo (a cliente escreveu primeiro) nasce na "Entrada de leads".
       if (criada.nova && conversa.etapa === 'novo_lead') conversa.etapa = 'entrada';
       // automacao-vendas: origem "cliente" = a cliente escreveu primeiro (o rodízio de leads só distribui estas).
@@ -481,6 +505,7 @@ export class Sintonia {
     let midias = 0;
     let naFila = 0;
     let baixar = false;
+    const unicaHistorico = await this.configUnica();
     const anexoDoHistorico = (msg: MensagemRecebida, canal: CanalWhatsApp): Anexo | undefined => {
       if (!msg.anexo) return undefined;
       const a = anexoInicial(msg.anexo, canal);
@@ -494,17 +519,16 @@ export class Sintonia {
     for (const msg of [...mensagens].sort((a, b) => a.em.getTime() - b.em.getTime())) {
       const numero = this.d.numeros.find((x) => x.canalId === msg.canalId);
       if (!numero) continue;
-      const criada = await this.d.repo.buscarOuCriarConversa({
-        empresaId: this.d.empresaId, unidade: numero.unidade, canalId: numero.canalId, telefone: msg.telefone,
-        nome: msg.deMim ? undefined : nomeDoWhatsapp(msg.nome), agora: this.agora(),
-      });
+      // conversa-unica: o histórico de outro chip também cai na conversa que já existe (sem criar outra).
+      const criada = await this.conversaDaMensagem(numero, msg, unicaHistorico, { nome: msg.deMim ? undefined : nomeDoWhatsapp(msg.nome) });
       await this.mutar(criada.conversa.id, async (conversa) => {
         const mensagemId = randomUUID();
         const anexo = anexoDoHistorico(msg, numero.canal);
         const gravou = await this.d.repo.adicionarMensagem({
           id: mensagemId,
           conversaId: conversa.id, autor: msg.deMim ? 'equipe' : 'cliente', autorNome: msg.deMim ? await this.quemPeloCelular(conversa) : undefined,
-          texto: msg.texto, em: msg.em, idExterno: msg.idExterno,
+          texto: msg.texto, em: msg.em, idExterno: msg.idExterno, canalId: numero.canalId,
+          ...(criada.ponte ? { origemConversa: criada.ponte } : {}),
           ...(anexo ? { anexo, proximaMidia } : {}),
           ...(msg.anexo?.ref ? { refMidia: msg.anexo.ref } : {}),
         });
@@ -525,6 +549,7 @@ export class Sintonia {
         }
         n++;
         ids.add(conversa.id);
+        if (!msg.deMim) conversa.canais = registrarCanal(conversa, numero.canalId, msg.telefone, msg.em, criada.ponte); /* conversa-unica */
         const campo = msg.deMim ? 'ultimaMensagemEquipe' : 'ultimaMensagemCliente';
         const atual = conversa[campo];
         if (!atual || atual.getTime() < msg.em.getTime()) conversa[campo] = msg.em;
@@ -606,15 +631,123 @@ export class Sintonia {
     return this.d.numeros.find((x) => x.canalId === c.canalId);
   }
 
+  /** conversa-unica: endereço da cliente no canal atual da conversa (telefone, ou ig:/fb: no Instagram/Messenger). */
+  destino(c: Conversa): string {
+    return enderecoNoCanal(c, c.canalId);
+  }
+
+  /**
+   * conversa-unica: por onde sai a resposta. A equipe (`daEquipe`) usa o "Responder por" escolhido, se o canal
+   * ainda está conectado; a IA e as automações, o último canal em que a cliente escreveu.
+   */
+  rota(c: Conversa, daEquipe = false): { n: NumeroConectado; para: string } {
+    const escolha = daEquipe && c.responderPor && this.d.numeros.some((x) => x.canalId === c.responderPor!.canalId) ? c.responderPor : undefined;
+    const canalId = escolha?.canalId ?? c.canalId;
+    const n = this.d.numeros.find((x) => x.canalId === canalId);
+    if (!n) throw new Error(`Número ${canalId} não está conectado`);
+    return { n, para: escolha?.endereco ?? enderecoNoCanal(c, canalId) };
+  }
+
+  /** conversa-unica: os números/contas conectados (para a lista "Responder por"). */
+  numerosConectados(): readonly NumeroConectado[] {
+    return this.d.numeros;
+  }
+
+  /** conversa-unica: configuração em vigor (sem o serviço: desligada, como antes). Falha ao ler = padrão. */
+  private async configUnica(): Promise<ConfigConversaUnica | undefined> {
+    if (!this.d.conversaUnica) return undefined;
+    try {
+      return { ...CONFIG_PADRAO, ...(await this.d.conversaUnica.config()) };
+    } catch (e) {
+      this.log('Falha ao ler a configuração da conversa única', String(e));
+      return CONFIG_PADRAO;
+    }
+  }
+
+  /** conversa-unica: a principal de uma conversa juntada (segue até 4 junções). */
+  private async principalDe(c: Conversa): Promise<Conversa | undefined> {
+    let atual: Conversa | undefined = c;
+    for (let i = 0; i < 4 && atual?.juntadaEm; i++) atual = await this.d.repo.buscarConversa(atual.juntadaEm);
+    return atual && !atual.juntadaEm ? atual : undefined;
+  }
+
+  /**
+   * conversa-unica: a conversa em que a mensagem entra.
+   * - Endereço de uma conversa juntada (Instagram ligado à cliente): cai na principal (`ponte` = a juntada).
+   * - "Por empresa" (padrão): o mesmo telefone (em qualquer formato) já tem conversa, em qualquer unidade: continua
+   *   na mais recente, sem criar outra.
+   * - Senão, a de sempre: uma por unidade + telefone.
+   */
+  private async conversaDaMensagem(numero: NumeroConectado, msg: MensagemRecebida, unica: ConfigConversaUnica | undefined, o: { nome?: string }): Promise<{ conversa: Conversa; nova: boolean; ponte?: string }> {
+    const base = { empresaId: this.d.empresaId, unidade: numero.unidade, canalId: numero.canalId, telefone: msg.telefone, ...(o.nome ? { nome: o.nome } : {}), agora: this.agora() };
+    if (unica?.entreUnidades && this.d.repo.conversasDoTelefone && !ehEnderecoSocial(msg.telefone)) {
+      const todas = await this.d.repo.conversasDoTelefone(this.d.empresaId, msg.telefone).catch(() => [] as Conversa[]);
+      let melhor: { c: Conversa; ponte?: string } | undefined;
+      for (const c of todas) {
+        const p = c.juntadaEm ? await this.principalDe(c) : c;
+        if (!p) continue;
+        if (!melhor || p.atualizadaEm.getTime() > melhor.c.atualizadaEm.getTime()) melhor = { c: p, ...(c.juntadaEm ? { ponte: c.id } : {}) };
+      }
+      if (melhor) {
+        // Pela linha dela: tira do arquivo da troca de número e completa o nome, como sempre.
+        const r = await this.d.repo.buscarOuCriarConversa({ ...base, unidade: melhor.c.unidade, telefone: melhor.c.telefone });
+        if (r.conversa.id === melhor.c.id) return { conversa: r.conversa, nova: false, ...(melhor.ponte ? { ponte: melhor.ponte } : {}) };
+        return { conversa: melhor.c, nova: false, ...(melhor.ponte ? { ponte: melhor.ponte } : {}) };
+      }
+    }
+    const r = await this.d.repo.buscarOuCriarConversa(base);
+    if (r.conversa.juntadaEm) {
+      const p = await this.principalDe(r.conversa);
+      if (p) return { conversa: p, nova: false, ponte: r.conversa.id };
+    }
+    return r;
+  }
+
+  /** conversa-unica: "A cliente passou a falar pelo número (71) 9…-… (API oficial)" / "pelo Instagram @fulana". */
+  private async textoTrocaCanal(numero: NumeroConectado, endereco: string, c: Conversa): Promise<string> {
+    const tipo = numero.canal.tipo;
+    let desc: string | undefined;
+    try {
+      const pedido = this.d.conversaUnica?.descreverCanal?.({ canalId: numero.canalId, tipo, endereco, unidade: numero.unidade });
+      desc = pedido ? (await Promise.race([pedido, new Promise<undefined>((ok) => setTimeout(() => ok(undefined), 2500).unref?.())]))?.trim() || undefined : undefined;
+    } catch {
+      desc = undefined;
+    }
+    if (tipo === 'instagram') return `${PREFIXO_TROCA_CANAL}elo Instagram${desc ? ` ${desc}` : ''}`;
+    if (tipo === 'messenger') return `${PREFIXO_TROCA_CANAL}elo Messenger${desc ? ` (${desc})` : ''}`;
+    if (tipo === 'tiktok') return `${PREFIXO_TROCA_CANAL}elo TikTok${desc ? ` ${desc}` : ''}`;
+    const jeito = tipo === 'meta' ? 'API oficial' : tipo === 'evolution' ? 'Não oficial' : 'WhatsApp de teste';
+    const unidade = numero.unidade !== c.unidade ? `, ${unidadeDe(numero.unidade).nome}` : '';
+    return desc ? `${PREFIXO_TROCA_CANAL}elo número ${desc} (${jeito}${unidade})` : `${PREFIXO_TROCA_CANAL}or outro número da loja (${jeito}${unidade})`;
+  }
+
+  /**
+   * conversa-unica: a cliente do Instagram/Messenger escreveu um telefone que bate com outra conversa: guarda a
+   * pergunta "Juntar com a conversa de Fulana?" (nunca junta sozinho). Recusada antes ("Não é ela"): não pergunta de novo.
+   */
+  private async sugerirJuntar(c: Conversa, texto: string, agora: Date): Promise<void> {
+    if (!this.d.repo.conversasDoTelefone) return;
+    for (const tel of telefonesNoTexto(texto)) {
+      const achadas = (await this.d.repo.conversasDoTelefone(this.d.empresaId, tel).catch(() => [] as Conversa[])).filter((x) => x.id !== c.id && !x.juntadaEm);
+      const alvo = achadas[0];
+      if (!alvo) continue;
+      const s = c.sugestaoJuntar;
+      if (s?.conversaId === alvo.id) return; // já perguntou (ou a equipe disse que não é ela)
+      c.sugestaoJuntar = { conversaId: alvo.id, ...(alvo.nome ? { nome: alvo.nome } : {}), telefone: alvo.telefone, em: agora };
+      return;
+    }
+  }
+
   private async equipeEnviouAgora(c: Conversa, texto: string, atendente: string, regras: RegrasAtendimento, quem?: Quem, opcoes: { citada?: AlvoMensagem & { texto: string }; id?: string } = {}): Promise<true> {
     if (quem) await this.conferirVezEm(c, quem);
     const agora = this.agora();
     const espera = this.tempoDeResposta(c, agora);
     const citada = opcoes.citada;
+    const via = this.rota(c, true); /* conversa-unica: "Responder por" */
     const id = citada
-      ? await this.enviarCom(c, texto, (n) => (n.canal.enviarCitando ? n.canal.enviarCitando(n.canalId, c.telefone, texto, citada) : n.canal.enviarTexto(n.canalId, c.telefone, texto)), { eco: { autor: 'equipe', autorNome: atendente } })
-      : await this.enviar(c, texto, { autor: 'equipe', autorNome: atendente });
-    await this.d.repo.adicionarMensagem({ ...(opcoes.id ? { id: opcoes.id } : {}), conversaId: c.id, autor: 'equipe', autorNome: atendente, texto, em: agora, idExterno: id });
+      ? await this.enviarCom(c, texto, (n, para) => (n.canal.enviarCitando ? n.canal.enviarCitando(n.canalId, para, texto, citada) : n.canal.enviarTexto(n.canalId, para, texto)), { eco: { autor: 'equipe', autorNome: atendente }, equipe: true })
+      : await this.enviarCom(c, texto, (n, para) => n.canal.enviarTexto(n.canalId, para, texto), { eco: { autor: 'equipe', autorNome: atendente }, equipe: true });
+    await this.d.repo.adicionarMensagem({ ...(opcoes.id ? { id: opcoes.id } : {}), conversaId: c.id, autor: 'equipe', autorNome: atendente, texto, em: agora, idExterno: id, canalId: via.n.canalId });
     await this.depoisDoEnvioDaEquipe(c, agora, atendente, espera, regras, quem);
     return true;
   }
@@ -632,7 +765,7 @@ export class Sintonia {
     const { regras } = await this.configAgora();
     const feito = await this.mutar(conversaId, async (c) => {
       if (quem) await this.conferirVezEm(c, quem);
-      const n = this.numeroDa(c);
+      const n = this.rota(c, true).n; /* conversa-unica: "Responder por" */
       if (!n.canal.enviarMidia) {
         throw Object.assign(new Error('Este número ainda não envia arquivos pela Sintonia.'), { statusCode: 501 });
       }
@@ -640,14 +773,14 @@ export class Sintonia {
       const espera = this.tempoDeResposta(c, agora);
       const legenda = midia.tipo === 'audio' ? undefined : midia.legenda?.trim() || undefined;
       const texto = textoDoAnexo(midia.tipo, legenda, midia.tipo === 'documento' ? midia.nomeArquivo : undefined);
-      const id = await this.enviarCom(c, texto, () => n.canal.enviarMidia!(n.canalId, c.telefone, { ...midia, legenda }));
+      const id = await this.enviarCom(c, texto, (x, para) => x.canal.enviarMidia!(x.canalId, para, { ...midia, legenda }), { equipe: true });
       const mensagemId = randomUUID();
       const anexo: Anexo = { tipo: midia.tipo, mimetype: midia.mimetype, tamanho: midia.conteudo.length, situacao: 'pendente' };
       if (midia.nomeArquivo) anexo.nomeArquivo = midia.nomeArquivo;
       if (legenda) anexo.legenda = legenda;
       if (midia.duracaoSeg !== undefined) anexo.duracaoSeg = midia.duracaoSeg;
       if (midia.tipo === 'audio') anexo.voz = true;
-      await this.d.repo.adicionarMensagem({ id: mensagemId, conversaId: c.id, autor: 'equipe', autorNome: atendente, texto, em: agora, idExterno: id, anexo });
+      await this.d.repo.adicionarMensagem({ id: mensagemId, conversaId: c.id, autor: 'equipe', autorNome: atendente, texto, em: agora, idExterno: id, anexo, canalId: n.canalId });
       await this.d.repo.guardarMidia(mensagemId, { conteudo: midia.conteudo });
       await this.depoisDoEnvioDaEquipe(c, agora, atendente, espera, regras, quem);
       return { mensagemId };
@@ -664,7 +797,7 @@ export class Sintonia {
     const { regras } = await this.configAgora();
     const feito = await this.mutar(conversaId, async (c) => {
       if (quem) await this.conferirVezEm(c, quem);
-      const n = this.numeroDa(c);
+      const n = this.rota(c, true).n; /* conversa-unica: "Responder por" */
       if (!n.canal.enviarModelo) {
         throw Object.assign(new Error('Modelos aprovados só existem na API oficial do WhatsApp.'), { statusCode: 400 });
       }
@@ -675,11 +808,12 @@ export class Sintonia {
       const texto = textoDoModelo(corpo, modelo);
       const agora = this.agora();
       const espera = this.tempoDeResposta(c, agora);
-      const id = await this.enviarCom(c, texto, () => n.canal.enviarModelo!(n.canalId, c.telefone, modelo), {
+      const id = await this.enviarCom(c, texto, (x, para) => x.canal.enviarModelo!(x.canalId, para, modelo), {
         modelo: true,
         oficial: { nome: modelo.nome, idioma: modelo.idioma, ...(achado?.categoria ? { categoria: achado.categoria } : {}) },
+        equipe: true,
       });
-      await this.d.repo.adicionarMensagem({ conversaId: c.id, autor: 'equipe', autorNome: atendente, texto, em: agora, idExterno: id });
+      await this.d.repo.adicionarMensagem({ conversaId: c.id, autor: 'equipe', autorNome: atendente, texto, em: agora, idExterno: id, canalId: n.canalId });
       await this.depoisDoEnvioDaEquipe(c, agora, atendente, espera, regras, quem);
       return { texto };
     });
@@ -691,7 +825,7 @@ export class Sintonia {
   async modelosDa(conversaId: string): Promise<ModeloAprovado[]> {
     const c = await this.d.repo.buscarConversa(conversaId);
     if (!c) throw Object.assign(new Error('Conversa não encontrada'), { statusCode: 404 });
-    const n = this.numeroDa(c);
+    const n = this.rota(c, true).n; /* conversa-unica: o número escolhido no "Responder por" */
     if (!n.canal.listarModelos) throw Object.assign(new Error('Modelos aprovados só existem na API oficial do WhatsApp.'), { statusCode: 400 });
     return n.canal.listarModelos(n.canalId);
   }
@@ -700,12 +834,22 @@ export class Sintonia {
    * Janela de 24 h da API oficial: a loja escreve livremente até 24 h depois da última mensagem da cliente.
    * Fora dela, só modelo aprovado. Nos outros canais, sempre aberta.
    */
-  janelaDa(c: Conversa): { canal: CanalWhatsApp['tipo'] | null; aberta: boolean; fechaEm: Date | null } {
-    const n = this.d.numeros.find((x) => x.canalId === c.canalId);
+  janelaDa(c: Conversa, canalId: string = c.canalId): { canal: CanalWhatsApp['tipo'] | null; aberta: boolean; fechaEm: Date | null } {
+    const n = this.d.numeros.find((x) => x.canalId === canalId);
     if (!n || !TIPOS_COM_JANELA_24H.includes(n.canal.tipo)) return { canal: n?.canal.tipo ?? null, aberta: true, fechaEm: null };
-    const ult = c.ultimaMensagemCliente?.getTime();
+    // conversa-unica: a janela é de cada canal (a última mensagem dela por aquele número/conta).
+    const ult = ultimaClienteNoCanal(c, canalId)?.getTime();
     const fechaEm = ult ? new Date(ult + DIA) : null;
     return { canal: n.canal.tipo, aberta: Boolean(fechaEm && fechaEm.getTime() > this.agora().getTime()), fechaEm };
+  }
+
+  /** conversa-unica: a janela do canal por onde a equipe responde agora ("Responder por" ou o último da cliente). */
+  janelaDaResposta(c: Conversa): ReturnType<Sintonia['janelaDa']> {
+    let canalId = c.canalId;
+    try {
+      canalId = this.rota(c, true).n.canalId;
+    } catch { /* número desconectado: vale a do canal da conversa */ }
+    return this.janelaDa(c, canalId);
   }
 
   /** Marca a última mensagem da cliente como lida no WhatsApp (só onde o canal permite, ex.: API oficial). */
@@ -889,7 +1033,7 @@ export class Sintonia {
     const m = r.modelo;
     const envio: ModeloEnvio = { nome: m.nome, idioma: m.idioma, parametros: m.parametros };
     const texto = textoDoModelo(m.corpo, envio);
-    const id = await this.enviarCom(c, texto, () => n.canal.enviarModelo!(n.canalId, c.telefone, envio), {
+    const id = await this.enviarCom(c, texto, (x, para) => x.canal.enviarModelo!(x.canalId, para, envio), {
       modelo: true,
       oficial: { nome: m.nome, idioma: m.idioma, categoria: m.categoria },
       eco: { autor: 'ia', autorNome, em: agora },
@@ -929,7 +1073,7 @@ export class Sintonia {
     const c = await this.d.repo.buscarConversa(conversaId);
     if (!c) return;
     const n = this.numeroDa(c);
-    await n.canal.enviarPresenca?.(n.canalId, c.telefone, tipo, segundos * 1000);
+    await n.canal.enviarPresenca?.(n.canalId, this.destino(c), tipo, segundos * 1000);
   }
 
   /** Foto/arquivo automático (bot), já sob a trava: envia, guarda o arquivo e grava como da IA (com `autorNome`). Quem chama grava a conversa. */
@@ -942,10 +1086,10 @@ export class Sintonia {
     // dono 28/11: áudio da IA mostra "gravando áudio…" antes, pelo tempo de falar aquilo (como uma pessoa).
     if (midia.tipo === 'audio' && n.canal.enviarPresenca) {
       const ms = Math.max(2000, Math.min(20000, op.gravandoMs ?? 4000));
-      void Promise.resolve(n.canal.enviarPresenca(n.canalId, c.telefone, 'gravando', ms)).catch(() => undefined);
+      void Promise.resolve(n.canal.enviarPresenca(n.canalId, this.destino(c), 'gravando', ms)).catch(() => undefined);
       await this.esperar(ms);
     }
-    const id = await this.enviarCom(c, texto, () => n.canal.enviarMidia!(n.canalId, c.telefone, { ...midia, legenda }), { eco: { autor: 'ia', autorNome, em: agora } });
+    const id = await this.enviarCom(c, texto, (x, para) => x.canal.enviarMidia!(x.canalId, para, { ...midia, legenda }), { eco: { autor: 'ia', autorNome, em: agora } });
     const mensagemId = randomUUID();
     const anexo: Anexo = { tipo: midia.tipo, mimetype: midia.mimetype, tamanho: midia.conteudo.length, situacao: 'pendente' };
     if (midia.nomeArquivo) anexo.nomeArquivo = midia.nomeArquivo;
@@ -1220,7 +1364,7 @@ export class Sintonia {
       // dono 28/11: a cliente vê "digitando…" enquanto a IA pensa (não espera o aviso).
       if (modo === 'responder') {
         const num = this.numeroDa(c);
-        void Promise.resolve(num.canal.enviarPresenca?.(num.canalId, c.telefone, 'digitando', 12_000)).catch(() => undefined);
+        void Promise.resolve(num.canal.enviarPresenca?.(num.canalId, this.destino(c), 'digitando', 12_000)).catch(() => undefined);
       }
       const r = await this.d.agente.executar({
         conversa: c,
@@ -1375,7 +1519,7 @@ export class Sintonia {
       const pausa = this.d.pausaEntrePartes ? Math.max(0, Math.min(8000, this.d.pausaEntrePartes(texto))) : 0;
       if (pausa > 0) {
         const num = this.numeroDa(c);
-        void Promise.resolve(num.canal.enviarPresenca?.(num.canalId, c.telefone, 'digitando', pausa)).catch(() => undefined); // dono 28/11: não espera em dobro
+        void Promise.resolve(num.canal.enviarPresenca?.(num.canalId, this.destino(c), 'digitando', pausa)).catch(() => undefined); // dono 28/11: não espera em dobro
         await this.esperar(pausa);
       }
       // Cada parte 1 ms depois da anterior: a ordem na tela é a ordem em que saíram.
@@ -1792,7 +1936,7 @@ export class Sintonia {
   }
 
   private enviar(c: Conversa, texto: string, eco?: EcoEsperado): Promise<string> {
-    return this.enviarCom(c, texto, (n) => n.canal.enviarTexto(n.canalId, c.telefone, texto), { ...(eco ? { eco } : {}) });
+    return this.enviarCom(c, texto, (n, para) => n.canal.enviarTexto(n.canalId, para, texto), { ...(eco ? { eco } : {}) });
   }
 
   /**
@@ -1802,20 +1946,21 @@ export class Sintonia {
   private async enviarCom(
     c: Conversa,
     texto: string,
-    envio: (n: NumeroConectado) => Promise<EnvioResultado>,
-    opcoes: { modelo?: boolean; eco?: EcoEsperado; oficial?: { nome: string; idioma?: string; categoria?: string } } = {},
+    envio: (n: NumeroConectado, para: string) => Promise<EnvioResultado>,
+    opcoes: { modelo?: boolean; eco?: EcoEsperado; oficial?: { nome: string; idioma?: string; categoria?: string }; equipe?: boolean } = {},
   ): Promise<string> {
-    const n = this.numeroDa(c);
-    const dentroJanela = this.janelaDa(c).aberta;
+    // conversa-unica: o canal (e o endereço da cliente nele) por onde sai: "Responder por" da equipe ou o último dela.
+    const { n, para } = this.rota(c, opcoes.equipe);
+    const dentroJanela = this.janelaDa(c, n.canalId).aberta;
     if (TIPOS_COM_JANELA_24H.includes(n.canal.tipo) && !opcoes.modelo && !dentroJanela) {
       throw Object.assign(new Error(n.canal.tipo === 'meta' ? FORA_DA_JANELA : FORA_DA_JANELA_SOCIAL), { statusCode: 422, codigo: 'fora_da_janela' });
     }
-    const chave = this.chaveEnvio(n.canalId, c.telefone, texto);
+    const chave = this.chaveEnvio(n.canalId, para, texto);
     const desde = this.agora().getTime();
     this.enviando.set(chave, Date.now());
     this.ecoEmVoo.delete(chave);
     try {
-      const r = await envio(n);
+      const r = await envio(n, para);
       this.ecoEmVoo.delete(chave);
       await this.d.repo.registrarEnviadoPorNos(r.idExterno);
       // api-oficial: conta o envio pelo número oficial (estimativa de custo do mês). Falha aqui não muda o envio.

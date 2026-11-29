@@ -3,6 +3,7 @@ import type { Anexo, Conversa, Mensagem, UnidadeId } from '../domain.js';
 import type { TipoEnvio } from '../engine/followups.js';
 import { noEscopo, type EscopoVisao } from '../auth/acesso.js';
 import { nomeEhReal, nomeParaTrocar } from '../contatos/nome.js';
+import { chaveTelefone } from '../leads/telefone-br.js';
 
 /** Envio ativo programado, ou uma reavaliação de "quem responde". */
 export interface Tarefa {
@@ -120,6 +121,11 @@ export interface Repositorio {
   }): Promise<{ conversa: Conversa; nova: boolean }>;
   salvarConversa(c: Conversa): Promise<void>;
   /**
+   * conversa-unica: todas as conversas da empresa com este telefone (o mesmo número com ou sem 55/9º dígito) ou
+   * identificador de rede social, em qualquer unidade, inclusive arquivadas e juntadas. Da mais recente para a mais antiga.
+   */
+  conversasDoTelefone?(empresaId: string, telefone: string): Promise<Conversa[]>;
+  /**
    * trocar-numero: arquiva (em = data) ou desarquiva (em = null) conversas da empresa, para todo mundo.
    * Devolve quantas mudaram.
    */
@@ -150,8 +156,9 @@ export interface Repositorio {
    * `id` opcional: quem grava pode escolher o id para guardar a mídia logo em seguida.
    * `refMidia`: id da mídia no canal, quando não é o da mensagem (API oficial), para o download.
    * `proximaMidia`: quando o download pode começar (histórico/resgate: depois das mídias que acabaram de chegar).
+   * `origemConversa` (conversa-unica): chegou pelo endereço de uma conversa juntada nesta ("Separar" devolve para ela).
    */
-  adicionarMensagem(m: Omit<Mensagem, 'id'> & { id?: string; refMidia?: string; proximaMidia?: Date }): Promise<boolean>;
+  adicionarMensagem(m: Omit<Mensagem, 'id'> & { id?: string; refMidia?: string; proximaMidia?: Date; origemConversa?: string }): Promise<boolean>;
   /**
    * atendimento-extra: mensagem que já estava gravada só como texto ("[foto]") e sem os dados da mídia
    * (histórico antigo): grava agora os dados da mídia, para baixar o arquivo. Retorna o id da mensagem
@@ -314,9 +321,11 @@ export class RepositorioMemoria implements Repositorio {
   }) {
     for (const c of this.conversas.values()) {
       if (c.empresaId === d.empresaId && c.unidade === d.unidade && c.telefone === d.telefone) {
-        // trocar-numero: mensagem nova tira a conversa do arquivo da empresa.
-        delete c.arquivadaEm;
-        delete c.arquivadaMotivo;
+        // trocar-numero: mensagem nova tira a conversa do arquivo da empresa (conversa-unica: menos a juntada em outra).
+        if (!c.juntadaEm) {
+          delete c.arquivadaEm;
+          delete c.arquivadaMotivo;
+        }
         if (d.nome && !c.nome) c.nome = d.nome;
         else {
           // contato-nome: só o número (ou símbolos) no nome e chegou um nome de verdade: usa o nome. Nome de verdade não muda.
@@ -346,15 +355,76 @@ export class RepositorioMemoria implements Repositorio {
   async salvarConversa(c: Conversa) {
     // trocar-numero: o arquivo da empresa só muda por arquivarConversas (e por mensagem nova), como no Postgres.
     const atual = this.conversas.get(c.id);
-    const { arquivadaEm: _a, arquivadaMotivo: _m, ...resto } = c;
-    this.conversas.set(c.id, { ...resto, ...(atual?.arquivadaEm ? { arquivadaEm: atual.arquivadaEm, arquivadaMotivo: atual.arquivadaMotivo } : {}) });
+    const { arquivadaEm: _a, arquivadaMotivo: _m, juntadaEm: _j, ...resto } = c;
+    this.conversas.set(c.id, {
+      ...resto,
+      ...(atual?.arquivadaEm ? { arquivadaEm: atual.arquivadaEm, arquivadaMotivo: atual.arquivadaMotivo } : {}),
+      /* conversa-unica: a junção só muda por marcarJuntada (como no Postgres) */
+      ...(atual?.juntadaEm ? { juntadaEm: atual.juntadaEm } : {}),
+    });
+  }
+
+  async conversasDoTelefone(empresaId: string, telefone: string) {
+    const chave = /^\d+$/.test(telefone) ? chaveTelefone(telefone) : '';
+    return [...this.conversas.values()]
+      .filter((c) => c.empresaId === empresaId && (c.telefone === telefone || (chave !== '' && /^\d+$/.test(c.telefone) && chaveTelefone(c.telefone) === chave)))
+      .sort((a, b) => b.atualizadaEm.getTime() - a.atualizadaEm.getTime())
+      .map((c) => ({ ...c }));
+  }
+
+  /** conversa-unica (só memória): marca/desmarca a conversa como juntada em `paraId` (escondida, motivo 'juntada'). */
+  marcarJuntadaMemoria(id: string, paraId: string | null, em: Date) {
+    const c = this.conversas.get(id);
+    if (!c) return;
+    if (paraId) Object.assign(c, { juntadaEm: paraId, arquivadaEm: em, arquivadaMotivo: 'juntada' });
+    else {
+      delete c.juntadaEm;
+      delete c.arquivadaEm;
+      delete c.arquivadaMotivo;
+    }
+  }
+
+  /**
+   * conversa-unica (só memória): passa mensagens (marcando a origem), mídias, eventos e as tarefas pendentes que a
+   * principal ainda não tem de `deId` para `paraId`, sem apagar `deId`. Devolve os ids movidos (para "Separar").
+   */
+  moverParaJuntadaMemoria(deId: string, paraId: string): { tarefas: string[]; eventos: number[] } {
+    for (const m of this.msgs) if (m.conversaId === deId) Object.assign(m, { conversaId: paraId, origemConversa: (m as { origemConversa?: string }).origemConversa ?? deId });
+    for (const md of this.midias.values()) if (md.conversaId === deId) md.conversaId = paraId;
+    const eventos: number[] = [];
+    this.eventos.forEach((e, i) => {
+      if (e.conversaId === deId) { e.conversaId = paraId; eventos.push(i); }
+    });
+    const jaTem = new Set(this.tarefas.filter((t) => t.conversaId === paraId && !t.feita).map((t) => t.tipo));
+    const tarefas: string[] = [];
+    for (const t of this.tarefas) {
+      if (t.conversaId !== deId || t.feita) continue;
+      if (!jaTem.has(t.tipo)) { t.conversaId = paraId; tarefas.push(t.id); } else t.feita = true;
+    }
+    if (!this.sugestoes.has(paraId) && this.sugestoes.has(deId)) this.sugestoes.set(paraId, this.sugestoes.get(deId)!);
+    this.sugestoes.delete(deId);
+    this.digitandoAgora.delete(deId);
+    return { tarefas, eventos };
+  }
+
+  /** conversa-unica (só memória): "Separar": as mensagens que vieram de `deId` (e os ids movidos) voltam para ela. */
+  voltarDaJuntadaMemoria(deId: string, paraId: string, movidos: { tarefas?: string[]; eventos?: number[] }) {
+    const voltam = new Set<string>();
+    for (const m of this.msgs) {
+      const o = m as { origemConversa?: string };
+      if (m.conversaId === paraId && o.origemConversa === deId) { m.conversaId = deId; delete o.origemConversa; voltam.add(m.id); }
+    }
+    for (const [id, md] of this.midias) if (voltam.has(id)) md.conversaId = deId;
+    for (const i of movidos.eventos ?? []) { const e = this.eventos[i]; if (e?.conversaId === paraId) e.conversaId = deId; }
+    for (const t of this.tarefas) if (t.conversaId === paraId && (movidos.tarefas ?? []).includes(t.id)) t.conversaId = deId;
+    return voltam.size;
   }
 
   async arquivarConversas(empresaId: string, ids: string[], em: Date | null, motivo?: string) {
     let n = 0;
     for (const id of ids) {
       const c = this.conversas.get(id);
-      if (!c || c.empresaId !== empresaId || Boolean(c.arquivadaEm) === Boolean(em)) continue;
+      if (!c || c.empresaId !== empresaId || Boolean(c.arquivadaEm) === Boolean(em) || c.juntadaEm) continue;
       if (em) Object.assign(c, { arquivadaEm: em, arquivadaMotivo: motivo ?? 'numero_antigo' });
       else {
         delete c.arquivadaEm;
@@ -422,6 +492,7 @@ export class RepositorioMemoria implements Repositorio {
     const digitos = busca ? digitosBusca(busca) : '';
     const lista = (await this.listarConversas({ escopo: p.escopo, incluirArquivadas: true })).filter((c) => {
       if (Boolean(c.arquivadaEm) !== (p.arquivadas === true)) return false;
+      if (c.juntadaEm) return false; /* conversa-unica: a juntada aparece só dentro da principal */
       if (p.antes && !(c.atualizadaEm.getTime() < p.antes.em.getTime() || (c.atualizadaEm.getTime() === p.antes.em.getTime() && c.id < p.antes.id))) return false;
       if (!busca) return true;
       if ((c.nome ?? '').toLowerCase().includes(busca) || (digitos && c.telefone.includes(digitos))) return true;
@@ -457,11 +528,13 @@ export class RepositorioMemoria implements Repositorio {
       .map((m) => ({ ...m }));
   }
 
-  async adicionarMensagem(m: Omit<Mensagem, 'id'> & { id?: string; refMidia?: string; proximaMidia?: Date }) {
+  async adicionarMensagem(m: Omit<Mensagem, 'id'> & { id?: string; refMidia?: string; proximaMidia?: Date; origemConversa?: string }) {
     if (m.idExterno && this.msgs.some((x) => x.idExterno === m.idExterno)) return false;
     const { anexo, refMidia, proximaMidia, ...resto } = m;
     const id = m.id ?? randomUUID();
-    this.msgs.push({ ...resto, id });
+    // conversa-unica: sem canal informado, vale o canal da conversa agora (por onde a resposta saiu).
+    const canalId = resto.canalId ?? this.conversas.get(m.conversaId)?.canalId;
+    this.msgs.push({ ...resto, id, ...(canalId ? { canalId } : {}) });
     if (anexo) this.midias.set(id, { conversaId: m.conversaId, anexo: { ...anexo }, conteudo: null, tentativas: 0, proxima: proximaMidia?.getTime() ?? 0, ref: refMidia });
     return true;
   }
@@ -498,8 +571,12 @@ export class RepositorioMemoria implements Repositorio {
   }
 
   async mensagens(conversaId: string, limite = 40) {
+    // Na ordem do horário, como no Postgres (conversa-unica: duas conversas juntadas se intercalam).
     return this.msgs
       .filter((m) => m.conversaId === conversaId)
+      .map((m, i) => ({ m, i }))
+      .sort((a, b) => a.m.em.getTime() - b.m.em.getTime() || a.i - b.i)
+      .map((x) => x.m)
       .slice(-limite)
       .map((m) => this.comAnexo(m));
   }

@@ -106,6 +106,8 @@ export interface Mensagem {
    * Sem valor (mensagens antigas): vale como enviada.
    */
   entrega?: 'enviada' | 'entregue' | 'lida' | 'ouvida' | 'falhou';
+  /** conversa-unica: número/conta da loja por onde a mensagem passou (selinho do canal). Vazio nas antigas. */
+  canalId?: string;
 }
 
 export type TipoAnexo = 'imagem' | 'audio' | 'video' | 'documento' | 'figurinha';
@@ -165,8 +167,38 @@ export interface Conversa {
   arquivadaEm?: Date;
   /** trocar-numero: por que foi arquivada ("numero_antigo"). */
   arquivadaMotivo?: string;
+  /** conversa-unica: canais por onde a cliente já falou nesta conversa (número/conta da loja + endereço dela). */
+  canais?: CanalDaConversa[];
+  /** conversa-unica: canal escolhido pela equipe no "Responder por" (vale até a cliente escrever de novo). */
+  responderPor?: { canalId: string; endereco: string };
+  /** conversa-unica: esta conversa foi juntada em outra (id da principal); fica escondida e serve de ponte. */
+  juntadaEm?: string;
+  /** conversa-unica: "Juntar com a conversa de Fulana?" (a cliente informou um telefone que bate com outra conversa). */
+  sugestaoJuntar?: SugestaoJuntar;
   criadaEm: Date;
   atualizadaEm: Date;
+}
+
+/** conversa-unica: um canal da conversa. */
+export interface CanalDaConversa {
+  /** Número de WhatsApp ou conta (ig-/fb-) da loja. */
+  canalId: string;
+  /** Telefone da cliente (WhatsApp) ou ig:<IGSID>/fb:<PSID>. */
+  endereco: string;
+  /** Última mensagem da cliente por este canal (janela de 24 h da Meta). */
+  ultimaCliente?: Date;
+  /** Conversa de onde este canal veio numa junção (para "Separar"). */
+  origem?: string;
+}
+
+/** conversa-unica: sugestão de juntar duas conversas da mesma pessoa. */
+export interface SugestaoJuntar {
+  conversaId: string;
+  nome?: string;
+  telefone: string;
+  em: Date;
+  /** "Não é ela": a equipe recusou; não pergunta de novo para a mesma conversa. */
+  recusadaEm?: Date;
 }
 
 export interface Agendamento {
