@@ -151,6 +151,9 @@
   .agf-mini { all: unset; box-sizing: border-box; cursor: pointer; flex: none; min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 700; color: var(--marca-azul, #106ebe); background: color-mix(in srgb, var(--marca-azul, #106ebe) 10%, transparent); display: inline-grid; place-items: center; }
   html[data-tema="escuro"] .agf-mini { color: var(--marca-menta, #0ffcbe); background: color-mix(in srgb, var(--marca-menta, #0ffcbe) 10%, transparent); }
   .agf .ag-pendente { margin: 0; }
+  .agf-aviso { display: grid; gap: 2px; padding: 10px 12px; border-radius: 14px; font-size: 13px; color: var(--sub); background: var(--agf-falta-fundo); border: 1px solid color-mix(in srgb, var(--agf-falta) 35%, transparent); }
+  .agf-aviso b { color: var(--agf-falta); font-size: 13.5px; font-weight: 600; }
+  .agf-guardada { font-size: 12px; }
   /* páginas de escolha */
   .agf-busca { display: flex; align-items: center; gap: 8px; min-height: 46px; box-sizing: border-box; padding: 0 6px 0 12px; border-radius: 12px; border: 1px solid var(--linha); background: var(--entrada); color: var(--sub); }
   .agf-busca:focus-within { border-color: var(--marca-azul, #106ebe); }
@@ -223,7 +226,7 @@
       servicoId: '', profId: '', data: hoje(), hora: '', horaProfId: null, horaProf: '',
       horas: { chave: '', estado: '', lista: [], erro: '' }, confirmar: true, podeEnviar: true, enviando: false, erro: '',
       sug: null, sugPedida: false, sugRefeita: false, sugListaFaltou: false, ia: new Set(), mexeu: new Set(), desejo: { servicoId: null, servicoNome: '', hora: '', horaIa: false },
-      marcados: null, termo: '', focar: null, verTodasCom: false,
+      marcados: null, limite: null, termo: '', focar: null, verTodasCom: false,
     });
   }
   zerar();
@@ -255,6 +258,15 @@
     if (!catalogos.has(u)) catalogos.set(u, { servicos: { estado: '', lista: [], erro: '' }, profs: { estado: '', lista: [], erro: '' } });
     return catalogos.get(u);
   }
+  /** GET com o cabeçalho junto (x-agenda-desatualizada). Erro = Error com status e a frase do servidor. */
+  async function pedir(url) {
+    const r = await fetch(url, { credentials: 'same-origin' });
+    if (r.status === 401) { location.href = '/entrar'; throw new Error('sem sessão'); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.erro || 'Algo deu errado'), { status: r.status, codigo: j.codigo, ate: j.ate || null });
+    return { j, desatualizada: r.headers.get('x-agenda-desatualizada') };
+  }
+  const hhmmDe = (isoTxt) => { const d = new Date(isoTxt); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
   const fraseErro = (x, oque) => (x && x.message && x.message !== 'Erro interno' && x.message !== 'Algo deu errado' ? x.message : `Não deu para buscar ${oque} agora.`);
   async function carregarLista(tipo, forcar) {
     const u = st.unidade; if (!u || !agendaPronta()) return;
@@ -263,8 +275,10 @@
     Object.assign(c, { estado: 'carregando', erro: '' });
     desenhar();
     try {
-      const l = await ui().api(`/api/agenda/${tipo === 'servicos' ? 'servicos' : 'profissionais'}?unidade=${encodeURIComponent(u)}`);
-      Object.assign(c, { estado: 'ok', lista: Array.isArray(l) ? l : [], em: Date.now() });
+      const { j: l, desatualizada } = await pedir(`/api/agenda/${tipo === 'servicos' ? 'servicos' : 'profissionais'}?unidade=${encodeURIComponent(u)}`);
+      // trinks-limite: lista guardada no banco (o sistema não respondeu agora) vem com a hora em que foi lida
+      Object.assign(c, { estado: 'ok', lista: Array.isArray(l) ? l : [], em: desatualizada ? Date.now() - VALIDADE + 60_000 : Date.now(), guardadaEm: desatualizada || null });
+      if (c.estado === 'ok' && !desatualizada && st.limite?.noLimite && st.limite.unidade === u) { /* respondeu: o aviso de limite pode ter passado */ void conferirLimite(); }
     } catch (x) {
       Object.assign(c, { estado: 'erro', erro: fraseErro(x, tipo === 'servicos' ? 'os serviços' : 'as profissionais'), status: x.status || 0 });
     }
@@ -273,7 +287,7 @@
     desenhar();
     if (tipo === 'servicos' && c.estado === 'ok' && st.sug && !st.sug.servico && st.sugListaFaltou && !st.sugRefeita) { st.sugRefeita = true; void pedirSugestao(); }
   }
-  function carregarCatalogo(forcar) { void carregarLista('servicos', forcar); void carregarLista('profs', forcar); carregarUsados(st.unidade); }
+  function carregarCatalogo(forcar) { void carregarLista('servicos', forcar); void carregarLista('profs', forcar); carregarUsados(st.unidade); void conferirLimite(); }
   const servicoAtual = () => cat().servicos.lista.find((s) => String(s.id) === String(st.servicoId));
   const profAtual = () => cat().profs.lista.find((p) => String(p.id) === String(st.profId));
 
@@ -329,7 +343,7 @@
     try {
       const q = new URLSearchParams({ unidade: st.unidade, data: st.data, servicoId: String(st.servicoId) });
       if (st.profId) q.set('profissionalId', String(st.profId));
-      const l = await ui().api('/api/agenda/horarios?' + q);
+      const { j: l } = await pedir('/api/agenda/horarios?' + q);
       if (st.horas.chave !== chave) return;
       st.horas = { chave, estado: 'ok', lista: Array.isArray(l) ? l : [], erro: '' };
     } catch (x) {
@@ -357,6 +371,31 @@
     const ops = opcoesDaHora(h); if (!ops.length) return;
     const o = op || ops.find((x) => x.profissionalId === st.horaProfId) || ops[0];
     st.hora = h; st.horaProfId = o.profissionalId; st.horaProf = o.profissional || '';
+  }
+
+  // ---------------------------------------------------------------- limite do sistema de agenda (trinks-limite)
+  async function conferirLimite() {
+    const u = st.unidade; if (!u || !agendaPronta()) { st.limite = null; return; }
+    try {
+      const { j } = await pedir('/api/agenda/limite?unidade=' + encodeURIComponent(u));
+      if (u !== st.unidade) return;
+      const x = (j.unidades || []).find((y) => y.unidade === u);
+      st.limite = x && x.noLimite ? { unidade: u, noLimite: true, mensagem: x.mensagem || '', ate: x.ate } : null;
+    } catch { st.limite = null; }
+    if (st.pagina === 'ficha') desenhar();
+  }
+  function faixaLimite() {
+    const l = st.limite; if (!l || l.unidade !== st.unidade) return null;
+    const ate = l.ate ? hhmmDe(l.ate) : '';
+    return el('div', { class: 'agf-aviso', role: 'status' },
+      el('b', { text: l.mensagem || (ate ? `O sistema de agenda está no limite até ${ate}.` : 'O sistema de agenda está no limite agora.') }),
+      el('span', { text: 'Os horários livres podem não carregar até lá. Dá para tentar de novo em cada linha.' }));
+  }
+  /** "Lista guardada às 14:05; o Trinks não respondeu agora." */
+  function notaGuardada(c) {
+    if (!c.guardadaEm) return null;
+    const { u } = infoAgenda();
+    return el('div', { class: 'agf-nota agf-guardada', text: `Lista guardada às ${hhmmDe(c.guardadaEm)}; ${u?.sistemaNome ? (u.sistemaNome === 'Avec' ? 'a ' : 'o ') + u.sistemaNome : 'o sistema de agenda'} não respondeu agora.` });
   }
 
   // ---------------------------------------------------------------- sugestão da conversa ("A IA entendeu")
@@ -507,7 +546,7 @@
     if (!pronto) lServ = { v: 'Aparece depois de conectar', espera: true };
     else if (c.servicos.estado === 'carregando' || (!c.servicos.estado && st.unidade)) lServ = { v: 'Buscando serviços…', espera: true };
     else if (c.servicos.estado === 'erro') lServ = { v: 'Não carregou — toque para tentar de novo', d: c.servicos.erro, falta: true };
-    else if (sv) lServ = { v: sv.nome, d: [duracao(sv.duracaoMin), reais(sv.precoHoje)].filter(Boolean).join(' · ') };
+    else if (sv) lServ = { v: sv.nome, d: [duracao(sv.duracaoMin), reais(sv.precoHoje), c.servicos.guardadaEm ? `lista de ${hhmmDe(c.servicos.guardadaEm)}` : ''].filter(Boolean).join(' · ') };
     else if (!c.servicos.lista.length) lServ = { v: 'Nenhum serviço disponível nesta unidade', falta: true };
     else lServ = { v: 'Escolher serviço', falta: true };
     // Horário
@@ -531,6 +570,7 @@
     por(
       el('h2', { id: 'agf-titulo', tabindex: '-1', text: st.outra ? 'Agendar para outra pessoa' : 'Agendar' }),
       pronto ? null : caixaPendente(),
+      pronto ? faixaLimite() : null,
       faixaJaTem(),
       pronto ? cartaoIa() : null,
       el('div', { class: 'agf-ficha' },
@@ -594,7 +634,7 @@
     });
     por(topo(titulo),
       c.lista.length > MAX ? el('label', { class: 'agf-busca' }, el('span', { html: IC.lupa, style: 'display:grid' }), campo) : null,
-      lista, nota);
+      lista, nota, notaGuardada(c));
     desenharLista();
   }
 
