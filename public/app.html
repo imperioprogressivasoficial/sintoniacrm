@@ -348,6 +348,7 @@
     .item .avatar { width: 54px; height: 54px; margin-top: 15px; }
     .item .corpo { padding: 12px 14px 12px 0; gap: 3px; justify-content: flex-start; min-height: 84px; }
     .item .l1 { align-items: baseline; }
+    .item .l1 .ra-ic, .item .l1 .canais-sob, .item .l1 .tc-ic, .item .l1 > svg { align-self: center; } /* dono 29/11: logo alinhada ao nome */
     .item .nome { font-size: 17px; font-weight: 600; }
     .item .hora { font-size: 15px; }
     .item .l2 { align-items: flex-start; }
@@ -1875,7 +1876,9 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   const avatarDaLista = (c) => { let a = avatares.get(c.id); if (!a || (semFoto.has(c.id) && a.querySelector('img'))) { a = avatar(c); avatares.set(c.id, a); } return a; };
   /* contato-nome: um só formato de telefone (public/telas/fone.js); nome que é só número/símbolos mostra o telefone formatado. */
   const formatarTel = (t) => window.SintoniaFone ? window.SintoniaFone.formatar(t) : String(t || '');
-  const nomeDe = (c) => window.SintoniaFone ? window.SintoniaFone.rotulo(c.nome, c.telefone) : (c.nome || formatarTel(c.telefone));
+  /* dono 29/11: emoji no nome da cliente não aparece (só o texto); sobrou nada? mostra o telefone */
+  const semEmojiNome = (t) => String(t || '').replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\uFE0F\uFE0E\u200D\u20E3]/gu, '').replace(/\s{2,}/g, ' ').trim();
+  const nomeDe = (c) => { const n = semEmojiNome(c.nome) || null; return window.SintoniaFone ? window.SintoniaFone.rotulo(n, c.telefone) : (n || formatarTel(c.telefone)); };
   /* fluidez2: formatadores de data criados uma vez (toLocale… cria um a cada chamada: ~30 ms por lista no celular) */
   const FMT_HM = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }), FMT_SEMANA = new Intl.DateTimeFormat('pt-BR', { weekday: 'long' }), FMT_DIA = new Intl.DateTimeFormat('pt-BR');
   const hm = (d) => FMT_HM.format(new Date(d));
