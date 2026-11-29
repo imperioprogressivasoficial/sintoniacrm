@@ -35,10 +35,9 @@ describe('regra do nome do WhatsApp', () => {
     expect(nomeDoWhatsapp(null)).toBeUndefined();
     const longo = nomeDoWhatsapp('A'.repeat(120))!;
     expect(longo).toHaveLength(MAX_NOME);
-    // não parte emoji ao meio
-    const comEmoji = nomeDoWhatsapp('B'.repeat(59) + '😍😍')!;
-    expect(Array.from(comEmoji)).toHaveLength(60);
-    expect(comEmoji.endsWith('😍')).toBe(true);
+    // dono 29/11: emoji não fica no nome
+    expect(nomeDoWhatsapp('❤️NANDA FILHA DO REI😍')).toBe('NANDA FILHA DO REI');
+    expect(nomeDoWhatsapp('Ellen Siva💫')).toBe('Ellen Siva');
     expect(limparNome('Maria  \n  Clara')).toBe('Maria Clara');
   });
 

@@ -39,8 +39,12 @@ export function nomeEhReal(nome: string | null | undefined): boolean {
  * Nome do perfil do WhatsApp (pushName) pronto para gravar, ou undefined se não serve:
  * vazio, só pontos/emojis/símbolos, ou o número. Corta em 60 caracteres.
  */
+/** dono 29/11: nome da cliente sem emoji ("❤️NANDA😍" → "NANDA"). */
+export const semEmoji = (t: string): string =>
+  t.replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\uFE0F\uFE0E\u200D\u20E3]/gu, '').replace(/\s{2,}/g, ' ').trim();
+
 export function nomeDoWhatsapp(bruto: string | null | undefined): string | undefined {
-  const n = limparNome(bruto);
+  const n = semEmoji(limparNome(bruto));
   if (!n || !LETRA.test(n)) return undefined;
   // "@lid"/JID no lugar do nome (acontece em algumas versões da Evolution).
   if (/@(s\.whatsapp\.net|lid|g\.us|c\.us)\b/i.test(n)) return undefined;
