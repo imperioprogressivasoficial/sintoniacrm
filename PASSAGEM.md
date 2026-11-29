@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 29/11: no ar 171a3e0 — unidade segue a cliente (chip só nome; ''=Sem unidade; definir_unidade; reclassificação única em rotinas_unicas; Feira de Santana 'feira' sem agenda). Lente de vidro na barra (barra-lente.js). Nomes sem emoji (794).
+
 - 29/11: no ar ca2d491 — conversa única (src/conversa-unica, 791): outro chip cai na mesma conversa, juntar/separar, Responder por. Config Mais › Conversa única (padrão entreUnidades=true).
 
 - 29/11: no ar 89ca053 — logos oficiais centralizadas em public/telas/logos.js (window.SintoniaLogos); teste test/logos-reais.test.ts. Regra do dono: sempre logos reais.

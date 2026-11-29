@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-29 15:19 UTC (na Bahia -3h)
-commit: ea28600
-pacote sha256: 444ec15a0096985650f9624ca4ef25de3a13379f869a2e73a77d630a128dafa5
+data: 2026-11-29 15:32 UTC (na Bahia -3h)
+commit: 171a3e0
+pacote sha256: 6ec2bcff5199985ffb48f1388348c4ebac317954d82cf00198f54520a131eb7c
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-ea28600.b64); pode apagar depois.
-observação: em cima do bc85997. Entra: lente de vidro na barra de baixo (public/telas/barra-lente.js).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-171a3e0.b64); pode apagar depois.
+observação: em cima do ea28600. Entra: unidade segue a cliente (793), reclassificação única, Feira de Santana desligada.
