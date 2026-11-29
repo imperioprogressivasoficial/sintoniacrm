@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-29 18:28 UTC (na Bahia -3h)
-commit: 26afab7
-pacote sha256: 631a65e79008e2fbd9523dac0960e2ddf6a11268fc7f279002c3068822947ca8
+data: 2026-11-29 18:49 UTC (na Bahia -3h)
+commit: 5ceb086
+pacote sha256: 7ce2507a38fa697053ca4d369982615b158a17fe1ca9686bf3bd54461511787e
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-26afab7.b64); pode apagar depois.
-observação: em cima do 5d48bd4. Entra: tela do Radar no modelo 5.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-5ceb086.b64); pode apagar depois.
+observação: em cima do 26afab7. Entra: proteção do limite do Trinks (migração 796: disjuntor 429, prioridade, cache no banco, espelho a cada 5 min) e radar girando.

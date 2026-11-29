@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 29/11 (5ceb086 no ar): limite do Trinks (cota 5.000/mês esgotada; disjuntor, prioridade gente>fundo, cache em sintonia.agenda_cache; variáveis TRINKS_* e ESPELHO_* com padrão). Dono precisa pedir mais cota ou chave separada ao Trinks. Radar com feixe girando. Agendar 3+5 ainda com o agente (wt-agendar-ficha).
+
 - 29/11 (26afab7 no ar): Radar no modelo 5 (public/telas/radar.js, desenharForm). Em andamento com agentes: Agendar 3+5 (wt-agendar-ficha) e limite do Trinks (wt-trinks-limite: disjuntor 429, prioridade, cache no banco).
 
 - 29/11 (5d48bd4 no ar): mensagem mandada direto pelo WhatsApp = "Usuário desconhecido (iPhone/Android/WhatsApp Web/computador)" (campo source da Evolution → dispositivo). Mostrei 5 modelos do Radar e 5 do Agendar; aguardando o número do dono. No print do dono o Agendar do Norte dizia "Nenhum serviço disponível nesta unidade": investigar.
