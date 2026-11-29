@@ -48,16 +48,33 @@ export function numerosDasConexoes(f: FonteNumeros): NumeroConectado[] {
     const chave = `${conta.token}|${conta.wabaId ?? ''}`;
     let c = cache.get(unidade);
     if (!c || c.chave !== chave) cache.set(unidade, (c = { chave, canal: criarMeta({ token: conta.token, wabaId: conta.wabaId }) }));
-    if (!lista.some((x) => x.canalId === conta.phoneNumberId)) lista.push({ canalId: conta.phoneNumberId, unidade, canal: c.canal });
+    // unidade-cliente: o número oficial só decide a unidade da conversa com "Amarrar este número a uma unidade" ligado.
+    if (!lista.some((x) => x.canalId === conta.phoneNumberId)) lista.push({ canalId: conta.phoneNumberId, unidade, canal: c.canal, amarrado: conta.amarrado === true });
   }
 
   if (f.evolution) {
     for (const n of conexoes.numeros()) {
       if (conexoes.canalDaUnidade(n.unidade) === 'meta') continue;
-      if (!lista.some((x) => x.canalId === n.canalId)) lista.push({ ...n, canal: f.evolution });
+      // unidade-cliente: chip sem amarra (o padrão) = conversa nova sem unidade; amarrado = nasce na unidade dele.
+      if (!lista.some((x) => x.canalId === n.canalId)) lista.push({ ...n, canal: f.evolution, amarrado: n.amarrado === true });
     }
   }
   return lista;
+}
+
+/**
+ * unidade-cliente: número de envio para uma unidade (Nova conversa, transmissão, API): o real amarrado a ela, o real
+ * que ficou com ela (configuração antiga), um real sem amarra (o chip que atende todas) e, sem número real nenhum,
+ * o de teste da unidade.
+ */
+export function numeroParaUnidade<N extends Pick<NumeroConectado, 'canalId' | 'unidade' | 'amarrado'>>(lista: readonly N[], unidade: string, ehReal: (n: N) => boolean): N | undefined {
+  const reais = lista.filter(ehReal);
+  return (
+    reais.find((n) => n.unidade === unidade && n.amarrado !== false) ??
+    reais.find((n) => n.unidade === unidade) ??
+    reais.find((n) => n.amarrado === false) ??
+    (reais.length ? undefined : lista.find((n) => n.unidade === unidade))
+  );
 }
 
 /** Canais da API não oficial salvos em Conexões, com o nome da tela (ou "WhatsApp N", como na lista). */

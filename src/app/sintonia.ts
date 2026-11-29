@@ -11,7 +11,7 @@ import type { AcaoAgente } from '../ai/ferramentas.js';
 import { decidirQuemResponde, equipeAtuou, REGRAS_PADRAO, type RegrasAtendimento } from '../engine/atendimento.js';
 import { proximaEtapa, REGRAS_MOTOR_PADRAO, type EventoFunil, type RegrasMotor } from '../engine/etapas.js';
 import { followupsSemAgendamento, lembretesDoAgendamento } from '../engine/followups.js';
-import { unidadeDe } from '../unidades.js';
+import { existeUnidade, idsUnidades, NOME_SEM_UNIDADE, nomeUnidade, SEM_UNIDADE, temUnidade, unidadeDe } from '../unidades.js';
 import { bahia, DIA, partesBahia } from '../util/tempo.js';
 import { resumir, textoRelatorio } from './relatorio.js';
 import { TravaMemoria, type Trava } from '../fila/trava.js';
@@ -54,8 +54,28 @@ export const erroRequerModelo = (motivo: string) =>
 /** Número de WhatsApp conectado: por qual canal e de qual unidade. */
 export interface NumeroConectado {
   canalId: string;
+  /** Unidade do número. unidade-cliente: só decide a unidade da conversa quando o número está amarrado. */
   unidade: UnidadeId;
   canal: CanalWhatsApp;
+  /**
+   * unidade-cliente (dono 29/11): o chip não é de uma unidade. false = conversa nova nasce SEM unidade e segue a
+   * cliente (ela escolhe, agenda ou a equipe troca). true/ausente = amarrado: nasce na unidade do número, como antes
+   * (número de teste, redes sociais e a configuração antiga do ambiente continuam assim).
+   */
+  amarrado?: boolean;
+}
+
+/** unidade-cliente: por que a conversa mudou de unidade. */
+export type MotivoUnidade = 'cliente_escolheu' | 'agendamento' | 'equipe';
+/** unidade-cliente: o que aconteceu ao pôr a conversa numa unidade. */
+export type ResultadoUnidade = 'mudou' | 'igual' | 'amarrado' | 'conflito' | 'invalida';
+
+/** unidade-cliente: a conversa nova deste número nasce em qual unidade ('' = sem unidade). */
+export function unidadeDeEntrada(n: Pick<NumeroConectado, 'unidade' | 'amarrado'>, empresaId?: string): UnidadeId {
+  if (n.amarrado !== false) return n.unidade;
+  // Empresa com uma unidade só: não há o que escolher (a conversa já nasce nela).
+  const ativas = idsUnidades(empresaId);
+  return ativas.length === 1 ? ativas[0]! : SEM_UNIDADE;
 }
 
 export interface DependenciasSintonia {
@@ -679,8 +699,12 @@ export class Sintonia {
    * - Senão, a de sempre: uma por unidade + telefone.
    */
   private async conversaDaMensagem(numero: NumeroConectado, msg: MensagemRecebida, unica: ConfigConversaUnica | undefined, o: { nome?: string }): Promise<{ conversa: Conversa; nova: boolean; ponte?: string }> {
-    const base = { empresaId: this.d.empresaId, unidade: numero.unidade, canalId: numero.canalId, telefone: msg.telefone, ...(o.nome ? { nome: o.nome } : {}), agora: this.agora() };
-    if (unica?.entreUnidades && this.d.repo.conversasDoTelefone && !ehEnderecoSocial(msg.telefone)) {
+    // unidade-cliente: chip sem amarra = a conversa nova nasce sem unidade; amarrado = na unidade do número (como antes).
+    const base = { empresaId: this.d.empresaId, unidade: unidadeDeEntrada(numero, this.d.empresaId), canalId: numero.canalId, telefone: msg.telefone, ...(o.nome ? { nome: o.nome } : {}), agora: this.agora() };
+    // unidade-cliente: o chip sem amarra não tem unidade: a cliente continua na conversa dela (a mais recente, em
+    // qualquer unidade), mesmo com "cada unidade com a sua conversa" — senão, depois de ela escolher a unidade, cada
+    // mensagem nova abriria outra conversa "sem unidade".
+    if ((unica?.entreUnidades || numero.amarrado === false) && this.d.repo.conversasDoTelefone && !ehEnderecoSocial(msg.telefone)) {
       const todas = await this.d.repo.conversasDoTelefone(this.d.empresaId, msg.telefone).catch(() => [] as Conversa[]);
       let melhor: { c: Conversa; ponte?: string } | undefined;
       for (const c of todas) {
@@ -956,6 +980,50 @@ export class Sintonia {
     });
   }
 
+  /**
+   * unidade-cliente: a equipe troca a unidade da conversa (ficha ou topo). '' = "Sem unidade" (todas as unidades veem).
+   * Vale também para conversa de número amarrado. undefined = a conversa não existe.
+   */
+  async definirUnidade(conversaId: string, unidade: UnidadeId, por: { id?: string; nome: string }): Promise<{ resultado: ResultadoUnidade; conversa: Conversa } | undefined> {
+    return this.mutar(conversaId, async (c) => {
+      const resultado = await this.mudarUnidade(c, unidade, por, 'equipe', false);
+      if (resultado === 'mudou') await this.d.repo.salvarConversa(c);
+      return { resultado, conversa: c };
+    });
+  }
+
+  /** unidade-cliente: o número por onde a conversa anda está amarrado a uma unidade? (número que sumiu = não) */
+  private numeroAmarrado(c: Conversa): boolean {
+    const n = this.d.numeros.find((x) => x.canalId === c.canalId);
+    return Boolean(n) && n!.amarrado !== false;
+  }
+
+  /**
+   * unidade-cliente: põe a conversa na unidade (sob a trava; quem chama grava a conversa). Registra o evento
+   * `unidade_mudou` e a linha discreta "Unidade: Sumaré". `auto` = a IA ou um agendamento decidiu: conversa de número
+   * amarrado que já tem unidade não muda sozinha (funciona como antes). Unidade que não está no cadastro: nada muda.
+   */
+  private async mudarUnidade(c: Conversa, unidade: UnidadeId, por: { id?: string; nome: string }, motivo: MotivoUnidade, auto: boolean): Promise<ResultadoUnidade> {
+    if (c.unidade === unidade) return 'igual';
+    if (temUnidade(unidade) && !existeUnidade(unidade, c.empresaId)) return 'invalida';
+    if (auto && temUnidade(c.unidade) && this.numeroAmarrado(c)) return 'amarrado';
+    const r = this.d.repo.mudarUnidadeConversa ? await this.d.repo.mudarUnidadeConversa(c.id, unidade) : 'ok';
+    if (r !== 'ok') {
+      this.log('Unidade da conversa não mudou', { conversa: c.id, para: unidade, motivo: r });
+      return r === 'conflito' ? 'conflito' : 'invalida';
+    }
+    const de = c.unidade;
+    c.unidade = unidade;
+    await this.evento('unidade_mudou', c, { de, para: unidade, motivo, porNome: por.nome, porId: por.id ?? null });
+    // Linha discreta logo antes da última mensagem (a lista continua mostrando a mensagem da cliente ou da loja).
+    const ultima = (await this.d.repo.mensagens(c.id, 1).catch(() => [] as Array<{ em: Date }>)).at(-1)?.em;
+    const em = ultima ? new Date(Math.min(this.agora().getTime(), ultima.getTime() - 1)) : this.agora();
+    await this.d.repo
+      .adicionarMensagem({ conversaId: c.id, autor: 'sistema', texto: `Unidade: ${temUnidade(unidade) ? unidadeDe(unidade, c.empresaId).nomeApp : NOME_SEM_UNIDADE}`, em })
+      .catch((e) => this.log('Falha ao anotar a unidade na conversa', String(e)));
+    return 'mudou';
+  }
+
   /** Atendente/recepcionista que responde uma conversa sem dona vira a dona dela. */
   private async donaPelaPrimeiraResposta(c: Conversa, quem: Quem): Promise<void> {
     if (c.responsavelId || !viraDonaAoResponder(quem)) return;
@@ -1028,7 +1096,7 @@ export class Sintonia {
   private async enviarModeloAutomatico(c: Conversa, autorNome: string, op: OpcoesEnvioAutomatico, agora: Date): Promise<string> {
     const n = this.numeroDa(c);
     if (!op.finalidade || !this.d.modelosOficiais || !n.canal.enviarModelo) throw erroRequerModelo('esta mensagem ainda não pode usar modelo');
-    const r = await this.d.modelosOficiais.resolver({ finalidade: op.finalidade, unidade: n.unidade, valores: { nome: c.nome, unidade: unidadeDe(c.unidade).nome, ...op.valores } });
+    const r = await this.d.modelosOficiais.resolver({ finalidade: op.finalidade, unidade: n.unidade, valores: { nome: c.nome, unidade: nomeUnidade(c.unidade) /* unidade-cliente */, ...op.valores } });
     if (!r.ok) throw erroRequerModelo(r.motivo);
     const m = r.modelo;
     const envio: ModeloEnvio = { nome: m.nome, idioma: m.idioma, parametros: m.parametros };
@@ -1727,8 +1795,12 @@ export class Sintonia {
       }
       if (a.tipo === 'etapa') await this.moverFunil(c, { tipo: 'ia_classificou', etapa: a.etapa }, a.motivo);
       if (a.tipo === 'nome' && autor === 'ia') c.nome = a.nome; // dono 28/11: a cliente disse/corrigiu o nome
+      // unidade-cliente: a cliente escolheu a unidade (a IA perguntou "Para qual unidade…"): a conversa passa para ela.
+      if (a.tipo === 'unidade') await this.mudarUnidade(c, a.unidade, { nome: 'IA' }, 'cliente_escolheu', true);
       if (a.tipo === 'agendou') {
         if (!a.paraOutraPessoa) c.trinksClienteId = a.clienteTrinksId; // serena-regras: horário de outra pessoa não troca o cadastro dela
+        // unidade-cliente: agendou = a conversa vai para a unidade do horário (horário de outra pessoa só define se ainda não tinha).
+        if (!a.paraOutraPessoa || !temUnidade(c.unidade)) await this.mudarUnidade(c, a.agendamento.unidade, { nome: autor === 'ia' ? 'IA' : (atendente ?? 'Equipe'), ...(atendenteId ? { id: atendenteId } : {}) }, 'agendamento', true);
         await this.moverFunil(c, { tipo: 'agendamento_criado' }, undefined, a.agendamento.unidade);
         await this.d.repo.cancelarTarefas(c.id, FOLLOWUPS);
         if ((await this.motorDe(c)).lembretes) {
@@ -1773,6 +1845,7 @@ export class Sintonia {
     const antigo = `${a.antigo.servico ?? 'horário'} de ${a.antigo.inicio.replace('T', ' ').slice(0, 16)}`;
     if (a.tipo === 'remarcou') {
       c.trinksClienteId = a.clienteTrinksId;
+      await this.mudarUnidade(c, a.agendamento.unidade, { nome: por }, 'agendamento', true); /* unidade-cliente */
       // funil-atendimento: remarcou → "Agendado <unidade do horário novo>" (saindo de "Reagendar", se estava lá).
       await this.moverFunil(c, { tipo: 'agendamento_remarcado' }, 'remarcou', a.agendamento.unidade);
       if ((await this.motorDe(c)).lembretes) {

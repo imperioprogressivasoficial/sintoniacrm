@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Conversa, UnidadeId } from '../domain.js';
 import type { Digitando } from '../store/repositorio.js';
 import type { Papel, Usuario } from './contas.js';
-import { idsUnidades, zUnidade } from '../unidades.js';
+import { idsUnidades, SEM_UNIDADE, temUnidade, zUnidade } from '../unidades.js';
 
 /**
  * Regras de "quem vê o quê" e "quem gerencia quem". Funções puras: o servidor e a Sintonia
@@ -41,16 +41,22 @@ export const veTudo = (u: Pick<Usuario, 'papel'>) => u.papel === 'admin' || u.pa
 export const ehGestor = (u: Pick<Usuario, 'papel'>) => u.papel === 'gerente' || veTudo(u);
 
 /**
+ * unidade-cliente: a conversa está numa unidade desta pessoa? A conversa SEM unidade (chegou por um chip que não é
+ * de uma unidade e a cliente ainda não escolheu) é de todas: qualquer unidade pode pegar.
+ */
+export const daUnidadeDela = (unidades: readonly string[], c: Pick<Conversa, 'unidade'>): boolean => !temUnidade(c.unidade) || unidades.includes(c.unidade);
+
+/**
  * Pode ver (e agir sobre) a conversa?
  * - admin e direção: tudo;
- * - gerente: conversas das unidades dele;
- * - atendente e recepcionista: das unidades dela, que são dela ou estão sem dona.
+ * - gerente: conversas das unidades dele e as sem unidade;
+ * - atendente e recepcionista: das unidades dela e as sem unidade, que são dela ou estão sem dona.
  */
 export function podeVer(u: Quem, c: Conversa): boolean {
   if (u.empresaId && u.empresaId !== c.empresaId) return false;
   const nivel = nivelConversas(u);
   if (nivel === 'todas') return true;
-  if (!u.unidades.includes(c.unidade)) return false;
+  if (!daUnidadeDela(u.unidades, c)) return false;
   if (nivel === 'unidade') return true;
   return !c.responsavelId || c.responsavelId === u.id;
 }
@@ -61,7 +67,7 @@ export function podeVer(u: Quem, c: Conversa): boolean {
  */
 export interface EscopoVisao {
   empresaId?: string;
-  /** Só conversas destas unidades. */
+  /** Só conversas destas unidades. unidade-cliente: escopoDe sempre inclui '' (as conversas sem unidade são de todas). */
   unidades?: string[];
   /** Só conversas sem dona ou desta pessoa. */
   donaOuSemDona?: string;
@@ -72,9 +78,14 @@ export function escopoDe(u: Quem | undefined): EscopoVisao {
   const base: EscopoVisao = u.empresaId ? { empresaId: u.empresaId } : {};
   const nivel = nivelConversas(u);
   if (nivel === 'todas') return base;
-  if (nivel === 'unidade') return { ...base, unidades: [...u.unidades] };
-  return { ...base, unidades: [...u.unidades], donaOuSemDona: u.id };
+  // unidade-cliente: '' = conversas sem unidade (o mesmo valor que fica no banco: o SQL "unidade = any(...)" já pega).
+  const unidades = [...new Set([...u.unidades, SEM_UNIDADE])];
+  if (nivel === 'unidade') return { ...base, unidades };
+  return { ...base, unidades, donaOuSemDona: u.id };
 }
+
+/** unidade-cliente: as unidades de verdade de um escopo (sem o '' das conversas sem unidade), para listas de unidades. */
+export const unidadesDoEscopo = (e: EscopoVisao): string[] | undefined => e.unidades?.filter(temUnidade);
 
 /** A conversa está dentro do escopo? (versão em memória do filtro SQL) */
 export function noEscopo(e: EscopoVisao, c: Pick<Conversa, 'empresaId' | 'unidade' | 'responsavelId'>): boolean {
@@ -94,7 +105,7 @@ export const podeAssumir = (u: Quem, c: Conversa) =>
 /** Pode receber a conversa numa transferência? Ativa e com acesso à unidade dela. */
 export function podeReceber(alvo: Usuario, c: Conversa): boolean {
   if (!alvo.ativo || alvo.empresaId !== c.empresaId) return false;
-  return veTudo(alvo) || alvo.unidades.includes(c.unidade);
+  return veTudo(alvo) || daUnidadeDela(alvo.unidades, c);
 }
 
 /** Quem vira dona automaticamente ao mandar a primeira resposta (gestores só estão ajudando). */

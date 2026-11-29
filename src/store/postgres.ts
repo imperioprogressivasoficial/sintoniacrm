@@ -233,6 +233,19 @@ export class RepositorioPostgres implements Repositorio {
     );
   }
 
+  async mudarUnidadeConversa(id: string, unidade: UnidadeId) {
+    // unidade-cliente: a unidade é parte da chave única (empresa, unidade, telefone): outra conversa da mesma cliente
+    // nessa unidade = 'conflito' (nada muda).
+    if (!UUID.test(id)) return 'nao_existe' as const;
+    try {
+      const r = await this.pool.query('update sintonia.conversas set unidade = $2 where id = $1', [id, unidade]);
+      return r.rowCount ? ('ok' as const) : ('nao_existe' as const);
+    } catch (e) {
+      if ((e as { code?: string }).code === '23505') return 'conflito' as const;
+      throw e;
+    }
+  }
+
   async conversasDoTelefone(empresaId: string, telefone: string) {
     // conversa-unica: o mesmo número em qualquer formato (índice conversas_telefone_chave, 631) ou o identificador social.
     const { rows } = await this.pool.query<LinhaConversa>(

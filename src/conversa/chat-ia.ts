@@ -189,7 +189,7 @@ export function montarContexto(c: ContextoChat): string {
   for (const e of ordemEsperando(c)) {
     const min = Math.max(0, Math.round((agoraMs - (e.ultimaMensagemCliente?.getTime() ?? agoraMs)) / 60_000));
     const espera = min < 60 ? `${min} min` : min < 1440 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} dia(s)`;
-    linhas.push(`- ${e.nome ?? 'Sem nome'} · ${nomeUnidade(e.unidade)} · esperando há ${espera} · quem responde: ${e.modo === 'ia' ? 'IA' : 'equipe'}${e.responsavelNome ? ` · dona: ${e.responsavelNome}` : ''}${ref(e.id)}`);
+    linhas.push(`- ${e.nome ?? 'Sem nome'} · ${nomeUnidade(e.unidade) || 'Sem unidade'} · esperando há ${espera} · quem responde: ${e.modo === 'ia' ? 'IA' : 'equipe'}${e.responsavelNome ? ` · dona: ${e.responsavelNome}` : ''}${ref(e.id)}`);
   }
   if (esperando.length > 25) linhas.push(`- … e mais ${esperando.length - 25}`);
   if (!esperando.length) linhas.push('(ninguém esperando resposta agora)');
@@ -197,7 +197,7 @@ export function montarContexto(c: ContextoChat): string {
 
   if (c.ligar) {
     linhas.push('', `<quem_ligar_hoje total="${c.ligar.length}" observacao="sugestões da aba Ligações">`);
-    for (const l of c.ligar.slice(0, 15)) linhas.push(`- ${l.cliente ?? 'Sem nome'} · ${nomeUnidade(l.unidade)} · ${l.texto}${ref(l.conversaId)}`);
+    for (const l of c.ligar.slice(0, 15)) linhas.push(`- ${l.cliente ?? 'Sem nome'} · ${nomeUnidade(l.unidade) || 'Sem unidade'} · ${l.texto}${ref(l.conversaId)}`);
     if (c.ligar.length > 15) linhas.push(`- … e mais ${c.ligar.length - 15}`);
     if (!c.ligar.length) linhas.push('(ninguém para ligar hoje)');
     linhas.push('</quem_ligar_hoje>');

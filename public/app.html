@@ -1778,7 +1778,9 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     return UNIDADES;
   }
   const unidadesAtivas = () => UNIDADES.filter((u) => u.ativa);
-  const nomeUnidade = (id) => UNIDADE[id] || id || '';
+  const nomeUnidade = (id) => UNIDADE[id] || id || 'Sem unidade'; /* unidade-cliente: '' = conversa sem unidade */
+  /* unidade-cliente: chave do filtro de Unidade da lista ('sem_unidade' = conversas sem unidade) */
+  const chaveUnidade = (c) => c.unidade || 'sem_unidade';
   /* fim unidades */
   const MODO = { ia: 'Agente de IA', copiloto: 'Sugestões', humano: 'Minha resposta' };
   const CORES = ['#00a884', '#027eb5', '#7f66ff', '#e26b2c', '#c4407b', '#1f8a70', '#a0522d', '#5b6ee1'];
@@ -1965,7 +1967,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     if (estado.filtro === 'aguardando' && !esperando(c)) return false;
     if (estado.quem === 'minhas' && c.responsavelId !== estado.eu?.id) return false;
     if (estado.quem === 'sem' && c.responsavelId) return false;
-    if (estado.unidadeFiltro && c.unidade !== estado.unidadeFiltro) return false;
+    if (estado.unidadeFiltro && chaveUnidade(c) !== estado.unidadeFiltro) return false; /* unidade-cliente */
     if (estado.etapasFiltro.size && !estado.etapasFiltro.has(c.etapa)) return false;
     if (estado.busca && !(`${c.nome || ''} ${c.telefone}`.toLowerCase().includes(estado.busca)) && !(estado.busca.replace(/\D/g, '').length >= 3 && /^[\d\s()+\-.]+$/.test(estado.busca) && String(c.telefone || '').includes(estado.busca.replace(/\D/g, ''))) && !window.SintoniaListaServidor?.achou(c.id)) return false; /* contato-nome: "(71) 99220" também acha */ /* robustez: achada pela busca do servidor (ex.: texto da mensagem) */
     if (estado.tagFiltro && !(c.tags || []).some((t) => t.id === estado.tagFiltro)) return false;
@@ -1998,7 +2000,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   /* radar: número vermelho do chip = conversas no seu radar que dispararam e você ainda não viu (some no zero). */
   function contarRadar() {
     const b = $('radar-num'); if (!b) return;
-    const n = window.SintoniaTelas?.radar?.alertas(estado.conversas.filter((c) => !estado.unidadeFiltro || c.unidade === estado.unidadeFiltro)) || 0;
+    const n = window.SintoniaTelas?.radar?.alertas(estado.conversas.filter((c) => !estado.unidadeFiltro || chaveUnidade(c) === estado.unidadeFiltro)) || 0;
     b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n);
     b.parentElement.setAttribute('aria-label', n ? `Radar: ${n} ${n === 1 ? 'aviso novo' : 'avisos novos'}` : 'Radar: conversas que você está vigiando');
   }
@@ -2074,6 +2076,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
           l2, lado)));
       window.SintoniaEtapaConversa?.item?.(c, linha); /* etapa-na-conversa: barra da cor da etapa + nome da etapa na prévia */
       window.SintoniaTipoCliente?.item?.(c, linha); /* tipo-cliente: ícone antes do nome (nova, da casa, fiel, sumida) */
+      window.SintoniaUnidadeConversa?.item?.(c, linha); /* unidade-cliente: selo "Sem unidade" na prévia */
       window.SintoniaDisputa?.item?.(c, linha); /* disputa: "Puxe 0:45" / "IA até agendar" */
       linhasFz.set(c.id, { ass, el: linha }); desejadas.push(linha);
     }
@@ -2102,7 +2105,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     const ps = [];
     if (estado.quem) ps.push({ rotulo: estado.quem === 'minhas' ? 'Minhas' : 'Sem atendente', tirar: () => { estado.quem = ''; } });
     for (const e of estado.etapasFiltro) ps.push({ rotulo: NOME_ETAPA[e] || e, tirar: () => { estado.etapasFiltro.delete(e); } });
-    if (estado.unidadeFiltro) ps.push({ rotulo: UNIDADE[estado.unidadeFiltro] || estado.unidadeFiltro, tirar: () => { estado.unidadeFiltro = ''; } });
+    if (estado.unidadeFiltro) ps.push({ rotulo: estado.unidadeFiltro === 'sem_unidade' ? 'Sem unidade' : (UNIDADE[estado.unidadeFiltro] || estado.unidadeFiltro), tirar: () => { estado.unidadeFiltro = ''; } }); /* unidade-cliente */
     if (estado.tagFiltro) { const t = estado.tags.find((x) => x.id === estado.tagFiltro); ps.push({ rotulo: t?.nome || 'Etiqueta', tirar: () => { estado.tagFiltro = null; } }); }
     const ra = window.SintoniaRastreio; const fo = ra?.filtro?.();
     if (fo) { const o = (ra.opcoesFiltro?.() || []).find((x) => x.valor === fo); ps.push({ rotulo: (o?.nome || 'Origem').trim(), tirar: () => ra.definirFiltro('') }); }
@@ -2141,9 +2144,10 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
       linha('Sem atendente', estado.quem === 'sem', () => { estado.quem = estado.quem === 'sem' ? '' : 'sem'; }, { n: conta((c) => !c.responsavelId), unica: true }))];
     const corEt = (id) => window.SintoniaEtapaConversa?.corEtapa?.(id) || '#94a3b8';
     partes.push(grupo('etapa', 'Etapa do CRM', ...ETAPAS.map(([id, nome]) => linha(nome, estado.etapasFiltro.has(id), () => { estado.etapasFiltro.has(id) ? estado.etapasFiltro.delete(id) : estado.etapasFiltro.add(id); }, { extra: ponto(corEt(id)), n: conta((c) => c.etapa === id) }))));
-    const unidades = [...new Set(estado.conversas.map((c) => c.unidade))].sort((a, b) => UNIDADES.findIndex((u) => u.id === a) - UNIDADES.findIndex((u) => u.id === b)); /* unidades: na ordem do cadastro */
-    if (unidades.length > 1) partes.push(grupo('unidade', 'Unidade', linha('Todas', !estado.unidadeFiltro, () => { estado.unidadeFiltro = ''; }, { unica: true, n: base.length }),
-      ...unidades.map((u) => linha(UNIDADE[u] || u, estado.unidadeFiltro === u, () => { estado.unidadeFiltro = estado.unidadeFiltro === u ? '' : u; }, { unica: true, n: conta((c) => c.unidade === u) }))));
+    /* unidade-cliente: "Sem unidade" (conversa que a cliente ainda não escolheu a unidade) vem primeiro */
+    const unidades = [...new Set(estado.conversas.map(chaveUnidade))].sort((a, b) => (a === 'sem_unidade' ? -1 : b === 'sem_unidade' ? 1 : UNIDADES.findIndex((u) => u.id === a) - UNIDADES.findIndex((u) => u.id === b))); /* unidades: na ordem do cadastro */
+    if (unidades.length > 1 || unidades[0] === 'sem_unidade') partes.push(grupo('unidade', 'Unidade', linha('Todas', !estado.unidadeFiltro, () => { estado.unidadeFiltro = ''; }, { unica: true, n: base.length }),
+      ...unidades.map((u) => linha(u === 'sem_unidade' ? 'Sem unidade' : (UNIDADE[u] || u), estado.unidadeFiltro === u, () => { estado.unidadeFiltro = estado.unidadeFiltro === u ? '' : u; }, { unica: true, n: conta((c) => chaveUnidade(c) === u) }))));
     if (estado.tags.length) partes.push(grupo('etiqueta', 'Etiqueta',
       ...estado.tags.map((t) => linha(t.nome, estado.tagFiltro === t.id, () => { estado.tagFiltro = estado.tagFiltro === t.id ? null : t.id; }, { unica: true, extra: ponto(t.cor), n: conta((c) => (c.tags || []).some((x) => x.id === t.id)) }))));
     const ra = window.SintoniaRastreio;
@@ -2404,7 +2408,8 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     $('f-avatar').replaceWith(Object.assign(avatar(c), { id: 'f-avatar' }));
     $('f-nome').textContent = nomeDe(c); $('f-tel').textContent = formatarTel(c.telefone);
     $('f-etapa').replaceChildren(...ETAPAS.map(([id, n]) => el('option', { value: id, text: n }))); $('f-etapa').value = ({ novo_lead: 'entrada', interessada: 'em_conversa', manutencao: 'compareceu' })[c.etapa] || c.etapa;
-    $('f-unidade').textContent = UNIDADE[c.unidade] || c.unidade; $('f-modo').textContent = MODO[c.modo];
+    $('f-unidade').textContent = nomeUnidade(c.unidade); $('f-modo').textContent = MODO[c.modo];
+    window.SintoniaUnidadeConversa?.ficha?.(c); /* unidade-cliente: trocar a unidade da conversa na ficha */
     $('f-ultima').textContent = quando(c.ultimaMensagemCliente);
     $('f-trinks').textContent = c.trinksClienteId ? '#' + c.trinksClienteId : 'ainda não';
     $('f-resumo-bloco').hidden = !c.resumo; $('f-resumo').textContent = c.resumo || '';
@@ -3055,7 +3060,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
       const cs = estado.conversas.filter((c) => c.etapa === id);
       const col = el('div', { class: 'coluna' }, el('h2', {}, el('span', { text: nome }), el('span', { text: String(cs.length) })));
       if (!cs.length) col.append(el('span', { class: 'info', style: 'padding:4px 6px', text: '—' }));
-      for (const c of cs) col.append(el('button', { class: 'cartao', onclick: () => { mostrar('conversas'); abrir(c.id); } }, avatar(c, 'p'), el('div', { class: 't' }, el('b', { text: nomeDe(c) }), el('span', { text: c.ultima ? c.ultima.texto : `${UNIDADE[c.unidade] || c.unidade} · ${MODO[c.modo]}` }))));
+      for (const c of cs) col.append(el('button', { class: 'cartao', onclick: () => { mostrar('conversas'); abrir(c.id); } }, avatar(c, 'p'), el('div', { class: 't' }, el('b', { text: nomeDe(c) }), el('span', { text: c.ultima ? c.ultima.texto : `${nomeUnidade(c.unidade)} · ${MODO[c.modo]}` }))));
       caixa.append(col);
     }
   }
@@ -3206,6 +3211,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     window.SintoniaConversaUx?.chip?.(c); /* conversa-ux: foto de quem é responsável no chip */
     window.SintoniaEtapaConversa?.topo?.(c); /* etapa-na-conversa: "Etapa: … ▾" no topo */
     window.SintoniaTipoCliente?.topo?.(c); /* tipo-cliente: ícone antes do nome no topo */
+    window.SintoniaUnidadeConversa?.topo?.(c); /* unidade-cliente: "Sem unidade ▾" / "Sumaré ▾" no topo (trocar a unidade) */
     window.SintoniaDisputa?.topo?.(d); /* disputa: "Puxe em 0:45" ou "IA atendendo até agendar" */
   }
   async function assumirConversa() {
@@ -4000,6 +4006,7 @@ addEventListener('load', () => { const b = document.getElementById('tema-cel'); 
 <script src="/telas/responsivo.js" defer></script>
 <script src="/telas/rastreio.js" defer></script>
 <script src="/telas/tipo-cliente.js" defer></script><!-- tipo-cliente: ícone do tipo de cliente antes do nome -->
+<script src="/telas/unidade-conversa.js" defer></script><!-- unidade-cliente: unidade da conversa (Sem unidade, trocar na ficha/topo) -->
 <script src="/telas/etapa-na-conversa.js" defer></script><!-- etapa-na-conversa: etapa do funil na lista e no topo da conversa -->
 <script src="/telas/criativos.js" defer></script><!-- marketing: Central de criativos -->
 <script src="/telas/acessos.js" defer></script>

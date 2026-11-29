@@ -172,15 +172,16 @@ for (const amb of ambientes) {
       expect(estaAberta(unidadeDe('centro'), bahia(2026, 11, 23, 10))).toBe(true);
       expect(estaAberta(unidadeDe('centro'), bahia(2026, 11, 22, 10))).toBe(false);
 
-      // Número de WhatsApp por unidade (canal da Evolution com a unidade escolhida).
-      r = await t.como(t.dono, 'POST', '/api/conexoes/whatsapp/canais', { nome: 'WhatsApp Barra', unidade: 'barra-shopping' });
+      // Número de WhatsApp por unidade (canal da Evolution amarrado à unidade escolhida; unidade-cliente: sem amarra, a
+      // conversa nasceria sem unidade e seguiria a cliente).
+      r = await t.como(t.dono, 'POST', '/api/conexoes/whatsapp/canais', { nome: 'WhatsApp Barra', unidade: 'barra-shopping', amarrado: true });
       expect(r.statusCode, r.body).toBe(200);
       const barra = r.json().id as string;
       r = await t.como(t.dono, 'POST', '/api/conexoes/whatsapp/canais', { nome: 'WhatsApp Lauro' });
       const lauro = r.json().id as string;
       expect(r.json().unidade).toBe('centro'); // sem unidade: a primeira ativa
-      r = await t.como(t.dono, 'PATCH', `/api/conexoes/whatsapp/canais/${lauro}`, { unidade: 'lauro-de-freitas' });
-      expect(r.json()).toMatchObject({ unidade: 'lauro-de-freitas', nome: 'WhatsApp Lauro' });
+      r = await t.como(t.dono, 'PATCH', `/api/conexoes/whatsapp/canais/${lauro}`, { unidade: 'lauro-de-freitas', amarrado: true });
+      expect(r.json()).toMatchObject({ unidade: 'lauro-de-freitas', nome: 'WhatsApp Lauro', amarrado: true });
       // Unidade da Império (ou de outra empresa) é recusada.
       expect((await t.como(t.dono, 'PATCH', `/api/conexoes/whatsapp/canais/${lauro}`, { unidade: 'norte' })).statusCode).toBe(400);
       expect(t.numeros.map((n) => [n.canalId, n.unidade])).toEqual([

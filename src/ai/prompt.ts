@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Conversa, Mensagem } from '../domain.js';
 import { NOME_ETAPA } from '../domain.js';
-import { unidadeDe, unidadesComAgenda } from '../unidades.js';
+import { temUnidade, unidadeDe, unidadesComAgenda } from '../unidades.js';
 import { estaAberta, proximaAbertura } from '../engine/horario.js';
 import type Anthropic from '@anthropic-ai/sdk';
 import { dataISO, horaHHmm, nomeDiaSemana } from '../util/tempo.js';
@@ -85,18 +85,22 @@ ${base}
 
 /** Contexto que muda por conversa. Vai junto da última mensagem, fora do system prompt. */
 export function contextoDaConversa(c: Conversa, agora: Date, extra: { nomeIa?: string } = {}): string {
+  // unidade-cliente: sem unidade, o horário de atendimento é o da unidade padrão (unidadeDe('')).
   const u = unidadeDe(c.unidade);
+  const sem = !temUnidade(c.unidade);
   const aberta = estaAberta(u, agora);
   const abre = aberta ? undefined : proximaAbertura(u, agora);
   const comAgenda = unidadesComAgenda().filter((x) => x !== u.id);
   return [
     '<contexto>',
     `Agora: ${nomeDiaSemana(agora)}, ${dataISO(agora)} às ${horaHHmm(agora)} (horário da Bahia).`,
-    `Número que recebeu a mensagem: unidade ${u.nome}${u.agendaAberta ? '' : ' (ainda sem agenda; não marque horário aqui)'}.`,
+    sem
+      ? 'Unidade da conversa: ainda não escolhida (o número atende todas as unidades). Se ela ainda não disse a unidade, pergunte (bloco <unidades_para_agendar>); quando ela escolher, use definir_unidade com a unidade dela e siga com ela nas ferramentas.'
+      : `Número que recebeu a mensagem: unidade ${u.nome}${u.agendaAberta ? '' : ' (ainda sem agenda; não marque horário aqui)'}.`,
     aberta
       ? 'A equipe está em horário de atendimento agora.'
       : `A equipe está fora do horário de atendimento agora${abre ? `; volta ${dataISO(abre) === dataISO(agora) ? 'hoje' : `${nomeDiaSemana(abre)} (${dataISO(abre)})`} às ${horaHHmm(abre)}` : ''}.`,
-    comAgenda.length ? `Outras unidades que marcam horário: ${comAgenda.map((x) => `${unidadeDe(x).nome} (${x})`).join(', ')}. Se a cliente quiser outra unidade, use a unidade dela nas ferramentas.` : '',
+    comAgenda.length ? `${sem ? 'Unidades' : 'Outras unidades'} que marcam horário: ${comAgenda.map((x) => `${unidadeDe(x).nome} (${x})`).join(', ')}. Se a cliente quiser outra unidade, use a unidade dela nas ferramentas${sem ? '' : ' (e definir_unidade)'}.` : '',
     `Cliente: ${c.nome ? `"${c.nome}" é como ela aparece no WhatsApp (pode ser apelido ou frase, ex.: "Deus é fiel"): NUNCA chame a cliente por esse nome; use só o nome que ela mesma disser ou o nome do cadastro em <cliente_conhecida>` : 'nome ainda não informado'}. Etapa no funil: ${NOME_ETAPA[c.etapa]}.`,
     extra.nomeIa ? `Seu nome (para se apresentar): ${extra.nomeIa}.` : '',
     c.resumo ? `Resumo do histórico: ${c.resumo}` : '',

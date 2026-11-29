@@ -26,13 +26,14 @@ import { textoDoAnexo, tipoPeloMimetype } from './midia.js';
 import { CanalTeste, canalTesteDa, ehCanalTeste } from './channels/teste.js';
 import { revisarRascunho } from './ai/copiloto.js';
 import { carregarBaseDa } from './ai/prompt.js';
-import { Sintonia, type NumeroConectado } from './app/sintonia.js';
+import { Sintonia, unidadeDeEntrada, type NumeroConectado } from './app/sintonia.js';
+import { reclassificarUnidadesPostgres } from './conversa/reclassificar-unidade.js'; /* unidade-cliente */
 import { ArmazemJeitoMemoria, ArmazemJeitoPostgres, carregarJeitoDa, JeitoDeAtender, pausaDigitandoDo, tabelasDaSemente, type JeitoVigente } from './ai/jeito-atender.js';
 import { CanalEvolution } from './channels/evolution.js';
 import { EvolutionAdmin } from './channels/evolution-admin.js';
 import { ArmazemSaudeMemoria, ArmazemSaudePostgres, SaudeWhatsApp } from './channels/whatsapp-saude.js';
 import { CanalMeta } from './channels/meta.js';
-import { canaisEvolution, numerosDasConexoes, opcoesWebhookMeta } from './conexoes/numeros.js';
+import { canaisEvolution, numeroParaUnidade, numerosDasConexoes, opcoesWebhookMeta } from './conexoes/numeros.js';
 import { contaDaRede, contaHistoricoMeta, numerosSociais } from './conexoes/sociais.js';
 import { ArmazemHistoricoMetaMemoria, ArmazemHistoricoMetaPostgres, HistoricoMeta } from './conexoes/historico-meta.js';
 import { ArmazemNumerosMemoria, ArmazemNumerosPostgres, LimpezaNumeroMemoria, LimpezaNumeroPostgres, TrocaNumero } from './conexoes/troca-numero.js'; /* trocar-numero */
@@ -981,10 +982,9 @@ const trabalhador = new Trabalhador({ fila, processar: (m) => sintonia.receber(m
 
 // Por qual número a unidade fala: o real; o de teste só enquanto nenhum número real estiver conectado.
 const canalDaUnidade = (unidade: import('./domain.js').UnidadeId): { canalId: string } | { erro: string } => {
-  const real = numeros.find((n) => n.unidade === unidade && ehReal(n));
-  if (real) return { canalId: real.canalId };
-  const teste = numeros.find((n) => n.unidade === unidade);
-  if (teste && !numeros.some(ehReal)) return { canalId: teste.canalId };
+  // unidade-cliente: o número da unidade, ou o chip sem amarra (atende todas); o de teste só sem número real.
+  const n = numeroParaUnidade(numeros.filter((x) => !ehCanalSocial(x.canalId)), unidade, ehReal);
+  if (n) return { canalId: n.canalId };
   return { erro: 'Esta unidade ainda não tem WhatsApp conectado. Conecte o número em Conexões.' };
 };
 
@@ -1038,7 +1038,9 @@ const avisosReuniao = pool
         const n = numeros.find(ehReal);
         if (!n) return undefined;
         const agora = new Date();
-        const r = await repo.buscarOuCriarConversa({ empresaId: cfg.SINTONIA_EMPRESA_ID, unidade: n.unidade, canalId: n.canalId, telefone, nome, agora });
+        // unidade-cliente: a conversa que a cliente já tem (qualquer unidade); senão nasce sem unidade (chip sem amarra).
+        const ja = (await repo.conversasDoTelefone?.(cfg.SINTONIA_EMPRESA_ID, telefone).catch(() => []))?.find((x) => !x.juntadaEm);
+        const r = await repo.buscarOuCriarConversa({ empresaId: cfg.SINTONIA_EMPRESA_ID, unidade: ja ? ja.unidade : unidadeDeEntrada(n), canalId: ja ? ja.canalId : n.canalId, telefone: ja ? ja.telefone : telefone, nome, agora });
         if (r.nova) {
           await repo.registrarEvento({ tipo: 'conversa_nova', conversaId: r.conversa.id, unidade: r.conversa.unidade, em: agora, dados: { origem: 'agendamento_online' } });
           await sintonia.mudarModo(r.conversa.id, (await modoInicialAgentes(r.conversa, agora)) ?? (await modoNovo())); /* serena-chave */
@@ -1075,7 +1077,7 @@ const trocaNumero = new TrocaNumero({
   armazem: pool ? new ArmazemNumerosPostgres(pool) : new ArmazemNumerosMemoria(),
   limpeza: pool ? new LimpezaNumeroPostgres(pool) : new LimpezaNumeroMemoria(repo as RepositorioMemoria),
   auditoria,
-  canais: () => conexoes.numeros().map((n) => ({ canalId: n.canalId, unidade: n.unidade })),
+  canais: () => conexoes.numeros().map((n) => ({ canalId: n.canalId, unidade: n.unidade, amarrado: n.amarrado === true })), /* unidade-cliente */
   log,
 });
 const historicoMeta = new HistoricoMeta({
@@ -1379,7 +1381,7 @@ const extras = montarExtras({
   funis,
   empresaId: cfg.SINTONIA_EMPRESA_ID,
   // Conversa importada: pelo número real da unidade (se houver), senão pelo de teste.
-  canalDa: (unidade) => (numeros.find((n) => n.unidade === unidade && ehReal(n)) ?? numeros.find((n) => n.unidade === unidade))?.canalId,
+  canalDa: (unidade) => (numeroParaUnidade(numeros.filter((x) => !ehCanalSocial(x.canalId)), unidade, ehReal) ?? numeros.find((n) => n.unidade === unidade))?.canalId /* unidade-cliente */,
   comConversa: (id, fn) => sintonia.comConversa(id, fn),
   /* clientes-tags: origem de cada conversa no exportar (filtro e coluna) */
   origens: (ids) => rastreio.selos(ids),
@@ -1452,6 +1454,11 @@ try {
   if (await funis.conferirAgendados()) await funis.sincronizarSistema();
 } catch (e) {
   log('Falha ao carregar as unidades do cadastro (seguem as conhecidas)', String(e));
+}
+/* unidade-cliente: uma vez só, as conversas que já existiam vão para a unidade do agendamento mais recente (sem
+   agendamento: "Sem unidade"). Marcada em sintonia.rotinas_unicas; o log mostra só as contagens. SINTONIA_RECLASSIFICAR=0 pula. */
+if (pool && process.env.SINTONIA_RECLASSIFICAR !== '0') {
+  await reclassificarUnidadesPostgres(pool, cfg.SINTONIA_EMPRESA_ID, { log: (m) => log(m) }).catch((e) => log('Falha ao reclassificar a unidade das conversas (tenta de novo ao reiniciar)', String(e)));
 }
 registrarConta(app, {
   contas,

@@ -132,6 +132,10 @@ export const CAMPOS_POR_UNIDADE = {
   metaToken: { segredo: true },
   metaAppSecret: { segredo: true },
   metaVerifyToken: { segredo: false },
+  /** unidade-cliente: nome livre do número da API oficial (ex.: "Oficial 1"). Vazio = "WhatsApp oficial". */
+  metaNome: { segredo: false },
+  /** unidade-cliente: "1" = número amarrado a esta unidade (conversa nova nasce nela). Vazio = segue a cliente. */
+  metaAmarrar: { segredo: false },
 } as const;
 export type BaseUnidade = keyof typeof CAMPOS_POR_UNIDADE;
 export type Campo = keyof typeof CAMPOS | `${BaseUnidade}__${string}`;
@@ -167,7 +171,7 @@ export function infoCampo(chave: string): { segredo: boolean } | undefined {
   return u ? CAMPOS_POR_UNIDADE[u.base] : undefined;
 }
 
-type ParteMeta = 'PhoneNumberId' | 'WabaId' | 'Token' | 'AppSecret' | 'VerifyToken';
+type ParteMeta = 'PhoneNumberId' | 'WabaId' | 'Token' | 'AppSecret' | 'VerifyToken' | 'Nome' | 'Amarrar';
 /** Nome do campo da API oficial de uma unidade, ex.: campoMeta('Token', 'norte') = "metaTokenNorte". */
 export const campoMeta = (parte: ParteMeta, u: UnidadeWhatsApp) => campoDaUnidade(`meta${parte}`, u);
 export const campoCanal = (u: UnidadeWhatsApp) => campoDaUnidade('canal', u);
@@ -176,6 +180,10 @@ const ehUnidadeWhatsApp = (u: string): u is UnidadeWhatsApp => existeUnidade(u);
 /** Configuração da API oficial de uma unidade (só com Phone Number ID e token, o mínimo para enviar). */
 export interface ContaMeta {
   unidade: UnidadeWhatsApp;
+  /** unidade-cliente: "Amarrar este número a uma unidade" (Conexões › WhatsApp oficial). */
+  amarrado?: boolean;
+  /** unidade-cliente: nome livre do número (vazio = sem nome). */
+  nome?: string;
   phoneNumberId: string;
   wabaId?: string;
   token: string;
@@ -186,9 +194,13 @@ export interface ContaMeta {
 export const novoVerifyToken = () => `sintonia-${randomBytes(16).toString('hex')}`;
 
 // A unidade só precisa ter o formato certo: um canal salvo nunca some porque a unidade foi desativada.
-export const NumeroConectadoCfg = z.object({ canalId: z.string().min(1), unidade: z.string().regex(ID_NO_CAMPO), nome: z.string().max(60).optional() });
-/** Canal de WhatsApp registrado. `nome` é o apelido que a pessoa deu (ex.: "Atendimento"); `unidade` é só interna. */
-export type NumeroCfg = { canalId: string; unidade: UnidadeId; nome?: string };
+export const NumeroConectadoCfg = z.object({ canalId: z.string().min(1), unidade: z.string().regex(ID_NO_CAMPO), nome: z.string().max(60).optional(), amarrado: z.boolean().optional() });
+/**
+ * Canal de WhatsApp registrado. `nome` é o apelido que a pessoa deu (ex.: "Chip principal").
+ * unidade-cliente: `amarrado` = "Amarrar este número a uma unidade" (desligado por padrão: a conversa nasce sem unidade
+ * e segue a cliente). Ligado, a conversa nova nasce em `unidade`, como antes. Desligado, `unidade` é só interna.
+ */
+export type NumeroCfg = { canalId: string; unidade: UnidadeId; nome?: string; amarrado?: boolean };
 
 export interface ArmazemConexoes {
   lerTudo(): Promise<Record<string, string>>;
@@ -302,7 +314,9 @@ export class Conexoes {
     const phoneNumberId = this.get(campoMeta('PhoneNumberId', u));
     const token = this.get(campoMeta('Token', u));
     if (!phoneNumberId || !token) return undefined;
-    const conta: ContaMeta = { unidade: u, phoneNumberId, token };
+    const conta: ContaMeta = { unidade: u, phoneNumberId, token, amarrado: this.get(campoMeta('Amarrar', u)) === '1' };
+    const nome = this.get(campoMeta('Nome', u))?.trim();
+    if (nome) conta.nome = nome.slice(0, 60);
     const wabaId = this.get(campoMeta('WabaId', u));
     const appSecret = this.get(campoMeta('AppSecret', u));
     const verifyToken = this.get(campoMeta('VerifyToken', u));

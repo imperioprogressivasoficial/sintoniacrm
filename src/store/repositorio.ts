@@ -64,6 +64,8 @@ export type TipoEvento =
   | 'lead_parado'
   /** reorganizar-funil: a IA/regras puseram a conversa na etapa certa, em silêncio (dados: de, para, motivo 'reorganizacao_ia', por, pela, porque, confianca). Nenhum gatilho lê. */
   | 'etapa_reorganizada'
+  /** unidade-cliente: a conversa mudou de unidade (dados: de, para, motivo cliente_escolheu|agendamento|equipe|reclassificacao, porNome, porId). */
+  | 'unidade_mudou'
   | 'falha';
 
 export interface Evento {
@@ -120,6 +122,12 @@ export interface Repositorio {
     agora: Date;
   }): Promise<{ conversa: Conversa; nova: boolean }>;
   salvarConversa(c: Conversa): Promise<void>;
+  /**
+   * unidade-cliente: muda a unidade da conversa ('' = sem unidade). salvarConversa não mexe na unidade (ela é parte da
+   * chave "uma conversa por unidade + telefone"): 'conflito' = já existe outra conversa desta cliente nessa unidade
+   * (a equipe junta as duas em Conversa única antes de trocar).
+   */
+  mudarUnidadeConversa?(id: string, unidade: UnidadeId): Promise<'ok' | 'conflito' | 'nao_existe'>;
   /**
    * conversa-unica: todas as conversas da empresa com este telefone (o mesmo número com ou sem 55/9º dígito) ou
    * identificador de rede social, em qualquer unidade, inclusive arquivadas e juntadas. Da mais recente para a mais antiga.
@@ -350,6 +358,15 @@ export class RepositorioMemoria implements Repositorio {
     };
     this.conversas.set(c.id, c);
     return { conversa: { ...c }, nova: true };
+  }
+
+  async mudarUnidadeConversa(id: string, unidade: UnidadeId) {
+    const c = this.conversas.get(id);
+    if (!c) return 'nao_existe' as const;
+    if (c.unidade === unidade) return 'ok' as const;
+    for (const x of this.conversas.values()) if (x.id !== id && x.empresaId === c.empresaId && x.unidade === unidade && x.telefone === c.telefone) return 'conflito' as const;
+    c.unidade = unidade;
+    return 'ok' as const;
   }
 
   async salvarConversa(c: Conversa) {

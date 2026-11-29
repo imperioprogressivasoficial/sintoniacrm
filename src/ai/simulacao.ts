@@ -1,7 +1,7 @@
 import type { Conversa, Mensagem, UnidadeId } from '../domain.js';
 import type { PedidoAgente, RespostaAgente } from './agente.js';
 import type { AcaoAgente } from './ferramentas.js';
-import { primeiraUnidade } from '../unidades.js';
+import { nomeUnidade, primeiraUnidade } from '../unidades.js';
 
 /**
  * "Testar a IA": a IA responde a uma cliente fictícia usando a base atual.
@@ -31,6 +31,8 @@ export function descreverAcao(a: AcaoAgente): { tipo: string; descricao: string 
       return { tipo: a.tipo, descricao: `Mudaria a etapa para "${a.etapa}" (${a.motivo})` };
     case 'nome':
       return { tipo: a.tipo, descricao: `Guardaria o nome "${a.nome}"` };
+    case 'unidade': /* unidade-cliente */
+      return { tipo: a.tipo, descricao: `Passaria a conversa para a unidade ${nomeUnidade(a.unidade) || a.unidade}` };
     case 'passar_para_humano':
       return { tipo: a.tipo, descricao: `Chamaria alguém da equipe: ${a.motivo}` };
     case 'marcar_tag':
