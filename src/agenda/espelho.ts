@@ -4,6 +4,7 @@ import { unidadeDe, unidadesComAgenda } from '../unidades.js';
 import { dataISO, DIA, MIN } from '../util/tempo.js';
 import { horaDoSistema } from './agenda-externa.js';
 import { agendaDaUnidade } from './agendar.js';
+import { emSegundoPlano, ErroLimiteAgenda } from './fila-http.js';
 import type { AgendamentoDaAgenda, FonteAgenda, ServicoAgenda } from './sistema.js';
 
 /**
@@ -161,8 +162,20 @@ export interface OpcoesEspelho {
   ttlLongeMs?: number;
   /** Máximo de leituras por rodada (padrão 4). */
   porRodada?: number;
+  /** Até que idade a IA usa os horários livres do espelho (padrão: o maior entre 10 min e ttlPerto + 5 min). */
+  maxIdadeVagosMs?: number;
+  /** Até que idade a aba Agenda usa a lista de marcados (padrão: o maior entre 4 min e ttlPerto + 2 min). */
+  maxIdadeMarcadosMs?: number;
   log?: (msg: string, detalhe?: string) => void;
 }
+
+/**
+ * trinks-limite: o sistema da unidade com disjuntor/cota (fila-http.ts)? Sem isso (testes, outros adaptadores),
+ * sempre liberado.
+ */
+type ComLimite = Partial<{ limitado(): boolean; fundoLiberado(): boolean }>;
+const limitado = (s: object) => Boolean((s as ComLimite).limitado?.());
+const fundoLiberado = (s: object) => (s as ComLimite).fundoLiberado?.() ?? true;
 
 type Tarefa = { tipo: 'dia'; unidade: UnidadeId; data: string; servicoId: number; idade: number } | { tipo: 'marcados'; unidade: UnidadeId; idade: number };
 
@@ -178,6 +191,9 @@ export class EspelhoAgenda {
   private timer: ReturnType<typeof setInterval> | undefined;
   /** Leituras feitas no sistema (testes e painel). */
   leituras = 0;
+  /** trinks-limite: rodadas que não leram nada porque o sistema estava no limite ou a cota do segundo plano acabou. */
+  pausas = 0;
+  private avisouPausa = false;
 
   constructor(private readonly o: OpcoesEspelho) {
     this.agora = o.agora ?? (() => new Date());
@@ -221,7 +237,7 @@ export class EspelhoAgenda {
   }
 
   /** Horários livres do dia no serviço espelhado, se o espelho está em dia (até `maxIdadeMs`). null = consulte o sistema. */
-  vagosDe(unidade: UnidadeId, data: string, servicoId: number, maxIdadeMs = 10 * MIN): VagosProfissional[] | null {
+  vagosDe(unidade: UnidadeId, data: string, servicoId: number, maxIdadeMs = this.o.maxIdadeVagosMs ?? Math.max(10 * MIN, (this.o.ttlPertoMs ?? 3 * MIN) + 5 * MIN)): VagosProfissional[] | null {
     if (this.sujo(`d|${unidade}|${data}`)) return null;
     const d = this.dias.get(this.chaveDia(unidade, data, servicoId));
     if (!d || this.agora().getTime() - d.atualizadoEm.getTime() > maxIdadeMs) return null;
@@ -229,10 +245,16 @@ export class EspelhoAgenda {
   }
 
   /** Tudo que está marcado na unidade entre duas datas (inclusas), se o espelho cobre o período e está em dia. */
-  marcadosDe(unidade: UnidadeId, dataInicio: string, dataFim: string, maxIdadeMs = 4 * MIN): { agendamentos: AgendamentoDaAgenda[]; apelidos: Map<number, string> } | null {
+  marcadosDe(
+    unidade: UnidadeId,
+    dataInicio: string,
+    dataFim: string,
+    maxIdadeMs = this.o.maxIdadeMarcadosMs ?? Math.max(4 * MIN, (this.o.ttlPertoMs ?? 3 * MIN) + 2 * MIN),
+  ): { agendamentos: AgendamentoDaAgenda[]; apelidos: Map<number, string> } | null {
     if (this.sujo(`m|${unidade}`)) return null;
     const m = this.marc.get(unidade);
-    if (!m || this.agora().getTime() - m.atualizadoEm.getTime() > maxIdadeMs) return null;
+    // trinks-limite: com o sistema no limite, a lista guardada (mesmo velha) é melhor que nada: ler agora daria erro.
+    if (!m || (this.agora().getTime() - m.atualizadoEm.getTime() > maxIdadeMs && !this.unidadeLimitada(unidade))) return null;
     if (dataInicio < m.inicio || dataFim > m.fim) return null;
     const agendamentos = m.agendamentos.filter((a) => {
       const d = horaDoSistema(a.dataHoraInicio);
@@ -241,6 +263,14 @@ export class EspelhoAgenda {
       return dia >= dataInicio && dia <= dataFim;
     });
     return { agendamentos: structuredClone(agendamentos), apelidos: new Map(Object.entries(m.apelidos).map(([k, v]) => [Number(k), v])) };
+  }
+
+  private unidadeLimitada(unidade: UnidadeId): boolean {
+    try {
+      return limitado(agendaDaUnidade(this.o.fonte, unidade).sistema);
+    } catch {
+      return false;
+    }
   }
 
   private sujo(k: string): boolean {
@@ -259,7 +289,8 @@ export class EspelhoAgenda {
       try {
         do {
           this.outraRodada = false;
-          await this.umaRodada();
+          // trinks-limite: o espelho é segundo plano: as chamadas de gente passam na frente.
+          await emSegundoPlano(() => this.umaRodada());
         } while (this.outraRodada && this.sujos.size);
       } finally {
         this.rodando = null;
@@ -278,12 +309,18 @@ export class EspelhoAgenda {
     const ttlPerto = this.o.ttlPertoMs ?? 3 * MIN;
     const ttlLonge = this.o.ttlLongeMs ?? 20 * MIN;
     const tarefas: Tarefa[] = [];
+    let pausadas = 0;
     for (const u of this.unidades()) {
       let agenda;
       try {
         agenda = agendaDaUnidade(this.o.fonte, u);
       } catch {
         continue; // unidade sem sistema de agenda conectado
+      }
+      // trinks-limite: sistema no limite (ou a cota do segundo plano acabou por agora): nem monta tarefa.
+      if (!fundoLiberado(agenda.sistema)) {
+        pausadas++;
+        continue;
       }
       const m = this.marc.get(u);
       const idadeM = this.sujo(`m|${u}`) ? Number.POSITIVE_INFINITY : m && m.inicio === datas[0] ? agora - m.atualizadoEm.getTime() : Number.POSITIVE_INFINITY;
@@ -303,14 +340,26 @@ export class EspelhoAgenda {
     }
     // As mais velhas primeiro (as sujas e as que nunca foram lidas: idade infinita); entre iguais, os dias mais perto.
     tarefas.sort((a, b) => b.idade - a.idade);
+    const paradas = new Set<UnidadeId>();
     for (const t of tarefas.slice(0, this.o.porRodada ?? 4)) {
+      if (paradas.has(t.unidade)) continue;
       try {
         if (t.tipo === 'dia') await this.lerDia(t.unidade, t.data, t.servicoId);
         else await this.lerMarcados(t.unidade, datas[0]!, datas.at(-1)!);
       } catch (e) {
+        // trinks-limite: no limite, para a unidade nesta rodada (sem insistir nem encher o log; avisa uma vez só).
+        if (e instanceof ErroLimiteAgenda) {
+          paradas.add(t.unidade);
+          pausadas++;
+          if (!this.avisouPausa) this.o.log?.('Espelho da agenda: em pausa (sistema no limite)', e.message);
+          this.avisouPausa = true;
+          continue;
+        }
         this.o.log?.(`Espelho da agenda: falha ao ler ${t.tipo === 'dia' ? `${t.unidade} ${t.data}` : `marcados de ${t.unidade}`}`, String(e));
       }
     }
+    if (pausadas) this.pausas++;
+    else if (tarefas.length) this.avisouPausa = false;
     // Dias que passaram saem da memória e do banco.
     for (const [k, d] of this.dias) if (d.data < datas[0]!) this.dias.delete(k);
     await this.o.armazem.limparAntes(this.o.empresaId, datas[0]!).catch(() => undefined);

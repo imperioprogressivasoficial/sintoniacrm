@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { z } from 'zod';
+import { emSegundoPlano, ErroLimiteAgenda } from '../agenda/fila-http.js';
 import type { AgendamentoDaAgenda } from '../agenda/sistema.js';
 import type { FiltroClientesTrinks, PaginaTrinks, TrinksClienteDetalhado } from '../agenda/trinks.js';
 import { normalizarTelefoneBR } from '../leads/telefone-br.js';
@@ -19,6 +20,9 @@ import { limparNome, nomeEhReal } from './nome.js';
  * - NÃO cria conversa, NÃO manda mensagem, NÃO dispara automação, transmissão nem CAPI: só grava a ficha.
  * - Roda em segundo plano, uma página por vez, com pausa (a chave do Trinks é a mesma da IA e do n8n). O andamento
  *   fica no banco depois de cada página: se o app cair, continua de onde parou.
+ * - trinks-limite: as chamadas vão com prioridade de segundo plano (as da IA e da equipe passam na frente) e só usam
+ *   a parte da cota do mês que é do segundo plano. Trinks no limite (ou essa parte acabou por agora): a importação
+ *   espera, sem gastar chamada, e continua sozinha (verificar, a cada 15 min).
  * - Logs e resumo só com contagens, sem dados pessoais.
  *
  * Para o perfil da cliente (tipo-cliente): `resumoContatos()` ou a view sintonia.trinks_clientes_resumo
@@ -383,7 +387,7 @@ export class ImportadorTrinks {
   }
 
   private comecar(progresso: Progresso, resumo: ResumoImportacao): void {
-    this.rodando = this.executar(progresso, resumo).finally(() => {
+    this.rodando = emSegundoPlano(() => this.executar(progresso, resumo)).finally(() => {
       this.rodando = null;
     });
   }
@@ -396,6 +400,7 @@ export class ImportadorTrinks {
       while (p.atual < p.passos.length) {
         const passo = p.passos[p.atual]!;
         const pagina = await this.lerPagina(passo, p.pagina);
+        if (r.aviso?.startsWith('Esperando o Trinks')) r.aviso = null;
         if (passo.tipo === 'clientes') await this.gravarClientes(passo.unidade, pagina.itens as TrinksClienteDetalhado[], r);
         else await this.gravarAgenda(passo.unidade, pagina.itens as AgendamentoDaAgenda[], r);
         p.totalPaginas = Math.max(1, pagina.totalPaginas || 1);
@@ -421,6 +426,13 @@ export class ImportadorTrinks {
         `lidos=${r.lidos} novos=${r.novos} atualizados=${r.atualizados} iguais=${r.iguais} semTelefone=${r.semTelefone} juntados=${r.juntados} visitas=${r.visitas} erros=${r.erros}`,
       );
     } catch (x) {
+      if (x instanceof ErroLimiteAgenda) {
+        // trinks-limite: não é erro da importação: espera o Trinks liberar e continua sozinha (fica "rodando").
+        r.aviso = `Esperando o Trinks liberar consultas. ${x.message} A importação continua sozinha de onde parou.`;
+        await a.gravar(e, { situacao: 'rodando', progresso: p, resumo: r }).catch(() => undefined);
+        this.log('Importação do Trinks: esperando a cota', `motivo=${x.motivo} passo=${p.atual + 1}/${p.passos.length} pagina=${p.pagina}`);
+        return;
+      }
       const status = (x as { status?: number }).status;
       r.aviso =
         status === 401 || status === 403
@@ -439,7 +451,8 @@ export class ImportadorTrinks {
           : await this.o.trinks.listarAgendamentosPagina(passo.estabelecimento, passo.de, passo.ate, pagina);
       } catch (x) {
         const status = (x as { status?: number }).status;
-        if (t >= TENTATIVAS_PAGINA || status === 401 || status === 403) throw x;
+        // trinks-limite: no limite, tentar de novo só gasta cota.
+        if (x instanceof ErroLimiteAgenda || t >= TENTATIVAS_PAGINA || status === 401 || status === 403) throw x;
         await this.dormir(5000 * t);
       }
     }

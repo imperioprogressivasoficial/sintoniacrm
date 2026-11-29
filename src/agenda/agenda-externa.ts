@@ -3,6 +3,7 @@ import type { Conversa, UnidadeId } from '../domain.js';
 import { normalizarCelular } from '../util/telefone.js';
 import { bahia, MIN } from '../util/tempo.js';
 import type { ItemAgenda } from './agenda-dia.js';
+import { ErroLimiteAgenda } from './fila-http.js'; // trinks-limite
 import { ErroIntegracaoPendente, NOMES_SISTEMA, type AgendamentoDaAgenda, type RoteadorAgenda, type TipoSistemaAgenda } from './sistema.js';
 
 /**
@@ -156,6 +157,8 @@ export class AgendaExterna {
           if (e instanceof ErroIntegracaoPendente) {
             return { erro: `A agenda da ${nome} ainda não mostra aqui o que é marcado direto lá.` };
           }
+          // trinks-limite: no limite, a mensagem diz até quando (sem encher o log a cada minuto).
+          if (e instanceof ErroLimiteAgenda) return { erro: `${e.message} Mostrando só o que foi marcado pela Sintonia.` };
           this.o.log?.(`Agenda: o ${nome} não respondeu (${unidade})`, String(e));
           return { erro: `O ${nome} não respondeu agora. Mostrando só o que foi marcado pela Sintonia.` };
         } finally {

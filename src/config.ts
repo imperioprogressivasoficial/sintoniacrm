@@ -19,6 +19,24 @@ const Env = z.object({
   META_APP_SECRET: z.string().optional(),
   TRINKS_API_KEY: z.string().optional(),
   TRINKS_INTERVALO_MS: z.coerce.number().default(1200),
+  /* trinks-limite: cota e disjuntor do Trinks (a chave padrão aguenta 60 chamadas por minuto e 5.000 por mês). */
+  /** Chamadas por mês que a chave do Trinks aguenta (0 = não conta). Comprou mais com o Trinks? Aumente aqui. */
+  TRINKS_COTA_MES: z.coerce.number().int().min(0).default(5000),
+  /** Parte da cota do mês (%) que o segundo plano (espelho da agenda, importação de clientes) pode usar. */
+  TRINKS_COTA_FUNDO_PCT: z.coerce.number().min(0).max(100).default(40),
+  /** Descanso (minutos) depois de cada 429 seguido, separado por vírgula; o último se repete. */
+  TRINKS_DESCANSOS_MIN: z.string().default('1,2,5,10,15,30'),
+  /** Novas tentativas de uma chamada de gente quando o Trinks diz "muitas por minuto". */
+  TRINKS_TENTATIVAS_429: z.coerce.number().int().min(0).max(5).default(3),
+  /** Pausa entre páginas da importação de clientes do Trinks (ms). */
+  TRINKS_IMPORTACAO_PAUSA_MS: z.coerce.number().int().min(0).default(5000),
+  /** Espelho da agenda: de quanto em quanto tempo roda (min), idade máxima dos 3 primeiros dias e dos outros (min), leituras por rodada. */
+  ESPELHO_INTERVALO_MIN: z.coerce.number().min(1).default(5),
+  ESPELHO_TTL_PERTO_MIN: z.coerce.number().min(1).default(15),
+  ESPELHO_TTL_LONGE_MIN: z.coerce.number().min(1).default(120),
+  ESPELHO_POR_RODADA: z.coerce.number().int().min(1).max(20).default(3),
+  /** Aba Agenda sem espelho em dia: de quanto em quanto tempo (min) lê o sistema da unidade de novo. */
+  AGENDA_EXTERNA_TTL_MIN: z.coerce.number().min(0.5).default(3),
   RELATORIO_DESTINOS: z.string().default(''),
   /** JSON: [{"canalId":"imperio-norte","unidade":"norte","canal":"evolution"}] (unidade = id em Empresa › Unidades) */
   SINTONIA_NUMEROS: z.string().default('[]'),
