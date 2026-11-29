@@ -27,6 +27,8 @@ const MensagemEvolution = z.object({
     id: z.string(),
   }),
   pushName: z.string().nullish(),
+  // Aparelho de onde saiu a mensagem (android, ios, web, desktop, unknown).
+  source: z.string().nullish(),
   // O conteúdo vem no formato do WhatsApp (Baileys); os tipos de mídia são lidos à mão em `lerConteudo`.
   message: z.record(z.string(), z.unknown()).nullish(),
   // No histórico (messages.set) o horário pode vir como número grande do WhatsApp: { low, high, unsigned }.
@@ -211,6 +213,7 @@ export function lerWebhookEvolution(corpo: unknown): MensagemRecebida[] {
       em: ts ? new Date(ts * 1000) : new Date(),
       ...(conteudo.anexo ? { anexo: conteudo.anexo } : {}),
       ...(referencia ? { referencia } : {}),
+      ...(m.key.fromMe && m.source ? { dispositivo: m.source } : {}),
     });
   }
   // Diagnóstico do histórico: passou no formato mas nada virou mensagem (só contagens e tipos, sem conteúdo).

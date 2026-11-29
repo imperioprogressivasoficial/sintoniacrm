@@ -25,6 +25,8 @@ export interface MensagemRecebida {
    * Nesses canais `telefone` é o identificador da rede com prefixo (fb:<PSID>, ig:<IGSID>, tt:<open_id>).
    */
   rede?: 'facebook' | 'instagram' | 'tiktok';
+  /** Aparelho de onde a loja mandou (só deMim, Evolution: android, ios, web, desktop). */
+  dispositivo?: string;
 }
 
 export interface AnexoRecebido {

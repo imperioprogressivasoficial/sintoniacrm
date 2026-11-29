@@ -326,15 +326,9 @@ export class Sintonia {
    * "celular da loja", sempre o nome de uma pessoa: a dona da conversa; senão, quem da equipe respondeu por último
    * pela Sintonia nas últimas 12 h; senão "Equipe".
    */
-  private async quemPeloCelular(c: Conversa): Promise<string> {
-    if (c.responsavelNome?.trim()) return c.responsavelNome.trim();
-    try {
-      const desde = this.agora().getTime() - 12 * 3600_000;
-      const ms = await this.d.repo.mensagens(c.id, 40);
-      const ultima = [...ms].reverse().find((m) => m.autor === 'equipe' && m.autorNome && !/^(celular da loja|equipe)$/i.test(m.autorNome) && m.em.getTime() >= desde);
-      if (ultima?.autorNome) return ultima.autorNome;
-    } catch { /* sem histórico: fica "Equipe" */ }
-    return 'Equipe';
+  private async quemPeloCelular(_c: Conversa, dispositivo?: string): Promise<string> {
+    // dono 29/11: o WhatsApp não diz quem digitou no celular: "Usuário desconhecido", com o aparelho quando a Evolution informa.
+    return nomePeloCelular(dispositivo);
   }
 
   // ---------- entrada pelo WhatsApp ----------
@@ -397,7 +391,7 @@ export class Sintonia {
         id: mensagemId,
         conversaId: conversa.id,
         autor: msg.deMim ? 'equipe' : 'cliente',
-        autorNome: msg.deMim ? nomeDoEco || (await this.quemPeloCelular(conversa)) : undefined,
+        autorNome: msg.deMim ? nomeDoEco || (await this.quemPeloCelular(conversa, msg.dispositivo)) : undefined,
         texto: this.d.rastreio ? this.d.rastreio.textoParaGuardar(msg) : msg.texto,
         em: msg.em,
         idExterno: msg.idExterno,
@@ -412,7 +406,7 @@ export class Sintonia {
         if (!gravou) return false;
         // disputa: com a IA travada, responder pelo celular conta como "interrompeu a IA".
         if (this.d.disputa && (await this.d.disputa.travada(conversa, agora).catch(() => false))) {
-          const nome = nomeDoEco || (await this.quemPeloCelular(conversa));
+          const nome = nomeDoEco || (await this.quemPeloCelular(conversa, msg.dispositivo));
           await this.gancho('disputa', () => this.d.disputa?.interrompeuPeloCelular(conversa, nome));
         }
         // A atendente respondeu pelo celular: a IA sai da frente e os follow-ups recomeçam a contar.
@@ -548,7 +542,7 @@ export class Sintonia {
         const anexo = anexoDoHistorico(msg, numero.canal);
         const gravou = await this.d.repo.adicionarMensagem({
           id: mensagemId,
-          conversaId: conversa.id, autor: msg.deMim ? 'equipe' : 'cliente', autorNome: msg.deMim ? await this.quemPeloCelular(conversa) : undefined,
+          conversaId: conversa.id, autor: msg.deMim ? 'equipe' : 'cliente', autorNome: msg.deMim ? await this.quemPeloCelular(conversa, msg.dispositivo) : undefined,
           texto: msg.texto, em: msg.em, idExterno: msg.idExterno, canalId: numero.canalId,
           ...(criada.ponte ? { origemConversa: criada.ponte } : {}),
           ...(anexo ? { anexo, proximaMidia } : {}),
@@ -2194,6 +2188,13 @@ export function desdeOReset<T extends { autor: string; texto: string }>(l: T[]):
   for (let i = l.length - 1; i >= 0; i--) if (l[i]!.autor === 'sistema' && l[i]!.texto === MARCA_RESET) return l.slice(i + 1);
   return l;
 }
+
+/** dono 29/11: quem mandou pelo WhatsApp fora da Sintonia: "Usuário desconhecido (iPhone)". */
+const APARELHO: Record<string, string> = { android: 'Android', ios: 'iPhone', web: 'WhatsApp Web', desktop: 'computador' };
+export const nomePeloCelular = (dispositivo?: string): string => {
+  const a = APARELHO[String(dispositivo || '').toLowerCase()];
+  return a ? `Usuário desconhecido (${a})` : 'Usuário desconhecido';
+};
 
 export const pausaDigitando = pausaDigitandoDo(JEITO_PADRAO);
 /** dono 28/11: o tempo de gravar o áudio (~1 s + 60 ms por letra falada), entre 3 s e 15 s. */

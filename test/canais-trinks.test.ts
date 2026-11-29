@@ -32,6 +32,13 @@ describe('webhook da Evolution', () => {
     expect(m!.nome).toBeUndefined();
   });
 
+  it('guarda o aparelho de onde a loja mandou (source da Evolution)', () => {
+    const [m] = lerWebhookEvolution({ ...base, data: { ...base.data, source: 'ios', key: { ...base.data.key, fromMe: true } } });
+    expect(m!.dispositivo).toBe('ios');
+    const [c] = lerWebhookEvolution({ ...base, data: { ...base.data, source: 'android' } });
+    expect(c!.dispositivo).toBeUndefined();
+  });
+
   it('ignora grupos, status e eventos que não são mensagem', () => {
     expect(lerWebhookEvolution({ ...base, data: { ...base.data, key: { ...base.data.key, remoteJid: '1203@g.us' } } })).toHaveLength(0);
     expect(lerWebhookEvolution({ ...base, event: 'connection.update' })).toHaveLength(0);

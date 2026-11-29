@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { PedidoAgente, RespostaAgente } from '../src/ai/agente.js';
-import { Sintonia } from '../src/app/sintonia.js';
+import { Sintonia, nomePeloCelular } from '../src/app/sintonia.js';
 import type { CanalWhatsApp, MensagemRecebida } from '../src/channels/tipos.js';
 import { bahia } from '../src/util/tempo.js';
 import { fabricas } from './repos.js';
 
-/* Dono 21/11: mensagem mandada pelo WhatsApp do celular nunca aparece como "celular da loja": vai o nome da dona,
-   ou de quem respondeu por último pela Sintonia (12 h), ou "Equipe". */
+/* Dono 29/11: mensagem mandada direto pelo WhatsApp (fora da Sintonia) aparece como "Usuário desconhecido",
+   com o aparelho quando a Evolution informa (iPhone, Android, WhatsApp Web, computador). */
 class CanalFalso implements CanalWhatsApp {
   readonly tipo = 'evolution' as const;
   n = 0;
@@ -29,24 +29,26 @@ describe.each(fabricas)('quem mandou pelo celular ($nome)', (f) => {
   }
   const daEquipe = async (repo: Awaited<ReturnType<(typeof f)['criar']>>, id: string) => (await repo.mensagens(id, 50)).filter((m) => m.autor === 'equipe').map((m) => m.autorNome);
 
-  it('sem dona e sem ninguém antes: "Equipe"', async () => {
+  it('sem aparelho: "Usuário desconhecido"', async () => {
     const { s, repo, id } = await montar();
     await s.receber(msg(true, 'mandei pelo celular', new Date(tarde.getTime() + 60_000)));
-    expect(await daEquipe(repo, id)).toEqual(['Equipe']);
+    expect(await daEquipe(repo, id)).toEqual(['Usuário desconhecido']);
   });
-  it('com dona: o nome da dona', async () => {
+  it('mesmo com dona, não põe o nome dela: "Usuário desconhecido (iPhone)"', async () => {
     const { s, repo, id } = await montar();
     await s.definirResponsavel(id, { id: '00000000-0000-4000-8000-0000000000c1', nome: 'Carla' }, { id: '00000000-0000-4000-8000-0000000000a1', nome: 'Bruno' }, 'transferiu');
-    await s.receber(msg(true, 'mandei pelo celular', new Date(tarde.getTime() + 60_000)));
-    expect((await daEquipe(repo, id)).at(-1)).toBe('Carla');
+    await s.receber({ ...msg(true, 'mandei pelo celular', new Date(tarde.getTime() + 60_000)), dispositivo: 'ios' });
+    expect((await daEquipe(repo, id)).at(-1)).toBe('Usuário desconhecido (iPhone)');
   });
-  it('sem dona: quem respondeu por último pela Sintonia', async () => {
+  it('mandou pela Sintonia: continua o nome de quem mandou', async () => {
     const { s, repo, id } = await montar();
     await s.equipeEnviou(id, 'oi, aqui é a Jéssica', 'Jéssica');
-    await s.definirResponsavel(id, null, { id: '00000000-0000-4000-8000-0000000000a1', nome: 'Bruno' }, 'liberou').catch(() => {});
-    await s.receber(msg(true, 'continuei pelo celular', new Date(tarde.getTime() + 120_000)));
-    const nomes = await daEquipe(repo, id);
-    expect(nomes.at(-1)).toMatch(/Jéssica|Equipe/);
-    expect(nomes).not.toContain('celular da loja');
+    expect((await daEquipe(repo, id)).at(-1)).toBe('Jéssica');
+  });
+  it('nomes dos aparelhos', () => {
+    expect(nomePeloCelular('android')).toBe('Usuário desconhecido (Android)');
+    expect(nomePeloCelular('web')).toBe('Usuário desconhecido (WhatsApp Web)');
+    expect(nomePeloCelular('desktop')).toBe('Usuário desconhecido (computador)');
+    expect(nomePeloCelular('unknown')).toBe('Usuário desconhecido');
   });
 });
