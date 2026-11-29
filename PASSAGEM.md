@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 29/11 (5d48bd4 no ar): mensagem mandada direto pelo WhatsApp = "Usuário desconhecido (iPhone/Android/WhatsApp Web/computador)" (campo source da Evolution → dispositivo). Mostrei 5 modelos do Radar e 5 do Agendar; aguardando o número do dono. No print do dono o Agendar do Norte dizia "Nenhum serviço disponível nesta unidade": investigar.
+
 - 29/11: no ar 41ba157 — public/telas/pergunta.js (window.SintoniaPergunta) substitui confirm/alert/prompt (não usar os nativos); dialogs fecham no toque fora; separarMensagens em src/ai/guarda.ts para todo texto da IA.
 
 - 29/11: no ar 171a3e0 — unidade segue a cliente (chip só nome; ''=Sem unidade; definir_unidade; reclassificação única em rotinas_unicas; Feira de Santana 'feira' sem agenda). Lente de vidro na barra (barra-lente.js). Nomes sem emoji (794).
