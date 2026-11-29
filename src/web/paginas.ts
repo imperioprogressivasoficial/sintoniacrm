@@ -166,6 +166,7 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   '/telas/resgatar.js': { arquivo: 'telas/resgatar.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/barra-some.js': { arquivo: 'telas/barra-some.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/abas-deslizar.js': { arquivo: 'telas/abas-deslizar.js', tipo: 'text/javascript; charset=utf-8' },
+  '/telas/barra-lente.js': { arquivo: 'telas/barra-lente.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/rastreio.js': { arquivo: 'telas/rastreio.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/etapa-na-conversa.js': { arquivo: 'telas/etapa-na-conversa.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/tipo-cliente.js': { arquivo: 'telas/tipo-cliente.js', tipo: 'text/javascript; charset=utf-8' } /* tipo-cliente */,
