@@ -31,6 +31,14 @@
 .links-legais a { color: var(--cinza); }
 #aviso-conta { max-width: 420px; }
 </style>
+<style>
+  .botao.entrando { display: inline-flex; align-items: center; justify-content: center; gap: 10px; opacity: 1 !important; }
+  .sl-carrega { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; background: conic-gradient(#0ffcbe 0 30%, rgba(255,255,255,.25) 0); animation: sl-gira .8s linear infinite; }
+  .sl-carrega i { width: 21px; height: 21px; border-radius: 50%; background: #fff; display: grid; place-items: center; animation: sl-gira .8s linear infinite reverse; }
+  .sl-carrega img { width: 14px; height: 14px; }
+  @keyframes sl-gira { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .sl-carrega, .sl-carrega i { animation: none; } }
+</style>
 </head>
 <body>
 <div class="tela-login">
@@ -130,10 +138,15 @@
     if (!dados.email || !dados.senha) { aviso.className = 'aviso erro'; aviso.textContent = 'Preencha e-mail e senha.'; return; }
     const botao = form.querySelector('button[type=submit]');
     botao.disabled = true;
+    /* dono 29/11: carregando com o símbolo da Sintonia */
+    const textoBotao = botao.dataset.texto || (botao.dataset.texto = botao.textContent);
+    botao.classList.add('entrando'); botao.innerHTML = '<span class="sl-carrega" aria-hidden="true"><i><img alt="" src="/simbolo.png"></i></span>Entrando…';
+    const voltarBotao = () => { botao.classList.remove('entrando'); botao.textContent = textoBotao; };
     try {
       const r = await fetch('/api/auth/entrar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(dados) });
       const j = await r.json().catch(() => ({}));
       if (r.ok) { abrirApp(); return; }
+      voltarBotao();
       aviso.className = 'aviso erro';
       aviso.textContent = j.erro || 'Não foi possível entrar agora.';
       /* perdas-saude: bloqueio por tentativas: o botão espera até a hora dita pelo servidor (sem contagem rodando) */
@@ -146,7 +159,7 @@
         form.espera = setTimeout(() => { form.espera = null; botao.disabled = false; aviso.className = 'aviso ok'; aviso.textContent = 'Pode tentar de novo.'; }, Math.min(j.esperaSeg, 86400) * 1000);
         return;
       }
-    } catch { aviso.className = 'aviso erro'; aviso.textContent = 'Sem conexão. Tente de novo.'; }
+    } catch { voltarBotao(); aviso.className = 'aviso erro'; aviso.textContent = 'Sem conexão. Tente de novo.'; }
     finally { if (!form.espera) botao.disabled = false; }
   });
 })();
