@@ -35,7 +35,7 @@ import {
 export interface SintoniaParaFollowup {
   comConversa<T>(conversaId: string, fn: (c: Conversa) => Promise<T>): Promise<T | undefined>;
   /** api-oficial: `op.finalidade` e `op.valores` = o modelo aprovado que sai fora da janela de 24 h no número oficial. */
-  enviarAutomatico(c: Conversa, texto: string, autorNome: string, op?: { finalidade?: string; valores?: Record<string, string | null | undefined> }): Promise<string>;
+  enviarAutomatico(c: Conversa, texto: string, autorNome: string, op?: { finalidade?: string; valores?: Record<string, string | null | undefined>; daIa?: boolean }): Promise<string>;
   /** api-oficial: número oficial com a janela de 24 h fechada (só modelo aprovado passa). */
   precisaModelo?(c: Conversa): boolean;
   /** followup-minutos: "digitando…" para a cliente antes da mensagem (Sintonia.mostrarPresenca). Sem isso, não mostra. */
@@ -513,6 +513,7 @@ export class Followup {
       if (curto && (!ultLoja || !mesmoDia(new Date(ultLoja), agoraC))) return { estado: 'pular', detalhe: 'a conversa esfriou (toque de minutos só no mesmo dia)' };
       const v = this.variaveis(c, { servico: typeof e.dados.servico === 'string' ? e.dados.servico : null });
       let texto = preencher(passo.texto, v);
+      let daIa = false; // pergunta-bonita: texto da IA parte no "---"
       // api-oficial: fora da janela no número oficial vai o modelo ligado a este passo (a IA não escreve: não passaria).
       const comModelo = Boolean(this.o.sintonia().precisaModelo?.(c));
       if (!comModelo && passo.ia && passo.objetivo && this.o.agente && this.o.iaDisponivel?.()) {
@@ -524,14 +525,17 @@ export class Followup {
             modo: 'responder',
             objetivo: `Mensagem de follow-up (${NOME_SITUACAO[situacao]}), passo ${e.passo + 1} de ${e.total}. Objetivo: ${passo.objetivo} Escreva uma mensagem curta e natural para enviar agora à cliente.`,
           });
-          if (ia.texto.trim()) texto = ia.texto.trim();
+          if (ia.texto.trim()) {
+            texto = ia.texto.trim();
+            daIa = true;
+          }
         } catch (x) {
           this.log('IA não escreveu o follow-up; vai o texto da cadência', String(x));
         }
       }
       if (!texto.trim()) return { estado: 'pulado', detalhe: 'mensagem vazia' };
       if (!comModelo) await this.digitar(c.id, texto);
-      await this.o.sintonia().enviarAutomatico(c, texto, AUTOR_FOLLOWUP, { finalidade: `cadencia:${situacao}:${e.passo}`, valores: v });
+      await this.o.sintonia().enviarAutomatico(c, texto, AUTOR_FOLLOWUP, { finalidade: `cadencia:${situacao}:${e.passo}`, valores: v, daIa });
       await this.o.repo.salvarConversa(c);
       await this.o.armazem.concluir(e.id, 'enviado', null, this.agora());
       if (passo.email && passo.emailModeloId && this.o.email) {

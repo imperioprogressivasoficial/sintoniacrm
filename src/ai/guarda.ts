@@ -113,6 +113,35 @@ export function partirParaWhatsApp(bruto: string, limite = LIMITE_MENSAGEM, maxP
   return partirUm(bruto, limite, maxPartes);
 }
 
+/* pergunta-bonita: o separador "---" da IA vale em TODO texto que ela escreve (follow-up, automações, radar…). */
+const LINHA_SEPARADOR = /\n[ \t]*-{3,}[ \t]*(?:\n|$)|^[ \t]*-{3,}[ \t]*\n/;
+
+/** O texto tem uma linha só com "---" (a IA quis mandar mais de uma mensagem)? */
+export function temSeparador(texto: string): boolean {
+  return LINHA_SEPARADOR.test(texto.replace(/\r/g, ''));
+}
+
+/**
+ * Parte só no separador "---" (sem cortar nem mexer no resto do texto). As partes que passarem de `maxPartes`
+ * vão juntas na última (nada se perde). Sem separador: o texto inteiro, como veio.
+ */
+export function separarMensagens(texto: string, maxPartes = MAX_PARTES): string[] {
+  const partes = texto
+    .replace(/\r/g, '')
+    .split(LINHA_SEPARADOR)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (partes.length <= 1) return partes.length ? partes : texto.trim() ? [texto.trim()] : [];
+  const max = Math.max(1, maxPartes);
+  if (partes.length <= max) return partes;
+  return [...partes.slice(0, max - 1), partes.slice(max - 1).join('\n\n')];
+}
+
+/** Onde só cabe uma mensagem (sugestão para a equipe, resposta de comentário): o "---" vira linha em branco. */
+export function semSeparador(texto: string): string {
+  return temSeparador(texto) ? separarMensagens(texto, Number.MAX_SAFE_INTEGER).join('\n\n') : texto;
+}
+
 function partirUm(bruto: string, limite: number, maxPartes: number): string[] {
   const texto = limparMarkdown(bruto);
   if (!texto) return [];

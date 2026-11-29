@@ -542,7 +542,7 @@ export interface SintoniaParaAutomacoes {
   comConversa<T>(conversaId: string, fn: (c: Conversa) => Promise<T>): Promise<T | undefined>;
   reavaliar(conversaId: string): Promise<void>;
   /** api-oficial: `op.finalidade` = modelo aprovado ligado a esta mensagem (sai fora da janela de 24 h no número oficial). */
-  enviarAutomatico(c: Conversa, texto: string, autorNome: string, op?: { finalidade?: string; valores?: Record<string, string | null | undefined> }): Promise<string>;
+  enviarAutomatico(c: Conversa, texto: string, autorNome: string, op?: { finalidade?: string; valores?: Record<string, string | null | undefined>; daIa?: boolean }): Promise<string>;
   canalDa(c: Conversa): CanalWhatsApp['tipo'];
   /** api-oficial: número oficial com a janela de 24 h fechada. Sem isto, vale a conta antiga (24 h da última mensagem). */
   precisaModelo?(c: Conversa): boolean;
@@ -1236,7 +1236,9 @@ export class Automacoes {
             this.log('IA não escreveu a mensagem da automação; vai o texto de reserva', String(x));
           }
         }
-        await sintonia.enviarAutomatico(c, texto, `Automação: ${a.nome}`);
+        // pergunta-bonita: "---" da IA vira mensagens separadas
+        if (daIa) await sintonia.enviarAutomatico(c, texto, `Automação: ${a.nome}`, { daIa: true });
+        else await sintonia.enviarAutomatico(c, texto, `Automação: ${a.nome}`);
         await this.o.armazem.registrarEnvio(c.id, agora);
         await evento('enviou', { texto, ia: daIa });
         this.anotar(e, p.tipo, true, `${daIa ? 'Enviou (escrita pela IA)' : 'Enviou'}: "${texto}"`);

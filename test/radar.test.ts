@@ -37,9 +37,10 @@ class CanalFalso implements CanalWhatsApp {
 /** IA falsa: responde "Resposta normal"; com objetivo do radar, "Resposta do radar". */
 class AgenteFalso {
   pedidos: PedidoAgente[] = [];
+  textoRadar = 'Resposta do radar';
   async executar(p: PedidoAgente): Promise<RespostaAgente> {
     this.pedidos.push(p);
-    return { texto: p.objetivo?.includes('radar') ? 'Resposta do radar' : 'Resposta normal', acoes: [], recusou: false };
+    return { texto: p.objetivo?.includes('radar') ? this.textoRadar : 'Resposta normal', acoes: [], recusou: false };
   }
 }
 
@@ -245,6 +246,19 @@ for (const a of ambientes) {
       const msgs = await m.repo.mensagens(c.id);
       expect(msgs.at(-1)).toMatchObject({ autor: 'ia', autorNome: 'Radar' });
       expect((await m.radar.daConversa(c.id)).historico[0]!.texto).toMatch(/A IA respondeu/);
+    });
+
+    it('pergunta-bonita: resposta do radar com "---" sai em mensagens separadas', async () => {
+      const m = await montar(a);
+      m.agente.textoRadar = 'Que ótimo!\n---\nPosso reservar o seu horário?';
+      await m.cliente('Oi');
+      const c = await m.conversa();
+      await m.sintonia.mudarModo(c.id, 'humano');
+      await m.como(m.gente.carla, 'PUT', `/api/radar/conversa/${c.id}`, { vigiar: 'se receber o salário', acao: 'ia' });
+      const antes = m.canal.enviados.length;
+      await m.cliente('salário na conta!');
+      await m.ir(new Date(m.relogio.t.getTime() + 30_000));
+      expect(m.canal.enviados.slice(antes)).toEqual(['Que ótimo!', 'Posso reservar o seu horário?']);
     });
 
     it('IA desligada: só avisa (comparação simples de palavras) e não envia nada', async () => {

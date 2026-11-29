@@ -22,7 +22,8 @@ async function preparar(amb: (typeof ambientes)[number], o: { extras?: Extras } 
       descadastrar: async (tel) => {
         sairam.add(tel);
       },
-      escreverComIa: async (_c, objetivo) => (ia.ligada ? `Escrita pela IA (${objetivo.slice(0, 12)})` : undefined),
+      // pergunta-bonita: a IA separa as mensagens com "---"
+      escreverComIa: async (_c, objetivo) => (ia.ligada ? `Escrita pela IA (${objetivo.slice(0, 12)})\n---\nQuer que eu veja um horário?` : undefined),
       ...o.extras,
     },
   });
@@ -145,6 +146,8 @@ describe.each(ambientes)('pós-venda ($nome)', (amb) => {
     await m.dias(30);
     expect(await m.etapaPv(c)).toBe('Retorno 90 dias');
     expect(m.para(c).filter((t) => t.startsWith('Escrita pela IA')).length).toBe(1);
+    expect(m.para(c).filter((t) => t === 'Quer que eu veja um horário?').length).toBe(1); // pergunta-bonita: 2ª mensagem separada
+    expect(m.para(c).some((t) => t.includes('---'))).toBe(false);
     m.ia.ligada = false;
     await m.dias(11);
     expect(m.conta(c, T.lembrete90.texto)).toBe(1); // não respondeu ao convite: lembrete

@@ -11,7 +11,7 @@ import { ArmazemEspelhoMemoria, ArmazemEspelhoPostgres, definirEspelho, EspelhoA
 import { Agente } from './ai/agente.js';
 /* ia-completa: a IA faz tudo (CRM, remarcar/cancelar, ouvir/ver), com travas de segurança e a tela de estado */
 import { ArmazemTarefasIaMemoria, ArmazemTarefasIaPostgres, montarCrmIa } from './ai/crm-ia.js';
-import { GuardaCusto } from './ai/guarda.js';
+import { GuardaCusto, semSeparador } from './ai/guarda.js';
 import { registrarEstadoIa } from './ai/estado-ia.js';
 import { PercepcaoIa } from './app/percepcao.js';
 import { VozKokoro } from './ai/voz.js';
@@ -966,7 +966,8 @@ const comentarios = new Comentarios({
         'Responda só com o texto da resposta, sem aspas.' + (conhecimento ? `\n\nConhecimento da empresa:\n${conhecimento}` : ''),
       messages: [{ role: 'user', content: `${p.legenda ? `Publicação: ${p.legenda}\n` : ''}Comentário de ${p.autor}: ${p.texto.slice(0, 1500)}` }],
     });
-    return resp.content.filter((x): x is Anthropic.Beta.Messages.BetaTextBlock => x.type === 'text').map((x) => x.text).join('\n').trim();
+    // pergunta-bonita: resposta de comentário é uma só: o "---" vira linha em branco.
+    return semSeparador(resp.content.filter((x): x is Anthropic.Beta.Messages.BetaTextBlock => x.type === 'text').map((x) => x.text).join('\n').trim());
   },
   conversas: {
     temCanal: (canalId) => numeros.some((n) => n.canalId === canalId),

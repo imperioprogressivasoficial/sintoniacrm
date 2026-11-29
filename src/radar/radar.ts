@@ -17,7 +17,7 @@ import { curto, EntradaRadar, type HistoricoRadar, type ItemRadar, type TipoHist
 
 export interface SintoniaParaRadar {
   comConversa<T>(conversaId: string, fn: (c: Conversa) => Promise<T>): Promise<T | undefined>;
-  enviarAutomatico(c: Conversa, texto: string, autorNome: string): Promise<string>;
+  enviarAutomatico(c: Conversa, texto: string, autorNome: string, op?: { daIa?: boolean }): Promise<string>;
 }
 
 export interface OpcoesRadar {
@@ -265,7 +265,7 @@ export class Radar {
       const ia = await agente.executar({ conversa: c, mensagens: await this.o.repo.mensagens(c.id), agora: this.agora(), modo: 'responder', objetivo: this.textoObjetivo(atual, ativo) });
       const texto = ia.texto.trim();
       if (!texto || ia.recusou) return { feito: false as const, estado: 'nao_saiu' as const, tipo: 'ia_nao_respondeu' as const, texto: 'A IA não quis responder esta: fica com a equipe.' };
-      await this.o.sintonia().enviarAutomatico(c, texto, AUTOR_RADAR);
+      await this.o.sintonia().enviarAutomatico(c, texto, AUTOR_RADAR, { daIa: true }); // pergunta-bonita: "---" vira mensagens separadas
       await this.o.repo.salvarConversa(c);
       return { feito: true as const, estado: 'feita' as const, tipo: 'ia_respondeu' as const, texto: `A IA respondeu: "${curto(texto, 140)}"` };
     }).catch(async (x) => {

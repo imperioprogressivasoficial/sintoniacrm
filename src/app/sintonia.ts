@@ -19,7 +19,7 @@ import { TravaMemoria, type Trava } from '../fila/trava.js';
 import { textoPassagem } from '../ai/agente.js';
 import type { AplicadorCrmIa, ServicosCrmIa } from '../ai/crm-ia.js';
 import { tabelaDoAgendamento, type TabelasAgendamento } from '../ai/ferramentas-crm.js';
-import { LIMITE_MENSAGEM, partirParaWhatsApp, type GuardaCusto } from '../ai/guarda.js';
+import { LIMITE_MENSAGEM, partirParaWhatsApp, semSeparador, separarMensagens, type GuardaCusto } from '../ai/guarda.js';
 import { JEITO_PADRAO, pausaDigitandoDo, pedeReset, sanitizadorDeEmojis, sanitizadorDoJeito, type JeitoAtender } from '../ai/jeito-atender.js';
 import { PREFIXO_NOTA_IA, type Percepcao } from '../ai/prompt.js';
 import { dataISO, horaHHmm } from '../util/tempo.js';
@@ -39,6 +39,8 @@ export const PREFIXO_TROCA_CANAL = 'A cliente passou a falar p';
 export interface OpcoesEnvioAutomatico {
   finalidade?: string;
   valores?: ValoresVariaveis;
+  /** pergunta-bonita: texto escrito pela IA: o separador "---" vira mensagens separadas (como na resposta normal). */
+  daIa?: boolean;
 }
 
 /** api-oficial: modelos para os envios automáticos e o registro dos envios pelos números oficiais (custo). */
@@ -1076,10 +1078,26 @@ export class Sintonia {
     const agora = new Date(Math.max(this.agora().getTime(), c.ultimaMensagemCliente?.getTime() ?? 0));
     // api-oficial: fora da janela de 24 h num número oficial, sai o modelo aprovado ligado a esta mensagem.
     if (this.precisaModelo(c)) return this.enviarModeloAutomatico(c, autorNome, op, agora);
-    const id = await this.enviar(c, texto, { autor: 'ia', autorNome, em: agora });
-    await this.d.repo.adicionarMensagem({ conversaId: c.id, autor: 'ia', autorNome, texto, em: agora, idExterno: id });
-    c.ultimaMensagemIa = agora;
-    c.atualizadaEm = agora;
+    // pergunta-bonita: a IA separa as mensagens com "---"; cada parte sai como uma mensagem (nunca o "---" literal).
+    const partes = op.daIa ? separarMensagens(texto, (await this.jeito()).mensagens.maxMensagens) : [texto];
+    let id = '';
+    for (const [n, parte] of (partes.length ? partes : [texto]).entries()) {
+      if (n > 0) {
+        // Entre uma parte e outra, "digitando…" pelo tempo de escrever (como a resposta normal da IA).
+        const pausa = this.d.pausaEntrePartes ? Math.max(0, Math.min(8000, this.d.pausaEntrePartes(parte))) : 0;
+        if (pausa > 0) {
+          const num = this.numeroDa(c);
+          void Promise.resolve(num.canal.enviarPresenca?.(num.canalId, this.destino(c), 'digitando', pausa)).catch(() => undefined);
+          await this.esperar(pausa);
+        }
+      }
+      // Cada parte 1 ms depois da anterior: a ordem na tela é a ordem em que saíram.
+      const em = new Date(agora.getTime() + n);
+      id = await this.enviar(c, parte, { autor: 'ia', autorNome, em });
+      await this.d.repo.adicionarMensagem({ conversaId: c.id, autor: 'ia', autorNome, texto: parte, em, idExterno: id });
+      c.ultimaMensagemIa = em;
+      c.atualizadaEm = em;
+    }
     return id;
   }
 
@@ -1466,7 +1484,7 @@ export class Sintonia {
         }
 
         if (decisao.acao === 'sugerir') {
-          await this.d.repo.guardarSugestao(depois.id, sanitizadorDoJeito(await this.jeito())(r.texto));
+          await this.d.repo.guardarSugestao(depois.id, sanitizadorDoJeito(await this.jeito())(semSeparador(r.texto))); // pergunta-bonita: a sugestão vira uma mensagem só
           await this.aplicarAcoes(depois, r.acoes, 'ia');
           await this.d.repo.salvarConversa(depois);
           await this.evento('sugestao_gerada', depois);

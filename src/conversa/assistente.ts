@@ -3,6 +3,7 @@ import type { Conversa, Mensagem } from '../domain.js';
 import { contextoDaConversa } from '../ai/prompt.js';
 import type { ClienteClaude } from '../ai/agente.js';
 import { apresentacao } from '../empresa/identidade.js';
+import { semSeparador } from '../ai/guarda.js'; // pergunta-bonita
 
 /**
  * Botão "IA" no topo da conversa: ajuda a atendente sem enviar nada para a cliente.
@@ -114,11 +115,13 @@ export async function ajudarComIa(
     fallbacks: 'default',
   });
   if (resp.stop_reason === 'refusal') throw new ErroAssistente('A IA não quis responder este pedido. Tente outra opção.', 422);
-  const bruto = resp.content
+  const brutoIa = resp.content
     .filter((b): b is Anthropic.Beta.Messages.BetaTextBlock => b.type === 'text')
     .map((b) => b.text)
     .join('\n')
     .trim();
+  // pergunta-bonita: o que a atendente envia é uma mensagem só: um "---" da IA vira linha em branco.
+  const bruto = semSeparador(brutoIa);
   if (!bruto) throw new ErroAssistente('A IA não devolveu nada agora. Tente de novo.', 502);
 
   const titulo = TITULO_ACAO[p.acao];

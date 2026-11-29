@@ -29,9 +29,10 @@ class CanalFalso implements CanalWhatsApp {
 
 class AgenteFalso {
   pedidos: PedidoAgente[] = [];
+  textoIa = 'Texto escrito pela IA';
   async executar(p: PedidoAgente): Promise<RespostaAgente> {
     this.pedidos.push(p);
-    return { texto: p.objetivo ? 'Texto escrito pela IA' : 'Oi! Posso ajudar?', acoes: [], recusou: false };
+    return { texto: p.objetivo ? this.textoIa : 'Oi! Posso ajudar?', acoes: [], recusou: false };
   }
 }
 
@@ -194,6 +195,22 @@ for (const a of ambientes) {
       expect(await m.ir(new Date(QUINTA.getTime() + 2 * DIA + 10 * MIN))).toBe(1);
       expect(m.canal.enviados.length).toBe(antes + 1);
       expect(m.canal.enviados.at(-1)!.texto).toContain('Conseguiu ver minha mensagem?');
+    });
+
+    it('pergunta-bonita: follow-up escrito pela IA com "---" sai em mensagens separadas (nunca o "---" literal)', async () => {
+      const m = await montar(a, (cfg) => {
+        const c = cfg.cadencias.find((x) => x.id === 'sem_resposta')!;
+        c.ligada = true;
+        c.passos = [{ esperaHoras: 1, texto: 'Oi, ainda por aí?', ia: true, objetivo: 'Pergunte se ficou alguma dúvida.', email: false, emailModeloId: null }];
+      });
+      m.agente.textoIa = 'Oi! Passando só para saber se ficou alguma dúvida.\n\n---\n\nSe preferir, já posso ver um horário. Qual dia fica melhor?';
+      await m.cliente('Oi');
+      const antes = m.canal.enviados.length;
+      expect(await m.ir(new Date(QUINTA.getTime() + HORA + MIN))).toBe(1);
+      const novos = m.canal.enviados.slice(antes).map((e) => e.texto);
+      expect(novos).toEqual(['Oi! Passando só para saber se ficou alguma dúvida.', 'Se preferir, já posso ver um horário. Qual dia fica melhor?']);
+      const gravadas = (await m.repo.mensagens((await m.conversa()).id)).map((x) => x.texto);
+      expect(gravadas.some((t) => t.includes('---'))).toBe(false);
     });
 
     it('para quando a cliente responde e respeita o horário da loja', async () => {
