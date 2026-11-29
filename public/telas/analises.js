@@ -513,11 +513,11 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       url ? el('button', { class: 'an-bt principal', type: 'button', html: IC.copiar + '<span>Copiar link</span>', onclick: () => navigator.clipboard?.writeText(url).then(() => toast('Link copiado'), () => toast('Copie o link acima')) }) : null,
       url ? el('a', { class: 'an-bt', href: url, target: '_blank', rel: 'noopener noreferrer', html: IC.abrir + '<span>Abrir em outra aba</span>' }) : null,
       el('button', { class: 'an-bt' + (url ? '' : ' principal'), type: 'button', text: url ? 'Gerar novo link' : 'Gerar link', onclick: async () => {
-        if (url && !confirm('O link atual para de funcionar na TV. Gerar um novo?')) return;
+        if (url && !(await window.SintoniaPergunta({ titulo: 'Gerar um link novo?', texto: 'O link atual para de funcionar na TV.', ok: 'Gerar link novo' }))) return; /* pergunta-bonita */
         try { await api('/api/comercial/tv', { method: 'POST' }); recarregar(url ? 'Link novo gerado. Abra ele na TV.' : 'Link gerado'); } catch (e) { toast(e.message); }
       } }),
       url ? el('button', { class: 'an-bt perigo', type: 'button', text: 'Revogar', onclick: async () => {
-        if (!confirm('A TV para de mostrar o painel. Revogar o link?')) return;
+        if (!(await window.SintoniaPergunta({ titulo: 'Revogar o link da TV?', texto: 'A TV para de mostrar o painel.', ok: 'Revogar', perigo: true }))) return; /* pergunta-bonita */
         try { await api('/api/comercial/tv', { method: 'DELETE' }); s.previa = false; recarregar('Link revogado'); } catch (e) { toast(e.message); }
       } }) : null);
     const info = painel('tv-link', 'Link do Painel da TV', 'abre sem login, em tela cheia, no navegador da TV da sala', 'an-g5 rl-g6', null,

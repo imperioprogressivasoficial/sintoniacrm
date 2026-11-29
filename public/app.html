@@ -2250,7 +2250,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
         el('i', { class: 'ponto-tag grande' }), el('span', {}, el('b', { text: t.nome }), el('small', { text: t.conversas === 1 ? '1 conversa' : `${t.conversas || 0} conversas` })),
         el('span', { class: 'apagar-tag', role: 'button', title: 'Apagar', text: 'Apagar', onclick: async (e) => {
           e.stopPropagation();
-          if (!confirm(`Apagar a tag "${t.nome}"? Ela sai de todas as conversas.`)) return;
+          if (!(await window.SintoniaPergunta({ titulo: `Apagar a tag “${t.nome}”?`, texto: 'Ela sai de todas as conversas.', ok: 'Apagar tag', perigo: true }))) return; /* pergunta-bonita */
           try { await api('/api/tags/' + t.id, { method: 'DELETE' }); await carregarTags(); desenharTagsGestao(); atualizar(); } catch (x) { toast(x.message); }
         } }));
       b.style.setProperty('--cor', t.cor); return b;
@@ -2534,7 +2534,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     $('cp-lista').replaceChildren(...(lista.length ? lista.map((d) => el('button', { type: 'button' },
       el('span', {}, el('b', { text: d.nome }), el('small', { text: TIPO_CAMPO[d.tipo] + (d.opcoes.length ? ': ' + d.opcoes.join(', ') : '') })),
       el('span', { class: 'apagar-tag', role: 'button', text: 'Apagar', onclick: async () => {
-        if (!confirm(`Apagar o campo "${d.nome}"? O que foi preenchido nele deixa de aparecer.`)) return;
+        if (!(await window.SintoniaPergunta({ titulo: `Apagar o campo “${d.nome}”?`, texto: 'O que foi preenchido nele deixa de aparecer.', ok: 'Apagar campo', perigo: true }))) return; /* pergunta-bonita */
         try { await api('/api/campos-contato/' + d.id, { method: 'DELETE' }); desenharCampos(); } catch (x) { toast(x.message); }
       } }))) : [el('p', { class: 'info', style: 'padding:14px 16px;margin:0', text: 'Nenhum campo ainda.' })]));
   }
@@ -3634,7 +3634,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
       ocupado(false); ler();
     };
     apagar.onclick = async () => {
-      if (!confirm('Apagar a demonstração? Saem só as conversas, atendentes, tags, funil, respostas e automações de exemplo. Os dados reais ficam.')) return;
+      if (!(await window.SintoniaPergunta({ titulo: 'Apagar a demonstração?', texto: 'Saem só as conversas, atendentes, tags, funil, respostas e automações de exemplo. Os dados reais ficam.', ok: 'Apagar demonstração', perigo: true }))) return; /* pergunta-bonita */
       erro.textContent = ''; ocupado(true, 'Apagando…');
       try { const r = await api('/api/demo', { method: 'DELETE' }); toast(`Demonstração apagada (${r.conversas} conversas).`); estado.aberta = null; await atualizar(); }
       catch (x) { erro.textContent = x.message; }
@@ -3884,6 +3884,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   })();
 })();
 </script>
+<script src="/telas/pergunta.js" defer></script><!-- pergunta-bonita: window.SintoniaPergunta (confirm/alert/prompt bonitos) e tocar fora fecha as folhas -->
 <script src="/painel-lateral.js" defer></script>
 <script src="/telas/icones.js" defer></script><!-- conversa-ux: conjunto de ícones -->
 <script src="/telas/conversa-extras.js" defer></script>

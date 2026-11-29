@@ -899,7 +899,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const resp = i.responsavelId && eu.id === i.responsavelId ? 'Seu link' : null;
     const local = /^https?:\/\//i.test(i.local || '') ? el('a', { href: i.local, target: '_blank', rel: 'noopener', text: i.local }) : el('span', { text: i.local || 'Não informado' });
     const cancelar = el('button', { class: 'ag-bt ag-borda', type: 'button', html: IC.fechar + '<span>Cancelar reunião</span>', onclick: async () => {
-      if (!confirm(`Cancelar a reunião com ${i.cliente || 'o contato'}? ${tel ? 'Ele recebe o aviso pelo WhatsApp, se o link estiver com a confirmação ligada.' : ''}`)) return;
+      if (!(await window.SintoniaPergunta({ titulo: `Cancelar a reunião com ${i.cliente || 'o contato'}?`, texto: tel ? 'Ele recebe o aviso pelo WhatsApp, se o link estiver com a confirmação ligada.' : '', ok: 'Cancelar reunião', cancelar: 'Manter', perigo: true }))) return; /* pergunta-bonita */
       cancelar.disabled = true;
       try { await s.ui.post(`/api/reunioes/${i.reuniaoId}/cancelar`); d.close(); s.ui.toast?.('Reunião cancelada.'); atualizar(); }
       catch (x) { cancelar.disabled = false; s.ui.toast?.(x.message || 'Não deu para cancelar.'); }

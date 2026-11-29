@@ -132,13 +132,13 @@
     carregar();
   }
   async function apagar() {
-    if (!confirm('Apagar esta conta? Os e-mails na fila dela serão cancelados.')) return;
-    await api(`/api/email/contas/${s.editando.id}`, { method: 'DELETE' }).catch((e) => alert(e.message));
+    if (!(await window.SintoniaPergunta({ titulo: 'Apagar esta conta de e-mail?', texto: 'Os e-mails na fila dela serão cancelados.', ok: 'Apagar conta', perigo: true }))) return; /* pergunta-bonita */
+    await api(`/api/email/contas/${s.editando.id}`, { method: 'DELETE' }).catch((e) => window.SintoniaPergunta.aviso(e.message));
     s.editando = null;
     carregar();
   }
   async function testar(conta) {
-    const para = prompt('Mandar o e-mail de teste para qual endereço?', '');
+    const para = await window.SintoniaPergunta({ titulo: 'E-mail de teste', texto: 'Mandar o e-mail de teste para qual endereço?', ok: 'Mandar teste', campo: { tipo: 'email', placeholder: 'nome@empresa.com.br', obrigatorio: true } }); /* pergunta-bonita */
     if (para === null) return;
     s.res[conta.id] = { texto: 'Testando…' };
     desenhar();

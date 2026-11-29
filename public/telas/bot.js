@@ -1366,8 +1366,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     }
 
     // ----- fechar -----
-    ed.fechar = (forcar) => {
-      if (!forcar && ed.sujo && !confirm('Há mudanças não salvas. Sair mesmo assim?')) return;
+    ed.fechar = async (forcar) => {
+      if (!forcar && ed.sujo && !(await window.SintoniaPergunta({ titulo: 'Sair sem salvar?', texto: 'Há mudanças não salvas neste bot.', ok: 'Sair sem salvar', cancelar: 'Continuar editando', perigo: true }))) return; /* pergunta-bonita */
       clearInterval(ed.relogio);
       removeEventListener('keydown', teclas); removeEventListener('resize', aoRedimensionar);
       raiz.remove(); document.documentElement.style.overflow = '';

@@ -306,7 +306,7 @@
       erro,
       el('div', { class: 'ds-cab-acoes' },
         f ? el('button', { class: 'botao leve', type: 'button', text: 'Apagar', onclick: async () => {
-          if (!confirm(`Apagar o fluxo /${f.atalho}?`)) return;
+          if (!(await window.SintoniaPergunta({ titulo: `Apagar o fluxo /${f.atalho}?`, texto: 'Ele some dos fluxos de todo mundo.', ok: 'Apagar fluxo', perigo: true }))) return; /* pergunta-bonita */
           try { await u.api('/api/fluxos-mensagens/' + f.id, { method: 'DELETE' }); s.editando = null; s.passos = [novoPasso()]; await carregarLista(); desenharEditor(); u.toast('Fluxo apagado'); } catch (x) { erro.textContent = x.message; }
         } }) : null,
         f ? el('button', { class: 'botao leve', type: 'button', text: 'Cancelar', onclick: () => abrirFluxo(null) }) : null,

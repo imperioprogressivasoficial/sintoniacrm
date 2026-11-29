@@ -354,7 +354,7 @@
   }
 
   async function separar(c, j) {
-    if (!confirm(`Separar a conversa de ${j.nome}? As mensagens dela voltam para a conversa de antes.`)) return;
+    if (!(await window.SintoniaPergunta({ titulo: `Separar a conversa de ${j.nome}?`, texto: 'As mensagens dela voltam para a conversa de antes.', ok: 'Separar' }))) return; /* pergunta-bonita */
     try { await post(`/api/conversas/${c.id}/separar`, { juntadaId: j.juntadaId }); toast('Conversas separadas.'); await ui()?.atualizar?.(); ficha(c); }
     catch (x) { toast(x.message || 'Não deu para separar.'); }
   }
@@ -398,7 +398,7 @@
       }, 250);
     });
     const confirmar = async (x) => {
-      if (!confirm(`Juntar a conversa de ${x.nome} com esta? Fica uma conversa só (dá para separar depois).`)) return;
+      if (!(await window.SintoniaPergunta({ titulo: `Juntar a conversa de ${x.nome} com esta?`, texto: 'Fica uma conversa só (dá para separar depois).', ok: 'Juntar' }))) return; /* pergunta-bonita */
       try {
         const r = await post(`/api/conversas/${c.id}/juntar`, { outraId: x.id });
         d.close();

@@ -609,7 +609,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         catch (x) { erro.textContent = x.message; salvar.disabled = false; }
       }, 'azul');
       const apagar = u && !u.fixa ? botao('Apagar', async () => {
-        if (!confirm(`Apagar a unidade ${u.nome}?`)) return;
+        if (!(await window.SintoniaPergunta({ titulo: `Apagar a unidade ${u.nome}?`, texto: 'Ela sai da lista de unidades da empresa.', ok: 'Apagar unidade', perigo: true }))) return; /* pergunta-bonita */
         try { await ui.api(`/api/unidades/${encodeURIComponent(u.id)}`, { method: 'DELETE' }); ui.toast('Unidade apagada.'); fechar(); redesenhar(); } catch (x) { erro.textContent = x.message; }
       }, 'perigo ec-esq', 'lixo') : null;
       setTimeout(() => nome.focus(), 50);
@@ -722,7 +722,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         } catch (x) { erro.textContent = x.message; salvar.disabled = false; }
       }, 'azul');
       const apagar = p ? botao('Apagar', async () => {
-        if (!confirm(`Apagar "${p.nome}"? Se só quer parar de vender, desative em vez de apagar.`)) return;
+        if (!(await window.SintoniaPergunta({ titulo: `Apagar “${p.nome}”?`, texto: 'Se só quer parar de vender, desative em vez de apagar.', ok: 'Apagar', perigo: true }))) return; /* pergunta-bonita */
         try { await ui.api(`/api/produtos/${p.id}`, { method: 'DELETE' }); ui.toast('Apagado.'); fechar(); redesenhar(); } catch (x) { erro.textContent = x.message; }
       }, 'perigo ec-esq', 'lixo') : null;
       setTimeout(() => nome.focus(), 50);
@@ -806,7 +806,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         catch (x) { erro.textContent = x.message; salvar.disabled = false; }
       }, 'azul');
       const apagar = t ? botao('Apagar', async () => {
-        if (!confirm(`Apagar a tabela "${t.nome}"? Os produtos continuam com o preço base.`)) return;
+        if (!(await window.SintoniaPergunta({ titulo: `Apagar a tabela “${t.nome}”?`, texto: 'Os produtos continuam com o preço base.', ok: 'Apagar tabela', perigo: true }))) return; /* pergunta-bonita */
         try { await ui.api(`/api/tabelas-preco/${t.id}`, { method: 'DELETE' }); ui.toast('Tabela apagada.'); fechar(); redesenhar(); } catch (x) { erro.textContent = x.message; }
       }, 'perigo ec-esq', 'lixo') : null;
       return [apagar, botao('Cancelar', fechar), salvar];
@@ -894,7 +894,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         try { await ui.api(`/api/documentos/${d.id}`, { method: 'PATCH', body: JSON.stringify(c.valor()) }); ui.toast('Salvo ✓'); fechar(); redesenhar(); } catch (x) { erro.textContent = x.message; }
       }, 'azul');
       const apagar = botao('Apagar', async () => {
-        if (!confirm(`Apagar "${d.nome}"? Não dá para desfazer.`)) return;
+        if (!(await window.SintoniaPergunta({ titulo: `Apagar “${d.nome}”?`, texto: 'Não dá para desfazer.', ok: 'Apagar', perigo: true }))) return; /* pergunta-bonita */
         try { await ui.api(`/api/documentos/${d.id}`, { method: 'DELETE' }); ui.toast('Documento apagado.'); fechar(); redesenhar(); } catch (x) { erro.textContent = x.message; }
       }, 'perigo ec-esq', 'lixo');
       return [apagar, botao('Cancelar', fechar), salvar];

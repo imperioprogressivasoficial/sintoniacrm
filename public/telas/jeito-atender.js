@@ -424,7 +424,7 @@
         el('span', { class: 'jx-dir' }, btnSalvar)),
       el('div', { class: 'jx-corpo' }, nav, rolo));
     const fechar = async () => {
-      if (mudou() && pode && !window.confirm('Sair sem salvar as mudanças?')) return;
+      if (mudou() && pode && !(await window.SintoniaPergunta({ titulo: 'Sair sem salvar?', texto: 'As mudanças no jeito de atender vão se perder.', ok: 'Sair sem salvar', cancelar: 'Continuar editando', perigo: true }))) return; /* pergunta-bonita */
       dlg.close();
     };
     dlg.addEventListener('cancel', (e) => { if (mudou() && pode) { e.preventDefault(); fechar(); } });

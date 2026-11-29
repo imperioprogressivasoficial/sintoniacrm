@@ -104,7 +104,7 @@
       const todas = el('button', { type: 'button', class: 'an-des', html: SVG.desarquivar }, el('span', { text: `Desarquivar todas (${r.conversas.length}${r.proximo ? '+' : ''})` }));
       todas.querySelector('span').style.display = 'inline';
       todas.addEventListener('click', async () => {
-        if (!confirm('Desarquivar todas? Elas voltam para a lista de conversas de todo mundo.')) return;
+        if (!(await window.SintoniaPergunta({ titulo: 'Desarquivar todas?', texto: 'Elas voltam para a lista de conversas de todo mundo.', ok: 'Desarquivar todas' }))) return; /* pergunta-bonita */
         todas.setAttribute('aria-busy', 'true');
         try { await post('/api/conversas/desarquivar-numero', { ids: r.conversas.map((c) => c.id) }); lista.replaceChildren(); aoMudar(); toast?.('Voltaram para a lista de conversas.'); }
         catch (x) { toast?.(x.message); todas.removeAttribute('aria-busy'); }

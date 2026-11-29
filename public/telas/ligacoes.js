@@ -532,7 +532,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       /* ligacoes-modos */
       ui.ehGestor?.(ui.estado?.eu) ? el('button', { role: 'menuitem', type: 'button', html: SVG.ajustes, onclick: () => { m.remove(); configurar(); } }, el('span', { text: 'Configurar ligações' })) : null,
       el('button', { role: 'menuitem', type: 'button', html: SVG.serena, onclick: () => { m.remove(); abrirSerena(); } }, el('span', { text: 'Ligações da Serena' })),
-      el('button', { role: 'menuitem', type: 'button', html: SVG.apagar, onclick: async () => { m.remove(); if (!confirm('Limpar o seu histórico de ligações? A equipe continua vendo.')) return; await ui.post('/api/ligacoes/limpar', {}); ui.toast('Histórico limpo ✓'); recarregar(); } }, el('span', { text: 'Limpar histórico' })));
+      el('button', { role: 'menuitem', type: 'button', html: SVG.apagar, onclick: async () => { m.remove(); if (!(await window.SintoniaPergunta({ titulo: 'Limpar o seu histórico de ligações?', texto: 'Some só para você: a equipe continua vendo.', ok: 'Limpar histórico', perigo: true }))) return; await ui.post('/api/ligacoes/limpar', {}); ui.toast('Histórico limpo ✓'); recarregar(); } }, el('span', { text: 'Limpar histórico' })));
     botao.parentElement.style.position = 'relative';
     botao.parentElement.append(m);
     setTimeout(() => document.addEventListener('click', function fora(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', fora); } }), 0);

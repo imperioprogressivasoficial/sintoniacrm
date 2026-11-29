@@ -327,7 +327,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       erro,
       el('div', { class: 'cx-botoes' },
         r ? el('button', { class: 'botao leve', type: 'button', text: 'Apagar', onclick: async () => {
-          if (!confirm(`Apagar a resposta /${r.atalho}?`)) return;
+          if (!(await window.SintoniaPergunta({ titulo: `Apagar a resposta /${r.atalho}?`, texto: 'Ela some das respostas rápidas de todo mundo.', ok: 'Apagar', perigo: true }))) return; /* pergunta-bonita */
           try { await api('/api/respostas-rapidas/' + r.id, { method: 'DELETE' }); editando = null; await carregarRespostas(true); desenharGestao(corpo); toast('Resposta apagada'); } catch (x) { erro.textContent = x.message; }
         } }) : null,
         r ? el('button', { class: 'botao leve', type: 'button', text: 'Cancelar', onclick: () => { editando = null; desenharGestao(corpo); } }) : null,

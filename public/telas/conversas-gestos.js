@@ -73,6 +73,14 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     max-height: calc(100dvh - 72px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     transform: translate(-50%, -50%); animation: cg-entra .2s cubic-bezier(.2,.8,.2,1) both; }
   .cg-previa.cg-no-ponto { transform: none; }
+  /* pergunta-bonita: a caixa da prévia não "come" o toque: o espaço vazio ao lado do menu é fundo (fecha) */
+  .cg-previa { pointer-events: none; transition: translate .2s cubic-bezier(.2,.8,.2,1), opacity .16s ease, scale .16s ease; }
+  .cg-previa > * { pointer-events: auto; }
+  .cg-fundo { transition: opacity .16s ease; }
+  .cg-fundo.cg-saindo { opacity: 0; pointer-events: none; }
+  .cg-fundo.cg-saindo .cg-previa { opacity: 0; scale: .96; }
+  .cg-previa.cg-puxando { transition: none; }
+  @media (prefers-reduced-motion: reduce) { .cg-previa, .cg-fundo { transition: none; } }
   @keyframes cg-entra { from { opacity: 0; scale: .94; } }
   @media (prefers-reduced-motion: reduce) { .cg-fundo, .cg-previa { animation: none; } #itens .item.cg-solta, .cg-lado.cg-solta, .cg-acao { transition: none; } }
   .cg-cartao { border-radius: 18px; overflow: hidden; background: var(--chat, #eef3f8); box-shadow: 0 18px 50px rgba(4,18,31,.28); display: flex; flex-direction: column; flex: 0 1 auto; min-height: 160px; max-height: min(52vh, 440px); }
@@ -453,11 +461,53 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     return x.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
   const textoDe = (m) => (ui.textoPrevia ? ui.textoPrevia(m) : m.texto) || '';
 
-  function fecharPrevia() {
+  function fecharPrevia(instantaneo) {
     const p = G.previa; if (!p) return;
     G.previa = null;
-    p.fundo.remove();
+    // pergunta-bonita: some suave (fundo e cartão juntos), como no iOS; sem movimento reduzido, na hora.
+    const calmo = instantaneo === true || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (calmo) p.fundo.remove();
+    else { p.fundo.classList.add('cg-saindo'); setTimeout(() => p.fundo.remove(), 170); }
     try { p.voltarFoco?.focus?.({ preventScroll: true }); } catch {}
+  }
+
+  /* pergunta-bonita: tocar fora (no fundo desfocado), Esc e arrastar para baixo fecham a prévia. */
+  function fecharPorFora(fundo, caixa) {
+    const dentro = (t) => t instanceof Element && t.closest('.cg-cartao, .cg-menu');
+    let ini = null; // { x, y, id, fora, puxando, t0 }
+    fundo.addEventListener('pointerdown', (e) => {
+      if (G.previa?.fundo !== fundo) return;
+      const fora = !dentro(e.target);
+      if (fora) e.preventDefault(); // o toque que fecha não "atravessa" para a lista
+      // arrastar para baixo: no fundo, no topo do cartão ou no menu (a lista de mensagens rola normal)
+      const naRolagem = e.target instanceof Element && e.target.closest('.cg-msgs');
+      ini = { x: e.clientX, y: e.clientY, id: e.pointerId, fora, puxando: false, pode: !naRolagem && e.pointerType !== 'mouse', t0: Date.now(), dy: 0 };
+    });
+    fundo.addEventListener('pointermove', (e) => {
+      if (!ini || e.pointerId !== ini.id || !ini.pode) return;
+      const dx = e.clientX - ini.x, dy = e.clientY - ini.y;
+      if (!ini.puxando) {
+        if (Math.abs(dy) < 8 || Math.abs(dx) > Math.abs(dy) || dy < 0) return;
+        ini.puxando = true; caixa.classList.add('cg-puxando');
+      }
+      ini.dy = Math.max(0, dy);
+      caixa.style.translate = `0 ${ini.dy * 0.75}px`; // acompanha o dedo (o fundo fica: só a prévia desce)
+    });
+    const soltar = (e, cancelou) => {
+      if (!ini || e.pointerId !== ini.id) return;
+      const a = ini; ini = null;
+      if (a.puxando) {
+        engolir(); // o clique que vem ao soltar não aperta um item do menu
+        const rapido = a.dy / Math.max(1, Date.now() - a.t0) > 0.6;
+        caixa.classList.remove('cg-puxando');
+        if (!cancelou && (a.dy > 90 || (rapido && a.dy > 30))) { fecharPrevia(); return; }
+        caixa.style.translate = '';
+        return;
+      }
+      if (!cancelou && a.fora && !dentro(e.target) && !cedo()) fecharPrevia();
+    };
+    fundo.addEventListener('pointerup', (e) => soltar(e, false));
+    fundo.addEventListener('pointercancel', (e) => soltar(e, true));
   }
   async function abrirPrevia(id, { item, ponto } = {}) {
     const c = conversa(id); if (!c) return;
@@ -470,10 +520,10 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       ...acoesDa(c).map((o) => el('button', { type: 'button', role: 'menuitem', class: o.forte ? 'cg-forte' : '', 'data-acao': o.acao, onclick: () => { if (cedo()) return; fecharPrevia(); fazer(o.acao, c.id); } }, el('span', { text: o.texto }), el('i', { html: o.svg, style: 'display:contents' }))));
     const caixa = el('div', { class: 'cg-previa', role: 'dialog', 'aria-modal': 'true', 'aria-label': `Prévia da conversa com ${ui.nomeDe(c)}` }, cartao, menu);
     const fundo = el('div', { class: 'cg-fundo' }, caixa);
-    fundo.addEventListener('click', (e) => { if (e.target === fundo && !cedo()) fecharPrevia(); });
-    fundo.addEventListener('contextmenu', (e) => { e.preventDefault(); if (e.target === fundo) fecharPrevia(); });
-    // Tocar fora fecha; o toque que fecha não "atravessa" para a lista.
-    fundo.addEventListener('pointerdown', (e) => { if (e.target === fundo) { e.preventDefault(); } });
+    const foraDoCartao = (t) => !(t instanceof Element && t.closest('.cg-cartao, .cg-menu'));
+    fundo.addEventListener('click', (e) => { if (foraDoCartao(e.target) && !cedo()) fecharPrevia(); });
+    fundo.addEventListener('contextmenu', (e) => { e.preventDefault(); if (foraDoCartao(e.target)) fecharPrevia(); });
+    fecharPorFora(fundo, caixa); /* pergunta-bonita */
     G.previa = { fundo, id, voltarFoco: item || document.activeElement };
     document.body.append(fundo);
     // No computador, perto do ponteiro; no celular, no meio da tela.

@@ -223,12 +223,12 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         const todos = false;
         const b = el('button', { type: 'button', class: 'gp-antigos-bt', text: 'Apagar' });
         b.addEventListener('click', async () => {
-          const c = window.prompt(`${todos ? `Apagar TODOS os ${n} grupos do WhatsApp “${k.nome || k.id}”` : `Apagar os ${n} grupos do número antigo de “${k.nome || k.id}”`}? As conversas de grupo e as mensagens deles somem da Sintonia (não sai de nenhum grupo no celular). Não dá para desfazer.\n\nPara confirmar, digite APAGAR:`);
+          const c = await window.SintoniaPergunta({ titulo: `${todos ? `Apagar TODOS os ${n} grupos do WhatsApp “${k.nome || k.id}”` : `Apagar os ${n} grupos do número antigo de “${k.nome || k.id}”`}?`, texto: 'As conversas de grupo e as mensagens deles somem da Sintonia (não sai de nenhum grupo no celular). Não dá para desfazer.', ok: 'Apagar grupos', perigo: true, campo: { rotulo: 'Para confirmar, digite APAGAR', placeholder: 'APAGAR', exigir: 'APAGAR' } }); /* pergunta-bonita */
           if (c == null) return;
           const x = await fetch(`/api/conexoes/whatsapp/canais/${encodeURIComponent(k.id)}/grupos-antigos`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirmacao: c, todos }) });
           const j = await x.json().catch(() => ({}));
-          if (!x.ok) { window.alert(j.erro || j.message || 'Não deu para apagar agora.'); return; }
-          window.alert(`Pronto: ${j.grupos} ${j.grupos === 1 ? 'grupo apagado' : 'grupos apagados'}.`);
+          if (!x.ok) { window.SintoniaPergunta.aviso(j.erro || j.message || 'Não deu para apagar agora.'); return; }
+          window.SintoniaPergunta.aviso(`Pronto: ${j.grupos} ${j.grupos === 1 ? 'grupo apagado' : 'grupos apagados'}.`);
           location.reload();
         });
         caixa.append(el('div', { class: 'gp-antigos-linha' }, el('span', { text: `${n} ${n === 1 ? 'grupo' : 'grupos'} ${todos ? 'deste WhatsApp' : 'do número antigo'}${k.nome ? ` (${k.nome})` : ''} ainda aparecem aqui.` }), b));

@@ -915,10 +915,10 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     }
     botaoSalvar.addEventListener('click', () => salvar(true));
     const apagar = el('button', { class: 'au-botao perigo', type: 'button', hidden: ed.id ? null : '', onclick: async () => {
-      if (!confirm(`Apagar a automação “${ed.draft.nome}”? As execuções pendentes param.`)) return;
+      if (!(await window.SintoniaPergunta({ titulo: `Apagar a automação “${ed.draft.nome}”?`, texto: 'As execuções pendentes param.', ok: 'Apagar automação', perigo: true }))) return; /* pergunta-bonita */
       try { await ui.api(`/api/automacoes/${ed.id}`, { method: 'DELETE' }); ui.toast('Automação apagada'); ed.sujo = false; if (opcoes.aoSalvar) opcoes.aoSalvar(null); d.close(); } catch (x) { ui.toast(x.message); }
     } }, el('span', { html: SVG.lixo, style: 'display:grid' }), el('span', { class: 'au-sotexto', text: 'Apagar' }));
-    const tentarFechar = () => { if (ed.sujo && !confirm('Sair sem salvar as mudanças?')) return; ed.sujo = false; d.close(); };
+    const tentarFechar = async () => { if (ed.sujo && !(await window.SintoniaPergunta({ titulo: 'Sair sem salvar?', texto: 'As mudanças desta automação vão se perder.', ok: 'Sair sem salvar', cancelar: 'Continuar editando', perigo: true }))) return; ed.sujo = false; d.close(); }; /* pergunta-bonita */
 
     const secao = (n, t, ...filhos) => el('section', { class: 'au-secao' }, el('h3', {}, n ? el('em', { text: n }) : null, el('span', { text: t })), ...filhos);
     corpo.append(

@@ -80,7 +80,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         el('div', { class: 'rn-acoes' }, copiar,
           el('button', { class: 'rn-bt', type: 'button', text: 'Editar', onclick: () => editar(l) }),
           el('button', { class: 'rn-bt', type: 'button', text: l.ativo ? 'Desligar' : 'Ligar', onclick: async () => { await ui.api(`/api/reunioes/links/${l.id}`, { method: 'PUT', body: JSON.stringify({ ...l, ativo: !l.ativo }) }); desenhar(caixa, ui); } }),
-          el('button', { class: 'rn-bt perigo', type: 'button', text: 'Apagar', onclick: async () => { if (!confirm(`Apagar o link "${l.titulo}"? As reuniões marcadas por ele também saem.`)) return; await ui.api(`/api/reunioes/links/${l.id}`, { method: 'DELETE' }); desenhar(caixa, ui); } })));
+          el('button', { class: 'rn-bt perigo', type: 'button', text: 'Apagar', onclick: async () => { if (!(await window.SintoniaPergunta({ titulo: `Apagar o link “${l.titulo}”?`, texto: 'As reuniões marcadas por ele também saem.', ok: 'Apagar link', perigo: true }))) return; await ui.api(`/api/reunioes/links/${l.id}`, { method: 'DELETE' }); desenhar(caixa, ui); } })));
     }) : [el('p', { class: 'rn-vazio', text: 'Nenhum link ainda. Crie o primeiro (ex.: "Reunião de 30 minutos") e mande para o contato escolher o horário.' })];
     const reunioes = d.proximas.length ? d.proximas.map((r) => {
       const ini = new Date(r.inicio);
@@ -90,7 +90,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       return el('div', { class: 'rn-reu' + (r.status === 'cancelada' ? ' cancelada' : '') },
         el('span', { class: 'rn-quando' }, document.createTextNode(dia), el('b', { text: hora })),
         el('div', {}, el('b', { text: r.nome }), el('div', { class: 'rn-meta', text: `${r.titulo}${contato ? ' · ' + contato : ''}` }), r.observacao ? el('div', { class: 'rn-meta', text: `“${r.observacao}”` }) : null),
-        r.status === 'marcada' ? el('button', { class: 'rn-bt perigo', type: 'button', text: 'Cancelar', onclick: async () => { if (!confirm(`Cancelar a reunião com ${r.nome}?`)) return; await ui.post(`/api/reunioes/${r.id}/cancelar`); desenhar(caixa, ui); } }) : el('span', { class: 'rn-meta', text: 'Cancelada' }));
+        r.status === 'marcada' ? el('button', { class: 'rn-bt perigo', type: 'button', text: 'Cancelar', onclick: async () => { if (!(await window.SintoniaPergunta({ titulo: `Cancelar a reunião com ${r.nome}?`, texto: 'A reunião sai da agenda.', ok: 'Cancelar reunião', cancelar: 'Manter', perigo: true }))) return; await ui.post(`/api/reunioes/${r.id}/cancelar`); desenhar(caixa, ui); } }) : el('span', { class: 'rn-meta', text: 'Cancelada' }));
     }) : [el('p', { class: 'rn-vazio', text: 'Nenhuma reunião marcada ainda.' })];
     caixa.replaceChildren(el('div', { class: 'rn' },
       el('div', { class: 'rn-topo' }, el('div', {}, el('h1', { text: 'Agendamento online' }), el('p', { text: 'Crie um link, mande para o contato e ele escolhe o horário sozinho.' })), novo),

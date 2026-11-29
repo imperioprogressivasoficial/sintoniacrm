@@ -91,7 +91,7 @@
   let estado = null; // { canal, origem, resumo, aviso, recarregar, trabalho, timer }
   const encerrar = () => { clearTimeout(estado?.timer); folha.close(); const r = estado?.recarregar; estado = null; r?.(); };
   fechar.addEventListener('click', encerrar);
-  folha.addEventListener('cancel', (e) => { e.preventDefault(); encerrar(); });
+  folha.addEventListener('cancel', (e) => { e.preventDefault(); if (estado?.passo !== 'apagando') encerrar(); }); // pergunta-bonita: apagando, espera
   folha.addEventListener('click', (e) => { if (e.target === folha && estado?.passo !== 'apagando') encerrar(); });
 
   const titulo = (t) => el('h2', { id: 'tn-titulo', textContent: t });
@@ -274,15 +274,15 @@
       }).catch(() => {});
     grupos.addEventListener('click', async () => {
       const todos = grupos.dataset.todos === '1';
-      const c = window.prompt((todos ? 'Todos os grupos deste WhatsApp (as conversas de grupo e as mensagens deles) vão sumir da Sintonia.' : 'Os grupos do número antigo (as conversas de grupo e as mensagens deles) vão sumir da Sintonia. Os do número novo ficam.') + ' Isso não pode ser desfeito.\n\nPara confirmar, digite APAGAR:');
+      const c = await window.SintoniaPergunta({ titulo: todos ? 'Apagar todos os grupos deste WhatsApp?' : 'Apagar os grupos do número antigo?', texto: (todos ? 'Todos os grupos deste WhatsApp (as conversas de grupo e as mensagens deles) vão sumir da Sintonia.' : 'Os grupos do número antigo (as conversas de grupo e as mensagens deles) vão sumir da Sintonia. Os do número novo ficam.') + ' Isso não pode ser desfeito.', ok: 'Apagar grupos', perigo: true, campo: { rotulo: 'Para confirmar, digite APAGAR', placeholder: 'APAGAR', exigir: 'APAGAR' } }); /* pergunta-bonita */
       if (c == null) return;
       try {
         const r = await fetch(`/api/conexoes/whatsapp/canais/${encodeURIComponent(canal.id)}/grupos-antigos`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirmacao: c, todos }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.erro || j.message || 'Não deu para apagar agora.');
-        window.alert(`Pronto: ${j.grupos} ${j.grupos === 1 ? 'grupo apagado' : 'grupos apagados'}.`);
+        window.SintoniaPergunta.aviso(`Pronto: ${j.grupos} ${j.grupos === 1 ? 'grupo apagado' : 'grupos apagados'}.`);
         grupos.hidden = true; recarregar?.();
-      } catch (x) { window.alert(x.message); }
+      } catch (x) { window.SintoniaPergunta.aviso(x.message); }
     });
     lista.push(grupos);
     const apagar = el('button', { className: 'tn-apagar', type: 'button', innerHTML: IC.apagar });

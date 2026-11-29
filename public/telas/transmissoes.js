@@ -736,8 +736,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   }
   async function acao(nome, msg) {
     const c = s.atual;
-    if (nome === 'cancelar' && !confirm('Cancelar a transmissão? Quem ainda está na fila não recebe.')) return;
-    if (nome === 'apagar') { if (!confirm('Apagar esta transmissão e o histórico dela?')) return; await s.ui.api(`/api/transmissoes/${c.id}`, { method: 'DELETE' }).catch((e) => toast(e.message)); await voltarLista(); return; }
+    if (nome === 'cancelar' && !(await window.SintoniaPergunta({ titulo: 'Cancelar a transmissão?', texto: 'Quem ainda está na fila não recebe.', ok: 'Cancelar transmissão', cancelar: 'Continuar', perigo: true }))) return; /* pergunta-bonita */
+    if (nome === 'apagar') { if (!(await window.SintoniaPergunta({ titulo: 'Apagar esta transmissão?', texto: 'O histórico dela também some.', ok: 'Apagar transmissão', perigo: true }))) return; await s.ui.api(`/api/transmissoes/${c.id}`, { method: 'DELETE' }).catch((e) => toast(e.message)); await voltarLista(); return; }
     try {
       if (nome === 'duplicar') { const n = await s.ui.post(`/api/transmissoes/${c.id}/duplicar`); toast('Cópia criada'); editar(n); return; }
       if (nome === 'simular') { const r = await s.ui.post(`/api/transmissoes/${c.id}/simular-resposta`, { texto: 'Oi! Quero saber mais 😍' }); toast(`${window.SintoniaFone.rotulo(r.nome, r.telefone)} respondeu (simulação)`); }

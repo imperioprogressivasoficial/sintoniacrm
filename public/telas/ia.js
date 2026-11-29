@@ -867,7 +867,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
           const corpo = { mensagem: texto.slice(0, 2000), historico, unidade: teste.unidade };
           if (teste.nome.trim()) corpo.nome = teste.nome.trim();
           const r = await ui.post('/api/ia/testar', corpo);
-          if (r.resposta && r.resposta.trim()) teste.msgs.push({ autor: 'ia', texto: r.resposta, acoes: r.acoes || [] });
+          // pergunta-bonita: o "---" da IA separa as mensagens (como sai no WhatsApp)
+          const partes = String(r.resposta || '').split(/\n[ \t]*-{3,}[ \t]*(?:\n|$)|^[ \t]*-{3,}[ \t]*\n/).map((t) => t.trim()).filter(Boolean);
+          if (partes.length) partes.forEach((t, i) => teste.msgs.push({ autor: 'ia', texto: t, acoes: i === partes.length - 1 ? r.acoes || [] : [] }));
           else if (r.acoes?.length) teste.msgs.push({ autor: 'ia', texto: '(sem mensagem para a cliente)', acoes: r.acoes });
           if (r.recusou) teste.msgs.push({ autor: 'aviso', texto: 'A IA preferiu não responder sozinha esta mensagem e chamaria alguém da equipe.' });
           if (!r.resposta && !r.acoes?.length && !r.recusou) teste.msgs.push({ autor: 'aviso', texto: 'A IA não mandaria nada para esta mensagem.' });

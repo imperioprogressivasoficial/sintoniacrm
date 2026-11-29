@@ -363,7 +363,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       const u2 = ui();
       try {
         if (qual === 'cancelar') {
-          if (!confirm('Cancelar esta mensagem agendada? Ela não vai ser enviada.')) return;
+          if (!(await window.SintoniaPergunta({ titulo: 'Cancelar esta mensagem agendada?', texto: 'Ela não vai ser enviada.', ok: 'Cancelar mensagem', cancelar: 'Manter', perigo: true }))) return; /* pergunta-bonita */
           await u2.post(`/api/conversas/${conversaId}/agendadas/${item.id}/cancelar`, {});
           u2.toast('Mensagem agendada cancelada.');
         } else {

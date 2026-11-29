@@ -535,7 +535,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       } });
       const add = el('button', { class: 'ceq-bt', type: 'button', html: IC.mais, onclick: () => adicionar(s) }); add.append(' Adicionar pessoas');
       const sair = el('button', { class: 'ceq-bt perigo', type: 'button', text: 'Sair do grupo', onclick: async () => {
-        if (!confirm(`Sair do grupo "${s.nome}"? Você deixa de ver as mensagens.`)) return;
+        if (!(await window.SintoniaPergunta({ titulo: `Sair do grupo “${s.nome}”?`, texto: 'Você deixa de ver as mensagens.', ok: 'Sair do grupo', perigo: true }))) return; /* pergunta-bonita */
         try { await st.ui.post(`/api/equipe/chat/salas/${s.id}/sair`); painel()?.fechar(); fecharChat(); await carregarLista(); } catch (x) { st.ui.toast(x.message); }
       } });
       partes.unshift(el('label', { class: 'rot', text: 'Nome do grupo' }), nome, salvar);

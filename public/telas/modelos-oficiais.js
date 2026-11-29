@@ -156,7 +156,7 @@
       ? el('select', { 'aria-label': 'Número', onchange: (e) => { unidadeSel = e.target.value; desenhar(); } }, prontas.map((u) => el('option', { value: u.unidade, selected: u.unidade === unidadeSel, text: u.nome })))
       : null;
     const bAtualizar = el('button', { class: 'botao leve mini', type: 'button', text: 'Atualizar agora', onclick: () => ocupado(bAtualizar, async () => {
-      try { const r = await api('/api/api-oficial/atualizar', { method: 'POST', body: '{}' }); d.modelos = r.modelos; desenhar(); if (r.erros.length) alert('Não deu para consultar a Meta agora: ' + r.erros.join(' · ')); }
+      try { const r = await api('/api/api-oficial/atualizar', { method: 'POST', body: '{}' }); d.modelos = r.modelos; desenhar(); if (r.erros.length) window.SintoniaPergunta.aviso('Não deu para consultar a Meta agora: ' + r.erros.join(' · ')); }
       catch (x) { dizer(res, false, x.message); }
     }) });
     const bNovo = el('button', { class: 'botao mini', type: 'button', text: 'Criar modelo', onclick: () => abrirForm() });
@@ -213,8 +213,8 @@
 
   function cartaoModelo(m) {
     const res = el('span', { class: 'res', role: 'status' });
-    const bApagar = el('button', { class: 'botao perigo mini', type: 'button', text: 'Apagar', onclick: () => {
-      if (!confirm(`Apagar o modelo “${m.nome}”? Ele some da Meta também, e a Meta não deixa usar o mesmo nome de novo por 30 dias.`)) return;
+    const bApagar = el('button', { class: 'botao perigo mini', type: 'button', text: 'Apagar', onclick: async () => {
+      if (!(await window.SintoniaPergunta({ titulo: `Apagar o modelo “${m.nome}”?`, texto: 'Ele some da Meta também, e a Meta não deixa usar o mesmo nome de novo por 30 dias.', ok: 'Apagar modelo', perigo: true }))) return; /* pergunta-bonita */
       ocupado(bApagar, async () => {
         try { await api(`/api/api-oficial/modelos?${new URLSearchParams({ unidade: m.unidade, nome: m.nome, idioma: m.idioma })}`, { method: 'DELETE' }); await carregar(); }
         catch (x) { dizer(res, false, x.message); }
@@ -325,7 +325,7 @@
     const dlg = dialogo();
     const res = el('span', { class: 'res', role: 'status' });
     let itens = [];
-    try { itens = (await api('/api/api-oficial/kit')).itens; } catch (x) { alert(x.message); return; }
+    try { itens = (await api('/api/api-oficial/kit')).itens; } catch (x) { window.SintoniaPergunta.aviso(x.message); return; }
     const existentes = new Set(d.modelos.filter((m) => m.unidade === unidadeSel).map((m) => m.nome));
     const novos = itens.filter((i) => !existentes.has(i.nome));
     const criar = el('button', { type: 'button', class: 'botao', text: novos.length ? `Criar ${novos.length} e mandar para aprovação` : 'Todos já existem', disabled: !novos.length });

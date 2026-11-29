@@ -106,6 +106,7 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   '/telas/prioridade.js': { arquivo: 'telas/prioridade.js', tipo: 'text/javascript; charset=utf-8' }, // fluidez2: ordem de chegada na abertura
   '/telas/sob-demanda.js': { arquivo: 'telas/sob-demanda.js', tipo: 'text/javascript; charset=utf-8' }, // velocidade: telas fora da primeira vista chegam quando abrem
   '/telas/privacidade.js': { arquivo: 'telas/privacidade.js', tipo: 'text/javascript; charset=utf-8' }, // fluidez2: Ocultar dados dos clientes
+  '/telas/pergunta.js': { arquivo: 'telas/pergunta.js', tipo: 'text/javascript; charset=utf-8' }, // pergunta-bonita: no lugar do confirm/alert/prompt
   '/telas/acessos.js': { arquivo: 'telas/acessos.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/painel.js': { arquivo: 'telas/painel.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/disputa.js': { arquivo: 'telas/disputa.js', tipo: 'text/javascript; charset=utf-8' }, // disputa

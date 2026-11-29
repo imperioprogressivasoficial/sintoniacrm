@@ -121,7 +121,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         mais.addEventListener('click', () => { const ab = cartao.classList.toggle('aberto'); mais.textContent = ab ? 'Ver menos' : 'Ver tudo'; });
         cartao.append(mais, el('div', { class: 'sc-pe' }, bCopiar,
           el('button', { class: 'rn-bt', type: 'button', text: 'Editar', onclick: () => editar(s) }),
-          el('button', { class: 'rn-bt perigo', type: 'button', text: 'Apagar', onclick: async () => { if (!confirm(`Apagar o script "${s.titulo}"?`)) return; await ui.api(`/api/scripts/${s.id}`, { method: 'DELETE' }); desenhar(caixa, ui); } })));
+          el('button', { class: 'rn-bt perigo', type: 'button', text: 'Apagar', onclick: async () => { if (!(await window.SintoniaPergunta({ titulo: `Apagar o script “${s.titulo}”?`, texto: 'Ele some dos scripts de venda da equipe.', ok: 'Apagar script', perigo: true }))) return; await ui.api(`/api/scripts/${s.id}`, { method: 'DELETE' }); desenhar(caixa, ui); } })));
         requestAnimationFrame(() => { const t = cartao.querySelector('.sc-texto'); if (t && t.scrollHeight > t.clientHeight + 2) mais.hidden = false; });
         return cartao;
       }));

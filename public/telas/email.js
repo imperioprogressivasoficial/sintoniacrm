@@ -378,7 +378,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         campo('Logo (endereço da imagem, opcional)', entrada(tema.logo, (v) => { tema.logo = v; m(); }, { type: 'url', placeholder: 'https://.../logo.png' }), true),
         campo('Rodapé (endereço, contatos)', areaTexto(tema.rodape, (v) => { tema.rodape = v; m(); }, { maxlength: 600, rows: 2 }), true)));
     const prontos = el('div', { class: 'em-bloco' }, el('h2', {}, 'Começar de um modelo pronto', el('small', { text: 'Troca o conteúdo atual pelo modelo escolhido.' })),
-      el('div', { class: 'em-modelos-prontos' }, ...[...s.prontos.map((p) => ({ ...p, pronto: true })), ...(s.tipoDoc === 'campanha' ? s.modelos : [])].map((p) => el('button', { type: 'button', class: 'em-pronto', onclick: () => { if (!confirm(`Trocar o conteúdo por "${p.nome}"?`)) return; d.conteudo = copia(p.conteudo); if (p.assunto) d.assunto = p.assunto; if (p.preheader !== undefined) d.preheader = p.preheader; mudou(true); } }, el('b', { text: p.nome }), el('span', { text: p.descricao || (p.pronto ? '' : 'Seu modelo salvo') })))));
+      el('div', { class: 'em-modelos-prontos' }, ...[...s.prontos.map((p) => ({ ...p, pronto: true })), ...(s.tipoDoc === 'campanha' ? s.modelos : [])].map((p) => el('button', { type: 'button', class: 'em-pronto', onclick: async () => { if (!(await window.SintoniaPergunta({ titulo: `Trocar o conteúdo por “${p.nome}”?`, texto: 'O conteúdo atual dá lugar ao modelo escolhido.', ok: 'Trocar' }))) return; d.conteudo = copia(p.conteudo); if (p.assunto) d.assunto = p.assunto; if (p.preheader !== undefined) d.preheader = p.preheader; mudou(true); } }, el('b', { text: p.nome }), el('span', { text: p.descricao || (p.pronto ? '' : 'Seu modelo salvo') })))));
     const acoes = el('div', { class: 'em-acoes' },
       ...(s.tipoDoc === 'campanha'
         ? [botao('Enviar teste para mim', enviarTeste, 'em-leve', IC.enviar), botao('Salvar como modelo', salvarComoModelo, 'em-leve'), botao('Próximo: público', () => irPara('publico'))]
@@ -402,7 +402,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     try { const m = await post('/api/email/modelos', { nome: d.nome, assunto: d.assunto, preheader: d.preheader, conteudo: d.conteudo, contaId: d.contaId || null }); s.modelos.push(m); s.ui.toast('Modelo salvo ✓ (já aparece nas automações)'); } catch (e) { s.ui.toast(e.message); }
   }
   async function apagarModelo() {
-    if (!confirm('Apagar este modelo? Automações que usam ele vão parar de enviar.')) return;
+    if (!(await window.SintoniaPergunta({ titulo: 'Apagar este modelo?', texto: 'Automações que usam ele vão parar de enviar.', ok: 'Apagar modelo', perigo: true }))) return; /* pergunta-bonita */
     await apagar(`/api/email/modelos/${s.doc.id}`).catch((e) => s.ui.toast(e.message));
     s.modelos = s.modelos.filter((x) => x.id !== s.doc.id);
     fechar();
@@ -447,7 +447,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     if (iEmail < 0 || iTel < 0) return s.ui.toast('Não achei as colunas de e-mail e telefone.');
     const dados = linhas.slice(1).slice(0, 5000).map((l) => ({ nome: iNome >= 0 ? l[iNome] : null, email: l[iEmail] || null, telefone: l[iTel] || '' }));
     const unidade = s.doc.publico.unidades[0] || s.ui.estado.eu?.unidades?.[0] || s.ui.unidadesAtivas?.()[0]?.id || ''; /* unidades */
-    if (!confirm(`Importar ${fmtN(dados.length)} pessoa(s) para ${s.ui.nomeUnidade ? s.ui.nomeUnidade(unidade) : unidade} com uma tag nova? Ninguém recebe mensagem no WhatsApp.`)) return;
+    if (!(await window.SintoniaPergunta({ titulo: `Importar ${fmtN(dados.length)} pessoa(s)?`, texto: `Elas entram em ${s.ui.nomeUnidade ? s.ui.nomeUnidade(unidade) : unidade} com uma tag nova. Ninguém recebe mensagem no WhatsApp.`, ok: 'Importar' }))) return; /* pergunta-bonita */
     try {
       const nomeTag = `Lista ${arquivo.name.replace(/\.[^.]+$/, '')}`.slice(0, 30);
       let tag = s.tags.find((t) => !t.funilId && t.nome.toLowerCase() === nomeTag.toLowerCase());
@@ -531,7 +531,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const acoes = [];
     if (est === 'enviando' || est === 'agendada') acoes.push(botao('Pausar', () => acao('pausar'), 'em-leve'));
     if (est === 'pausada') acoes.push(botao('Retomar', () => acao('retomar')));
-    if (['enviando', 'agendada', 'pausada'].includes(est)) acoes.push(botao('Cancelar envio', () => confirm('Cancelar o resto do envio?') && acao('cancelar'), 'em-perigo'));
+    if (['enviando', 'agendada', 'pausada'].includes(est)) acoes.push(botao('Cancelar envio', async () => (await window.SintoniaPergunta({ titulo: 'Cancelar o resto do envio?', texto: 'Quem ainda não recebeu não recebe mais.', ok: 'Cancelar envio', cancelar: 'Continuar enviando', perigo: true })) && acao('cancelar'), 'em-perigo'));
     acoes.push(botao('Atualizar', () => carregarRelatorio(), 'em-leve'));
     acoes.push(botao('Duplicar', async () => { const c = await post(`/api/email/campanhas/${s.doc.id}/duplicar`, {}); abrirCampanha(c.id); }, 'em-leve'));
     return [

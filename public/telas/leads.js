@@ -409,12 +409,12 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         el('div', { class: 'ld-motivos' }, ...g.motivos.map((m) => el('span', { class: 'ld-pilula', text: m.nome }))),
         ...pessoas,
         el('div', { class: 'ld-acoes' },
-          el('button', { class: 'ld-botao', type: 'button', 'aria-disabled': String(s.ocupado), html: IC.juntar + '<span>Mesclar na principal</span>', onclick: () => {
+          el('button', { class: 'ld-botao', type: 'button', 'aria-disabled': String(s.ocupado), html: IC.juntar + '<span>Mesclar na principal</span>', onclick: async () => {
             const principal = card.querySelector(`input[name="${window.CSS.escape(nomeRadio)}"]:checked`)?.value;
             if (!principal) return;
             const outros = g.leads.map((l) => l.telefone).filter((t) => t !== principal);
             const p = g.leads.find((l) => l.telefone === principal);
-            if (!confirm(`Juntar ${outros.length === 1 ? 'o outro contato' : `os outros ${outros.length} contatos`} em ${window.SintoniaFone.rotulo(p?.nome, principal)} (${fmtTel(principal)})? As conversas viram uma só e isso não tem volta.`)) return;
+            if (!(await window.SintoniaPergunta({ titulo: `Juntar ${outros.length === 1 ? 'o outro contato' : `os outros ${outros.length} contatos`} em ${window.SintoniaFone.rotulo(p?.nome, principal)}?`, texto: `${fmtTel(principal)}. As conversas viram uma só e isso não tem volta.`, ok: 'Juntar', perigo: true }))) return; /* pergunta-bonita */
             acaoDuplicata('/api/leads/mesclar', { principal, outros }, 'Contatos mesclados ✓');
           } }),
           el('button', { class: 'ld-botao ld-leve', type: 'button', 'aria-disabled': String(s.ocupado), text: 'Não é duplicata', onclick: () => acaoDuplicata('/api/leads/nao-duplicata', { telefones: g.leads.map((l) => l.telefone) }, 'Marcado como pessoas diferentes') })));

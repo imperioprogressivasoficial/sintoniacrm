@@ -388,7 +388,7 @@
   HTMLDialogElement.prototype.show = function () { if (this.__fzFechando) terminarAgora(this); return showOriginal.call(this); };
 
   function aoAbrir(d) {
-    if (d.classList.contains('pl') || reduzido()) return;
+    if (d.classList.contains('pl') || d.classList.contains('sp-pergunta') /* pergunta-bonita: tem a própria folha */ || reduzido()) return;
     const r = d.getBoundingClientRect();
     const deBaixo = celular() && r.bottom >= innerHeight - 3 && r.width >= innerWidth - 3;
     d.__fz = deBaixo ? 'folha' : 'centro';

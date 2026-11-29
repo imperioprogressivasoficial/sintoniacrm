@@ -455,7 +455,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       n.sugestoes.length ? el('div', { class: 'agx-lista' }, ...n.sugestoes.slice(0, 4).map((s) => el('div', { class: 'agx-item' }, el('div', { class: 'agx-txt' }, el('span', { style: 'color:var(--texto)', text: s }))))) : null);
 
     const teste = montarTeste(ctx, a, lista.chaves);
-    const voltar = el('button', { class: 'agx-botao peq', type: 'button', onclick: () => { if (mudou && !confirm('Sair sem salvar?')) return; telaAgentes(ctx); } }, el('span', { html: SVG.voltar, 'aria-hidden': 'true' }), el('span', { text: 'Agentes' }));
+    const voltar = el('button', { class: 'agx-botao peq', type: 'button', onclick: async () => { if (mudou && !(await window.SintoniaPergunta({ titulo: 'Sair sem salvar?', texto: 'As mudanças deste agente vão se perder.', ok: 'Sair sem salvar', cancelar: 'Continuar editando', perigo: true }))) return; telaAgentes(ctx); } }, el('span', { html: SVG.voltar, 'aria-hidden': 'true' }), el('span', { text: 'Agentes' }));
     conteudo.replaceChildren(
       el('div', { class: 'agx-topo' }, voltar, el('div', { class: 'agx-pilulas' }, el('button', { class: 'agx-botao peq', type: 'button', text: 'Ver o que a IA lê', onclick: () => verPrompt(ctx, id) }), gestor ? salvarTopo : null)),
       el('div', { class: 'agx-editor' },
@@ -519,7 +519,10 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       msgs.push({ autor: 'cliente', texto }); campoTxt.value = ''; estado.enviando = true; desenharChat();
       try {
         const r = await ui.post(`/api/agentes-ia/${a.id}/testar`, { mensagem: texto, historico, unidade: estado.unidade });
-        msgs.push({ autor: 'ia', texto: r.resposta, info: r });
+        // pergunta-bonita: o "---" da IA separa as mensagens (como sai no WhatsApp)
+        const partes = String(r.resposta || '').split(/\n[ \t]*-{3,}[ \t]*(?:\n|$)|^[ \t]*-{3,}[ \t]*\n/).map((t) => t.trim()).filter(Boolean);
+        if (partes.length > 1) partes.forEach((t, i) => msgs.push({ autor: 'ia', texto: t, ...(i === partes.length - 1 ? { info: r } : {}) }));
+        else msgs.push({ autor: 'ia', texto: r.resposta, info: r });
       } catch (x) { msgs.push({ autor: 'ia', texto: `⚠ ${erroTxt(x)}` }); }
       estado.enviando = false; if (chat.isConnected) desenharChat();
     };

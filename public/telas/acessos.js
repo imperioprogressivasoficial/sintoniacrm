@@ -156,7 +156,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     return j;
   };
   const enviar = (url, metodo, corpo) => api(url, { method: metodo, body: JSON.stringify(corpo ?? {}) });
-  const toast = (t) => (window.Sintonia?.ui?.toast ? window.Sintonia.ui.toast(t) : alert(t));
+  const toast = (t) => (window.Sintonia?.ui?.toast ? window.Sintonia.ui.toast(t) : window.SintoniaPergunta.aviso(t)); /* pergunta-bonita */
   const quando = (iso) => {
     if (!iso) return 'nunca entrou';
     const d = new Date(iso); const min = Math.round((Date.now() - d.getTime()) / 60000);

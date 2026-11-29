@@ -72,6 +72,7 @@
       el('div', { className: 'wa-etapa' }, anel, check, el('h2', { id: 'sc-titulo' }), texto, el('ol', { className: 'sc-passos', id: 'sc-passos' }), barra, botao),
       fechar);
     d.addEventListener('click', (e) => { if (e.target === d && !d.dataset.rodando) d.close(); });
+    d.addEventListener('cancel', (e) => { if (d.dataset.rodando) e.preventDefault(); }); // pergunta-bonita: Esc e tocar fora esperam terminar
     document.body.append(d);
     return (folha = d);
   }

@@ -293,7 +293,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const erro = el('p', { class: 'rt-erro', role: 'alert', hidden: '' });
     const d = janela();
     const apagar = x ? el('button', { class: 'rt-bt perigo', type: 'button', text: 'Apagar', onclick: async () => {
-      if (!confirm(`Apagar a tarefa "${x.titulo}"?`)) return;
+      if (!(await window.SintoniaPergunta({ titulo: `Apagar a tarefa “${x.titulo}”?`, texto: 'Ela sai da rotina e da lista de tarefas.', ok: 'Apagar tarefa', perigo: true }))) return; /* pergunta-bonita */
       try { await ui.api(`/api/rotina/tarefas/${x.id}`, { method: 'DELETE' }); d.close(); fim(); } catch (er) { erro.textContent = er.message; erro.hidden = false; }
     } }) : null;
     const form = el('form', { class: 'rt-form' },
@@ -362,7 +362,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         erro,
         el('div', { class: 'rt-acoes' },
           i ? el('span', { style: 'flex:1;display:flex' }, el('button', { class: 'rt-bt perigo', type: 'button', text: 'Apagar', onclick: async () => {
-            if (!confirm(`Apagar "${i.titulo}" da rotina?`)) return;
+            if (!(await window.SintoniaPergunta({ titulo: `Apagar “${i.titulo}” da rotina?`, texto: 'Ela deixa de aparecer nos próximos dias.', ok: 'Apagar', perigo: true }))) return; /* pergunta-bonita */
             try { await ui.api(`/api/rotina/itens/${i.id}`, { method: 'DELETE' }); recarregar(); } catch (er) { erro.textContent = er.message; erro.hidden = false; }
           } })) : null,
           el('button', { class: 'rt-bt', type: 'button', text: 'Voltar', onclick: recarregar }),

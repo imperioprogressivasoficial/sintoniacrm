@@ -299,7 +299,15 @@
         if (!b.classList.contains('sc-chip-pausa')) return;
         e.preventDefault(); e.stopImmediatePropagation();
         if (!est?.podeMudar) { window.Sintonia?.ui?.toast?.('A Serena está pausada. Só a gestão liga de novo.'); return; }
-        if (confirm(`A Serena está pausada ${est.texto || ''}`.trim() + ' e a equipe está atendendo tudo.\n\nLigar a Serena de novo agora?')) mudar({ pausada: false }, 'Serena ligada de novo. Ela responde quem escreveu há menos de 30 min.');
+        /* pergunta-bonita: a pergunta da Sintonia (com a foto da Serena) no lugar do confirm do navegador */
+        const foto = b.querySelector('img')?.getAttribute('src') || '/serena.jpg';
+        window.SintoniaPergunta({
+          titulo: 'Ligar a Serena de novo?',
+          texto: `Ela está pausada ${est.texto || ''}`.replace(/\s+$/, '') + ' e a equipe está atendendo tudo. Ligada, ela volta a responder quem escreveu há menos de 30 min.',
+          ok: 'Ligar a Serena',
+          cancelar: 'Agora não',
+          imagem: foto,
+        }).then((sim) => { if (sim) mudar({ pausada: false }, 'Serena ligada de novo. Ela responde quem escreveu há menos de 30 min.'); });
       }, true);
     }
   }

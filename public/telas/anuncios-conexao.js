@@ -233,7 +233,7 @@
   }
 
   async function desconectar(parte, botao, res, pergunta) {
-    if (!confirm(pergunta)) return;
+    if (!(await window.SintoniaPergunta({ titulo: 'Desconectar?', texto: pergunta, ok: 'Desconectar', perigo: true }))) return; /* pergunta-bonita */
     await ocupado(botao, async () => {
       try { d = await api('/api/rastreio/capi/desconectar', { method: 'POST', body: JSON.stringify({ parte }) }); desenhar(); }
       catch (x) { dizer(res, false, x.message); }

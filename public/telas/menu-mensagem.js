@@ -557,7 +557,7 @@
     const ec = window.SintoniaConversa?.escolherContato;
     if (!ec) { toast('Não deu para abrir a lista de contatos.'); return; }
     ec({ titulo: 'Encaminhar para…', rotuloNovo: 'Novo contato', aoEscolher: async (c2) => {
-      if (c2.id === conversa()?.id && !confirm('Encaminhar para a mesma conversa?')) return;
+      if (c2.id === conversa()?.id && !(await window.SintoniaPergunta({ titulo: 'Encaminhar para a mesma conversa?', texto: 'A mensagem vai de novo para esta mesma conversa.', ok: 'Encaminhar' }))) return; /* pergunta-bonita */
       try {
         const r = await post(urlMsg(m, 'encaminhar'), { para: c2.id });
         window.SintoniaPainel?.fechar?.();

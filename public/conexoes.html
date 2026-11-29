@@ -25,6 +25,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Sintony:wght@700&display=swap">
 <link rel="stylesheet" href="/ds.css">
+<script src="/telas/pergunta.js" defer></script><!-- pergunta-bonita: confirm/alert/prompt bonitos -->
 <script src="/telas/sincronizando.js" defer></script><!-- sincronizando -->
 <script src="/telas/troca-numero.js" defer></script><!-- trocar-numero: Manter/Arquivar/Apagar ao trocar o número e "Apagar os dados deste WhatsApp" -->
 <script src="/telas/email-conexoes.js" defer></script>
@@ -676,7 +677,7 @@
         b.setAttribute('aria-pressed', String(atual === valor));
         b.addEventListener('click', async () => {
           if (valor === atual) return;
-          if (!confirm(valor === 'nenhum' ? `${nome} fica sem agenda: o Agendar e a IA deixam de marcar horário nesta unidade. Continuar?` : `${nome} passa a usar o ${titulo} para consultar e marcar horários. Continuar?`)) return;
+          if (!(await window.SintoniaPergunta({ titulo: valor === 'nenhum' ? `Deixar ${nome} sem agenda?` : `Usar o ${titulo} em ${nome}?`, texto: valor === 'nenhum' ? 'O Agendar e a IA deixam de marcar horário nesta unidade.' : `${nome} passa a usar o ${titulo} para consultar e marcar horários.`, ok: 'Continuar', perigo: valor === 'nenhum' }))) return; /* pergunta-bonita */
           b.parentElement.setAttribute('aria-busy', 'true');
           try { resumo = await api('/api/conexoes', { method: 'PUT', body: JSON.stringify({ ['agendaSistema' + suf]: valor }) }); await carregarAgenda(); preencher(); }
           catch (x) { mostrar(res, false, x.message); }
@@ -739,7 +740,7 @@
           const aviso = valor === 'meta'
             ? `${nome} passa a usar a API oficial: as mensagens chegam pelo número da Meta e o QR Code deixa de ser usado. Continuar?`
             : `${nome} volta para a API não oficial (QR Code). As mensagens da API oficial deixam de entrar. Continuar?`;
-          if (!confirm(aviso)) return;
+          if (!(await window.SintoniaPergunta({ titulo: 'Trocar o jeito de conectar?', texto: aviso.replace(/ Continuar\?$/, ''), ok: 'Continuar' }))) return; /* pergunta-bonita */
           b.parentElement.setAttribute('aria-busy', 'true');
           try { resumo = await api('/api/conexoes', { method: 'PUT', body: JSON.stringify({ ['canal' + suf]: valor }) }); desenharEscolhas(); carregarMeta(); carregarLojas(); }
           catch (x) { mostrar(res, false, x.message); }
@@ -807,7 +808,7 @@
       if (r.estado === 'conectada') { await carregarLojas(); return; }
       if (r.estado === 'conectando') { if (botao) botao.textContent = 'Religando…'; setTimeout(carregarLojas, 6000); return; }
       conectar(k); // precisa de QR Code/código (ou a conexão foi apagada no servidor)
-    } catch (x) { alert(x.message); }
+    } catch (x) { window.SintoniaPergunta.aviso(x.message); }
     finally { botao?.removeAttribute('aria-busy'); if (botao && botao.textContent === 'Reconectando…') botao.textContent = texto; }
   }
   /* logos-reais: glifo oficial do WhatsApp (branco, no quadro verde da linha) */
@@ -830,7 +831,7 @@
   $('dc-unidade').addEventListener('change', async (e) => {
     const unidade = e.target.value;
     try { await api(`/api/conexoes/whatsapp/canais/${canalMenu.id}`, { method: 'PATCH', body: JSON.stringify({ unidade }) }); canalMenu.unidade = unidade; resumo = await api('/api/conexoes'); carregarLojas(); }
-    catch (x) { alert(x.message); }
+    catch (x) { window.SintoniaPergunta.aviso(x.message); }
   });
   /* unidade-cliente: ligar/desligar "Amarrar este número a uma unidade" */
   function dicaAmarra() {
@@ -843,7 +844,7 @@
     const unidade = $('dc-unidade').value || UNIDADES[0]?.[0] || '';
     $('dc-unidade-rotulo').hidden = !amarrado; dicaAmarra();
     try { await api(`/api/conexoes/whatsapp/canais/${canalMenu.id}`, { method: 'PATCH', body: JSON.stringify({ amarrado, ...(amarrado && unidade ? { unidade } : {}) }) }); canalMenu.amarrado = amarrado; if (amarrado && unidade) canalMenu.unidade = unidade; resumo = await api('/api/conexoes'); carregarLojas(); }
-    catch (x) { e.target.checked = !amarrado; $('dc-unidade-rotulo').hidden = !e.target.checked; dicaAmarra(); alert(x.message); }
+    catch (x) { e.target.checked = !amarrado; $('dc-unidade-rotulo').hidden = !e.target.checked; dicaAmarra(); window.SintoniaPergunta.aviso(x.message); }
   });
   $('dc-sincronizar').addEventListener('click', () => { $('d-canal').close(); lojaAtual = canalMenu.id; clearInterval(espera); tela('ok'); $('d-wa').showModal(); sincronizar(canalMenu.id); });
   $('dc-conectar').addEventListener('click', () => { $('d-canal').close(); if (canalMenu.saude?.estado === 'desconectado') reconectar(canalMenu); else conectar(canalMenu); });
@@ -852,22 +853,22 @@
   $('dc-apagar').addEventListener('click', (e) => apagarCanal(canalMenu, e.currentTarget).then(() => $('d-canal').close()));
   $('d-canal').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
   $('canal-novo').addEventListener('click', async () => {
-    const nome = prompt('Nome do canal (opcional). Ex.: Atendimento, Vendas, Loja Centro', '');
+    const nome = await window.SintoniaPergunta({ titulo: 'Novo canal de WhatsApp', texto: 'Dê um nome para o canal (opcional).', ok: 'Criar canal', campo: { placeholder: 'Ex.: Atendimento, Vendas, Loja Centro' } }); /* pergunta-bonita */
     if (nome === null) return;
     try { const k = await api('/api/conexoes/whatsapp/canais', { method: 'POST', body: JSON.stringify(nome.trim() ? { nome: nome.trim() } : {}) }); await carregarLojas(); conectar(k); }
-    catch (x) { alert(x.message); }
+    catch (x) { window.SintoniaPergunta.aviso(x.message); }
   });
   async function renomear(k) {
-    const nome = prompt('Novo nome do canal', k.nome);
+    const nome = await window.SintoniaPergunta({ titulo: 'Renomear canal', ok: 'Salvar', campo: { valor: k.nome, rotulo: 'Novo nome do canal', obrigatorio: true } }); /* pergunta-bonita */
     if (nome === null || !nome.trim() || nome.trim() === k.nome) return;
     try { await api(`/api/conexoes/whatsapp/canais/${k.id}`, { method: 'PATCH', body: JSON.stringify({ nome: nome.trim() }) }); carregarLojas(); }
-    catch (x) { alert(x.message); }
+    catch (x) { window.SintoniaPergunta.aviso(x.message); }
   }
   async function apagarCanal(k, botao) {
-    if (!confirm(`Apagar o canal “${k.nome}”? Ele sai do WhatsApp e as mensagens desse número deixam de chegar na Sintonia. As conversas antigas continuam.`)) return;
+    if (!(await window.SintoniaPergunta({ titulo: `Apagar o canal “${k.nome}”?`, texto: 'Ele sai do WhatsApp e as mensagens desse número deixam de chegar na Sintonia. As conversas antigas continuam.', ok: 'Apagar canal', perigo: true }))) return; /* pergunta-bonita */
     botao.setAttribute('aria-busy', 'true');
     try { await api(`/api/conexoes/whatsapp/canais/${k.id}`, { method: 'DELETE' }); resumo = await api('/api/conexoes'); carregarLojas(); }
-    catch (x) { alert(x.message); }
+    catch (x) { window.SintoniaPergunta.aviso(x.message); }
     finally { botao.removeAttribute('aria-busy'); }
   }
 
@@ -987,10 +988,10 @@
   $('wa-fechar').addEventListener('click', fecharWa);
   $('d-wa').addEventListener('cancel', () => { clearInterval(espera); carregarLojas(); });
   async function desconectar(k, botao) {
-    if (!confirm(`Desconectar o WhatsApp do canal “${k.nome}”? As mensagens desse número deixam de chegar na Sintonia até conectar de novo.`)) return;
+    if (!(await window.SintoniaPergunta({ titulo: `Desconectar o WhatsApp de “${k.nome}”?`, texto: 'As mensagens desse número deixam de chegar na Sintonia até conectar de novo.', ok: 'Desconectar', perigo: true }))) return; /* pergunta-bonita */
     botao.setAttribute('aria-busy', 'true');
     try { await api(`/api/conexoes/whatsapp/canais/${k.id}/desconectar`, { method: 'POST', body: '{}' }); resumo = await api('/api/conexoes'); await carregarLojas(); }
-    catch (x) { alert(x.message); }
+    catch (x) { window.SintoniaPergunta.aviso(x.message); }
     finally { botao.removeAttribute('aria-busy'); }
   }
 
@@ -1006,8 +1007,8 @@
     const copiar = el('button', { className: 'botao leve mini', textContent: 'Copiar' }); copiar.dataset.copiar = verify.id;
     const novo = el('button', { className: 'botao leve mini', textContent: 'Gerar outro' });
     novo.addEventListener('click', async () => {
-      if (!confirm('Gerar outro Verify Token? O atual deixa de valer: cole o novo no painel da Meta.')) return;
-      try { const r = await api(`/api/conexoes/meta/${u}/verify-token`, { method: 'POST', body: '{}' }); verify.value = r.verifyToken; } catch (x) { alert(x.message); }
+      if (!(await window.SintoniaPergunta({ titulo: 'Gerar outro Verify Token?', texto: 'O atual deixa de valer: cole o novo no painel da Meta.', ok: 'Gerar outro' }))) return; /* pergunta-bonita */
+      try { const r = await api(`/api/conexoes/meta/${u}/verify-token`, { method: 'POST', body: '{}' }); verify.value = r.verifyToken; } catch (x) { window.SintoniaPergunta.aviso(x.message); }
     });
     const salvar = el('button', { className: 'botao', textContent: 'Salvar' });
     salvar.dataset.salvar = ['Nome', 'PhoneNumberId', 'WabaId', 'Token', 'AppSecret', 'Amarrar'].map((p) => `meta${p}${suf}`).join(','); /* unidade-cliente: + nome e amarra */
@@ -1215,7 +1216,7 @@
     sincronizarRede(rede, r);
   }));
   document.querySelectorAll('[data-soc-novo]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('Gerar outro token? O atual deixa de valer: cole o novo no painel.')) return;
+    if (!(await window.SintoniaPergunta({ titulo: 'Gerar outro token?', texto: 'O atual deixa de valer: cole o novo no painel.', ok: 'Gerar outro' }))) return; /* pergunta-bonita */
     try { await api(`/api/conexoes/sociais/${b.dataset.socNovo}/verify-token`, { method: 'POST' }); carregar(); } catch {}
   }));
   carregar();
