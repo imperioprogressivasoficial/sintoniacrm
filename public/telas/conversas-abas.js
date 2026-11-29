@@ -38,7 +38,7 @@
       bt.type = 'button'; bt.className = 'cv-aba'; bt.setAttribute('role', 'tab'); bt.dataset.vista = a.vista;
       bt.setAttribute('aria-selected', String(a.vista === atual));
       bt.append(document.createTextNode(a.nome));
-      const n = document.createElement('i'); n.textContent = a.vista !== atual && contagens[a.vista] > 0 ? String(contagens[a.vista] > 99 ? '99+' : contagens[a.vista]) : '';
+      const n = document.createElement('i'); n.textContent = contagens[a.vista] > 0 ? String(contagens[a.vista] > 99 ? '99+' : contagens[a.vista]) : ''; /* dono 29/11: mostra também na aba aberta */
       bt.append(n);
       bt.addEventListener('click', () => { if (a.vista === atual) return; if (a.abrir) a.abrir(); else window.Sintonia?.mostrar?.(a.vista); });
       b.append(bt);

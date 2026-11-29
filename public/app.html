@@ -3135,6 +3135,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     $('lt-qtd').hidden = !n; $('lt-qtd').textContent = String(n);
     $('qtd-nao-lidas').textContent = n ? String(n) : '';
     $('voltar-qtd').textContent = n ? String(n) : '';
+    window.SintoniaAbasConversas?.contar?.('conversas', n); /* dono 29/11: aba Conversas do topo mostra as não lidas, como Grupos */
     desenharLista();
     window.SintoniaAbertura?.pronto();
     if (estado.aberta) await carregarConversa();
