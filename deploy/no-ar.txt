@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-29 01:17 UTC (na Bahia -3h)
-commit: f438fce
-pacote sha256: 63f445cc0f2c9b598022c21d063e647db686f2ef9267692b607f256c247adf44
+data: 2026-11-29 12:04 UTC (na Bahia -3h)
+commit: 9a226ba
+pacote sha256: dbb76867b8d17d132d603018e5001d0df84ef2d585580acea06f77fdeb0b28e4
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-f438fce.b64); pode apagar depois.
-observação: em cima do bf732f8. Entra: API oficial direto na Meta — modelos pela Sintonia, kit Império, uso automático fora da janela, custo (789).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9a226ba.b64); pode apagar depois.
+observação: em cima do f438fce. Entra: Filtros em lista com caixinhas (modelo 2 escolhido).
