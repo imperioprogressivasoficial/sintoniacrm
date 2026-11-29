@@ -61,7 +61,7 @@ export const NOME_ORIGEM: Record<string, string> = {
   google_ads: 'Google Ads',
   indicacao: 'Indicação',
   estabelecimento: 'Estabelecimento',
-  organico: 'Orgânico',
+  organico: 'Outro',
   outro: 'Outro',
   desconhecido: 'Sem origem',
 };

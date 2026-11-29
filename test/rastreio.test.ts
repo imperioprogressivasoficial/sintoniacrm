@@ -174,7 +174,7 @@ describe('Leitura do anúncio de clique para WhatsApp', () => {
     expect(iconeDe({ canal: 'outro', origemPor: 'equipe', fonte: 'loja', detalhe: 'Estabelecimento', em })).toBe('estabelecimento');
     expect(iconeDe({ canal: 'organico', origemPor: 'automatico', fonte: 'instagram', em })).toBe('instagram');
     expect(iconeDe({ canal: 'organico', origemPor: 'automatico', fonte: 'facebook', em })).toBe('facebook');
-    expect(iconeDe({ canal: 'organico', origemPor: 'ia', fonte: 'google', em })).toBe('organico');
+    expect(iconeDe({ canal: 'organico', origemPor: 'ia', fonte: 'google', em })).toBe('outro'); // dono 29/11: sem "Orgânico"
     expect(iconeDe({ canal: 'outro', origemPor: 'equipe', detalhe: 'Cliente antiga', em })).toBe('outro');
     // WhatsApp: oficial (Cloud API) x não oficial (Evolution) pelo número da conversa
     expect(iconeDe({ canal: 'organico', origemPor: 'ia', em })).toBe('whatsapp');

@@ -61,7 +61,7 @@ export function iconeDe(o: Origem | undefined, tipoCanal?: TipoCanalWhatsApp): I
   if (/instagram/.test(pistas)) return 'instagram';
   if (/facebook|messenger/.test(pistas)) return 'facebook';
   if (google && o.gclid) return 'google_ads';
-  if (o.canal === 'organico') return !o.fonte || o.fonte.toLowerCase() === 'whatsapp' ? zap() : 'organico';
+  if (o.canal === 'organico') return !o.fonte || o.fonte.toLowerCase() === 'whatsapp' ? zap() : 'outro'; // dono 29/11: sem "Orgânico"
   return 'outro';
 }
 
@@ -86,7 +86,7 @@ export function seloDe(o: Origem, tipoCanal?: TipoCanalWhatsApp): Selo {
   if (o.canal === 'anuncio_meta') rotulo = `Anúncio${campanha ? ` · ${campanha}` : o.anuncioTitulo ? ` · ${o.anuncioTitulo}` : ''}`;
   else if (o.canal === 'link') rotulo = `Link${o.detalhe ? ` · ${o.detalhe}` : ''}`;
   else if (o.canal === 'indicacao') rotulo = 'Indicação';
-  else if (o.canal === 'organico') rotulo = nomeFonte(o.fonte) ?? 'Orgânico';
+  else if (o.canal === 'organico') rotulo = nomeFonte(o.fonte) ?? 'Outro';
   else rotulo = (o.detalhe === 'Passou na loja' ? 'Estabelecimento' : o.detalhe) ?? nomeFonte(o.fonte) ?? 'Outro';
   return { icone: iconeDe(o, tipoCanal), canal: o.canal, rotulo: rotulo.slice(0, 60), ...(campanha ? { campanha } : {}), ...(o.fonte ? { fonte: o.fonte } : {}), ...(o.canalConversa ? { canalId: o.canalConversa } : {}) };
 }
