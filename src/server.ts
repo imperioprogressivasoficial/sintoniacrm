@@ -45,6 +45,8 @@ import { cabecalhoNotificacoes, problemasDaSituacao, registrarNotificacoes, type
 import { zUnidade } from './unidades.js';
 import { registrarProtecao, type OpcoesProtecao } from './seguranca/protecao.js'; /* banco-seguranca */
 import { CacheLid } from './channels/lid-cache.js'; /* aud-numeros */
+import { lembrarServicos, registrarSugestaoAgendamento } from './agenda/sugestao-agendamento.js'; /* agendar-ficha */
+import { ErroAgenda } from './agenda/sistema.js'; /* agendar-ficha: erro do sistema de agenda com frase clara */
 
 export interface DependenciasServidor {
   sintonia: Sintonia;
@@ -911,9 +913,11 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     const { unidade } = z.object({ unidade: UnidadeQ }).parse(req.query);
     const { sistema, local } = agendaDaUnidade(exigeAgenda(), unidade);
     const servicos = await sistema.listarServicos(local);
-    return servicos
+    const lista = servicos
       .filter((s) => s.visivelParaCliente !== false)
       .map((s) => ({ id: s.id, nome: s.nome, categoria: s.categoria ?? null, duracaoMin: s.duracaoEmMinutos, preco: s.preco, precoHoje: s.valorPromocional ?? s.preco }));
+    lembrarServicos(req.usuario?.empresaId ?? process.env.SINTONIA_EMPRESA_ID ?? 'imperio', unidade, lista); /* agendar-ficha: a sugestão da IA casa o serviço sem chamar a agenda de novo */
+    return lista;
   });
 
   app.get('/api/agenda/profissionais', async (req) => {
@@ -1004,6 +1008,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
   });
 
   /* reagendar: horários marcados da cliente e "Reagendar" pela equipe (topo da conversa) */
+  registrarSugestaoAgendamento(app, { repo: d.repo, conversaVisivel, agora }); /* agendar-ficha: "A IA entendeu da conversa" */
   registrarRemarcarEquipe(app, { agenda: () => d.agenda, sintonia: d.sintonia, conversaVisivel, nomeDe, ...(d.protecao?.auditoria ? { auditoria: d.protecao.auditoria } : {}), empresaId: process.env.SINTONIA_EMPRESA_ID || 'imperio', agora, log });
 
   if (opNotif) registrarNotificacoes(app, opNotif);
@@ -1023,6 +1028,15 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
         ? reply.code(422).send({ erro: erro.message, codigo: 'fora_da_janela' })
         : reply.code(502).send({ erro: erro.message, codigo: 'meta' });
     }
+    /* agendar-ficha: o sistema de agenda (Trinks, Avec, AppBarber) recusou ou demorou: frase clara, nunca "Erro interno".
+       429 = limite de consultas da API (a tela mostra "Tentar de novo"). */
+    if (erro instanceof ErroAgenda) {
+      const nome = erro.constructor.name === 'ErroAvec' ? 'O Avec' : erro.constructor.name === 'ErroAppBarber' ? 'O AppBarber' : erro.constructor.name === 'ErroTrinks' ? 'O Trinks' : 'O sistema de agenda';
+      if (erro.status === 429) return reply.code(429).send({ erro: `${nome} está no limite de consultas agora. Tente de novo em alguns minutos.`, codigo: 'agenda_limite' });
+      log('Erro do sistema de agenda', erro.message.slice(0, 300));
+      return reply.code(502).send({ erro: `${nome} não respondeu direito agora (erro ${erro.status}). Tente de novo em instantes.`, codigo: 'agenda' });
+    }
+    if ((erro as Error)?.name === 'TimeoutError') return reply.code(504).send({ erro: 'Demorou demais para responder. Tente de novo em instantes.', codigo: 'demora' });
     const status = (erro as { statusCode?: number }).statusCode;
     const codigo = (erro as { codigo?: string }).codigo;
     if (status && status >= 400 && status < 500) return reply.code(status).send({ erro: (erro as Error).message, ...(codigo ? { codigo } : {}) });
