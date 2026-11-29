@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-29 14:36 UTC (na Bahia -3h)
-commit: 9b2f3b0
-pacote sha256: 8a9fa4e304849ac15d9135a2c3d6884b1b558cabd646379bb0c97d390973f6f6
+data: 2026-11-29 15:05 UTC (na Bahia -3h)
+commit: 9aa0cc1
+pacote sha256: a8718eec0808f671d301ed046634d3b5fd95fdb602a3cb367e27ac59d264e057
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9b2f3b0.b64); pode apagar depois.
-observação: em cima do ca2d491. Entra: logos dos canais sobrepostas ao lado do nome (2+ canais).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9aa0cc1.b64); pode apagar depois.
+observação: em cima do 9b2f3b0. Entra: logo alinhada ao nome; nome sem emoji na lista.
