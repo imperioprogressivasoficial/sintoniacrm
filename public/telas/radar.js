@@ -95,9 +95,16 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   .rd5 { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .rd5-rolar { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 18px 22px; display: grid; gap: 16px; align-content: start; }
   .rd5-hero { display: grid; justify-items: center; gap: 6px; text-align: center; padding-top: 4px; }
-  .rd5-anel { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; position: relative; margin-bottom: 4px;
+  .rd5-anel { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; position: relative; margin-bottom: 4px; overflow: hidden; box-shadow: inset 0 0 0 1.5px rgba(16,110,190,.25);
     background: radial-gradient(circle, color-mix(in srgb, #106ebe 10%, var(--fundo)) 0 30%, transparent 31%), repeating-radial-gradient(circle, transparent 0 13px, rgba(16,110,190,.16) 14px 15px); }
-  .rd5-anel::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 20deg, rgba(15,252,190,.5), transparent 70deg); }
+  /* dono 29/11: o feixe gira enquanto a tela do radar está aberta (só nela; some ao fechar). Ao enviar, gira mais rápido. */
+  .rd5-anel::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 280deg, rgba(15,252,190,.15) 300deg, rgba(15,252,190,.6) 358deg, rgba(15,252,190,.9) 360deg);
+    animation: rd5-varre 2.6s linear infinite; }
+  .rd5-anel::before { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #0ffcbe; box-shadow: 0 0 8px #0ffcbe; top: 18px; right: 20px; opacity: 0; animation: rd5-ponto 2.6s linear infinite; }
+  .rd5.enviando .rd5-anel::after, .rd5.enviando .rd5-anel::before { animation-duration: .8s; }
+  @keyframes rd5-varre { to { transform: rotate(360deg); } }
+  @keyframes rd5-ponto { 0%, 8% { opacity: 0; } 12% { opacity: 1; } 45% { opacity: 0; } 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .rd5-anel::after, .rd5-anel::before { animation: none; } }
   .rd5-anel svg { width: 32px; height: 32px; color: #106ebe; position: relative; z-index: 1; }
   html[data-tema="escuro"] .rd5-anel svg { color: #0ffcbe; }
   html[data-tema="escuro"] .rd5-anel { background: radial-gradient(circle, rgba(58,160,255,.16) 0 30%, transparent 31%), repeating-radial-gradient(circle, transparent 0 13px, rgba(58,160,255,.2) 14px 15px); }
@@ -343,13 +350,13 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       const corpoReq = { vigiar: vigiar.value.trim(), acao: f.acao, prazo: f.prazo ? new Date(f.prazo).toISOString() : null, instrucao: f.acao === 'ia' ? instr.value.trim() || null : null };
       if (corpoReq.vigiar.length < 3) { erroTxt.textContent = 'Diga o que vigiar.'; vigiar.focus(); return; }
       if (corpoReq.prazo && new Date(corpoReq.prazo) <= new Date()) { erroTxt.textContent = 'O prazo precisa ser no futuro.'; abrirPop(popPrazo, btPrazo); return; }
-      enviar.disabled = true;
+      enviar.disabled = true; raiz.classList.add('enviando');
       try {
         const r = await ui.api(`/api/radar/conversa/${id}`, { method: 'PUT', body: JSON.stringify(corpoReq), headers: { 'content-type': 'application/json' } });
         poe(r.item); window.SintoniaPainel.fechar();
         toast(atual ? 'Radar atualizado.' : 'No radar. A IA vai ficar de olho.');
       } catch (x) { erroTxt.textContent = x.message || 'Não deu para salvar.'; }
-      enviar.disabled = false;
+      enviar.disabled = false; raiz.classList.remove('enviando');
     });
 
     raiz.append(rolar, popPrazo, popAcao, barra);
