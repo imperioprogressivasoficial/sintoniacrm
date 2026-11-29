@@ -165,6 +165,8 @@
     if (u.estado?.detalhe?.conversa) topo(u.estado.detalhe.conversa);
   }
 
-  window.SintoniaEtapaConversa = { item, topo, etapaDe, refazer };
+  /** Cor da etapa do funil do sistema pela chave (para os filtros). */
+  const corEtapa = (chave) => (sistema()?.etapas || []).find((e) => e.chaveSistema === chave)?.cor || null;
+  window.SintoniaEtapaConversa = { item, topo, etapaDe, refazer, corEtapa };
   carregarFunis();
 })();

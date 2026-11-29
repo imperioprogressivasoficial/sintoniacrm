@@ -138,8 +138,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     return [
       { nome: 'Todas as origens', valor: '' },
       ...Object.keys(NOME_ICONE).filter((ic) => ic !== 'desconhecido').map((ic) => ({ nome: NOME_ICONE[ic], valor: `icone:${ic}`, icone: ic })),
-      ...[...canais].map((c) => ({ nome: `${ICONE[c] || ''} ${NOME_CANAL[c] || c}`, valor: `canal:${c}` })),
-      ...[...campanhas].sort().map((c) => ({ nome: `📣 Campanha: ${c}`, valor: `campanha:${c}` })),
+      /* dono 29/11: sem repetir (ex.: "Indicação" do ícone e do canal) e sem emoji no nome */
+      ...[...canais].filter((c) => !Object.values(NOME_ICONE).some((n) => n.trim().toLowerCase() === String(NOME_CANAL[c] || c).trim().toLowerCase())).map((c) => ({ nome: `${NOME_CANAL[c] || c}`, valor: `canal:${c}` })),
+      ...[...campanhas].sort().map((c) => ({ nome: `Campanha: ${c}`, valor: `campanha:${c}` })),
       { nome: 'Sem origem', valor: 'sem', icone: 'desconhecido' },
     ];
   }
