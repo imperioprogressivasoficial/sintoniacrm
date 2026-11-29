@@ -94,6 +94,8 @@ export interface OpcoesWebhooksSociais {
   canalDe?: (canalId: string) => CanalWhatsApp | undefined;
   /** Leads do TikTok (formulário instantâneo). */
   aoLeadTikTok?: (leads: LeadTikTok[], unidade: UnidadeId) => Promise<unknown>;
+  /* comentarios: comentários e menções (field comments/mentions do Instagram, feed da Página) vão para a aba Comentários. */
+  comentarios?: (corpo: unknown, rede: 'facebook' | 'instagram') => Promise<number>;
 }
 
 /** Quando chegou o último webhook de cada rede (para a tela mostrar se está chegando). */
@@ -130,7 +132,9 @@ export function registrarWebhooksSociais(
       if (!contasDoWebhookSocial(req.body).includes(conta.contaId)) return { recebidas: 0 };
       const mensagens = lerWebhookSocial(req.body, rede === 'messenger' ? 'facebook' : 'instagram').filter((m) => m.canalId === conta.canalId);
       await completarNomes(mensagens, op.canalDe?.(conta.canalId), log);
-      return { recebidas: await entregar(rede, mensagens) };
+      /* comentarios: o mesmo webhook traz os comentários (entry[].changes); falha aqui não segura as mensagens. */
+      const comentarios = op.comentarios ? await op.comentarios(req.body, rede === 'messenger' ? 'facebook' : 'instagram').catch((e) => (log('Falha ao registrar comentários', String(e)), 0)) : 0;
+      return { recebidas: await entregar(rede, mensagens), ...(comentarios ? { comentarios } : {}) };
     });
   }
 

@@ -263,6 +263,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     ['radar', 'Radar disparou', 'Aconteceu o que você pediu para vigiar numa conversa (ou chegou o prazo).'],
     ['nps_baixa', 'Nota baixa na pesquisa de satisfação', 'Cliente deu nota de 0 a 6 (só para a gestão).'],
     ['falha', 'Problemas que impedem o trabalho', 'WhatsApp desconectado, chave da IA, agenda (só administração e direção).'],
+    /* comentarios */ ['comentario', 'Comentário novo nas redes', 'Alguém comentou no Instagram ou no Facebook (quando a aba Comentários está ligada).'],
   ];
 
   const est = { problemas: [], esperando: [], abertas: new Set(), itens: [], proximo: null, carregando: false, aberto: false, n: 0, versao: null, silencio: false, prefs: null, tituloBase: document.title.replace(/^\(\d+\+?\)\s*/, ''), toastAtual: null, vistas: new Set() };

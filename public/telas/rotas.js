@@ -23,7 +23,7 @@
   const CAMINHO = {
     conversas: 'conversas', funil: 'pipelines', painel: 'dashboard', serena: 'serena', ligacoes: 'ligacoes',
     agenda: 'agenda', clientes: 'clientes', tags: 'tags', respostas: 'respostas-rapidas', reunioes: 'agendamento-online',
-    grupos: 'grupos', 'chat-equipe': 'chat-equipe', rotina: 'rotina', scripts: 'scripts',
+    grupos: 'grupos', 'chat-equipe': 'chat-equipe', comentarios: 'comentarios' /* comentarios */, rotina: 'rotina', scripts: 'scripts',
     automacoes: 'fluxos', bot: 'chatbot', ia: 'agente-ia',
     relatorios: 'relatorios', desempenho: 'desempenho', analises: 'analises', comercial: 'comercial',
     transmissoes: 'transmissoes', email: 'email-marketing', links: 'rastreamento', criativos: 'criativos',

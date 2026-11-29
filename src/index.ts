@@ -46,6 +46,11 @@ import { modoCsp } from './seguranca/protecao.js'; /* banco-seguranca */
 import { ArmazemGruposMemoria, ArmazemGruposPostgres } from './grupos/armazem.js';
 import { Grupos } from './grupos/grupos.js';
 import { registrarGrupos } from './grupos/rotas.js';
+/* comentarios: aba Comentários (Instagram e Facebook) */
+import { ArmazemComentariosMemoria, ArmazemComentariosPostgres } from './comentarios/armazem.js';
+import { Comentarios } from './comentarios/comentarios.js';
+import { registrarComentarios } from './comentarios/rotas.js';
+import { podeVer as podeVerComentario } from './auth/acesso.js';
 import pg from 'pg';
 import { migrar } from './store/migrar.js';
 import { RepositorioPostgres } from './store/postgres.js';
@@ -910,6 +915,43 @@ const grupos = new Grupos({
   log,
 });
 
+/* comentarios (dono 29/11, teste): comentários do Instagram e da Página do Facebook na aba Comentários.
+ * Desligada até a gestão ligar (Mais › Atendimento › Comentários das redes). A Serena só sugere a resposta. */
+const comentarios = new Comentarios({
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  armazem: pool ? new ArmazemComentariosPostgres(pool) : new ArmazemComentariosMemoria(),
+  conta: (rede) => {
+    const c = contaDaRede(conexoes, rede === 'facebook' ? 'messenger' : 'instagram');
+    return c ? { ...c, rede } : undefined;
+  },
+  avisar: async (a) => {
+    const vistaUnidade = { empresaId: cfg.SINTONIA_EMPRESA_ID, unidade: a.unidade, responsavelId: undefined } as unknown as import('./domain.js').Conversa;
+    await notificador.avisarEquipe({ titulo: a.titulo, texto: a.texto, chave: 'comentarios-novos', agrupar: true, vista: 'comentarios', tipo: 'comentario', para: (u) => podeVerComentario(u, vistaUnidade) });
+  },
+  sugerir: async (p) => {
+    if (!iaLigada) throw Object.assign(new Error('A Serena está desligada: ligue a IA em Conexões para ter sugestões.'), { statusCode: 409 });
+    const conhecimento = (await base.texto().catch(() => '')).slice(0, 6000);
+    const resp = await claude.beta.messages.create({
+      model: cfg.SINTONIA_MODELO,
+      max_tokens: 400,
+      system: `Você é a Serena, atendente da empresa. Escreva UMA sugestão de resposta para um comentário ${p.respostaPrivada ? 'que será respondido no privado (Direct/Messenger)' : 'público'} no ${p.rede === 'instagram' ? 'Instagram' : 'Facebook'}${p.anuncio ? ' (o post é um anúncio)' : ''}. ` +
+        'Português do Brasil, simpática, curta (até 2 frases), sem inventar preço, horário ou promoção que não esteja no conhecimento. ' +
+        (p.respostaPrivada ? 'Agradeça o comentário e continue a conversa com uma pergunta simples. ' : 'Se a pessoa pedir preço ou dados pessoais, convide para continuar no Direct/Messenger. ') +
+        'Responda só com o texto da resposta, sem aspas.' + (conhecimento ? `\n\nConhecimento da empresa:\n${conhecimento}` : ''),
+      messages: [{ role: 'user', content: `${p.legenda ? `Publicação: ${p.legenda}\n` : ''}Comentário de ${p.autor}: ${p.texto.slice(0, 1500)}` }],
+    });
+    return resp.content.filter((x): x is Anthropic.Beta.Messages.BetaTextBlock => x.type === 'text').map((x) => x.text).join('\n').trim();
+  },
+  conversas: {
+    temCanal: (canalId) => numeros.some((n) => n.canalId === canalId),
+    importar: (m) => sintonia.importarHistorico(m),
+    repo,
+    comConversa: (id, fn) => sintonia.comConversa(id, fn),
+    gravarOrigem: (id, toque, o, modo) => armazemRastreio.gravarOrigem(id, toque, o, modo),
+  },
+  log,
+});
+
 const trabalhador = new Trabalhador({ fila, processar: (m) => sintonia.receber(m), paralelo: cfg.SINTONIA_PARALELO, log });
 
 // Por qual número a unidade fala: o real; o de teste só enquanto nenhum número real estiver conectado.
@@ -1123,6 +1165,7 @@ const app = criarServidor({
   sociais: {
     conexoes,
     canalDe: (canalId) => numeros.find((n) => n.canalId === canalId)?.canal,
+    comentarios: (corpo, rede) => comentarios.aoWebhook(corpo, rede) /* comentarios */,
     // Esqueleto: o lead do TikTok fica no log até existir a tela de leads de formulário.
     aoLeadTikTok: async (leads, unidade) => {
       for (const l of leads) log(`Lead do TikTok recebido (${unidade})`, { leadId: l.leadId, adId: l.adId, temTelefone: Boolean(l.telefone), temEmail: Boolean(l.email) });
@@ -1570,6 +1613,7 @@ registrarSaude(app, { painel: painelSaude });
 registrarPublico(app, { contato: contatoDoAmbiente() });
 // Links rastreados (/l/:codigo), origem na ficha, selos e API de Conversões.
 registrarGrupos(app, { grupos, armazem: armazemGrupos, empresaId: cfg.SINTONIA_EMPRESA_ID });
+registrarComentarios(app, { comentarios, empresaId: cfg.SINTONIA_EMPRESA_ID }); /* comentarios */
 /* origens-canais: número da loja, @ do Instagram, página do Facebook e conta de anúncios embaixo de cada canal no filtro */
 const armazemNumerosCanais = pool ? new ArmazemNumerosPostgres(pool) : undefined;
 const canaisOrigem = new CanaisOrigem({

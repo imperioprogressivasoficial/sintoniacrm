@@ -297,11 +297,13 @@ export class Notificador {
    * A chave garante um aviso só por pessoa. notificacoes2: com `agrupar`, a mesma chave atualiza o aviso que já existe
    * (pausou/ligou a Serena vira um item só, com o estado mais novo e quantas vezes mudou).
    */
-  async avisarEquipe(a: { titulo: string; texto: string; chave: string; vista?: string; agrupar?: boolean }): Promise<number> {
+  /* comentarios: `tipo` e `para` (só quem vê, ex.: a unidade da conta do Instagram) opcionais. */
+  async avisarEquipe(a: { titulo: string; texto: string; chave: string; vista?: string; agrupar?: boolean; tipo?: TipoNotificacao; para?: (u: Usuario) => boolean }): Promise<number> {
     let n = 0;
     for (const u of await this.equipe()) {
+      if (a.para && !a.para(u)) continue;
       if (!a.agrupar && (await this.o.armazem.existeChave(u.id, a.chave))) continue;
-      if (await this.criar(u, { tipo: 'ia_equipe', titulo: a.titulo, texto: a.texto, ...(a.agrupar ? { agrupar: a.chave } : { chave: a.chave }), ...(a.vista ? { vista: a.vista } : {}) })) n++;
+      if (await this.criar(u, { tipo: a.tipo ?? 'ia_equipe', titulo: a.titulo, texto: a.texto, ...(a.agrupar ? { agrupar: a.chave } : { chave: a.chave }), ...(a.vista ? { vista: a.vista } : {}) })) n++;
     }
     return n;
   }

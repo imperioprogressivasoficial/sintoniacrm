@@ -16,6 +16,9 @@
     .cv-aba i { font-style: normal; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; display: inline-grid; place-items: center;
       font-size: 11px; font-weight: 700; background: var(--badge, #0ffcbe); color: var(--badge-txt, #0d2240); }
     .cv-aba i:empty { display: none; }
+    /* comentarios: com 4 abas, letra um pouco menor para caber no celular */
+    .cv-abas.quatro .cv-aba { font-size: 13px; gap: 4px; letter-spacing: -.1px; }
+    .cv-abas.quatro .cv-aba i { min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
   }`;
   const ABAS = [
     { vista: 'conversas', nome: 'Conversas' },
@@ -23,6 +26,8 @@
     // Chat interno da equipe: vista "chat-equipe" ("equipe" é a tela Atendentes e acessos; nunca mostrar('equipe')).
     { vista: 'chat-equipe', nome: 'Equipe', so: () => Boolean(window.SintoniaTelas?.equipe),
       abrir: () => (window.SintoniaTelas?.equipe?.abrir ? window.SintoniaTelas.equipe.abrir() : (window.Sintonia?.ui?.mostrar || window.Sintonia?.mostrar)?.('chat-equipe')) },
+    /* comentarios: 4ª aba, só quando a gestão liga (public/telas/comentarios.js) */
+    { vista: 'comentarios', nome: 'Comentários', so: () => Boolean(window.SintoniaTelas?.comentarios?.ligada?.()) },
   ];
   /** "equipe" (nome antigo) vale como "chat-equipe". */
   const normal = (v) => (v === 'equipe' ? 'chat-equipe' : v);
@@ -32,6 +37,7 @@
   function preencher(b) {
     const atual = b.dataset.atual;
     b.replaceChildren();
+    b.classList.toggle('quatro', ABAS.filter((a) => !a.so || a.so()).length >= 4); /* comentarios */
     for (const a of ABAS) {
       if (a.so && !a.so()) continue;
       const bt = document.createElement('button');
