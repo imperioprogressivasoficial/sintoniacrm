@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 29/11: no ar ca2d491 — conversa única (src/conversa-unica, 791): outro chip cai na mesma conversa, juntar/separar, Responder por. Config Mais › Conversa única (padrão entreUnidades=true).
+
 - 29/11: no ar 89ca053 — logos oficiais centralizadas em public/telas/logos.js (window.SintoniaLogos); teste test/logos-reais.test.ts. Regra do dono: sempre logos reais.
 
 - 29/11: no ar c1656ef — aba Comentários (src/comentarios, 792), desligada; falta assinar comments/mentions/feed no app da Meta. Em andamento: logos-reais (Fable, /home/user/wt-logos-reais) e conversa-unica (791). Esperando o dono escolher 1 de 7 modelos de dois canais na lista (scratchpad/dois-canais).
