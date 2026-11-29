@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 29/11: no ar f438fce — API oficial direto na Meta (src/api-oficial, 789, docs/API-OFICIAL.md). Falta o dono ligar os 2 números (passo a passo no doc e em Conexões › WhatsApp oficial).
+
 - 28/11: no ar bf732f8 — Disputa IA × equipe (src/disputa, 788), desligada até a gestão ligar. Importação do Trinks segue retomando após cada publicação. Branch antiga claude/pagina-vendas-nova (21/11) NÃO juntada: conflita em paginas.ts/index.html; esperando o dono confirmar.
 
 - 28/11: no ar 6061a76 — ícone do tipo de cliente (src/tipo-cliente, perfil_cliente; dias de sumida no diálogo Meta do pós-venda). Importação do Trinks rodando (retoma após reinício).
