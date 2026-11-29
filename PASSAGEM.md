@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 29/11: no ar c1656ef — aba Comentários (src/comentarios, 792), desligada; falta assinar comments/mentions/feed no app da Meta. Em andamento: logos-reais (Fable, /home/user/wt-logos-reais) e conversa-unica (791). Esperando o dono escolher 1 de 7 modelos de dois canais na lista (scratchpad/dois-canais).
+
 - 29/11: no ar 147c518 — origens: WhatsApp (Não oficial)/(API oficial) com número, Anúncio (Meta) separado do canal Facebook, "Estabelecimento", ícones SVG (src/rastreio/canais.ts, 790).
 
 - 29/11: no ar f438fce — API oficial direto na Meta (src/api-oficial, 789, docs/API-OFICIAL.md). Falta o dono ligar os 2 números (passo a passo no doc e em Conexões › WhatsApp oficial).
