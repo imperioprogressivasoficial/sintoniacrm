@@ -24,6 +24,27 @@ import { JEITO_PADRAO, pausaDigitandoDo, pedeReset, sanitizadorDeEmojis, sanitiz
 import { PREFIXO_NOTA_IA, type Percepcao } from '../ai/prompt.js';
 import { dataISO, horaHHmm } from '../util/tempo.js';
 import { nomeDoWhatsapp, nomeOuTelefone, nomeParaTrocar } from '../contatos/nome.js';
+import type { ModeloResolvido } from '../api-oficial/api-oficial.js'; /* api-oficial */
+import type { ValoresVariaveis } from '../api-oficial/tipos.js'; /* api-oficial */
+
+/**
+ * api-oficial: o envio automático diz qual mensagem é (finalidade) e os valores conhecidos. Fora da janela de 24 h,
+ * num número oficial, sai o modelo aprovado ligado a ela; sem modelo, nada sai (erro "requer_modelo" com o motivo).
+ */
+export interface OpcoesEnvioAutomatico {
+  finalidade?: string;
+  valores?: ValoresVariaveis;
+}
+
+/** api-oficial: modelos para os envios automáticos e o registro dos envios pelos números oficiais (custo). */
+export interface ModelosOficiaisSintonia {
+  resolver(p: { finalidade: string; unidade: string; valores: ValoresVariaveis }): Promise<ModeloResolvido>;
+  registrarEnvio(p: { canalId: string; unidade: string; modelo?: { nome: string; idioma?: string; categoria?: string }; dentroJanela: boolean; em?: Date }): Promise<void>;
+}
+
+/** api-oficial: erro de "fora da janela e sem modelo aprovado". */
+export const erroRequerModelo = (motivo: string) =>
+  Object.assign(new Error(`Fora da janela de 24 h no WhatsApp oficial: requer modelo aprovado (${motivo}).`), { statusCode: 422, codigo: 'requer_modelo' });
 
 /** Número de WhatsApp conectado: por qual canal e de qual unidade. */
 export interface NumeroConectado {
@@ -58,6 +79,8 @@ export interface DependenciasSintonia {
   /** Baixador de mídias: avisado quando chega foto/áudio/vídeo/documento para baixar (sem esperar o relógio). */
   midias?: { avisar(): void };
   log?: (msg: string, extra?: unknown) => void;
+  /** api-oficial: modelos aprovados fora da janela de 24 h e custo dos números oficiais (src/api-oficial). */
+  modelosOficiais?: ModelosOficiaisSintonia;
   /**
    * Rastreamento de leads (src/rastreio): tira o "(ref: ...)" do texto guardado e grava a origem
    * (anúncio de clique para WhatsApp, link rastreado). Ausente = nada muda. Falha nunca derruba o atendimento.
@@ -645,13 +668,17 @@ export class Sintonia {
       if (!n.canal.enviarModelo) {
         throw Object.assign(new Error('Modelos aprovados só existem na API oficial do WhatsApp.'), { statusCode: 400 });
       }
-      const corpo = n.canal.listarModelos
-        ? await n.canal.listarModelos(n.canalId).then((l) => l.find((m) => m.nome === modelo.nome && m.idioma === modelo.idioma)?.corpo).catch(() => undefined)
+      const achado = n.canal.listarModelos
+        ? await n.canal.listarModelos(n.canalId).then((l) => l.find((m) => m.nome === modelo.nome && m.idioma === modelo.idioma)).catch(() => undefined)
         : undefined;
+      const corpo = achado?.corpo;
       const texto = textoDoModelo(corpo, modelo);
       const agora = this.agora();
       const espera = this.tempoDeResposta(c, agora);
-      const id = await this.enviarCom(c, texto, () => n.canal.enviarModelo!(n.canalId, c.telefone, modelo), { modelo: true });
+      const id = await this.enviarCom(c, texto, () => n.canal.enviarModelo!(n.canalId, c.telefone, modelo), {
+        modelo: true,
+        oficial: { nome: modelo.nome, idioma: modelo.idioma, ...(achado?.categoria ? { categoria: achado.categoria } : {}) },
+      });
       await this.d.repo.adicionarMensagem({ conversaId: c.id, autor: 'equipe', autorNome: atendente, texto, em: agora, idExterno: id });
       await this.depoisDoEnvioDaEquipe(c, agora, atendente, espera, regras, quem);
       return { texto };
@@ -832,9 +859,11 @@ export class Sintonia {
    * Mensagem automática (automação), já sob a trava da conversa: envia, grava como da IA (com `autorNome`)
    * e marca a conversa como respondida. Quem chama grava a conversa.
    */
-  async enviarAutomatico(c: Conversa, texto: string, autorNome: string): Promise<string> {
+  async enviarAutomatico(c: Conversa, texto: string, autorNome: string, op: OpcoesEnvioAutomatico = {}): Promise<string> {
     // Nunca antes da última mensagem da cliente: a resposta automática conta como resposta a ela.
     const agora = new Date(Math.max(this.agora().getTime(), c.ultimaMensagemCliente?.getTime() ?? 0));
+    // api-oficial: fora da janela de 24 h num número oficial, sai o modelo aprovado ligado a esta mensagem.
+    if (this.precisaModelo(c)) return this.enviarModeloAutomatico(c, autorNome, op, agora);
     const id = await this.enviar(c, texto, { autor: 'ia', autorNome, em: agora });
     await this.d.repo.adicionarMensagem({ conversaId: c.id, autor: 'ia', autorNome, texto, em: agora, idExterno: id });
     c.ultimaMensagemIa = agora;
@@ -843,13 +872,52 @@ export class Sintonia {
   }
 
   /**
+   * api-oficial: número oficial (Cloud API) com a janela de 24 h fechada: texto livre não passa, só modelo aprovado.
+   * (Messenger e Instagram também têm janela, mas lá não existe modelo: continua o erro de sempre.)
+   */
+  precisaModelo(c: Conversa): boolean {
+    const n = this.d.numeros.find((x) => x.canalId === c.canalId);
+    return n?.canal.tipo === 'meta' && !this.janelaDa(c).aberta;
+  }
+
+  /** api-oficial: manda o modelo ligado à finalidade (já sob a trava). Sem modelo aprovado: erro com o motivo. */
+  private async enviarModeloAutomatico(c: Conversa, autorNome: string, op: OpcoesEnvioAutomatico, agora: Date): Promise<string> {
+    const n = this.numeroDa(c);
+    if (!op.finalidade || !this.d.modelosOficiais || !n.canal.enviarModelo) throw erroRequerModelo('esta mensagem ainda não pode usar modelo');
+    const r = await this.d.modelosOficiais.resolver({ finalidade: op.finalidade, unidade: n.unidade, valores: { nome: c.nome, unidade: unidadeDe(c.unidade).nome, ...op.valores } });
+    if (!r.ok) throw erroRequerModelo(r.motivo);
+    const m = r.modelo;
+    const envio: ModeloEnvio = { nome: m.nome, idioma: m.idioma, parametros: m.parametros };
+    const texto = textoDoModelo(m.corpo, envio);
+    const id = await this.enviarCom(c, texto, () => n.canal.enviarModelo!(n.canalId, c.telefone, envio), {
+      modelo: true,
+      oficial: { nome: m.nome, idioma: m.idioma, categoria: m.categoria },
+      eco: { autor: 'ia', autorNome, em: agora },
+    });
+    await this.d.repo.adicionarMensagem({ conversaId: c.id, autor: 'ia', autorNome, texto, em: agora, idExterno: id });
+    c.ultimaMensagemIa = agora;
+    c.atualizadaEm = agora;
+    return id;
+  }
+
+  /** api-oficial: o que o follow-up antigo da IA sabe para preencher o modelo (lembrete de 2 h: a hora do horário). */
+  private valoresDaTarefa(t: Tarefa): ValoresVariaveis {
+    if (t.tipo === 'lembrete_2h') return { hora: horaHHmm(new Date(t.quando.getTime() + 2 * 60 * 60_000)) };
+    if (t.tipo === 'lembrete_vespera') {
+      const p = partesBahia(new Date(t.quando.getTime() + DIA));
+      return { data: `${String(p.dia).padStart(2, '0')}/${String(p.mes).padStart(2, '0')}` };
+    }
+    return {};
+  }
+
+  /**
    * Transmissão (src/transmissoes), já sob a trava da conversa: envia pelo canal da conversa (marcando o id como nosso,
    * para o eco não parecer a atendente), grava como mensagem automática e marca a conversa como respondida.
    * `modelo` = modelo aprovado da API oficial (passa fora da janela de 24 h). Quem chama grava a conversa.
    */
-  async enviarTransmissao(c: Conversa, texto: string, envio: (n: NumeroConectado) => Promise<EnvioResultado>, autorNome: string, modelo: boolean): Promise<string> {
+  async enviarTransmissao(c: Conversa, texto: string, envio: (n: NumeroConectado) => Promise<EnvioResultado>, autorNome: string, modelo: boolean, oficial?: { nome: string; idioma?: string }): Promise<string> {
     const agora = new Date(Math.max(this.agora().getTime(), c.ultimaMensagemCliente?.getTime() ?? 0));
-    const id = await this.enviarCom(c, texto, envio, { modelo, eco: { autor: 'ia', autorNome, em: agora } });
+    const id = await this.enviarCom(c, texto, envio, { modelo, eco: { autor: 'ia', autorNome, em: agora }, ...(oficial ? { oficial } : {}) });
     await this.d.repo.adicionarMensagem({ conversaId: c.id, autor: 'ia', autorNome, texto, em: agora, idExterno: id });
     c.ultimaMensagemIa = agora;
     c.atualizadaEm = agora;
@@ -1433,6 +1501,18 @@ export class Sintonia {
     if (TIPOS_COM_JANELA_24H.includes(numero.canal.tipo)) {
       const ult = c.ultimaMensagemCliente?.getTime() ?? 0;
       if (this.agora().getTime() - ult > DIA) {
+        // api-oficial: no número oficial, sai o modelo aprovado ligado a este envio (sem a IA escrever).
+        if (numero.canal.tipo === 'meta' && this.d.modelosOficiais) {
+          try {
+            await this.enviarModeloAutomatico(c, 'Follow-up', { finalidade: `ia:${t.tipo}`, valores: this.valoresDaTarefa(t) }, this.agora());
+            if (t.tipo === 'followup_3d') await this.moverFunil(c, { tipo: 'followups_esgotados' });
+            await this.d.repo.salvarConversa(c);
+            await this.evento('envio_ativo', c, { tipo: t.tipo, modelo: true });
+          } catch (e) {
+            await this.d.repo.registrarEvento({ tipo: 'falha', conversaId: c.id, em: this.agora(), dados: { tarefa: t.tipo, erro: (e as Error).message } });
+          }
+          return;
+        }
         await this.d.repo.registrarEvento({ tipo: 'falha', conversaId: c.id, em: this.agora(), dados: { tarefa: t.tipo, erro: 'requer modelo aprovado pela Meta' } });
         return;
       }
@@ -1723,10 +1803,11 @@ export class Sintonia {
     c: Conversa,
     texto: string,
     envio: (n: NumeroConectado) => Promise<EnvioResultado>,
-    opcoes: { modelo?: boolean; eco?: EcoEsperado } = {},
+    opcoes: { modelo?: boolean; eco?: EcoEsperado; oficial?: { nome: string; idioma?: string; categoria?: string } } = {},
   ): Promise<string> {
     const n = this.numeroDa(c);
-    if (TIPOS_COM_JANELA_24H.includes(n.canal.tipo) && !opcoes.modelo && !this.janelaDa(c).aberta) {
+    const dentroJanela = this.janelaDa(c).aberta;
+    if (TIPOS_COM_JANELA_24H.includes(n.canal.tipo) && !opcoes.modelo && !dentroJanela) {
       throw Object.assign(new Error(n.canal.tipo === 'meta' ? FORA_DA_JANELA : FORA_DA_JANELA_SOCIAL), { statusCode: 422, codigo: 'fora_da_janela' });
     }
     const chave = this.chaveEnvio(n.canalId, c.telefone, texto);
@@ -1737,6 +1818,12 @@ export class Sintonia {
       const r = await envio(n);
       this.ecoEmVoo.delete(chave);
       await this.d.repo.registrarEnviadoPorNos(r.idExterno);
+      // api-oficial: conta o envio pelo número oficial (estimativa de custo do mês). Falha aqui não muda o envio.
+      if (n.canal.tipo === 'meta' && this.d.modelosOficiais) {
+        void this.d.modelosOficiais
+          .registrarEnvio({ canalId: n.canalId, unidade: n.unidade, ...(opcoes.modelo ? { modelo: opcoes.oficial ?? { nome: '' } } : {}), dentroJanela, em: this.agora() })
+          .catch((e) => this.log('Falha ao contar o envio oficial', String(e)));
+      }
       // Respondeu: a cliente vê os dois tiques azuis na mensagem dela (onde o canal permite).
       if (n.canal.marcarLida && !opcoes.modelo) this.marcarLida(c.id).catch((e) => this.log('Falha ao marcar como lida', String(e)));
       // Dá um tempo para o eco do webhook chegar e depois esquece.

@@ -224,6 +224,44 @@ export function lerStatusMeta(corpo: unknown): StatusRecebido[] {
   return saida;
 }
 
+/**
+ * api-oficial: avisos da Meta sobre os modelos (webhook do campo message_template_status_update e
+ * template_category_update). Vêm por WABA (entry[].id), sem phone_number_id.
+ */
+export interface AvisoModeloMeta {
+  wabaId: string;
+  nome: string;
+  idioma?: string;
+  metaId?: string;
+  /** APPROVED, REJECTED, PAUSED, DISABLED, PENDING_DELETION... (status) */
+  evento?: string;
+  motivo?: string;
+  /** Categoria nova (a Meta pode trocar a categoria de um modelo). */
+  categoria?: string;
+}
+export function lerAvisosModelosMeta(corpo: unknown): AvisoModeloMeta[] {
+  if (!ehObj(corpo) || corpo.object !== 'whatsapp_business_account' || !Array.isArray(corpo.entry)) return [];
+  const saida: AvisoModeloMeta[] = [];
+  for (const e of corpo.entry) {
+    if (!ehObj(e) || typeof e.id !== 'string' || !Array.isArray(e.changes)) continue;
+    for (const ch of e.changes) {
+      if (!ehObj(ch) || !ehObj(ch.value)) continue;
+      const v = ch.value;
+      const nome = typeof v.message_template_name === 'string' ? v.message_template_name : undefined;
+      if (!nome) continue;
+      const base: AvisoModeloMeta = { wabaId: e.id, nome };
+      if (typeof v.message_template_language === 'string') base.idioma = v.message_template_language;
+      if (v.message_template_id !== undefined && v.message_template_id !== null) base.metaId = String(v.message_template_id);
+      if (ch.field === 'message_template_status_update' && typeof v.event === 'string') {
+        saida.push({ ...base, evento: v.event, ...(typeof v.reason === 'string' && v.reason !== 'NONE' ? { motivo: v.reason } : {}) });
+      } else if (ch.field === 'template_category_update' && typeof v.new_category === 'string') {
+        saida.push({ ...base, categoria: v.new_category });
+      }
+    }
+  }
+  return saida;
+}
+
 /** Todos os phone_number_id citados no corpo (para conferir quem pode assinar cada um). */
 export function numerosDoWebhook(corpo: unknown): string[] {
   const r = lerCorpoMeta(corpo);
@@ -316,6 +354,13 @@ export class GraphMeta {
       body: JSON.stringify(corpo),
       signal: AbortSignal.timeout(30_000),
     });
+    if (!resp.ok) throw await erroDa(resp, acao);
+    return (await resp.json()) as T;
+  }
+
+  /** api-oficial: DELETE (apagar modelo). */
+  async apagar<T>(caminho: string, acao: string): Promise<T> {
+    const resp = await this.fetchFn(`${GRAPH}/${caminho}`, { method: 'DELETE', headers: this.cabecalho(), signal: AbortSignal.timeout(20_000) });
     if (!resp.ok) throw await erroDa(resp, acao);
     return (await resp.json()) as T;
   }

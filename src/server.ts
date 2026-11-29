@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { Sintonia } from './app/sintonia.js';
 import type { CanalWhatsApp } from './channels/tipos.js';
 import type { Repositorio } from './store/repositorio.js';
-import { assinaturaMetaValida, ErroMeta, lerAcoesMeta } from './channels/meta.js';
+import { assinaturaMetaValida, ErroMeta, lerAcoesMeta, lerAvisosModelosMeta, type AvisoModeloMeta } from './channels/meta.js';
 import type { Leituras } from './app/leituras.js';
 import { camposPessoais, registrarConversasPessoais, type ConversasPessoais } from './conversa/pessoal.js'; /* conversa-extra */
 import { registrarLayoutPainel, type LayoutsPainel } from './painel/layout.js';
@@ -147,11 +147,13 @@ export interface OpcoesWebhookMeta {
    * App Secrets que podem assinar o webhook. `numeros` = phone_number_id que cada um pode assinar
    * (sem `numeros`, qualquer um: configuração antiga por variável de ambiente).
    */
-  segredos: Array<{ appSecret: string; numeros?: string[] }>;
+  segredos: Array<{ appSecret: string; numeros?: string[]; /** api-oficial: WABAs que este App Secret pode assinar (avisos de modelo). */ wabas?: string[] }>;
   /** Só a configuração antiga sem META_APP_SECRET: aceita webhook sem assinatura. */
   semAssinatura?: boolean;
   /** Avisos de entrega/leitura. */
   status?: (lista: StatusRecebido[]) => Promise<unknown>;
+  /** api-oficial: avisos da Meta sobre os modelos (aprovado, recusado com motivo, categoria trocada). */
+  modelos?: (lista: AvisoModeloMeta[]) => Promise<unknown>;
 }
 
 /** Identifica este início do servidor (muda a cada publicação/reinício). */
@@ -374,13 +376,21 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     const assinatura = typeof req.headers['x-hub-signature-256'] === 'string' ? req.headers['x-hub-signature-256'] : undefined;
     // Cada App Secret só vale para os números da unidade dele: uma unidade não assina pela outra.
     let liberado: (numero: string) => boolean;
+    let wabaLiberada: (waba: string) => boolean;
     if (!meta.segredos.length) {
       if (!meta.semAssinatura) return reply.code(401).send();
       liberado = () => true;
+      wabaLiberada = () => true;
     } else {
       const validos = meta.segredos.filter((s) => assinaturaMetaValida(bruto, assinatura, s.appSecret));
       if (!validos.length) return reply.code(401).send();
       liberado = (numero) => validos.some((s) => !s.numeros || s.numeros.includes(numero));
+      wabaLiberada = (waba) => validos.some((s) => !s.numeros || Boolean(s.wabas?.includes(waba)));
+    }
+    /* api-oficial: aviso de modelo (message_template_status_update / template_category_update), assinado pela unidade da WABA */
+    if (meta.modelos) {
+      const avisos = lerAvisosModelosMeta(req.body).filter((a) => wabaLiberada(a.wabaId));
+      if (avisos.length) await meta.modelos(avisos).catch((e) => log('Falha no aviso de modelo (Meta)', String(e)));
     }
     const mensagens = meta.canal.lerWebhook(req.body).filter((m) => liberado(m.canalId));
     const status = (meta.canal.lerStatus?.(req.body) ?? []).filter((x) => liberado(x.canalId));

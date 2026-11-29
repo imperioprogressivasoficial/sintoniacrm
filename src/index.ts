@@ -153,6 +153,12 @@ import { contatoDoAmbiente, registrarPublico } from './publico/publico.js'; /* s
 import { Followup } from './followup/followup.js';
 import { ArmazemFollowupMemoria, ArmazemFollowupPostgres } from './followup/armazem.js';
 import { registrarFollowup } from './followup/rotas.js';
+import { ApiOficial, type FinalidadeExtra } from './api-oficial/api-oficial.js'; /* api-oficial */
+import { ArmazemApiOficialMemoria, ArmazemApiOficialPostgres } from './api-oficial/armazem.js'; /* api-oficial */
+import { registrarApiOficial } from './api-oficial/rotas.js'; /* api-oficial */
+import { mensagensDaAutomacao } from './automacoes/automacoes.js'; /* api-oficial */
+import { NOME_SITUACAO as NOME_CADENCIA } from './followup/tipos.js'; /* api-oficial */
+import { identidade } from './empresa/identidade.js'; /* api-oficial */
 /* nps-posvenda: finalizar atendimento e pesquisa de satisfação (NPS). sem-exemplos: sem os modelos prontos de automação */
 import { Nps } from './nps/nps.js';
 import { ArmazemNpsMemoria, ArmazemNpsPostgres } from './nps/armazem.js';
@@ -764,7 +770,44 @@ const disputa = new Disputa({
   log,
 });
 observarEventos(repo, (e) => disputa.aoEvento(e));
+
+/* api-oficial: modelos do WhatsApp oficial (criar, situação, kit sugerido), uso automático fora da janela de 24 h e custo. */
+const apiOficial = new ApiOficial({
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  armazem: pool ? new ArmazemApiOficialPostgres(pool) : new ArmazemApiOficialMemoria(),
+  contas: () =>
+    idsUnidades().flatMap((u) => {
+      const conta = conexoes.contaMeta(u);
+      return conta ? [{ unidade: u, nome: unidadeDe(u).nome, phoneNumberId: conta.phoneNumberId, token: conta.token, ...(conta.wabaId ? { wabaId: conta.wabaId } : {}), emUso: conexoes.canalDaUnidade(u) === 'meta' }] : [];
+    }),
+  empresaNome: () => identidade(cfg.SINTONIA_EMPRESA_ID).nome,
+  estiloKit: () => (cfg.SINTONIA_EMPRESA_ID === EMPRESA_IMPERIO ? 'salao' : 'geral'),
+  confirmacoesKit: async () =>
+    (await jeitoAtender.atual()).mensagens.confirmacao.filter((c) => c.texto.trim()).map((c) => ({ unidade: c.unidade, nomeUnidade: unidadeDe(c.unidade).nome, texto: c.texto })),
+  finalidadesExtras: async () => {
+    const lista: FinalidadeExtra[] = [];
+    const cfgF = await followup.config();
+    for (const cad of cfgF.cadencias) {
+      let horas = 0;
+      cad.passos.forEach((passo, i) => {
+        horas += passo.esperaHoras;
+        const quando = horas >= 24 ? `${Math.round(horas / 24)} dia(s)` : horas >= 1 ? `${Math.round(horas)} h` : `${Math.round(horas * 60)} min`;
+        lista.push({ id: `cadencia:${cad.id}:${i}`, grupo: 'Follow-up', nome: `${NOME_CADENCIA[cad.id]} — mensagem ${i + 1} (${quando})`, texto: passo.texto, fontes: ['primeiro_nome', 'servico', 'unidade', 'data', 'hora'], cadencia: { situacao: cad.id, passo: i, horas } });
+      });
+    }
+    for (const a of await automacoes.listar()) {
+      for (const m of mensagensDaAutomacao(a)) {
+        lista.push({ id: m.finalidade, grupo: /p[oó]s-venda/i.test(a.nome) ? 'Pós-venda' : 'Automações', nome: `${a.nome} — mensagem ${m.n + 1}`, texto: m.texto, fontes: ['primeiro_nome', 'unidade', 'atendente'], automacao: { id: a.id, nome: a.nome, mensagem: m.n } });
+      }
+    }
+    return lista;
+  },
+  log,
+});
+setInterval(() => void apiOficial.tick().catch((e) => log('Falha ao atualizar os modelos do WhatsApp oficial', String(e))), 5 * 60_000).unref();
+
 const sintonia = new Sintonia({
+  modelosOficiais: { resolver: (p) => apiOficial.resolver(p), registrarEnvio: (p) => apiOficial.registrarEnvio(p) } /* api-oficial */,
   disputa,
   filaIa,
   /* ia-completa: junta mensagens seguidas (só com a fila da IA, que pensa por trás); ouve áudio e vê foto; CRM; custo. */
@@ -1071,6 +1114,7 @@ const app = criarServidor({
         await transmissoes?.statusRecebidos(lista).catch((e) => log('Falha nos avisos de entrega das transmissões', String(e)));
         return n;
       },
+      (avisos) => apiOficial.aoAvisoModelos(avisos) /* api-oficial */,
     );
   },
   sociais: {
@@ -1663,6 +1707,7 @@ const demo = new Demo({
 });
 registrarDemo(app, demo);
 registrarFollowup(app, { followup, repo });
+registrarApiOficial(app, { api: apiOficial }); /* api-oficial */
 registrarNps(app, { nps, repo, automacoes });
 registrarRadar(app, { radar, repo, iaLigada: () => iaLigada });
 registrarRodizio(app, { rodizio }); // automacao-vendas

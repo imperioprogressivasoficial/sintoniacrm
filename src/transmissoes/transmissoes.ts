@@ -47,7 +47,8 @@ import {
 
 export interface SintoniaParaTransmissoes {
   comConversa<T>(conversaId: string, fn: (c: Conversa) => Promise<T>): Promise<T | undefined>;
-  enviarTransmissao(c: Conversa, texto: string, envio: (n: NumeroConectado) => Promise<EnvioResultado>, autorNome: string, modelo: boolean): Promise<string>;
+  /** api-oficial: `oficial` = o modelo (para contar no custo do mês pela categoria). */
+  enviarTransmissao(c: Conversa, texto: string, envio: (n: NumeroConectado) => Promise<EnvioResultado>, autorNome: string, modelo: boolean, oficial?: { nome: string; idioma?: string }): Promise<string>;
 }
 
 export interface ContaMetaUnidade {
@@ -990,7 +991,7 @@ export class Transmissoes {
       };
       const sintonia = this.o.sintonia();
       const idExterno = await sintonia.comConversa(conversaId, async (c) => {
-        const id = await sintonia.enviarTransmissao(c, textoConversa, envio, `Transmissão: ${camp.nome}`, oficial);
+        const id = await sintonia.enviarTransmissao(c, textoConversa, envio, `Transmissão: ${camp.nome}`, oficial, oficial && camp.mensagem.modelo ? { nome: camp.mensagem.modelo.nome, idioma: camp.mensagem.modelo.idioma } : undefined);
         await this.o.repo.salvarConversa(c);
         return id;
       });

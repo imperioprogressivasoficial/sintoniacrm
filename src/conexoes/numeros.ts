@@ -83,11 +83,13 @@ export function opcoesWebhookMeta(
   conexoes: Conexoes,
   ambiente: { verifyToken?: string; appSecret?: string; temNumerosMeta?: boolean },
   status?: (lista: StatusRecebido[]) => Promise<unknown>,
+  modelos?: OpcoesWebhookMeta['modelos'] /* api-oficial */,
 ): OpcoesWebhookMeta {
   const segredos: OpcoesWebhookMeta['segredos'] = [];
   for (const u of unidadesWhatsApp()) {
     const conta = conexoes.contaMeta(u);
-    if (conta?.appSecret) segredos.push({ appSecret: conta.appSecret, numeros: [conta.phoneNumberId] });
+    // api-oficial: o App Secret da unidade também assina os avisos de modelo da WABA dela.
+    if (conta?.appSecret) segredos.push({ appSecret: conta.appSecret, numeros: [conta.phoneNumberId], ...(conta.wabaId ? { wabas: [conta.wabaId] } : {}) });
   }
   if (ambiente.temNumerosMeta && ambiente.appSecret) segredos.push({ appSecret: ambiente.appSecret });
   return {
@@ -97,5 +99,6 @@ export function opcoesWebhookMeta(
     // auditoria 26/11: sem App Secret, nada entra (antes, número Meta no ambiente sem App Secret aceitava qualquer POST).
     semAssinatura: false,
     ...(status ? { status } : {}),
+    ...(modelos ? { modelos } : {}),
   };
 }

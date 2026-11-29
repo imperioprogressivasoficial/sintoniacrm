@@ -167,6 +167,7 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   // marketing: Central de criativos e a conexão de anúncios (Conexões › Meta Ads)
   '/telas/criativos.js': { arquivo: 'telas/criativos.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/anuncios-conexao.js': { arquivo: 'telas/anuncios-conexao.js', tipo: 'text/javascript; charset=utf-8' },
+  '/telas/modelos-oficiais.js': { arquivo: 'telas/modelos-oficiais.js', tipo: 'text/javascript; charset=utf-8' }, /* api-oficial */
   '/telas/comercial.js': { arquivo: 'telas/comercial.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/desempenho.js': { arquivo: 'telas/desempenho.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/analises.js': { arquivo: 'telas/analises.js', tipo: 'text/javascript; charset=utf-8' },

@@ -28,6 +28,7 @@
 <script src="/telas/troca-numero.js" defer></script><!-- trocar-numero: Manter/Arquivar/Apagar ao trocar o número e "Apagar os dados deste WhatsApp" -->
 <script src="/telas/email-conexoes.js" defer></script>
 <script src="/telas/anuncios-conexao.js" defer></script><!-- marketing -->
+<script src="/telas/modelos-oficiais.js" defer></script><!-- api-oficial: modelos do WhatsApp oficial, uso fora das 24 h e custo -->
 <script src="/telas/logos-conexoes.js" defer></script>
 <script src="/telas/catalogo-conexoes.js" defer></script>
 <style>
@@ -327,7 +328,7 @@
         <li>Em <b>WhatsApp › Configuração da API</b>, copie o <b>Phone Number ID</b> (identificação do número) e o <b>WhatsApp Business Account ID</b> de cada loja e cole aqui.</li>
         <li>Crie um <b>token permanente</b>: Configurações do negócio › <b>Usuários do sistema</b> › gerar token com as permissões <code>whatsapp_business_messaging</code> e <code>whatsapp_business_management</code>. Cole em “Token de acesso”.</li>
         <li>Em <b>Configurações do app › Básico</b>, clique em “Mostrar” no <b>Chave secreta do app</b> (App Secret) e cole aqui. Com ela a Sintonia confere que cada aviso veio mesmo da Meta.</li>
-        <li>Em <b>WhatsApp › Configuração › Webhook</b>, clique em <b>Editar</b>: cole a <b>URL do webhook</b> acima e o <b>Verify Token</b> da loja. Salve e, em “Campos do webhook”, assine <code>messages</code>.</li>
+        <li>Em <b>WhatsApp › Configuração › Webhook</b>, clique em <b>Editar</b>: cole a <b>URL do webhook</b> acima e o <b>Verify Token</b> da loja. Salve e, em “Campos do webhook”, assine <code>messages</code> e <code>message_template_status_update</code> (aviso de modelo aprovado ou recusado).</li>
         <li>Volte aqui, toque em <b>Testar</b> na loja e, se responder, escolha <b>Oficial</b> para ela lá em cima.</li>
       </ol>
     </details>

@@ -14,6 +14,7 @@
   // [id, seção, nome, descrição, logo, cor do logo (opcional)]
   const ITENS = [
     ['whatsapp', 'nao-oficial', 'WhatsApp', 'Ligue os números da loja por QR Code ou código e responda tudo na Sintonia.', () => svgMarca('whatsapp')],
+    ['whatsapp-oficial', 'oficial', 'WhatsApp oficial (Meta)', 'API oficial da Meta: modelos aprovados, mensagens fora das 24 horas e custo do mês.', () => svgMarca('whatsapp')], /* api-oficial */
     ['instagram', 'instagram', 'Instagram', 'Mensagens diretas da conta profissional viram conversas na Sintonia.', () => svgMarca('instagram')],
     ['messenger', 'messenger', 'Facebook', 'Mensagens da sua Página do Facebook junto com o WhatsApp.', () => svgMarca('facebook')],
     ['tiktok', 'tiktok', 'TikTok', 'Quem preenche o formulário do anúncio vira lead na hora.', () => svgMarca('tiktok', 'var(--cx-tiktok)')],
@@ -117,6 +118,7 @@
     estado.agenda = def('trinksApiKey') || Object.keys(c).some((k) => /^agendaSistema/.test(k) && c[k]?.valor && c[k].valor !== 'nenhum'); /* unidades: qualquer unidade do cadastro */
     estado.messenger = lig('messengerLigado'); estado.instagram = lig('instagramLigado'); estado.tiktok = lig('tiktokLigado');
     estado.capi = lig('capiLigado');
+    estado['whatsapp-oficial'] = Object.keys(c).some((k) => /^metaToken/.test(k) && c[k]?.definido); /* api-oficial */
     estado.relatorio = Boolean(r?.destinosRelatorio?.length);
     const contas = Array.isArray(emails) ? emails : emails?.contas || [];
     const tem = (p) => contas.some((k) => (k.predefinicao || '').includes(p));

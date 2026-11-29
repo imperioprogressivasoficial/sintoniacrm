@@ -519,12 +519,33 @@ export class ArmazemAutomacoesPostgres implements ArmazemAutomacoes {
 
 // ---------------------------------------------------------------- motor
 
+/**
+ * api-oficial: identificação de uma mensagem da automação para ligar a um modelo: "automacao:<id>:<n>", n = a ordem
+ * dela entre as mensagens da automação (contando as de dentro das condições). Achada pelo texto do passo.
+ */
+export function finalidadeDaMensagem(a: Pick<Automacao, 'id' | 'passos'>, p: Extract<Passo, { tipo: 'enviar_mensagem' }>): string {
+  const msgs = [...percorrer(a.passos)].map((x) => x.passo).filter((x): x is Extract<Passo, { tipo: 'enviar_mensagem' }> => x.tipo === 'enviar_mensagem');
+  const n = msgs.findIndex((x) => x === p || (x.texto === p.texto && (x.ia_objetivo ?? '') === (p.ia_objetivo ?? '')));
+  return `automacao:${a.id}:${Math.max(0, n)}`;
+}
+
+/** api-oficial: as mensagens de uma automação (para a tela ligar cada uma a um modelo). */
+export function mensagensDaAutomacao(a: Pick<Automacao, 'id' | 'passos'>): Array<{ finalidade: string; n: number; texto: string }> {
+  return [...percorrer(a.passos)]
+    .map((x) => x.passo)
+    .filter((x): x is Extract<Passo, { tipo: 'enviar_mensagem' }> => x.tipo === 'enviar_mensagem')
+    .map((x, n) => ({ finalidade: `automacao:${a.id}:${n}`, n, texto: x.texto }));
+}
+
 /** O que a Sintonia oferece às automações (tudo já sob a trava da conversa, menos reavaliar). */
 export interface SintoniaParaAutomacoes {
   comConversa<T>(conversaId: string, fn: (c: Conversa) => Promise<T>): Promise<T | undefined>;
   reavaliar(conversaId: string): Promise<void>;
-  enviarAutomatico(c: Conversa, texto: string, autorNome: string): Promise<string>;
+  /** api-oficial: `op.finalidade` = modelo aprovado ligado a esta mensagem (sai fora da janela de 24 h no número oficial). */
+  enviarAutomatico(c: Conversa, texto: string, autorNome: string, op?: { finalidade?: string; valores?: Record<string, string | null | undefined> }): Promise<string>;
   canalDa(c: Conversa): CanalWhatsApp['tipo'];
+  /** api-oficial: número oficial com a janela de 24 h fechada. Sem isto, vale a conta antiga (24 h da última mensagem). */
+  precisaModelo?(c: Conversa): boolean;
   trocarDonaSobTrava(c: Conversa, para: { id: string; nome: string } | null, por: { id?: string; nome: string }, motivo: string): Promise<void>;
 }
 
@@ -1185,8 +1206,19 @@ export class Automacoes {
             }
           }
         }
-        if (sintonia.canalDa(c) === 'meta' && agora.getTime() - (c.ultimaMensagemCliente?.getTime() ?? 0) > DIA) {
-          return { parar: 'erro', motivo: 'WhatsApp oficial: fora da janela de 24 h só com modelo aprovado pela Meta.' };
+        const foraDaJanela = sintonia.precisaModelo ? sintonia.precisaModelo(c) : sintonia.canalDa(c) === 'meta' && agora.getTime() - (c.ultimaMensagemCliente?.getTime() ?? 0) > DIA;
+        if (foraDaJanela) {
+          // api-oficial: vai o modelo aprovado ligado a esta mensagem (Conexões › Modelos do WhatsApp oficial). Sem ele, para com o motivo.
+          if (!sintonia.precisaModelo || e.teste) return { parar: 'erro', motivo: 'WhatsApp oficial: fora da janela de 24 h só com modelo aprovado pela Meta.' };
+          try {
+            await sintonia.enviarAutomatico(c, p.texto, `Automação: ${a.nome}`, { finalidade: finalidadeDaMensagem(a, p), valores: { nome: c.nome, unidade: unidade.nome, atendente: c.responsavelNome } });
+          } catch (x) {
+            return { parar: 'erro', motivo: (x as Error).message };
+          }
+          await this.o.armazem.registrarEnvio(c.id, agora);
+          await evento('enviou', { modelo: true });
+          this.anotar(e, p.tipo, true, 'Enviou o modelo aprovado (fora da janela de 24 h do WhatsApp oficial).');
+          return { seguir: true };
         }
         const extras = (await this.o.variaveis?.().catch(() => undefined)) ?? {};
         if (p.texto.includes('{link_avaliacao}') && !extras.link_avaliacao) return { parar: 'erro', motivo: 'Falta o link de avaliação: preencha em Automações › Pesquisa de satisfação.' };

@@ -34,7 +34,10 @@ import {
 
 export interface SintoniaParaFollowup {
   comConversa<T>(conversaId: string, fn: (c: Conversa) => Promise<T>): Promise<T | undefined>;
-  enviarAutomatico(c: Conversa, texto: string, autorNome: string): Promise<string>;
+  /** api-oficial: `op.finalidade` e `op.valores` = o modelo aprovado que sai fora da janela de 24 h no número oficial. */
+  enviarAutomatico(c: Conversa, texto: string, autorNome: string, op?: { finalidade?: string; valores?: Record<string, string | null | undefined> }): Promise<string>;
+  /** api-oficial: número oficial com a janela de 24 h fechada (só modelo aprovado passa). */
+  precisaModelo?(c: Conversa): boolean;
   /** followup-minutos: "digitando…" para a cliente antes da mensagem (Sintonia.mostrarPresenca). Sem isso, não mostra. */
   mostrarPresenca?(conversaId: string, tipo: 'digitando' | 'gravando', segundos: number): Promise<void>;
   /** followup-minutos: quem da equipe está respondendo agora (sinal de digitação recente). Alguém digitando: espera. */
@@ -510,7 +513,9 @@ export class Followup {
       if (curto && (!ultLoja || !mesmoDia(new Date(ultLoja), agoraC))) return { estado: 'pular', detalhe: 'a conversa esfriou (toque de minutos só no mesmo dia)' };
       const v = this.variaveis(c, { servico: typeof e.dados.servico === 'string' ? e.dados.servico : null });
       let texto = preencher(passo.texto, v);
-      if (passo.ia && passo.objetivo && this.o.agente && this.o.iaDisponivel?.()) {
+      // api-oficial: fora da janela no número oficial vai o modelo ligado a este passo (a IA não escreve: não passaria).
+      const comModelo = Boolean(this.o.sintonia().precisaModelo?.(c));
+      if (!comModelo && passo.ia && passo.objetivo && this.o.agente && this.o.iaDisponivel?.()) {
         try {
           const ia = await this.o.agente.executar({
             conversa: c,
@@ -525,8 +530,8 @@ export class Followup {
         }
       }
       if (!texto.trim()) return { estado: 'pulado', detalhe: 'mensagem vazia' };
-      await this.digitar(c.id, texto);
-      await this.o.sintonia().enviarAutomatico(c, texto, AUTOR_FOLLOWUP);
+      if (!comModelo) await this.digitar(c.id, texto);
+      await this.o.sintonia().enviarAutomatico(c, texto, AUTOR_FOLLOWUP, { finalidade: `cadencia:${situacao}:${e.passo}`, valores: v });
       await this.o.repo.salvarConversa(c);
       await this.o.armazem.concluir(e.id, 'enviado', null, this.agora());
       if (passo.email && passo.emailModeloId && this.o.email) {
@@ -600,7 +605,9 @@ export class Followup {
     const r = await this.o.sintonia().comConversa(e.conversaId, async (c) => {
       const v = this.variaveis(c, conf);
       const molde = e.situacao === 'confirmacao' ? cfg.confirmacao.texto : conf.status === 'confirmado' ? cfg.confirmacao.textoLembreteConfirmado : cfg.confirmacao.textoLembrete;
-      await this.o.sintonia().enviarAutomatico(c, preencher(molde, v), AUTOR_CONFIRMACAO);
+      // api-oficial: fora da janela no número oficial vai o modelo ligado (com os botões "Confirmar" / "Preciso remarcar").
+      const finalidade = e.situacao === 'confirmacao' ? 'confirmacao' : conf.status === 'confirmado' ? 'lembrete_confirmado' : 'lembrete';
+      await this.o.sintonia().enviarAutomatico(c, preencher(molde, v), AUTOR_CONFIRMACAO, { finalidade, valores: { ...v, profissional: conf.profissional } });
       await this.o.repo.salvarConversa(c);
       await this.o.armazem.concluir(e.id, 'enviado', null, this.agora());
       return { c, v };
