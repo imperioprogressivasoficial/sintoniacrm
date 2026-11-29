@@ -1,3 +1,7 @@
+# Regra do dono (29/11): logos sempre reais
+Em tudo (origens, canais, integrações, conexões, páginas), use sempre a logo REAL e oficial da marca (WhatsApp, Instagram,
+Facebook, Meta, Google Ads, TikTok, YouTube, Trinks etc.), nunca desenho parecido nem emoji. O dono autoriza o uso.
+
 # Regra do dono (28/11): tudo que for criado vira funcionalidade configurável
 Cada automação nova (follow-up, movimento de funil, pós-venda etc.) nasce ligada e preenchida para a Império, mas sempre
 com tela para desligar e mudar tempos e textos. O dono não deve precisar pedir a uma IA para mudar um tempo (ex.: 5 → 10 min).
