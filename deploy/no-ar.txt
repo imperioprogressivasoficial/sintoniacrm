@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-29 12:49 UTC (na Bahia -3h)
-commit: c26c421
-pacote sha256: 267434743ad42a0dd74a2c9798ad418f78b63d51cde1bd5cc7594544bc7b5f82
+data: 2026-11-29 12:54 UTC (na Bahia -3h)
+commit: b90557c
+pacote sha256: a850aab8b34face35356279ca3af7bcf8febf33b949ae254bb47b2545fc97ee0
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-c26c421.b64); pode apagar depois.
-observação: em cima do 8f67cdd. Entra: origens TikTok, YouTube e Site (logos oficiais).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-b90557c.b64); pode apagar depois.
+observação: em cima do c26c421. Entra: aba Conversas do topo com o número de não lidas.
