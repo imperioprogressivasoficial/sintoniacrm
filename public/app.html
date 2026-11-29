@@ -100,6 +100,10 @@
   .item .nome { flex: 1; min-width: 0; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .item .hora { font-size: 12px; color: var(--sub); }
   .item .hora.nova { color: var(--verde); }
+  .item .canais-sob { display: inline-flex; align-items: center; flex: none; }
+  .item .canais-sob i { display: inline-grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; background: var(--fundo, #fff); box-shadow: 0 0 0 1.5px var(--fundo, #fff); }
+  .item .canais-sob i + i { margin-left: -6px; }
+  .item .canais-sob i:nth-child(1) { z-index: 3; } .item .canais-sob i:nth-child(2) { z-index: 2; }
   .item .previa { flex: 1; min-width: 0; font-size: 14px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .item .previa svg { width: 16px; height: 11px; color: var(--check); vertical-align: -1px; margin-right: 3px; }
   .badge { min-width: 20px; height: 20px; border-radius: 999px; background: var(--verde); color: var(--badge-txt); font-size: 12px; font-weight: 600; display: grid; place-items: center; padding: 0 6px; }
@@ -1966,6 +1970,17 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     if (window.SintoniaConversaExtra && !window.SintoniaConversaExtra.passa(c)) return false; /* conversa-extra: arquivadas ficam em "Arquivadas" */
     return true;
   });
+  /* dono 29/11 (modelo 1): cliente que fala por 2+ canais → as logos oficiais dos canais, uma sobre a outra, ao lado do nome */
+  const tipoCanal = (id) => (/^ig-/.test(id) ? 'instagram' : /^fb-/.test(id) ? 'facebook' : /^\d{6,}$/.test(id) ? 'whatsapp-oficial' : 'whatsapp');
+  const NOME_CANAL_LISTA = { instagram: 'Instagram', facebook: 'Facebook', 'whatsapp-oficial': 'WhatsApp (API oficial)', whatsapp: 'WhatsApp' };
+  function logosCanais(c) {
+    const L = window.SintoniaLogos; if (!L || !Array.isArray(c.canais) || c.canais.length < 2) return null;
+    const tipos = [...new Set(c.canais.map((k) => tipoCanal(String(k.canalId || ''))))];
+    if (tipos.length < 2) return null;
+    const caixa = el('span', { class: 'canais-sob', title: 'Fala por: ' + tipos.map((t) => NOME_CANAL_LISTA[t]).join(' e '), 'aria-label': 'Fala por ' + tipos.map((t) => NOME_CANAL_LISTA[t]).join(' e ') });
+    for (const t of tipos.slice(0, 3)) { const i = el('i'); const lg = L.el(t, { tamanho: 17 }); if (lg) { i.append(lg); caixa.append(i); } }
+    return caixa.childElementCount > 1 ? caixa : null;
+  }
   // Ícone de origem ao lado do nome só quando a origem é conhecida (sem "?" repetido em toda linha).
   const origemConhecida = (c) => !!window.SintoniaRastreio && ((c.origem?.icone && c.origem.icone !== 'desconhecido') || !!window.SintoniaRastreio.selo(c.id));
   // Ao lado do nome: quem está atendendo (IA, a inicial da atendente, ou ninguém).
@@ -2052,7 +2067,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
         ...(sel ? [el('i', { class: 'marca-sel' + (marcada ? ' on' : '') })] : []),
         avatarDaLista(c),
         el('div', { class: 'corpo' },
-          el('div', { class: 'l1' }, el('span', { class: 'nome', text: nomeDe(c) }), origemConhecida(c) ? window.SintoniaRastreio.iconeEl(c.origem?.icone && c.origem.icone !== 'desconhecido' ? c.origem : c.id) : ''),
+          el('div', { class: 'l1' }, el('span', { class: 'nome', text: nomeDe(c) }), logosCanais(c) || (origemConhecida(c) ? window.SintoniaRastreio.iconeEl(c.origem?.icone && c.origem.icone !== 'desconhecido' ? c.origem : c.id) : '')),
           l2, lado)));
       window.SintoniaEtapaConversa?.item?.(c, linha); /* etapa-na-conversa: barra da cor da etapa + nome da etapa na prévia */
       window.SintoniaTipoCliente?.item?.(c, linha); /* tipo-cliente: ícone antes do nome (nova, da casa, fiel, sumida) */
