@@ -285,7 +285,7 @@ export function registrarConversa(app: FastifyInstance, o: OpcoesConversa): void
         iaHoje(o.repo, ag, ve),
         o.repo.listarConversas(),
         agendamentosEntre(o.repo, inicioHoje, new Date(inicioHoje.getTime() + 2 * DIA), { ...escopoDe(req.usuario), empresaId: o.empresaId }).catch(() => []),
-        quemLigar(o.repo, ag, ve).catch(() => undefined),
+        quemLigar(o.repo, ag, ve, { empresaId: o.empresaId }).catch(() => undefined),
       ]);
       const visiveis = todas.filter(ve);
       const esperando = visiveis.filter((c) => {

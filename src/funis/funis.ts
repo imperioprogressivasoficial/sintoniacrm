@@ -122,6 +122,13 @@ export interface FiltroQuadro {
   paradaAntes?: Date;
   /** Filtro completo (painel "Filtrar"), já resolvido pelo serviço. Sem ele, os excluídos ficam de fora. */
   avancado?: FiltroResolvido;
+  /**
+   * relatorios-banco: filtros que antes só o aparelho aplicava (sobre os cartões já carregados): etiqueta solta,
+   * última mensagem desde (a do cartão; sem mensagem, a última atualização) e origem (ids que entram ou saem).
+   */
+  tagId?: string;
+  ultimaDesde?: Date;
+  origem?: { incluir?: string[]; excluir?: string[] };
   offset: number;
   limite: number;
 }
@@ -145,7 +152,8 @@ export interface ArmazemFunis {
   /** Conversas visíveis em cada etapa do funil. */
   contar(funilId: string, escopo: EscopoVisao): Promise<Map<string, number>>;
   /** Totais por coluna (com os filtros) e a página de cartões de cada coluna. */
-  quadro(funilId: string, f: FiltroQuadro): Promise<{ totais: Map<string, number>; paradas: Map<string, number>; linhas: LinhaQuadro[] }>;
+  /** `valores`: soma do valor do negócio por coluna (relatorios-banco: todos os cartões que passam no filtro, não só os carregados). */
+  quadro(funilId: string, f: FiltroQuadro): Promise<{ totais: Map<string, number>; paradas: Map<string, number>; valores: Map<string, number>; linhas: LinhaQuadro[] }>;
   /** Ids das conversas do quadro que passam no filtro (todas as colunas; no máximo `max`), mais recentes primeiro. */
   ids(funilId: string, f: Omit<FiltroQuadro, 'offset' | 'limite' | 'apos'>, max: number): Promise<string[]>;
   /** Lixeira do pipeline: esconde os leads (sem apagar nada). Devolve quantos entraram agora. */
@@ -260,6 +268,10 @@ export class ArmazemFunisMemoria implements ArmazemFunis {
     const limiteParada = (f.paradaAntes ?? new Date(Date.now() - 3 * DIA_MS)).getTime();
     const av = f.avancado;
     const marcas = av ? await this.tags.marcacoes(this.empresaDoFunil(funilId) ?? '') : new Map<string, string[]>();
+    const soltas = f.tagId ? await this.tags.marcacoes(this.empresaDoFunil(funilId) ?? '') : new Map<string, string[]>();
+    const incluir = f.origem?.incluir ? new Set(f.origem.incluir) : null;
+    const excluir = f.origem?.excluir ? new Set(f.origem.excluir) : null;
+    const valores = new Map<string, number>();
     for (const m of await this.tags.etapasDoFunil(funilId)) {
       const c = conversas.get(m.conversaId);
       if (!c || !noEscopo(f.escopo, c)) continue;
@@ -270,8 +282,13 @@ export class ArmazemFunisMemoria implements ArmazemFunis {
       if (f.etapaId && m.tagId !== f.etapaId) continue;
       if (f.dona && (f.dona === 'sem' ? c.responsavelId : c.responsavelId !== f.dona)) continue;
       if (busca && !(c.nome ?? '').toLowerCase().includes(busca) && !(digitos && c.telefone.includes(digitos))) continue;
-      if (m.desde.getTime() < limiteParada) paradas.set(m.tagId, (paradas.get(m.tagId) ?? 0) + 1);
       const u = ultimas.get(c.id);
+      if (f.tagId && !(soltas.get(c.id) ?? []).includes(f.tagId)) continue;
+      if (f.ultimaDesde && (u?.em ?? c.atualizadaEm).getTime() < f.ultimaDesde.getTime()) continue;
+      if (incluir && !incluir.has(c.id)) continue;
+      if (excluir?.has(c.id)) continue;
+      if (m.desde.getTime() < limiteParada) paradas.set(m.tagId, (paradas.get(m.tagId) ?? 0) + 1);
+      valores.set(m.tagId, (valores.get(m.tagId) ?? 0) + (this.valores.get(c.id) ?? 0));
       const l: LinhaQuadro = {
         ...cartaoBase(c, m.desde),
         tagId: m.tagId,
@@ -288,7 +305,7 @@ export class ArmazemFunisMemoria implements ArmazemFunis {
       const depois = f.apos ? lista.filter((l) => l.atualizadaEm.getTime() < f.apos!.em.getTime() || (l.atualizadaEm.getTime() === f.apos!.em.getTime() && l.conversaId > f.apos!.id)) : lista.slice(f.offset);
       linhas.push(...depois.slice(0, f.limite));
     }
-    return { totais, paradas, linhas };
+    return { totais, paradas, valores, linhas };
   }
   async buscarCartoes(funilId: string, termo: string, escopo: EscopoVisao, limite: number) {
     const conversas = await this.conversasPorId();
@@ -420,7 +437,7 @@ export class ArmazemFunisPostgres implements ArmazemFunis {
     return new Map(rows.map((r) => [r.tag_id, r.n]));
   }
   /** Filtros do quadro em SQL (conversa_tags ct + conversas c). */
-  private filtrosQuadro(funilId: string, f: Pick<FiltroQuadro, 'escopo' | 'unidade' | 'busca' | 'dona' | 'avancado'>, params: unknown[]): string {
+  private filtrosQuadro(funilId: string, f: Pick<FiltroQuadro, 'escopo' | 'unidade' | 'busca' | 'dona' | 'avancado' | 'tagId' | 'ultimaDesde' | 'origem'>, params: unknown[]): string {
     params.push(funilId);
     const partes = [`ct.funil_id = $${params.length}`, sqlEscopo(f.escopo, 'c', params)];
     if (f.avancado) partes.push(sqlFiltroLeads(f.avancado, params, new Date()));
@@ -447,6 +464,26 @@ export class ArmazemFunisPostgres implements ArmazemFunis {
         partes.push(`(c.nome ilike $${iNome} or c.telefone like $${params.length})`);
       } else partes.push(`c.nome ilike $${iNome}`);
     }
+    if (f.tagId) {
+      if (!UUID.test(f.tagId)) partes.push('false');
+      else {
+        params.push(f.tagId);
+        partes.push(`exists (select 1 from sintonia.conversa_tags et where et.conversa_id = c.id and et.tag_id = $${params.length}::uuid)`);
+      }
+    }
+    if (f.ultimaDesde) {
+      // A "última mensagem" do cartão (a mais nova de todas) ou, sem mensagem, a última atualização da conversa.
+      params.push(f.ultimaDesde);
+      partes.push(`coalesce((select max(um.em) from sintonia.mensagens um where um.conversa_id = c.id), c.atualizada_em) >= $${params.length}`);
+    }
+    if (f.origem?.incluir) {
+      params.push(f.origem.incluir.filter((x) => UUID.test(x)));
+      partes.push(`c.id = any($${params.length}::uuid[])`);
+    }
+    if (f.origem?.excluir?.length) {
+      params.push(f.origem.excluir.filter((x) => UUID.test(x)));
+      partes.push(`not (c.id = any($${params.length}::uuid[]))`);
+    }
     return partes.join(' and ');
   }
   /**
@@ -454,7 +491,7 @@ export class ArmazemFunisPostgres implements ArmazemFunis {
    * (lateral + limit), nunca o funil inteiro. "Carregar mais" usa cursor (atualizada_em, id) quando vem.
    */
   async quadro(funilId: string, f: FiltroQuadro) {
-    if (f.etapaId && !UUID.test(f.etapaId)) return { totais: new Map(), paradas: new Map(), linhas: [] };
+    if (f.etapaId && !UUID.test(f.etapaId)) return { totais: new Map(), paradas: new Map(), valores: new Map(), linhas: [] };
     const pAgg: unknown[] = [];
     let ondeAgg = this.filtrosQuadro(funilId, f, pAgg);
     if (f.etapaId) {
@@ -463,16 +500,19 @@ export class ArmazemFunisPostgres implements ArmazemFunis {
     }
     pAgg.push(f.paradaAntes ?? new Date(Date.now() - 3 * DIA_MS));
     const iParada = pAgg.length;
-    const agg = await this.pool.query<{ tag_id: string; n: number; paradas: number }>(
-      `select ct.tag_id::text as tag_id, count(*)::int as n, (count(*) filter (where ct.marcada_em < $${iParada}))::int as paradas
+    const agg = await this.pool.query<{ tag_id: string; n: number; paradas: number; valor: string }>(
+      `select ct.tag_id::text as tag_id, count(*)::int as n, (count(*) filter (where ct.marcada_em < $${iParada}))::int as paradas,
+              coalesce(sum(cv.valor), 0)::text as valor
          from sintonia.conversa_tags ct join sintonia.conversas c on c.id = ct.conversa_id
+         left join sintonia.cartao_valores cv on cv.conversa_id = c.id
         where ${ondeAgg} group by ct.tag_id`,
       pAgg,
     );
     const totais = new Map(agg.rows.map((r) => [r.tag_id, r.n]));
     const paradas = new Map(agg.rows.map((r) => [r.tag_id, r.paradas]));
+    const valores = new Map(agg.rows.map((r) => [r.tag_id, Number(r.valor)]));
     const etapas = agg.rows.filter((r) => r.n > 0).map((r) => r.tag_id);
-    if (!etapas.length) return { totais, paradas, linhas: [] };
+    if (!etapas.length) return { totais, paradas, valores, linhas: [] };
 
     const params: unknown[] = [];
     const onde = this.filtrosQuadro(funilId, f, params);
@@ -526,6 +566,7 @@ export class ArmazemFunisPostgres implements ArmazemFunis {
     return {
       totais,
       paradas,
+      valores,
       linhas: rows.map(
         (r): LinhaQuadro => ({
           tagId: r.tag_id,
@@ -1181,7 +1222,7 @@ export class Funis implements DelegadoEtapas {
   async quadro(funilId: string, filtro: FiltroQuadro) {
     const funil = await this.exigir(funilId);
     const etapas = (await this.etapas(funilId)).filter((e) => !filtro.etapaId || e.id === filtro.etapaId);
-    const { totais, paradas, linhas } = await this.o.armazem.quadro(funilId, filtro);
+    const { totais, paradas, valores, linhas } = await this.o.armazem.quadro(funilId, filtro);
     const tags = await this.o.tags.dasConversas(linhas.map((l) => l.conversaId));
     return {
       funil,
@@ -1196,6 +1237,8 @@ export class Funis implements DelegadoEtapas {
           total,
           /** Na etapa há mais de 3 dias (contado no servidor, com os filtros). */
           paradas: paradas.get(e.id) ?? 0,
+          /** relatorios-banco: soma do valor do negócio de todos os cartões da coluna que passam no filtro (R$). */
+          valor: Math.round((valores.get(e.id) ?? 0) * 100) / 100,
           cartoes,
           offset: filtro.offset,
           mais: filtro.apos ? cartoes.length === filtro.limite : filtro.offset + cartoes.length < total,

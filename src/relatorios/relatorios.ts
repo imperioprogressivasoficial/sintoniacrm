@@ -77,6 +77,17 @@ export function periodoRelatorio(f: FiltroRelatorio, agora: Date): { inicio: Dat
   return { inicio, fim, dias };
 }
 
+/** relatorios-banco: só id, empresa, unidade e dona das conversas do escopo (sem arquivadas), para as contas de donas e tags. */
+async function baseLeve(pool: pg.Pool, escopo: EscopoVisao): Promise<Array<Pick<Conversa, 'id' | 'empresaId' | 'unidade' | 'responsavelId'>>> {
+  const p: unknown[] = [];
+  const onde = sqlEscopo(escopo, 'c', p);
+  const { rows } = await pool.query<{ id: string; empresa_id: string; unidade: string; responsavel_id: string | null }>(
+    `select c.id::text as id, c.empresa_id, c.unidade, c.responsavel_id::text as responsavel_id from sintonia.conversas c where ${onde} order by c.atualizada_em desc, c.id desc`,
+    p,
+  );
+  return rows.map((r) => ({ id: r.id, empresaId: r.empresa_id, unidade: r.unidade as UnidadeId, responsavelId: r.responsavel_id ?? undefined }));
+}
+
 async function lerEventos(repo: Repositorio, inicio: Date, fim: Date, escopo: EscopoVisao): Promise<Evento[]> {
   const pool = (repo as { pool?: pg.Pool }).pool;
   if (!pool) return (await repo.eventosEntre(inicio, fim)).filter((e) => e.conversaId && TIPOS.includes(e.tipo));
@@ -117,15 +128,24 @@ export class Relatorios {
       escopo.unidades = [f.unidade];
     }
     // Até agora: quem chegou no período e agendou depois também conta na conversão.
-    const [todos, conversasTodas] = await Promise.all([lerEventos(this.o.repo, inicio, o.agora, escopo), this.o.repo.listarConversas()]);
-    let conversas = new Map(conversasTodas.filter((c) => noEscopo(escopo, c)).map((c) => [c.id, c]));
-    let eventos = todos.filter((e) => conversas.has(e.conversaId!));
+    // relatorios-banco: no Postgres não vem mais a lista inteira de conversas. Do escopo só vêm id e dona (leve) e as
+    // conversas completas são só as dos eventos (as únicas que as contas olham); donas e tags contam sobre o escopo todo.
+    const pool = (this.o.repo as { pool?: pg.Pool }).pool;
+    const [todos, base] = await Promise.all([lerEventos(this.o.repo, inicio, o.agora, escopo), pool ? baseLeve(pool, escopo) : this.o.repo.listarConversas()]);
+    let noEsc = base.filter((c) => noEscopo(escopo, c));
+    const doEscopo = new Set(noEsc.map((c) => c.id));
+    let eventos = todos.filter((e) => doEscopo.has(e.conversaId!));
     if (f.atendente) {
-      const dela = new Set([...conversas.values()].filter((c) => c.responsavelId === f.atendente).map((c) => c.id));
+      const dela = new Set(noEsc.filter((c) => c.responsavelId === f.atendente).map((c) => c.id));
       for (const e of eventos) if (str(e.dados?.atendenteId) === f.atendente) dela.add(e.conversaId!);
-      conversas = new Map([...conversas].filter(([id]) => dela.has(id)));
+      noEsc = noEsc.filter((c) => dela.has(c.id));
       eventos = eventos.filter((e) => dela.has(e.conversaId!));
     }
+    const conversas = new Map<string, Conversa>();
+    if (pool) {
+      const citadas = [...new Set(eventos.map((e) => e.conversaId!))];
+      if (citadas.length) for (const c of await this.o.repo.listarConversas({ ids: citadas })) if (!c.arquivadaEm && noEscopo(escopo, c)) conversas.set(c.id, c);
+    } else for (const c of noEsc as Conversa[]) conversas.set(c.id, c);
     const noPeriodo = eventos.filter((e) => e.em < fim);
 
     // ---------- campos da ficha usados como "Origem" e "Motivo da perda" ----------
@@ -275,7 +295,7 @@ export class Relatorios {
       }
     }
     const donas = new Map<string, number>();
-    for (const c of conversas.values()) if (c.responsavelId) donas.set(c.responsavelId, (donas.get(c.responsavelId) ?? 0) + 1);
+    for (const c of noEsc) if (c.responsavelId) donas.set(c.responsavelId, (donas.get(c.responsavelId) ?? 0) + 1);
     const atendentes = [...linhas.values()]
       .filter((l) => !f.atendente || l.usuarioId === f.atendente)
       .map((l) => ({
@@ -320,7 +340,7 @@ export class Relatorios {
       marcacoes.set(id, x);
     }
     const listaTags = this.o.tags ? await this.o.tags.listar() : [];
-    const agoraTags = this.o.tags ? await this.o.tags.dasConversas([...conversas.keys()]) : new Map<string, Array<{ id: string }>>();
+    const agoraTags = this.o.tags ? await this.o.tags.dasConversas(noEsc.map((c) => c.id)) : new Map<string, Array<{ id: string }>>();
     const comTag = new Map<string, number>();
     for (const ts of agoraTags.values()) for (const t of ts) comTag.set(t.id, (comTag.get(t.id) ?? 0) + 1);
     const ids = new Set([...marcacoes.keys(), ...comTag.keys()]);
