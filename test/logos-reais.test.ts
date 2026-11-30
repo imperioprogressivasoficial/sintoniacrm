@@ -25,7 +25,7 @@ const desenho = (svg: string) => svg.replace(/sl[a-z]?[0-9a-z§]+-/g, '#-').repl
 
 describe('Central de logos oficiais (public/telas/logos.js)', () => {
   it('tem as marcas que o front mostra e responde por nome e por apelido', () => {
-    for (const n of ['whatsapp', 'whatsapp-oficial', 'whatsapp-glifo', 'instagram', 'facebook', 'messenger', 'meta', 'tiktok', 'youtube', 'google-ads', 'gmail', 'outlook', 'hostinger', 'claude', 'trinks', 'avec', 'appbarber']) {
+    for (const n of ['whatsapp', 'whatsapp-oficial', 'whatsapp-glifo', 'instagram', 'facebook', 'messenger', 'meta', 'tiktok', 'youtube', 'google-ads', 'gmail', 'outlook', 'hostinger', 'claude', 'trinks', 'avec', 'appbarber', 'pix' /* pix-sinal */]) {
       expect(central.tem(n), n).toBe(true);
       expect(central.svg(n), n).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="[\d. -]+" class="sl-logo sl-[a-z-]+" aria-hidden="true" focusable="false">.+<\/svg>$/s);
     }

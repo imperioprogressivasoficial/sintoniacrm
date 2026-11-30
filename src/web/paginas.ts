@@ -191,6 +191,7 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   '/telas/reunioes.js': { arquivo: 'telas/reunioes.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/rotina.js': { arquivo: 'telas/rotina.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/agendadas.js': { arquivo: 'telas/agendadas.js', tipo: 'text/javascript; charset=utf-8' }, // msg-agendada
+  '/telas/pix.js': { arquivo: 'telas/pix.js', tipo: 'text/javascript; charset=utf-8' }, // pix-sinal
   '/telas/balao-fantasma.js': { arquivo: 'telas/balao-fantasma.js', tipo: 'text/javascript; charset=utf-8' }, // balao-fantasma
   '/telas/baixar-conversas.js': { arquivo: 'telas/baixar-conversas.js', tipo: 'text/javascript; charset=utf-8' }, // treinar-ia
   '/telas/menu-mensagem.js': { arquivo: 'telas/menu-mensagem.js', tipo: 'text/javascript; charset=utf-8' }, // menu-mensagem
