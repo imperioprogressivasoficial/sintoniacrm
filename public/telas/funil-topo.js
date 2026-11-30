@@ -581,6 +581,7 @@
     ].filter(Boolean), gestao ? [
       { nome: 'Novo pipeline', icone: IC.novo, acao: () => ctx.novoFunil() },
       window.SintoniaPosVenda?.itemMenu(ctx, IC.novo), /* pos-venda */
+      window.SintoniaNegocios?.itemMenu(ctx), /* varios-negocios */
       { nome: 'Automações deste pipeline', icone: IC.fluxo, acao: () => abrirAutomacoes(ctx) },
     ].filter(Boolean) : []];
     ctx.folha('Pipeline', f ? f.nome : null, grupos.filter((g) => g.length));

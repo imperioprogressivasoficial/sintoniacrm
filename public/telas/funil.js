@@ -734,7 +734,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       s.quadro.scrollLeft = esq;
     }
     // limpa elementos de cartões que saíram do quadro
-    const ids = new Set(s.q.colunas.flatMap((c) => c.cartoes.map((x) => x.conversaId)));
+    const ids = new Set(s.q.colunas.flatMap((c) => c.cartoes.map((x) => chaveCartao(x.conversaId, c.etapa.id))));
     for (const k of s.cartaoEls.keys()) if (!ids.has(k)) s.cartaoEls.delete(k);
     desenharPessoas();
     desenharNumeros();
@@ -863,11 +863,12 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const campos = T() ? T().config().cartao : ['valor', 'origem', 'situacao', 'responsavel'];
     const tem = (k) => campos.includes(k);
     const assinatura = JSON.stringify([cartao, etapaId, Math.floor(Date.now() / 60000), selo, campos]);
-    const cache = s.cartaoEls.get(cartao.conversaId);
+    const chaveEl = chaveCartao(cartao.conversaId, etapaId); /* varios-negocios: a cliente pode estar em duas colunas */
+    const cache = s.cartaoEls.get(chaveEl);
     if (cache && cache.assinatura === assinatura) return cache.no;
     const { el, nomeDe } = s.ui;
     const nome = nomeDe({ nome: cartao.nome, telefone: cartao.telefone });
-    const mais = el('button', { class: 'fn-mais', type: 'button', title: 'Mais opções', 'aria-label': `Mais opções de ${nome}`, html: SVG.pontos, onclick: (e) => { e.stopPropagation(); menuCartao(cartao.conversaId); } });
+    const mais = el('button', { class: 'fn-mais', type: 'button', title: 'Mais opções', 'aria-label': `Mais opções de ${nome}`, html: SVG.pontos, onclick: (e) => { e.stopPropagation(); menuCartao(cartao.conversaId, etapaId); } });
     // Quem atende: selo "IA" quando a IA responde sozinha; senão, a foto ou as iniciais da atendente.
     const atende = cartao.modo === 'ia'
       ? (window.SintoniaSerenaSelo ? window.SintoniaSerenaSelo({ tam: 22 }) : el('span', { class: 'fn-ia', title: 'A IA está atendendo', text: 'IA' })) /* conversa-extra: foto da Serena */
@@ -894,6 +895,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         tem('tags') && (cartao.tags || []).length ? el('div', { class: 'fn-tags' }, ...cartao.tags.slice(0, 3).map(tagEl)) : null,
         window.SintoniaPosVenda?.selo(s.ui, cartao) ? el('div', { class: 'fn-linha2' }, window.SintoniaPosVenda.selo(s.ui, cartao)) : null, /* pos-venda: visitas no ano */
         cartao.perda && window.SintoniaPerda ? el('div', { class: 'fn-tags' }, window.SintoniaPerda.selo(cartao.perda)) : null, /* perdas-saude: motivo da perda */
+        window.SintoniaNegocios?.pilha(s.ui, cartao, etapaId), /* varios-negocios: os negócios da cliente (o desta coluna em destaque) e o total */
         pe.length > 1 || tem('situacao') ? el('div', { class: 'fn-pe' }, ...pe) : null),
       mais);
     // Clicar no cartão abre a conversa; a ficha (observações, etapa, tags) fica no ⋯.
@@ -901,18 +903,29 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     no.addEventListener('keydown', (e) => {
       if (e.target !== no) return;
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); s.ui.abrir(cartao.conversaId); }
-      if (e.key === 'm' || e.key === 'M' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); menuCartao(cartao.conversaId); }
+      if (e.key === 'm' || e.key === 'M' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); menuCartao(cartao.conversaId, etapaId); }
     });
-    no.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!s.arrasto && !s.aperto) menuCartao(cartao.conversaId); });
+    no.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!s.arrasto && !s.aperto) menuCartao(cartao.conversaId, etapaId); });
     no.addEventListener('pointerdown', (e) => apertar(e, no, cartao.conversaId));
     no.addEventListener('touchmove', (e) => { if (s.arrasto) e.preventDefault(); }, { passive: false });
-    s.cartaoEls.set(cartao.conversaId, { assinatura, no });
+    if (window.SintoniaNegocios?.empilhado(cartao)) no.classList.add('ng-empilhado'); /* varios-negocios */
+    s.cartaoEls.set(chaveEl, { assinatura, no });
     return no;
   }
+  /* varios-negocios: o elemento do cartão é por cliente E coluna (com vários negócios ela aparece em mais de uma) */
+  const chaveCartao = (conversaId, etapaId) => `${conversaId}|${etapaId}`;
+  const elDoCartao = (conversaId, etapaId) => (etapaId ? s.cartaoEls.get(chaveCartao(conversaId, etapaId)) : [...s.cartaoEls].find(([k]) => k.startsWith(conversaId + '|'))?.[1])?.no;
 
-  const acharCartao = (id) => {
-    for (const col of s.q?.colunas || []) { const c = col.cartoes.find((x) => x.conversaId === id); if (c) return { col, cartao: c }; }
-    return null;
+  /** varios-negocios: com a coluna (`etapaId`), o cartão daquela coluna; sem ela, o do principal (ou o primeiro). */
+  const acharCartao = (id, etapaId) => {
+    let primeiro = null;
+    for (const col of s.q?.colunas || []) {
+      const c = col.cartoes.find((x) => x.conversaId === id);
+      if (!c) continue;
+      if (etapaId ? col.etapa.id === etapaId : c.principalAqui !== false) return { col, cartao: c };
+      primeiro ||= { col, cartao: c };
+    }
+    return etapaId ? null : primeiro;
   };
 
   // ---------- arrastar e soltar (pointer events: mouse arrasta direto; toque segura ~0,35 s) ----------
@@ -953,7 +966,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     marcarAlvo();
   }
   function iniciarArrasto(a) {
-    const achado = acharCartao(a.id); if (!achado) { limparAperto(); return; }
+    const achado = acharCartao(a.id, a.no.closest('.fn-col[data-etapa]')?.dataset.etapa); if (!achado) { limparAperto(); return; }
     a.no.classList.remove('fn-segurando');
     const r = a.no.getBoundingClientRect();
     const fantasma = a.no.cloneNode(true);
@@ -1018,8 +1031,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const d = terminarArrasto();
     limparAperto();
     if (!d) return;
-    if (!d.moveu && d.tipo !== 'mouse') { menuCartao(d.id); return; } // segurou e soltou sem mexer: abre o "Mover para…"
-    if (d.alvo && d.alvo !== d.de) mover(d.id, d.alvo);
+    if (!d.moveu && d.tipo !== 'mouse') { menuCartao(d.id, d.de); return; } // segurou e soltou sem mexer: abre o "Mover para…"
+    if (d.alvo && d.alvo !== d.de) mover(d.id, d.alvo, d.de);
   }
   function aoCancelar(e) {
     if (s.aperto && e.pointerId !== s.aperto.pid) return;
@@ -1028,8 +1041,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   }
 
   // ---------- mover (otimista, com volta se der erro) ----------
-  async function mover(conversaId, paraId) {
-    const achado = acharCartao(conversaId); if (!achado) return;
+  async function mover(conversaId, paraId, deId) {
+    const achado = acharCartao(conversaId, deId); if (!achado) return;
     const { col: de, cartao } = achado;
     if (de.etapa.id === paraId) return;
     const para = paraId ? s.q.colunas.find((c) => c.etapa.id === paraId) : null;
@@ -1037,13 +1050,16 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const antes = JSON.parse(JSON.stringify(s.q));
     s.geracao++; // respostas do quadro que ainda estão a caminho ficam velhas
     de.cartoes = de.cartoes.filter((c) => c.conversaId !== conversaId); de.total = Math.max(0, de.total - 1);
-    if (para) { para.cartoes = [{ ...cartao, desde: new Date().toISOString() }, ...para.cartoes]; para.total += 1; }
+    if (para && !para.cartoes.some((c) => c.conversaId === conversaId)) { para.cartoes = [{ ...cartao, desde: new Date().toISOString() }, ...para.cartoes]; para.total += 1; } /* varios-negocios: ela pode já estar lá com outro negócio */
     desenharQuadro();
-    const novo = para && s.cartaoEls.get(conversaId)?.no;
+    const novo = para && elDoCartao(conversaId, paraId);
     if (novo) { novo.classList.remove('fn-novo-aqui'); void novo.offsetWidth; novo.classList.add('fn-novo-aqui'); }
     const f = funil();
     try {
-      await s.ui.post(`/api/conversas/${conversaId}/funis/${s.funilId}`, { etapaId: paraId || null });
+      /* varios-negocios: nesta coluna está outro negócio (não o principal): ele vai, a conversa fica */
+      const doNegocio = paraId && window.SintoniaNegocios ? await window.SintoniaNegocios.moverNoQuadro(s.ui, cartao, paraId) : false;
+      if (doNegocio) window.SintoniaNegocios.invalidar();
+      else await s.ui.post(`/api/conversas/${conversaId}/funis/${s.funilId}`, { etapaId: paraId || null });
       s.ui.toast(para ? `${cartao.nome || 'Cliente'} foi para “${para.etapa.nome}” ✓` : `${cartao.nome || 'Cliente'} saiu do funil ${f ? f.nome : ''}`);
       s.funisEm = 0;
       carregarFunis(true).then(() => desenharBarra()).catch(() => {});
@@ -1148,13 +1164,13 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   }
 
   // ---------- menus ----------
-  function menuCartao(conversaId) {
-    const achado = acharCartao(conversaId); if (!achado) return;
+  function menuCartao(conversaId, etapaId) {
+    const achado = acharCartao(conversaId, etapaId); if (!achado) return;
     const { col, cartao } = achado;
     const f = funil();
     const etapas = s.q.colunas.map((c) => ({
       nome: c.etapa.nome, cor: c.etapa.cor, atual: c.etapa.id === col.etapa.id, info: c.etapa.id === col.etapa.id ? 'Está aqui agora' : `${c.total} cliente${c.total === 1 ? '' : 's'}`,
-      acao: () => { if (c.etapa.id !== col.etapa.id) mover(conversaId, c.etapa.id); },
+      acao: () => { if (c.etapa.id !== col.etapa.id) mover(conversaId, c.etapa.id, col.etapa.id); },
     }));
     const outros = [{ nome: 'Abrir conversa', icone: SVG.conversa, acao: () => s.ui.abrir(conversaId) }, { nome: 'Ficha e observações', info: 'Etapa, responsável, observações e tags', icone: SVG.lapis, acao: () => abrirFicha(conversaId) },
       { nome: 'Valor do negócio', info: cartao.valor != null ? dinheiro(cartao.valor) : 'Sem valor ainda', icone: SVG.tendencia, acao: () => editarValor(cartao) }];
@@ -1208,6 +1224,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       ...(f ? [{ nome: `Editar funil “${f.nome}”`, info: 'Renomear, etapas e apagar', icone: SVG.lapis, acao: menuFunil }, { nome: 'Nova etapa', icone: SVG.mais, acao: novaEtapa }] : []),
       { nome: 'Automações das etapas', icone: SVG.raio, acao: () => { if (window.SintoniaTelas.automacoes) s.ui.mostrar('automacoes'); } },
       window.SintoniaPosVenda?.itemMenu(ctx, SVG.mais), /* pos-venda */
+      window.SintoniaNegocios?.itemMenu(ctx), /* varios-negocios */
     ].filter(Boolean) : [];
     const grupo2 = [{ nome: 'Filtros', info: 'Origem, atendente, unidade, etiqueta e período', icone: SVG.filtro, acao: abrirFiltros }];
     folha('CRM', f ? `Funil: ${f.nome}` : null, [grupo1, grupo2].filter((g) => g.length));
@@ -1294,7 +1311,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     if (s.vista === 'foco' && M()) { M().focar(ctx, conversaId, etapaId); return; } // pipeline-modos
     if (s.vista === 'lista' && T()) { T().destacarNaLista?.(ctx, conversaId); return; }
     const c = s.colEls.get(etapaId);
-    const no = s.cartaoEls.get(conversaId)?.no;
+    const no = elDoCartao(conversaId, etapaId);
     if (!c) return;
     c.raiz.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
     if (no) {

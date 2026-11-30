@@ -433,7 +433,7 @@
     // linha 0: etapa · tempo · ⋯
     const c0 = el('div', { class: 'fm-c0' }, el('span', { class: 'fm-prox', text: pos === 0 ? 'PRÓXIMO A ATENDER' : `NA FILA · ${pos + 1}º` }), chip,
       el('span', { class: 'fm-selo ' + sl.cor, title: 'Tempo nesta etapa', text: sl.texto }), el('span', { class: 'fm-esp' }),
-      el('button', { class: 'fm-mini', type: 'button', title: 'Mover para…, ficha, valor', 'aria-label': `Mais opções de ${nome}`, html: IC.pontos, onclick: () => ctx.menuCartao(cartao.conversaId) }));
+      el('button', { class: 'fm-mini', type: 'button', title: 'Mover para…, ficha, valor', 'aria-label': `Mais opções de ${nome}`, html: IC.pontos, onclick: () => ctx.menuCartao(cartao.conversaId, col.etapa.id) }));
 
     // linha 1: foto, nome, telefone, valor
     const tel = cartao.nome && s.ui.formatarTel ? s.ui.formatarTel(cartao.telefone) : '';
@@ -480,11 +480,12 @@
       el('button', { class: 'fm-bt fm-principal', type: 'button', 'aria-disabled': jaGanhou ? 'true' : null,
         onclick: async () => { if (jaGanhou) return; if (acao !== 'agendar' && acao !== 'proposta') depois(); await r.fazerAcao(c, acao, cartao, col); } },
       el('span', { html: IC[acao] || IC.ganho, style: 'display:grid' }), el('span', { text: jaGanhou ? 'Ganho ✓' : ACOES[acao]?.nome || 'Marcar como ganho' })),
-      podeAvancar ? el('button', { class: 'fm-bt', type: 'button', title: `Mover para ${prox.etapa.nome}`, 'aria-label': `Avançar etapa: mover para ${prox.etapa.nome}`, onclick: () => { depois(); ctx.mover(cartao.conversaId, prox.etapa.id); } },
+      podeAvancar ? el('button', { class: 'fm-bt', type: 'button', title: `Mover para ${prox.etapa.nome}`, 'aria-label': `Avançar etapa: mover para ${prox.etapa.nome}`, onclick: () => { depois(); ctx.mover(cartao.conversaId, prox.etapa.id, col.etapa.id); } },
         el('span', { html: IC.avancar, style: 'display:grid' }), el('span', { text: 'Avançar etapa' })) : null,
       acao !== 'agendar' ? el('button', { class: 'fm-bt', type: 'button', onclick: () => s.ui.agendar(cartao.conversaId) }, el('span', { html: IC.agendar, style: 'display:grid' }), el('span', { text: 'Agendar' })) : null);
 
-    carta.append(c0, c1, passos, passosRot, c2, proximosPassos(ctx, cartao, col, prox, ex, r, c), acoes);
+    const tambem = window.SintoniaNegocios?.pilha(s.ui, cartao, col.etapa.id, { modo: 'tambem' }); /* varios-negocios: "Também: Manutenção R$ 159 · Pós-venda" */
+    carta.append(c0, c1, passos, passosRot, ...(tambem ? [tambem] : []), c2, proximosPassos(ctx, cartao, col, prox, ex, r, c), acoes);
     return carta;
   }
 

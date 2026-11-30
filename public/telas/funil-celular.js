@@ -360,11 +360,12 @@
     return el('article', { class: 'fc-grande', 'data-id': cartao.conversaId, 'aria-label': `Próximo a atender: ${nome}` },
       el('div', { class: 'fc-g0' }, el('b', { text: 'PRÓXIMO A ATENDER' }),
         el('div', {}, el('span', { class: 'fc-selo ' + sl.cor, title: 'Tempo nesta etapa', text: sl.texto }),
-          el('button', { class: 'fc-mini', type: 'button', 'aria-label': `Mais opções de ${nome}`, title: 'Mover para…, ficha e valor', html: IC.pontos, onclick: () => ctx.menuCartao(cartao.conversaId) }))),
+          el('button', { class: 'fc-mini', type: 'button', 'aria-label': `Mais opções de ${nome}`, title: 'Mover para…, ficha e valor', html: IC.pontos, onclick: () => ctx.menuCartao(cartao.conversaId, col.etapa.id) }))),
       el('div', { class: 'fc-g1' }, av,
         el('div', {}, el('b', { text: nome }), comQuem(ctx, 'small', cartao, [QUEM, UNIDADE[cartao.unidade] || ''])),
         valorEl(ctx, cartao)),
       passos(ctx, col),
+      window.SintoniaNegocios?.pilha(ctx.ui, cartao, col.etapa.id, { modo: 'tambem' }), /* varios-negocios: "Também: Manutenção R$ 159 · Pós-venda" */
       cartao.perda && window.SintoniaPerda ? window.SintoniaPerda.linha(cartao.perda) : null, /* perdas-saude */
       window.SintoniaPosVenda?.selo(ctx.ui, cartao), /* pos-venda: visitas no ano */
       balao,
@@ -373,7 +374,7 @@
         el('button', { class: 'fc-principal', type: 'button', 'aria-disabled': jaGanhou ? 'true' : null, onclick: () => { if (!jaGanhou) fazerAcao(ctx, acao, cartao, col); } },
           el('span', { html: IC[acao], style: 'display:grid' }), el('span', { text: jaGanhou ? 'Ganho ✓' : ACOES[acao].nome })),
         podeAvancar
-          ? el('button', { class: 'fc-ico', type: 'button', 'aria-label': `Mover para ${prox.etapa.nome}`, title: `Mover para ${prox.etapa.nome}`, html: IC.avancar, onclick: () => ctx.mover(cartao.conversaId, prox.etapa.id) })
+          ? el('button', { class: 'fc-ico', type: 'button', 'aria-label': `Mover para ${prox.etapa.nome}`, title: `Mover para ${prox.etapa.nome}`, html: IC.avancar, onclick: () => ctx.mover(cartao.conversaId, prox.etapa.id, col.etapa.id) })
           : null));
   }
 
@@ -394,7 +395,9 @@
     b.append(passos(ctx, col),
       el('span', { class: 'fc-p2' }, comChip ? el('span', { text: situacao(ctx, cartao) }) : comQuem(ctx, 'span', cartao, [QUEM]), el('span', { class: 'fc-selo ' + sl.cor, text: sl.texto })),
       ...(cartao.perda && window.SintoniaPerda ? [el('span', { style: 'display:flex;min-width:0' }, window.SintoniaPerda.selo(cartao.perda))] : []), /* perdas-saude */
-      ...(window.SintoniaPosVenda?.selo(ctx.ui, cartao) ? [window.SintoniaPosVenda.selo(ctx.ui, cartao)] : [])); /* pos-venda */
+      ...(window.SintoniaPosVenda?.selo(ctx.ui, cartao) ? [window.SintoniaPosVenda.selo(ctx.ui, cartao)] : []), /* pos-venda */
+      ...(window.SintoniaNegocios?.pilha(ctx.ui, cartao, col.etapa.id) ? [window.SintoniaNegocios.pilha(ctx.ui, cartao, col.etapa.id)] : [])); /* varios-negocios: pilha da cliente */
+    if (window.SintoniaNegocios?.empilhado(cartao)) b.classList.add('ng-empilhado');
     return b;
   }
   function situacao(ctx, cartao) {
@@ -409,7 +412,7 @@
     if (acao === 'agendar') { ctx.ui.agendar(cartao.conversaId); return; }
     if (acao === 'proposta') {
       const etapaProposta = colunas(ctx).find((c) => /propost/i.test(c.etapa.nome));
-      if (etapaProposta && etapaProposta !== col) await ctx.mover(cartao.conversaId, etapaProposta.etapa.id);
+      if (etapaProposta && etapaProposta !== col) await ctx.mover(cartao.conversaId, etapaProposta.etapa.id, col.etapa.id);
       ctx.ui.abrir(cartao.conversaId);
       return;
     }
@@ -418,7 +421,7 @@
       const salvo = await ctx.editarValor(cartao);
       if (!salvo) return;
     }
-    ctx.mover(cartao.conversaId, ganho.etapa.id);
+    ctx.mover(cartao.conversaId, ganho.etapa.id, col.etapa.id);
   }
 
   function escolherFunil(ctx) {
@@ -602,19 +605,20 @@
     return el('article', { class: 'fc-carta', 'data-id': cartao.conversaId, tabindex: '0', 'aria-label': `${nome}, ${col.etapa.nome}. Toque para abrir a conversa` },
       el('div', { class: 'fc-c0' }, etapa,
         el('div', {}, el('span', { class: 'fc-selo ' + sl.cor, text: sl.texto }),
-          el('button', { class: 'fc-mini', type: 'button', 'aria-label': `Mais opções de ${nome}`, html: IC.pontos, onclick: (e) => { e.stopPropagation(); ctx.menuCartao(cartao.conversaId); } }))),
+          el('button', { class: 'fc-mini', type: 'button', 'aria-label': `Mais opções de ${nome}`, html: IC.pontos, onclick: (e) => { e.stopPropagation(); ctx.menuCartao(cartao.conversaId, col.etapa.id); } }))),
       el('div', { class: 'fc-c1' }, av,
         el('div', {}, el('b', { text: nome }), comQuem(ctx, 'small', cartao, [tel, QUEM])),
         valorEl(ctx, cartao)),
       u ? el('div', { class: 'fc-msg' }, el('small', { text: `${quem} · ${ctx.haTexto(u.em)}` }), el('p', { text: u.texto || '(mídia)' }))
         : el('div', { class: 'fc-msg nada', text: 'Sem mensagens ainda' }),
       passos(ctx, col),
+      window.SintoniaNegocios?.pilha(ctx.ui, cartao, col.etapa.id, { modo: 'tambem' }), /* varios-negocios */
       el('div', { class: 'fc-acoes' },
         el('button', { class: 'fc-ico', type: 'button', 'aria-label': `Abrir conversa com ${nome}`, html: IC.conversa, onclick: (e) => { e.stopPropagation(); ctx.ui.abrir(cartao.conversaId); } }),
         el('button', { class: 'fc-principal', type: 'button', 'aria-disabled': jaGanhou ? 'true' : null, onclick: (e) => { e.stopPropagation(); if (!jaGanhou) fazerAcao(ctx, acao, cartao, col); } },
           el('span', { html: IC[acao], style: 'display:grid' }), el('span', { text: jaGanhou ? 'Ganho ✓' : ACOES[acao].nome })),
         podeAvancar
-          ? el('button', { class: 'fc-ico', type: 'button', 'aria-label': `Mover para ${prox.etapa.nome}`, title: `Mover para ${prox.etapa.nome}`, html: IC.avancar, onclick: (e) => { e.stopPropagation(); ctx.mover(cartao.conversaId, prox.etapa.id); } })
+          ? el('button', { class: 'fc-ico', type: 'button', 'aria-label': `Mover para ${prox.etapa.nome}`, title: `Mover para ${prox.etapa.nome}`, html: IC.avancar, onclick: (e) => { e.stopPropagation(); ctx.mover(cartao.conversaId, prox.etapa.id, col.etapa.id); } })
           : null));
   }
 
