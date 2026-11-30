@@ -50,12 +50,12 @@ export class ErroPix extends Error {
   }
 }
 
-/** Sem acento e só com o que todo banco aceita no nome/cidade (letras, números, espaço e . - &). */
+/** Sem acento e só com o que todo banco aceita (letras, números, espaço e . - & /). */
 export function textoPix(s: string, max: number): string {
   return s
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
-    .replace(/[^A-Za-z0-9 .&-]/g, ' ')
+    .replace(/[^A-Za-z0-9 .&/-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max)

@@ -2047,7 +2047,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
       const previa = el('span', { class: 'previa' });
       if (u && u.autor !== 'cliente') { if (window.SintoniaVistos) previa.append(window.SintoniaVistos.el(u)); else previa.insertAdjacentHTML('beforeend', CHECK); } /* vistos */
       if (u && u.autor === 'ia') previa.append(el('b', { text: 'IA: ', style: 'font-weight:500' }));
-      previa.append(document.createTextNode(u ? textoPrevia(u).replace(/\s+/g, ' ') : ''));
+      previa.append(document.createTextNode(u ? (window.SintoniaPix?.previa?.(u) /* pix-sinal: "Código Pix (copia e cola)" no lugar do código */ ?? textoPrevia(u)).replace(/\s+/g, ' ') : ''));
       // Item limpo: foto, nome + ícone de origem, prévia, hora, não lidas e quem atende (sem etiquetas escritas).
       const l2 = el('div', { class: 'l2' }, previa); /* foto-atende: quem atende foi para a coluna da direita (.lado) */
       /* radar: no Radar, o que está vigiando (ou o que aconteceu); no Esperando, há quanto tempo. */
@@ -2335,6 +2335,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     /* respostas-fluxos: faixa do fluxo de mensagens em andamento */
     window.SintoniaFluxos?.faixa?.(estado.aberta);
     window.SintoniaAgendadas?.conversa?.(estado.aberta); /* msg-agendada: balões das agendadas */
+    window.SintoniaPix?.conversa?.(estado.aberta); /* pix-sinal: cartões do Pix do sinal e o "Pix" no "+" */
     const assinatura = JSON.stringify(d);
     if (d.conversa?.id !== estado.aberta) return; /* fluidez: chegou a resposta de uma conversa que já foi trocada */
     guardarConversa(d, assinatura); /* fluidez */
@@ -2395,6 +2396,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
       (bal.querySelector(':scope > .legenda') || bal).append(meta);
       window.SintoniaConversaUnica?.selo?.(bal, m, mensagens); /* conversa-unica: selinho do canal */
       window.SintoniaMenuMensagem?.decorar?.(bal, m); /* menu-mensagem: reações, citação, apagada, editada, favorita */
+      window.SintoniaPix?.decorar?.(bal, m, c); /* pix-sinal: a 1ª mensagem do Pix vira o cartão; o código e o QR ficam atrás dele */
       caixa.append(bal); anterior = quem;
     }
     window.SintoniaVistos?.noFim?.(caixa, c.id); /* vistos: balão com relógio enquanto sai */
@@ -3437,6 +3439,8 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
         gestor && { nome: 'Equipe e acessos', ic: IC.equipe, cor: '#334155', acao: () => mostrar('acessos') },
         adm && { nome: 'Conexões', sub: 'WhatsApp, Instagram e agenda' /* sem-pagamento */, ic: IC.link, cor: '#25d366', acao: () => { location.href = '/conexoes'; } },
         /* conversa-unica: outro chip, outra unidade e Instagram numa conversa só */
+        /* pix-sinal: chave Pix por unidade, valores, mensagem, prazo, etapa ao pagar e comprovante pela IA */
+        gestor && window.SintoniaTelas?.pix && { nome: 'Pix do sinal', sub: 'Chave por unidade, valores e mensagem', ic: window.SintoniaLogos?.svg('pix', { cor: 'currentColor' }) || IC.link, cor: '#32BCAD', acao: () => window.SintoniaTelas.pix.configurar() },
         gestor && window.SintoniaTelas?.conversaUnica && { nome: 'Conversa única', sub: 'Outro chip, outra unidade ou Instagram: uma conversa só', ic: IC.link, cor: '#106ebe', acao: () => window.SintoniaTelas.conversaUnica.configurar() },
         /* integracoes: chaves de API, webhooks, MCP e documentação */
         adm && { nome: 'Integrações e API', sub: 'Chaves de API, webhooks e MCP', ic: I('<path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/>'), cor: '#0d2240', acao: () => mostrar('integracoes') },
@@ -4026,6 +4030,7 @@ addEventListener('load', () => { const b = document.getElementById('tema-cel'); 
 <script src="/telas/fluxos-mensagens.js" defer></script><!-- respostas-fluxos -->
 <script src="/telas/respostas.js" defer></script>
 <script src="/telas/agendadas.js" defer></script><!-- msg-agendada -->
+<script src="/telas/pix.js" defer></script><!-- pix-sinal: Pix do sinal na conversa -->
 <script src="/telas/balao-fantasma.js" defer></script><!-- balao-fantasma: sugestão da IA como balão tracejado na conversa -->
 <script src="/telas/baixar-conversas.js" defer></script><!-- treinar-ia: baixar todas as conversas (gestão) -->
 <script src="/telas/menu-mensagem.js" defer></script><!-- menu-mensagem: segurar a mensagem abre o menu (reagir, responder, encaminhar, editar, apagar, fixar…) -->
