@@ -11,7 +11,7 @@ import { periodoRelatorio, PERIODOS_RELATORIO } from '../relatorios/relatorios.j
 import { unidadeDe, zUnidade } from '../unidades.js';
 import { gerarCsv, nomeArquivo, type Celula } from '../util/csv.js';
 import { dataISO, DIA } from '../util/tempo.js';
-import { analisarFunil, analisarHorarios, analisarRecorrencia, analisarVendas, NOMES_DIA } from './calculo.js';
+import { analisarFunil, analisarHorarios, analisarRecorrencia, analisarVendas, montarFunil, NOMES_DIA } from './calculo.js';
 import { HISTORICO_FUNIL_MS, type FonteAnalises } from './fonte.js';
 import type { OrigensConversa } from './origens.js';
 import type { Perdas } from '../perdas/perdas.js';
@@ -116,7 +116,10 @@ export function registrarAnalises(app: FastifyInstance, o: OpcoesAnalises): void
     }
     if (tipo === 'horarios') return { ...base, ...analisarHorarios(await o.fonte.grades(inicio, fim, escopo, at)) };
     if (tipo === 'funil') {
-      const d = await o.fonte.funil(new Date(inicio.getTime() - HISTORICO_FUNIL_MS), agora, escopo, at);
+      const desde = new Date(inicio.getTime() - HISTORICO_FUNIL_MS);
+      // relatorios-banco: no Postgres o funil vem somado do banco (os mesmos números, sem trazer todas as conversas).
+      if (o.fonte.funilResumo) return { ...base, ...montarFunil(await o.fonte.funilResumo(desde, inicio, fim, agora, escopo, at)) };
+      const d = await o.fonte.funil(desde, agora, escopo, at);
       return { ...base, ...analisarFunil({ ...d, inicio, fim, agora }) };
     }
     if (tipo === 'perdas') {

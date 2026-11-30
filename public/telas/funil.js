@@ -473,6 +473,11 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     filtroAtual();
     const fu = T()?.filtroUrl(s);
     if (fu) p.set('filtro', fu);
+    /* relatorios-banco: etiqueta, última mensagem e origem também vão para o servidor (contagem e valor de todas, não só das carregadas) */
+    if (s.etiqueta) p.set('etiqueta', s.etiqueta);
+    const desde = desdePeriodo();
+    if (desde) p.set('ultimaDesde', new Date(desde).toISOString());
+    if (s.origem) p.set('origem', s.origem);
     for (const [k, v] of Object.entries(extra)) p.set(k, String(v));
     return `/api/funis/${s.funilId}/quadro?${p}`;
   }
@@ -499,6 +504,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       if (!s.q) desenharQuadro();
     } finally { if (geracao === s.geracao) s.buscando = false; }
   }
+
+  /** relatorios-banco: filtro do cartão mudou: o servidor conta e pagina de novo (mostra já o que bate entre os carregados). */
+  function recarregarFiltrado() { s.carregados = {}; carregarQuadro(); }
 
   async function carregarMais(col) {
     const id = col.etapa.id;
@@ -612,11 +620,18 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   const PERIODOS = [['', 'Qualquer data'], ['1', 'Hoje'], ['7', 'Últimos 7 dias'], ['30', 'Últimos 30 dias'], ['90', 'Últimos 90 dias']];
   const passaEtiqueta = (c) => !s.etiqueta || (c.tags || []).some((t) => t.id === s.etiqueta);
   const passaCliente = (x) => { const ra = window.SintoniaRastreio; return passaDona(x) && passaEtiqueta(x) && passaPeriodo(x) && (!ra || ra.passa(x.conversaId, x.origem, s.origem)); };
+  /** Início do filtro "Última mensagem" (ms) ou null. O mesmo valor vai para o servidor (relatorios-banco). */
+  const desdePeriodo = () => {
+    if (!s.periodo) return null;
+    const d = Number(s.periodo);
+    if (s.periodoDesde && s.periodoDesde.p === s.periodo && Date.now() - s.periodoDesde.em < 60_000) return s.periodoDesde.t;
+    const t = d === 1 ? new Date(new Date().setHours(0, 0, 0, 0)).getTime() : Date.now() - d * DIA;
+    s.periodoDesde = { p: s.periodo, t, em: Date.now() };
+    return t;
+  };
   const passaPeriodo = (c) => {
     if (!s.periodo) return true;
-    const d = Number(s.periodo);
-    const desde = d === 1 ? new Date(new Date().setHours(0, 0, 0, 0)).getTime() : Date.now() - d * DIA;
-    return new Date(c.ultima?.em || c.atualizadaEm || 0).getTime() >= desde;
+    return new Date(c.ultima?.em || c.atualizadaEm || 0).getTime() >= desdePeriodo();
   };
   function contarFiltros() {
     if (T() && s.ftPilulas) { T().desenharPilulas(ctx); return; }
@@ -640,11 +655,11 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     };
     const corpo = el('div', { class: 'fn-fil-corpo' });
     const montarCorpo = () => corpo.replaceChildren(
-      campo('Origem', (ra?.opcoesFiltro() || [{ nome: 'Todas as origens', valor: '' }]).map((o) => [o.valor, o.nome.trim()]), s.origem, (v) => { s.origem = v; gravarLocal('sintonia.crm.origem', v); desenharQuadro(); }),
+      campo('Origem', (ra?.opcoesFiltro() || [{ nome: 'Todas as origens', valor: '' }]).map((o) => [o.valor, o.nome.trim()]), s.origem, (v) => { s.origem = v; gravarLocal('sintonia.crm.origem', v); desenharQuadro(); recarregarFiltrado(); }),
       campo('Atendente', s.donasOps || [['', 'Todas as atendentes']], s.dona, (v) => { s.dona = v; gravarLocal('sintonia.crm.dona', v); s.carregados = {}; carregarQuadro(); }),
       (s.unidadesOps || []).length ? campo('Unidade', s.unidadesOps, s.unidade, (v) => escolherUnidade(v)) : null,
-      campo('Etiqueta', s.etiquetasOps || [['', 'Todas as etiquetas']], s.etiqueta, (v) => { s.etiqueta = v; desenharQuadro(); }),
-      campo('Última mensagem', PERIODOS, s.periodo, (v) => { s.periodo = v; desenharQuadro(); }),
+      campo('Etiqueta', s.etiquetasOps || [['', 'Todas as etiquetas']], s.etiqueta, (v) => { s.etiqueta = v; desenharQuadro(); recarregarFiltrado(); }),
+      campo('Última mensagem', PERIODOS, s.periodo, (v) => { s.periodo = v; desenharQuadro(); recarregarFiltrado(); }),
     );
     montarCorpo();
     d.append(
@@ -653,7 +668,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       el('div', { class: 'fn-fil-rodape' },
         el('button', { class: 'fn-bt', type: 'button', text: 'Limpar', onclick: () => {
           s.origem = ''; s.dona = ''; s.etiqueta = ''; s.periodo = ''; gravarLocal('sintonia.crm.origem', ''); gravarLocal('sintonia.crm.dona', '');
-          if (s.unidade) escolherUnidade(''); else desenharQuadro();
+          if (s.unidade) escolherUnidade(''); else { desenharQuadro(); recarregarFiltrado(); }
           contarFiltros(); montarCorpo();
         } }),
         el('button', { class: 'fn-bt fn-menta', type: 'button', text: 'Pronto', onclick: fechar })));
@@ -694,8 +709,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       /* etapa-entrada: cadeado na "Entrada de leads" (etapa fixa) */
       if (window.SintoniaEtapaFixa?.eh(col.etapa)) c.nome.append(window.SintoniaEtapaFixa.cadeado());
       const vis = col.cartoes.filter(passaCliente);
-      c.total.textContent = String(s.dona || vis.length !== col.cartoes.length ? vis.length : col.total);
-      c.total.title = s.dona ? `${vis.length} desta dona entre as carregadas` : `${col.total} cliente${col.total === 1 ? '' : 's'} nesta etapa`;
+      c.total.textContent = String(vis.length !== col.cartoes.length ? vis.length : col.total); /* relatorios-banco: o total do servidor já vem com todos os filtros */
+      c.total.title = `${col.total} cliente${col.total === 1 ? '' : 's'} nesta etapa`;
       // Paradas há +3 dias: contadas no servidor (com os filtros do servidor), não só nas carregadas.
       const paradasCol = vis.length !== col.cartoes.length ? vis.filter(parada).length : (col.paradas ?? vis.filter(parada).length);
       const aberta = colunasAbertas().includes(col);
@@ -1051,6 +1066,10 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     s.geracao++; // respostas do quadro que ainda estão a caminho ficam velhas
     de.cartoes = de.cartoes.filter((c) => c.conversaId !== conversaId); de.total = Math.max(0, de.total - 1);
     if (para && !para.cartoes.some((c) => c.conversaId === conversaId)) { para.cartoes = [{ ...cartao, desde: new Date().toISOString() }, ...para.cartoes]; para.total += 1; } /* varios-negocios: ela pode já estar lá com outro negócio */
+    /* relatorios-banco: o valor da coluna (do servidor) acompanha o cartão. varios-negocios: cartao.valor já é o dos negócios desta coluna */
+    const v = Number(cartao.valor) || 0;
+    if (typeof de.valor === 'number') de.valor = Math.max(0, de.valor - v);
+    if (para && typeof para.valor === 'number') para.valor += v;
     desenharQuadro();
     const novo = para && elDoCartao(conversaId, paraId);
     if (novo) { novo.classList.remove('fn-novo-aqui'); void novo.offsetWidth; novo.classList.add('fn-novo-aqui'); }
@@ -1210,7 +1229,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const valor = txt === '' ? null : Number(txt);
     if (valor !== null && (!Number.isFinite(valor) || valor < 0)) { s.ui.toast('Valor inválido.'); return false; }
     const res = await tentar(() => s.ui.api(`/api/conversas/${cartao.conversaId}/valor`, { method: 'PUT', body: JSON.stringify({ valor }) }), 'Valor salvo ✓');
-    if (res) { cartao.valor = res.valor; s.cartaoEls.delete(cartao.conversaId); desenharQuadro(); }
+    if (res) { const col = acharCartao(cartao.conversaId)?.col; if (col && typeof col.valor === 'number') col.valor += (Number(res.valor) || 0) - (Number(cartao.valor) || 0); /* relatorios-banco */ cartao.valor = res.valor; s.cartaoEls.delete(cartao.conversaId); desenharQuadro(); }
     return !!res;
   }
 
@@ -1403,7 +1422,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         window.SintoniaPosVenda ? el('div', { class: 'fn-campo' }, el('span', { text: 'Visitas no ano' }), window.SintoniaPosVenda.ficha(s.ui, conversaId)) : null), /* pos-venda */
       rodape);
     /* produtos-lead: o valor do cartão acompanha a soma dos produtos */
-    window.SintoniaProdutosLead?.montar(produtosCaixa, conversaId, { aoMudar: (r) => { const a = acharCartao(conversaId); if (a && r && 'valor' in r && a.cartao.valor !== r.valor) { a.cartao.valor = r.valor; s.cartaoEls.delete(conversaId); desenharQuadro(); } } });
+    window.SintoniaProdutosLead?.montar(produtosCaixa, conversaId, { aoMudar: (r) => { const a = acharCartao(conversaId); if (a && r && 'valor' in r && a.cartao.valor !== r.valor) { if (a.col && typeof a.col.valor === 'number') a.col.valor += (Number(r.valor) || 0) - (Number(a.cartao.valor) || 0); a.cartao.valor = r.valor; s.cartaoEls.delete(conversaId); desenharQuadro(); } } });
     let ultimoObs = '';
     const salvarObs = async () => {
       if (obs.disabled || obs.value === ultimoObs) return;

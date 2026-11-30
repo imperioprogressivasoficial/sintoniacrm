@@ -41,6 +41,8 @@ export interface OpcoesEnvioAutomatico {
   valores?: ValoresVariaveis;
   /** pergunta-bonita: texto escrito pela IA: o separador "---" vira mensagens separadas (como na resposta normal). */
   daIa?: boolean;
+  /** pix-sinal: id da mensagem gravada (envio de uma parte só), para ligar o cartão do Pix à mensagem. */
+  mensagemId?: string;
 }
 
 /** api-oficial: modelos para os envios automáticos e o registro dos envios pelos números oficiais (custo). */
@@ -182,6 +184,14 @@ export interface DependenciasSintonia {
   crmIa?: AplicadorCrmIa & Partial<Pick<ServicosCrmIa, 'documentos'>>;
   /** tabela-fim: nomes das tabelas que vão depois da confirmação do agendamento (config da IA da empresa). */
   tabelasAgendamento?: () => Promise<TabelasAgendamento>;
+  /**
+   * pix-sinal: a IA cobrando o sinal por Pix (src/pix). `disponivel` = a empresa deixou e a unidade tem chave;
+   * `cobrar` manda o texto e o código (já sob a trava da conversa) pelos envios automáticos abaixo.
+   */
+  pixIa?: {
+    disponivel(c: Conversa): Promise<{ valores: number[] } | null>;
+    cobrar(c: Conversa, a: { valor: number; descricao: string }, envio: { texto(texto: string, mensagemId: string): Promise<void>; imagem(png: Buffer, legenda: string): Promise<string> }): Promise<void>;
+  };
   /** ia-completa: limite de uso da IA por conversa por dia. */
   guardaCusto?: GuardaCusto;
   /** ia-completa: quem da equipe está disponível agora (vai para a IA em cada resposta). */
@@ -1093,7 +1103,7 @@ export class Sintonia {
       // Cada parte 1 ms depois da anterior: a ordem na tela é a ordem em que saíram.
       const em = new Date(agora.getTime() + n);
       id = await this.enviar(c, parte, { autor: 'ia', autorNome, em });
-      await this.d.repo.adicionarMensagem({ conversaId: c.id, autor: 'ia', autorNome, texto: parte, em, idExterno: id });
+      await this.d.repo.adicionarMensagem({ ...(op.mensagemId && n === 0 ? { id: op.mensagemId } : {}) /* pix-sinal */, conversaId: c.id, autor: 'ia', autorNome, texto: parte, em, idExterno: id });
       c.ultimaMensagemIa = em;
       c.atualizadaEm = em;
     }
@@ -1162,7 +1172,7 @@ export class Sintonia {
   }
 
   /** Foto/arquivo automático (bot), já sob a trava: envia, guarda o arquivo e grava como da IA (com `autorNome`). Quem chama grava a conversa. */
-  async enviarMidiaAutomatico(c: Conversa, midia: MidiaEnvio, autorNome: string, op: { gravandoMs?: number } = {}): Promise<string> {
+  async enviarMidiaAutomatico(c: Conversa, midia: MidiaEnvio, autorNome: string, op: { gravandoMs?: number; aoGravar?: (mensagemId: string) => void /* pix-sinal */ } = {}): Promise<string> {
     const n = this.numeroDa(c);
     if (!n.canal.enviarMidia) throw new Error('Este número ainda não envia arquivos pela Sintonia.');
     const agora = new Date(Math.max(this.agora().getTime(), c.ultimaMensagemCliente?.getTime() ?? 0));
@@ -1176,6 +1186,7 @@ export class Sintonia {
     }
     const id = await this.enviarCom(c, texto, (x, para) => x.canal.enviarMidia!(x.canalId, para, { ...midia, legenda }), { eco: { autor: 'ia', autorNome, em: agora } });
     const mensagemId = randomUUID();
+    op.aoGravar?.(mensagemId); /* pix-sinal */
     const anexo: Anexo = { tipo: midia.tipo, mimetype: midia.mimetype, tamanho: midia.conteudo.length, situacao: 'pendente' };
     if (midia.nomeArquivo) anexo.nomeArquivo = midia.nomeArquivo;
     if (legenda) anexo.legenda = legenda;
@@ -1457,6 +1468,7 @@ export class Sintonia {
         agora,
         modo,
         tagsDisponiveis: await this.tagsParaIa(),
+        ...(modo === 'responder' ? await this.pixParaIa(c) : {}), /* pix-sinal */
         objetivo: await this.objetivoDe(c),
         ...(percepcao?.size ? { percepcao } : {}),
         ...(await this.equipeDe(c)),
@@ -1811,6 +1823,22 @@ export class Sintonia {
         if (tag) await this.evento('tag_marcada', c, { tagId: tag.id, nome: tag.nome, por: 'IA' });
       }
       if (a.tipo === 'etapa') await this.moverFunil(c, { tipo: 'ia_classificou', etapa: a.etapa }, a.motivo);
+      /* pix-sinal: a IA cobrou o sinal: o texto e o código saem agora, depois da resposta dela */
+      if (a.tipo === 'cobrar_pix' && autor === 'ia' && this.d.pixIa) {
+        await this.d.pixIa
+          .cobrar(c, a, {
+            texto: async (t, id) => void (await this.enviarAutomatico(c, t, 'IA', { mensagemId: id })),
+            imagem: async (png, legenda) => {
+              let id = '';
+              await this.enviarMidiaAutomatico(c, { tipo: 'imagem', conteudo: png, mimetype: 'image/png', nomeArquivo: 'pix-qrcode.png', legenda }, 'IA', { aoGravar: (m) => (id = m) });
+              return id;
+            },
+          })
+          .catch(async (e) => {
+            this.log('Falha ao mandar o Pix do sinal (IA)', String(e));
+            await this.nota(c, `IA tentou mandar o Pix do sinal e não conseguiu (${String((e as Error)?.message ?? e).slice(0, 120)}).`);
+          });
+      }
       if (a.tipo === 'nome' && autor === 'ia') c.nome = a.nome; // dono 28/11: a cliente disse/corrigiu o nome
       // unidade-cliente: a cliente escolheu a unidade (a IA perguntou "Para qual unidade…"): a conversa passa para ela.
       if (a.tipo === 'unidade') await this.mudarUnidade(c, a.unidade, { nome: 'IA' }, 'cliente_escolheu', true);
@@ -1951,6 +1979,12 @@ export class Sintonia {
       this.log('Falha ao ler a configuração da IA; usando o padrão', String(e));
       return { regras: this.regras };
     }
+  }
+
+  /** pix-sinal: a IA pode cobrar o sinal por Pix nesta conversa? */
+  private async pixParaIa(c: Conversa): Promise<{ pix?: { valores: number[] } }> {
+    const p = this.d.pixIa ? await this.d.pixIa.disponivel(c).catch(() => null) : null;
+    return p ? { pix: p } : {};
   }
 
   private async tagsParaIa(): Promise<string[] | undefined> {

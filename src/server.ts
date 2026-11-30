@@ -25,6 +25,7 @@ import { registrarCompressao } from './web/compressao.js';
 import { registrarPaginas } from './web/paginas.js';
 import { atualizacoesDeHoje } from './app/atualizacoes.js';
 import { ligacoesDoDia, quemLigar, registrarLigacao } from './app/ligacoes.js';
+import { contarAgora } from './painel/agora-conversas.js';
 import { direcaoDoAviso, lerChamadasEvolution, type ArmazemChamadas } from './ligacoes/chamadas.js';
 import { registrarLigacoes } from './ligacoes/rotas.js';
 import { bahia, DIA, partesBahia } from './util/tempo.js';
@@ -878,7 +879,11 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
   // Painel e relatório só contam as conversas que a pessoa pode ver.
   const filtroDe = (req: FastifyRequest) => (req.usuario && !veTudo(req.usuario) ? visivelPara(req) : undefined);
   app.get('/api/relatorio', async (req) => ({ texto: await d.sintonia.relatorioDoDia(agora(), filtroDe(req)) }));
-  app.get('/api/painel', async (req) => d.sintonia.resumoDoDia(agora(), filtroDe(req)));
+  // relatorios-banco: "esperando resposta agora" e os modos das conversas contados no banco (todas as que a pessoa vê).
+  app.get('/api/painel', async (req) => {
+    const [r, agoraConversas] = await Promise.all([d.sintonia.resumoDoDia(agora(), filtroDe(req)), contarAgora(d.repo, escopoDe(req.usuario)).catch(() => undefined)]);
+    return { ...r, agoraConversas };
+  });
 
   // ---------- aba Atualizações (só do que a pessoa pode ver) ----------
   // O contador do sino vai junto (cabeçalho x-notificacoes; com ?notificacoes=1, também no corpo).
@@ -901,7 +906,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     const inicio = bahia(p.ano, p.mes, p.dia);
     const ve = visivelPara(req);
     return {
-      sugestoes: await quemLigar(d.repo, agora(), ve),
+      sugestoes: await quemLigar(d.repo, agora(), ve, req.usuario ? { empresaId: req.usuario.empresaId } : {}), /* relatorios-banco: candidatas escolhidas no banco */
       hoje: await ligacoesDoDia(d.repo, inicio, new Date(inicio.getTime() + DIA), (c) => Boolean(c && ve(c))),
     };
   });

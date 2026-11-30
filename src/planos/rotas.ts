@@ -181,7 +181,7 @@ export function registrarPlanos(app: FastifyInstance, o: OpcoesRotasPlanos): voi
     if (o.fonte) {
       const esc = { empresaId: emp };
       const [dados, pessoas, reg] = await Promise.all([
-        o.fonte.carregar(inicio, agora, agora, esc),
+        o.fonte.carregar(inicio, agora, agora, esc, { limiteMin: 15 }),
         o.contas ? o.contas.listarUsuarios(emp) : Promise.resolve([]),
         o.armazemComercial?.ler(emp),
       ]);

@@ -324,6 +324,75 @@ export function analisarFunil(e: EntradaFunil) {
 }
 export type AnaliseFunil = ReturnType<typeof analisarFunil>;
 
+/**
+ * relatorios-banco: o funil já somado no banco (fonte.ts › funilResumo), em vez de todas as conversas e um ano de
+ * mudanças de etapa. `ordem` diz em que ordem a conta antiga encontraria cada passagem (empates na contagem).
+ */
+export interface ResumoFunil {
+  /** Passagens que terminaram no período: por etapa de saída, quantas, soma e mediana do tempo (ms). */
+  tempos: Array<{ de: string; n: number; somaMs: number; medianaMs: number; ordem: number }>;
+  /** Para onde foram, por etapa de saída. */
+  destinos: Array<{ de: string; para: string; n: number; ordem: number }>;
+  /** Quem está em cada etapa agora e a mediana do tempo parado (ms). */
+  agora: Array<{ etapa: string; n: number; medianaMs: number | null }>;
+  /** As 30 paradas há mais tempo (etapas abertas) e quantas são ao todo. */
+  paradas: Array<{ conversaId: string; cliente: string; unidade: string; etapa: string; desde: Date; paradoMs: number }>;
+  paradasTotal: number;
+  /** Perdas do período (uma por conversa): motivo e etapa de onde saiu, como gravados. */
+  perdas: Array<{ motivo: string | null; de: string | null; n: number }>;
+}
+
+/** O mesmo resultado de analisarFunil, a partir do resumo do banco. */
+export function montarFunil(r: ResumoFunil): AnaliseFunil {
+  const tempos = new Map(r.tempos.map((t) => [t.de, t]));
+  const agora = new Map(r.agora.map((a) => [a.etapa, a]));
+  const extras = [
+    ...[...r.tempos].sort((a, b) => a.ordem - b.ordem).map((t) => t.de),
+    ...r.agora.map((a) => a.etapa).sort((a, b) => a.localeCompare(b)),
+  ].filter((x) => !(ETAPAS as readonly string[]).includes(x));
+  const conhecidas = [...ETAPAS, ...new Set(extras)];
+  const etapas = conhecidas
+    .map((etapa) => {
+      const t = tempos.get(etapa);
+      const a = agora.get(etapa);
+      const n = t?.n ?? 0;
+      const aberta = ETAPAS_ABERTAS.includes(etapa as Etapa);
+      const destinos = r.destinos
+        .filter((d) => d.de === etapa)
+        .sort((x, y) => y.n - x.n || x.ordem - y.ordem)
+        .map((d) => ({ para: d.para, nome: nomeEtapa(d.para), total: d.n, pct: pct(d.n, n) }));
+      return {
+        etapa,
+        nome: nomeEtapa(etapa),
+        aberta,
+        saidas: n,
+        mediaMs: n ? Math.round(t!.somaMs / n) : null,
+        medianaMs: n ? t!.medianaMs : null,
+        agora: a?.n ?? 0,
+        paradoAgoraMedianaMs: aberta ? (a?.medianaMs ?? null) : null,
+        destinos,
+      };
+    })
+    .filter((x) => x.saidas || x.agora || (ETAPAS as readonly string[]).includes(x.etapa));
+  const motivos = new Map<string, number>();
+  const daEtapa = new Map<string, number>();
+  let total = 0;
+  for (const p of r.perdas) {
+    total += p.n;
+    const n = nomeMotivo(p.motivo);
+    motivos.set(n, (motivos.get(n) ?? 0) + p.n);
+    const de = nomeEtapa(p.de ?? 'novo_lead');
+    daEtapa.set(de, (daEtapa.get(de) ?? 0) + p.n);
+  }
+  const lista = (mp: Map<string, number>) => [...mp].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).map(([nome, n]) => ({ nome, total: n, pct: pct(n, total) }));
+  return {
+    etapas,
+    paradas: r.paradas.map((p) => ({ ...p, nomeEtapa: nomeEtapa(p.etapa) })),
+    paradasTotal: r.paradasTotal,
+    perdas: { total, motivos: lista(motivos), etapas: lista(daEtapa) },
+  };
+}
+
 // ================================================================ clientes que voltaram (recorrência)
 
 export interface AgendamentoCliente {

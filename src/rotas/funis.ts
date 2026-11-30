@@ -11,6 +11,7 @@ import type { Automacoes } from '../automacoes/automacoes.js';
 import { zUnidade } from '../unidades.js';
 import { ErroPerda, type Perdas } from '../perdas/perdas.js';
 import type { PosVenda } from '../pos-venda/pos-venda.js';
+import { idsDaOrigem, type SeloLeve } from '../conversa/lista-filtrada.js';
 import type { Negocios } from '../negocios/negocios.js';
 
 /**
@@ -27,6 +28,8 @@ export interface OpcoesRotasFunis {
   automacoes?: Automacoes;
   /** Origem do lead (ícone e selo) de cada cartão. */
   origens?: (ids: string[]) => Promise<Record<string, { icone: string }>>;
+  /** relatorios-banco: selo de origem de todas as conversas (filtro de origem do quadro no servidor). */
+  selosTodos?: () => Promise<Record<string, SeloLeve>>;
   /** perdas-saude: motivo de perda obrigatório ao mover para uma etapa de perda e o motivo no cartão. */
   perdas?: Perdas;
   /** pos-venda: no quadro do funil pós-venda, visitas no ano de cada cartão e a média do funil (meta). */
@@ -37,6 +40,16 @@ export interface OpcoesRotasFunis {
 
 const proibido = (msg: string) => Object.assign(new Error(msg), { statusCode: 403 });
 const UNIDADE = zUnidade();
+
+/** relatorios-banco: filtros do cartão que agora o servidor aplica (antes só o aparelho, nos cartões carregados). */
+const FiltrosCartao = {
+  /** Etiqueta solta (id da tag). */
+  etiqueta: z.string().uuid().optional(),
+  /** Última mensagem desde (ISO; o aparelho manda o início do dia ou "x dias atrás"). */
+  ultimaDesde: z.string().datetime({ offset: true }).optional(),
+  /** Origem no formato do filtro da tela ('icone:x', 'icone:x@canal', 'canal:x', 'campanha:x', 'sem'). */
+  origem: z.string().min(1).max(200).optional(),
+};
 
 export function registrarFunis(app: FastifyInstance, o: OpcoesRotasFunis): void {
   const { funis } = o;
@@ -135,8 +148,14 @@ export function registrarFunis(app: FastifyInstance, o: OpcoesRotasFunis): void 
     limite: z.coerce.number().int().min(1).max(200).default(50),
     /** Filtro completo do painel "Filtrar" (JSON; ver src/funis/filtro-leads.ts). */
     filtro: z.string().max(6000).optional(),
+    ...FiltrosCartao,
   });
   /** Filtro completo resolvido para este funil e esta pessoa (ou nada, sem filtro). */
+  /** relatorios-banco: etiqueta, última mensagem e origem no servidor (antes o aparelho filtrava só os cartões carregados). */
+  async function filtrosCartao(q: { etiqueta?: string; ultimaDesde?: string; origem?: string }) {
+    const origem = q.origem && o.selosTodos ? idsDaOrigem(q.origem, await o.selosTodos().catch(() => ({}))) : undefined;
+    return { tagId: q.etiqueta, ultimaDesde: q.ultimaDesde ? new Date(q.ultimaDesde) : undefined, origem };
+  }
   async function avancado(req: FastifyRequest, funilId: string, texto: string | undefined) {
     const f = lerFiltro(texto);
     if (!f) return { avancado: undefined, avisos: [] as string[] };
@@ -144,12 +163,13 @@ export function registrarFunis(app: FastifyInstance, o: OpcoesRotasFunis): void 
     return { avancado: r.filtro, avisos: r.avisos };
   }
   app.get('/api/funis/:id/quadro', async (req) => {
-    const { filtro, ...q } = QuadroQ.parse(req.query);
+    const { filtro, etiqueta, ultimaDesde, origem, ...q } = QuadroQ.parse(req.query);
     const [em, id] = q.apos ? q.apos.split('|') : [];
     const apos = em && id && !Number.isNaN(Date.parse(em)) ? { em: new Date(em), id } : undefined;
     const av = await avancado(req, param(req, 'id'), filtro);
+    const fc = await filtrosCartao({ etiqueta, ultimaDesde, origem });
     const negocios = (await o.negocios?.ligado().catch(() => false)) ?? false; /* varios-negocios */
-    let r = { ...(await funis.quadro(param(req, 'id'), { ...q, apos, busca: q.busca || undefined, escopo: escopoDe(req.usuario), avancado: av.avancado, negocios })), avisos: av.avisos };
+    let r = { ...(await funis.quadro(param(req, 'id'), { ...q, ...fc, apos, busca: q.busca || undefined, escopo: escopoDe(req.usuario), avancado: av.avancado, negocios })), avisos: av.avisos };
     /* varios-negocios: os negócios da cliente em cada cartão (o da coluna em destaque, os outros resumidos e o total) */
     if (negocios && o.negocios) r = await o.negocios.decorarQuadro(r).catch(() => r);
     /* perdas-saude: motivo da perda nos cartões das etapas de perda */
@@ -176,12 +196,12 @@ export function registrarFunis(app: FastifyInstance, o: OpcoesRotasFunis): void 
   });
 
   // Ids de todos os leads que passam no filtro (todas as colunas, ou só uma): "Nova transmissão" do pipeline.
-  const IdsQ = z.object({ unidade: UNIDADE.optional(), etapaId: z.string().uuid().optional(), dona: z.string().min(1).max(60).optional(), filtro: z.string().max(6000).optional(), max: z.coerce.number().int().min(1).max(5000).default(5000) });
+  const IdsQ = z.object({ unidade: UNIDADE.optional(), etapaId: z.string().uuid().optional(), dona: z.string().min(1).max(60).optional(), filtro: z.string().max(6000).optional(), max: z.coerce.number().int().min(1).max(5000).default(5000), ...FiltrosCartao });
   app.get('/api/funis/:id/ids', async (req) => {
-    const { filtro, max, ...q } = IdsQ.parse(req.query);
+    const { filtro, max, etiqueta, ultimaDesde, origem, ...q } = IdsQ.parse(req.query);
     const av = await avancado(req, param(req, 'id'), filtro);
     const negocios = (await o.negocios?.ligado().catch(() => false)) ?? false; /* varios-negocios: quem tem negócio na coluna também */
-    const ids = await funis.idsDoQuadro(param(req, 'id'), { ...q, escopo: escopoDe(req.usuario), avancado: av.avancado, negocios }, max);
+    const ids = await funis.idsDoQuadro(param(req, 'id'), { ...q, ...(await filtrosCartao({ etiqueta, ultimaDesde, origem })), escopo: escopoDe(req.usuario), avancado: av.avancado, negocios }, max);
     return { ids, limite: ids.length >= max, avisos: av.avisos };
   });
 

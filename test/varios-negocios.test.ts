@@ -50,7 +50,7 @@ describe.each(ambientes)('Vários negócios por cliente ($nome)', (amb) => {
     const card = t.coluna(await t.quadro(), 'agendada').cartoes[0]!;
     expect(card.negocios).toBeUndefined();
     expect(card.valor).toBe(389);
-    expect(t.coluna(await t.quadro(), 'agendada').valor).toBeUndefined();
+    expect(t.coluna(await t.quadro(), 'agendada').valor).toBe(389); // relatorios-banco: a soma da coluna vem sempre
     // Atendente não muda a regra; gestão sim (zod: máximo inválido = 400).
     expect((await t.como(t.gente.carla, 'PUT', '/api/negocios/config', { ligado: true })).statusCode).toBe(403);
     expect((await t.como(t.gente.gerenteNorte, 'PUT', '/api/negocios/config', { maxAbertos: 0 })).statusCode).toBe(400);

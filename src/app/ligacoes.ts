@@ -1,5 +1,8 @@
-import type { Conversa } from '../domain.js';
-import type { Repositorio } from '../store/repositorio.js';
+import type pg from 'pg';
+import type { EscopoVisao } from '../auth/acesso.js';
+import type { Conversa, UnidadeId } from '../domain.js';
+import { sqlEscopo } from '../painel/escopo-sql.js';
+import type { Evento, Repositorio } from '../store/repositorio.js';
 import { bahia, DIA, horaHHmm, partesBahia } from '../util/tempo.js';
 
 /**
@@ -31,14 +34,49 @@ const RESULTADOS: Record<ResultadoLigacao, string> = {
 
 const dias = (ms: number) => Math.max(1, Math.round(ms / DIA));
 
-/** Quem ligar hoje. Não repete quem já recebeu ligação nas últimas 20 horas. */
+/** Eventos que decidem quem ligar (os outros não mudam a lista). */
+const TIPOS_LIGAR = ['ligacao', 'envio_ativo', 'lembrete_ligacao'] as const;
+
+/**
+ * Quem ligar hoje. Não repete quem já recebeu ligação nas últimas 20 horas.
+ * relatorios-banco: no Postgres o banco escolhe as candidatas (com lembrete ou falta na semana, ou "nós falamos por
+ * último há 1 a 7 dias" fora de agendada/finalizada/perdida) e só os eventos que contam; as regras abaixo são as mesmas.
+ * `escopo` (opcional) só adianta o filtro no banco: quem decide quem vê o quê continua sendo `podeVer`.
+ */
 export async function quemLigar(
   repo: Repositorio,
   agora: Date,
   podeVer: (c: Conversa) => boolean = () => true,
+  escopo?: EscopoVisao,
 ): Promise<SugestaoLigacao[]> {
   const semana = new Date(agora.getTime() - 7 * DIA);
-  const eventos = await repo.eventosEntre(semana, new Date(agora.getTime() + 1));
+  const pool = (repo as { pool?: pg.Pool }).pool;
+  if (!pool) {
+    const eventos = await repo.eventosEntre(semana, new Date(agora.getTime() + 1));
+    return montarQuemLigar(await repo.listarConversas(), eventos, agora, podeVer);
+  }
+  const { rows } = await pool.query<{ tipo: Evento['tipo']; conversa_id: string; unidade: UnidadeId | null; em: Date; dados: Record<string, unknown> | null }>(
+    `select tipo, conversa_id::text as conversa_id, unidade, em, dados from sintonia.eventos
+      where em >= $1 and em < $2 and tipo = any($3::text[]) and conversa_id is not null order by em, id`,
+    [semana, new Date(agora.getTime() + 1), TIPOS_LIGAR],
+  );
+  const eventos: Evento[] = rows.map((r) => ({ tipo: r.tipo, conversaId: r.conversa_id, unidade: r.unidade ?? undefined, em: r.em, dados: r.dados ?? undefined }));
+  const comEvento = [...new Set(eventos.filter((e) => e.tipo !== 'ligacao').map((e) => e.conversaId!))];
+  const p: unknown[] = [new Date(agora.getTime() - 7 * DIA), new Date(agora.getTime() - DIA), comEvento];
+  const onde = sqlEscopo(escopo ?? {}, 'c', p);
+  const nossa = `greatest(coalesce(c.ultima_mensagem_equipe, '-infinity'), coalesce(c.ultima_mensagem_ia, '-infinity'))`;
+  const ids = await pool.query<{ id: string }>(
+    `select c.id::text as id from sintonia.conversas c
+      where ${onde} and (c.id = any($3::uuid[])
+        or (c.etapa not in ('agendada', 'compareceu', 'perdida') and ${nossa} > $1 and ${nossa} < $2 and ${nossa} > coalesce(c.ultima_mensagem_cliente, '-infinity')))`,
+    p,
+  );
+  const candidatas = ids.rows.length ? (await repo.listarConversas({ ids: ids.rows.map((r) => r.id) })).filter((c) => !c.arquivadaEm) : [];
+  return montarQuemLigar(candidatas, eventos, agora, podeVer);
+}
+
+/** As regras de quem ligar, sobre as conversas e os eventos da última semana. */
+export function montarQuemLigar(conversas: Conversa[], eventos: Evento[], agora: Date, podeVer: (c: Conversa) => boolean): SugestaoLigacao[] {
   const ligouRecente = new Set(eventos.filter((e) => e.tipo === 'ligacao' && agora.getTime() - e.em.getTime() < 20 * HORA).map((e) => e.conversaId));
   const faltas = new Map<string, Date>();
   for (const e of eventos) if (e.tipo === 'envio_ativo' && e.dados?.tipo === 'recuperar_falta' && e.conversaId) faltas.set(e.conversaId, e.em);
@@ -56,7 +94,7 @@ export async function quemLigar(
   }
 
   const saida: SugestaoLigacao[] = [];
-  for (const c of await repo.listarConversas()) {
+  for (const c of conversas) {
     if (!podeVer(c) || ligouRecente.has(c.id)) continue;
     const base = { conversaId: c.id, cliente: c.nome ?? null, telefone: c.telefone, unidade: c.unidade };
     const lembrete = lembretes.get(c.id);

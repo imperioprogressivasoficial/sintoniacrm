@@ -278,11 +278,13 @@
   }
   const visiveis = (ctx, col) => col.cartoes.filter(ctx.passa);
   const somaValor = (lista) => lista.reduce((a, c) => a + (Number(c.valor) || 0), 0);
+  /** relatorios-banco: valor da coluna inteira (somado no servidor, com os filtros); só os carregados quando o aparelho ainda filtra algo a mais. */
+  const valorCol = (ctx, col) => { const vis = visiveis(ctx, col); return vis.length === col.cartoes.length && typeof col.valor === 'number' ? col.valor : somaValor(vis); };
   function metricas(ctx) {
     const ab = abertas(ctx);
     const ganho = colGanho(ctx);
     return {
-      valor: ctx.dinheiro(somaValor(ab.flatMap((c) => visiveis(ctx, c)))),
+      valor: ctx.dinheiro(ab.reduce((a, c) => a + valorCol(ctx, c), 0)),
       negocios: String(ab.reduce((a, c) => a + c.total, 0)),
       agendamentos: String(colAgendada(ctx).reduce((a, c) => a + c.total, 0)),
       vendas: String(ganho ? ganho.total : 0),
@@ -668,7 +670,7 @@
       if (!itens.length) lista.append(el('p', { class: 'fc-vazio', text: 'Ninguém aqui.' }));
       if (col.mais) lista.append(el('button', { class: 'fc-carregar', type: 'button', text: 'Carregar mais', onclick: () => ctx.carregarMais(col) }));
       const sec = el('section', { class: 'fc-col', 'aria-label': col.etapa.nome },
-        el('header', {}, el('i'), el('b', { text: col.etapa.nome }, window.SintoniaEtapaFixa?.eh(col.etapa) ? window.SintoniaEtapaFixa.cadeado() : null), el('span', { text: `${col.total} · ${ctx.dinheiro(somaValor(vis))}` })), /* etapa-entrada: cadeado */
+        el('header', {}, el('i'), el('b', { text: col.etapa.nome }, window.SintoniaEtapaFixa?.eh(col.etapa) ? window.SintoniaEtapaFixa.cadeado() : null), el('span', { text: `${col.total} · ${ctx.dinheiro(valorCol(ctx, col))}` })), /* etapa-entrada: cadeado */
         lista,
         ctx.gestao ? el('button', { class: 'fc-add', type: 'button', text: '+ Adicionar', onclick: () => ctx.adicionarCliente(col) }) : null);
       sec.style.setProperty('--cor', col.etapa.cor || '#3aa0ff');

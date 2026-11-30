@@ -111,8 +111,11 @@ export function ladosDoDesempenho(d: Desempenho, dados: DadosDesempenho, inicio:
     if (m.autor === 'ia') ia.add(m.conversaId);
     if (m.autor === 'equipe') eq.add(m.conversaId);
   }
+  // relatorios-banco: com as mensagens resumidas no banco, as conversas de cada lado já vêm contadas (mesmo período).
+  const nIa = dados.resumo ? dados.resumo.conversasIa : ia.size;
+  const nEq = dados.resumo ? dados.resumo.conversasEquipe : eq.size;
   return {
-    ia: { conversas: ia.size, agendamentos: d.iaEquipe.ia.agendamentos, respostaMs: d.iaEquipe.ia.primeiraMediaMs },
-    equipe: { conversas: eq.size, agendamentos: d.iaEquipe.equipe.agendamentos, respostaMs: d.iaEquipe.equipe.primeiraMediaMs, atendentes: d.atendentes.filter((a) => a.conversas > 0 || a.mensagens > 0).length },
+    ia: { conversas: nIa, agendamentos: d.iaEquipe.ia.agendamentos, respostaMs: d.iaEquipe.ia.primeiraMediaMs },
+    equipe: { conversas: nEq, agendamentos: d.iaEquipe.equipe.agendamentos, respostaMs: d.iaEquipe.equipe.primeiraMediaMs, atendentes: d.atendentes.filter((a) => a.conversas > 0 || a.mensagens > 0).length },
   };
 }

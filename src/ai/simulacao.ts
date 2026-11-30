@@ -37,6 +37,8 @@ export function descreverAcao(a: AcaoAgente): { tipo: string; descricao: string 
       return { tipo: a.tipo, descricao: `Chamaria alguém da equipe: ${a.motivo}` };
     case 'marcar_tag':
       return { tipo: a.tipo, descricao: `Marcaria a tag "${a.nome}"` };
+    case 'cobrar_pix': /* pix-sinal */
+      return { tipo: a.tipo, descricao: `Mandaria o Pix do sinal de R$ ${a.valor.toFixed(2).replace('.', ',')} (${a.descricao})` };
     case 'agendou':
       return { tipo: a.tipo, descricao: `Agendaria ${a.agendamento.servico}` };
     case 'remarcou':

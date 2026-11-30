@@ -66,9 +66,14 @@ export function registrarLigacoes(app: FastifyInstance, o: OpcoesLigacoes): void
   const Historico = z.object({ filtro: z.enum(['todas', 'perdidas']).default('todas'), antes: z.string().max(80).optional(), limite: z.coerce.number().int().min(1).max(100).default(30) });
   app.get('/api/ligacoes/historico', async (req) => {
     const q = Historico.parse(req.query);
-    const conversas = new Map((await o.repo.listarConversas()).map((c) => [c.id, c]));
+    // relatorios-banco: só as conversas das chamadas de cada lote (antes: todas as conversas da empresa a cada página).
+    const conversas = new Map<string, Conversa>();
+    const preparar = async (lote: Chamada[]) => {
+      const faltam = [...new Set(lote.flatMap((x) => (x.conversaId && !conversas.has(x.conversaId) ? [x.conversaId] : [])))];
+      if (faltam.length) for (const c of await o.repo.listarConversas({ ids: faltam })) if (!c.arquivadaEm) conversas.set(c.id, c);
+    };
     const desde = req.usuario ? await o.chamadas.limpeza(req.usuario.id) : undefined;
-    const itens = await o.chamadas.listar({ empresaId: o.empresaId, perdidas: q.filtro === 'perdidas', desde, antes: lerCursor(q.antes), limite: q.limite + 1 }, podeVerChamada(req, conversas));
+    const itens = await o.chamadas.listar({ empresaId: o.empresaId, perdidas: q.filtro === 'perdidas', desde, antes: lerCursor(q.antes), limite: q.limite + 1 }, podeVerChamada(req, conversas), preparar);
     const pagina = itens.slice(0, q.limite);
     const ult = pagina.at(-1);
     return { itens: pagina.map(paraTela(conversas)), proximo: itens.length > q.limite && ult ? `${ult.em.getTime()}_${ult.id}` : null };

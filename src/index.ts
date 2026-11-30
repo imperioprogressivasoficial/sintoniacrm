@@ -74,6 +74,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { ContasMemoria, ContasPostgres, type Contas } from './auth/contas.js';
 import { gerarHash, senhaFraca } from './auth/senha.js';
+import { nomeUnidade as nomeUnidadePix } from './unidades.js'; /* pix-sinal */
 import { definirAgendaDasUnidades, definirEmpresaPadrao, EMPRESA_IMPERIO, idsUnidades, UNIDADE_INICIAL, UNIDADES_IMPERIO, unidadeDe, unidadesDa, HORARIOS_PADRAO_IMPERIO } from './unidades.js';
 import { definirEmpresaPadraoIdentidade, IDENTIDADE_IMPERIO } from './empresa/identidade.js';
 import { dataISO, partesBahia } from './util/tempo.js';
@@ -197,6 +198,10 @@ import { avisoPorPush, registrarChatEquipe } from './equipe/rotas.js';
 /* msg-agendada: mensagens agendadas na conversa (src/agendadas) */
 import { AgendadasMemoria, AgendadasPostgres, MotorAgendadas } from './agendadas/agendadas.js';
 import { registrarAgendadas } from './agendadas/rotas.js';
+/* pix-sinal: Pix do sinal na conversa (src/pix) */
+import { ArmazemPixMemoria, ArmazemPixPostgres, moverEtapaPix, ServicoPix } from './pix/pix.js';
+import { leitorClaude } from './pix/comprovante.js';
+import { registrarPix } from './pix/rotas.js';
 /* empresa-conta: menu Empresa (dados, unidades, produtos e serviços, tabelas de preço, documentos) e Conta (perfil) */
 import { ArmazemCadastroMemoria, ArmazemCadastroPostgres, horarioDeFaixas } from './empresa/cadastro.js';
 import { registrarCadastro } from './empresa/cadastro-rotas.js';
@@ -917,6 +922,7 @@ const sintonia = new Sintonia({
   configIa: async () => regrasDaConfig(await empresa.configIa()),
   assinaturaIa: async () => (await empresa.configIa()).assinatura, /* assinatura da IA */
   tabelasAgendamento: async () => (await empresa.configIa()).tabelaAgendamento, /* tabela-fim */
+  pixIa: { disponivel: (c) => pix.disponivelIa(c), cobrar: (c, a, e) => pix.cobrarIa(c, a, e) }, /* pix-sinal */
   pausaEntrePartes: pausaDigitandoAtual /* serena-regras: "digitando…" entre uma mensagem e outra (serena-config: tempo do Jeito de atender) */,
   jeitoAtender: () => jeitoAtender.atual() /* serena-config: emojis permitidos e máximo de mensagens */,
   tagsIa: tagsDaIa,
@@ -1385,7 +1391,7 @@ chaveSerena.aoMudar(async (m) => {
 agentesIa.registrar(app, { tagsDaIa: () => tagsDaIa.nomes(), disputa /* disputa */ });
 
 // Rotas dos funis e das automações (depois de criarServidor: valem o login e o tratamento de erros de lá).
-registrarFunis(app, { repo, funis, automacoes, origens: (ids) => rastreio.selos(ids), perdas, posVenda, negocios });
+registrarFunis(app, { repo, funis, automacoes, origens: (ids) => rastreio.selos(ids), selosTodos: () => rastreio.selos(), perdas, posVenda, negocios });
 registrarNegocios(app, { negocios, repo }); /* varios-negocios */
 registrarPosVenda(app, { posVenda, repo }); /* pos-venda */
 registrarPerdas(app, { perdas }); /* perdas-saude */
@@ -1859,6 +1865,39 @@ const motorAgendadas = new MotorAgendadas({
   },
 });
 registrarAgendadas(app, { repo, empresaId: cfg.SINTONIA_EMPRESA_ID, armazem: armazemAgendadas, motor: motorAgendadas, conferirVez: (id, quem) => sintonia.conferirVez(id, quem) });
+
+/* pix-sinal: Pix do sinal na conversa (modelo 1 "Pelo clipe"). Configuração em Empresa › Pix do sinal. */
+const leitorPix = leitorClaude(claude, { modelo: cfg.SINTONIA_MODELO });
+const pix = new ServicoPix({
+  armazem: pool ? new ArmazemPixPostgres(pool) : new ArmazemPixMemoria(),
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  repo,
+  enviadorEquipe: (quem) => ({
+    texto: (id, texto, mensagemId) => sintonia.equipeEnviou(id, texto, quem.nome, undefined, { id: mensagemId }),
+    imagem: async (id, png, legenda) => (await sintonia.equipeEnviouMidia(id, { tipo: 'imagem', conteudo: png, mimetype: 'image/png', nomeArquivo: 'pix-qrcode.png', legenda }, quem.nome)).mensagemId,
+  }),
+  tipoCanal: (c) => {
+    try {
+      return sintonia.canalDa(c);
+    } catch {
+      return undefined;
+    }
+  },
+  nomeUnidade: (u) => nomeUnidadePix(u, cfg.SINTONIA_EMPRESA_ID),
+  valorNegocio: (c) => funis.valor(c),
+  moverEtapa: (c, alvo, por) => moverEtapaPix(funis, c, alvo, por), /* "Agendado da unidade da conversa" ou etapa fixa */
+  leitor: (a) => comContexto({ conversaId: 'pix-comprovante', origem: 'pix' }, () => leitorPix(a)),
+  iaLigada: () => iaLigada,
+  avisar: async (cob, conversa, titulo, texto) => {
+    if (cob.criadaPorId) await notificador.avisarPessoa(cob.criadaPorId, { titulo, texto, conversaId: cob.conversaId, chave: `pix-${cob.id}-${cob.comprovante?.mensagemId ?? ''}` });
+    else await notificador.avisarEquipe({ titulo, texto, chave: `pix-${cob.id}-${cob.comprovante?.mensagemId ?? ''}`, para: (u) => !conversa || podeVerComentario(u, conversa) });
+  },
+  log,
+});
+registrarPix(app, { pix, empresaId: cfg.SINTONIA_EMPRESA_ID, repo, unidades: () => unidadesDa(cfg.SINTONIA_EMPRESA_ID).map((u) => ({ id: u.id, nome: u.nomeApp })), conferirVez: (id, quem) => sintonia.conferirVez(id, quem) });
+// pix-sinal: a cada 20 s, vence o que passou do prazo e lê os comprovantes que chegaram.
+const rodadaPix = umaPorVez('pix do sinal', () => pix.tick(), log);
+setInterval(() => void rodadaPix(), 20_000).unref();
 
 // Dados de demonstração: só administração e direção (src/demo/rotas.ts).
 const demo = new Demo({

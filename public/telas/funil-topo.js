@@ -374,7 +374,7 @@
     const ps = pilulas(s);
     if (s.ftContagem) { s.ftContagem.textContent = ps.length ? String(ps.length) : ''; s.ftFiltrar.setAttribute('aria-pressed', String(ps.length > 0)); s.ftFiltrar.setAttribute('aria-label', ps.length ? `Filtrar (${ps.length} ligado${ps.length === 1 ? '' : 's'})` : 'Filtrar'); }
     if (!ps.length) { s.ftPilulas.replaceChildren(); return; }
-    const aplicar = (p) => { const unidade = p.unidade; p.tirar(); gravarFiltro(s); if (p.cliente) ctx.desenharQuadro(); else { s.carregados = {}; if (unidade) s.assinaturaFunis = ''; ctx.carregarQuadro(); } desenharPilulas(ctx); };
+    const aplicar = (p) => { const unidade = p.unidade; p.tirar(); gravarFiltro(s); if (p.cliente) ctx.desenharQuadro(); s.carregados = {}; if (unidade) s.assinaturaFunis = ''; ctx.carregarQuadro(); desenharPilulas(ctx); }; /* relatorios-banco: a origem também é filtrada no servidor */
     s.ftPilulas.replaceChildren(
       ...ps.map((p) => {
         const b = el('button', { type: 'button', class: 'ft-pil', title: `Tirar: ${p.rotulo}`, 'aria-label': `Tirar filtro ${p.rotulo}`, onclick: () => aplicar(p) },
