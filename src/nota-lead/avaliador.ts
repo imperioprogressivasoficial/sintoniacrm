@@ -53,7 +53,7 @@ export function avaliadorClaude(claude: ClienteClaudeParse): Avaliador {
     const ultima = p.mensagens.filter((m) => m.autor !== 'sistema').at(-1);
     const resp = await claude.beta.messages.parse({
       model: opcoes.modelo,
-      max_tokens: 2000,
+      max_tokens: 4000,
       system: [{ type: 'text', text: INSTRUCOES }],
       messages: [
         {
