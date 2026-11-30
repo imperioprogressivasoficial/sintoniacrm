@@ -21,7 +21,8 @@ import { partesBahia } from '../util/tempo.js';
  *
  * O que vai também para o WhatsApp depende do canal (CanalWhatsApp, métodos opcionais):
  * - Evolution: reação, resposta citando, editar (até 15 min) e apagar para todos;
- * - API oficial (Meta): reação e resposta citando; editar e apagar para todos não existem lá.
+ * - API oficial (Meta): reação (só em mensagem de até 30 dias) e resposta citando; editar e apagar para todos não existem lá;
+ * - Messenger e Instagram Direct: reação e resposta citando; editar e apagar para todos não existem lá (reacoes-meta).
  * Mensagem sem id no WhatsApp (ex.: nota do sistema, importada sem id) só tem as ações da Sintonia.
  *
  * Quem pode: quem vê a conversa reage, responde, fixa, favorita e anota. Editar e apagar: a gestão pode tudo;
@@ -219,6 +220,24 @@ export class AcoesMensagemPostgres implements ArmazemAcoesMensagem {
 export const PRAZO_EDITAR_MS = 15 * 60_000;
 /** E apagar para todos até cerca de 2 dias depois. */
 export const PRAZO_APAGAR_MS = 48 * 3600_000;
+/** reacoes-meta: a API oficial do WhatsApp não entrega reação a mensagem com mais de 30 dias (erro 131009). */
+export const PRAZO_REAGIR_META_MS = 30 * 24 * 3600_000;
+/** reacoes-meta: nome do canal nos avisos ("ficou só na Sintonia, não chegou ao Instagram"). */
+const NOME_CANAL: Record<CanalWhatsApp['tipo'], string> = { evolution: 'WhatsApp', meta: 'WhatsApp', teste: 'WhatsApp', messenger: 'Messenger', instagram: 'Instagram', tiktok: 'TikTok' };
+export const nomeDoCanal = (canal?: Pick<CanalWhatsApp, 'tipo'>) => NOME_CANAL[canal?.tipo ?? 'evolution'] ?? 'WhatsApp';
+/** reacoes-meta: a reação chega ao canal? (a API oficial só leva a mensagens de até 30 dias) */
+export const reacaoChegaNoCanal = (canal: CanalWhatsApp | undefined, m: Pick<Mensagem, 'idExterno' | 'em'>, agora: Date) =>
+  Boolean(m.idExterno && canal?.enviarReacao && !(canal.tipo === 'meta' && agora.getTime() - new Date(m.em).getTime() >= PRAZO_REAGIR_META_MS));
+const SO_NA_SINTONIA_EDITAR: Partial<Record<CanalWhatsApp['tipo'], string>> = {
+  meta: 'A API oficial do WhatsApp não deixa editar: a mensagem mudou só na Sintonia. A cliente continua vendo o texto antigo.',
+  messenger: 'O Messenger não deixa a empresa editar mensagem já enviada: mudou só na Sintonia. A cliente continua vendo o texto antigo.',
+  instagram: 'O Instagram não deixa a empresa editar mensagem já enviada: mudou só na Sintonia. A cliente continua vendo o texto antigo.',
+};
+const SO_NA_SINTONIA_APAGAR: Partial<Record<CanalWhatsApp['tipo'], string>> = {
+  meta: 'A API oficial do WhatsApp não deixa apagar para todos. Use "Apagar só daqui".',
+  messenger: 'O Messenger não deixa a empresa apagar para todos. Use "Apagar só daqui".',
+  instagram: 'O Instagram não deixa a empresa apagar para todos. Use "Apagar só daqui".',
+};
 export const EMOJIS_RAPIDOS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '✅'] as const;
 
 const daLoja = (m: Mensagem) => m.autor === 'equipe' || m.autor === 'ia';
@@ -240,7 +259,7 @@ export function acoesPossiveis(
   const texto = !m.anexo && m.autor !== 'sistema';
   return {
     reagir: !o.apagada && m.autor !== 'sistema',
-    reagirNoWhatsApp: Boolean(noWhatsApp && o.canal?.enviarReacao),
+    reagirNoWhatsApp: reacaoChegaNoCanal(o.canal, m, o.agora),
     responder: !o.apagada && m.autor !== 'sistema',
     encaminhar: !o.apagada && m.autor !== 'sistema',
     copiar: !o.apagada && Boolean(m.texto) && (texto || Boolean(m.anexo?.legenda)),
@@ -361,7 +380,7 @@ export function criarAcoesMensagem(o: OpcoesAcoesMensagem): ServicoAcoesMensagem
     const n = o.sintonia.canalDaConversa(c);
     return {
       reacoes, citacoes, apagadas, editadas, favoritas: [...a.favoritas], fixada,
-      canal: { tipo: n?.canal.tipo ?? null, reagir: Boolean(n?.canal.enviarReacao), citar: Boolean(n?.canal.enviarCitando), editar: Boolean(n?.canal.editarTexto), apagar: Boolean(n?.canal.apagarParaTodos) },
+      canal: { tipo: n?.canal.tipo ?? null, nome: nomeDoCanal(n?.canal), reagirDias: n?.canal.tipo === 'meta' ? PRAZO_REAGIR_META_MS / 86_400_000 : null, reagir: Boolean(n?.canal.enviarReacao), citar: Boolean(n?.canal.enviarCitando), editar: Boolean(n?.canal.editarTexto), apagar: Boolean(n?.canal.apagarParaTodos) },
       prazos: { editarMin: PRAZO_EDITAR_MS / 60_000, apagarHoras: PRAZO_APAGAR_MS / 3600_000 },
     };
   }
@@ -388,6 +407,7 @@ export function criarAcoesMensagem(o: OpcoesAcoesMensagem): ServicoAcoesMensagem
         entrega: m.entrega ?? null,
         entregaEm: o.armazem.entregaEm ? await o.armazem.entregaEm(m.id).catch(() => null) : null,
         noWhatsApp: Boolean(m.idExterno),
+        canal: nomeDoCanal(o.sintonia.canalDaConversa(c)?.canal),
         editadaEm: e?.editadaEm ?? null,
         editadaPor: e?.editadaPor ?? null,
         apagada: e?.apagada ?? null,
@@ -409,13 +429,15 @@ export function criarAcoesMensagem(o: OpcoesAcoesMensagem): ServicoAcoesMensagem
       await o.armazem.reagir(c.id, m.id, quemSou(req), nomeSou(req), emoji, agora());
       const a = alvo(c, m);
       const n = o.sintonia.canalDaConversa(c);
-      if (!a || !n?.canal.enviarReacao) return { ok: true, noWhatsApp: false, aviso: a ? 'Este canal não recebe reações: ficou só na Sintonia.' : 'Esta mensagem não está no WhatsApp: a reação ficou só na Sintonia.' };
+      const nome = nomeDoCanal(n?.canal);
+      if (!a || !n?.canal.enviarReacao) return { ok: true, noWhatsApp: false, aviso: a ? 'Este canal não recebe reações: ficou só na Sintonia.' : `Esta mensagem não está no ${nome}: a reação ficou só na Sintonia.` };
+      if (!reacaoChegaNoCanal(n.canal, m, agora())) return { ok: true, noWhatsApp: false, aviso: 'A API oficial do WhatsApp só leva reação a mensagens de até 30 dias: ficou só na Sintonia.' };
       try {
         await n.canal.enviarReacao(n.canalId, a, emoji ?? '');
         return { ok: true, noWhatsApp: true };
       } catch (e) {
-        log('Reação não chegou ao WhatsApp', String(e));
-        return { ok: true, noWhatsApp: false, aviso: `A reação ficou na Sintonia, mas não chegou ao WhatsApp: ${motivo(e)}` };
+        log(`Reação não chegou ao ${nome}`, String(e));
+        return { ok: true, noWhatsApp: false, aviso: `A reação ficou na Sintonia, mas não chegou ao ${nome}: ${motivo(e)}` };
       }
     });
 
@@ -481,12 +503,12 @@ export function criarAcoesMensagem(o: OpcoesAcoesMensagem): ServicoAcoesMensagem
       let noWhatsApp = false;
       let aviso: string | undefined;
       if (a && n) {
-        if (!n.canal.editarTexto) aviso = n.canal.tipo === 'meta' ? 'A API oficial do WhatsApp não deixa editar: a mensagem mudou só na Sintonia. A cliente continua vendo o texto antigo.' : 'Este canal não edita mensagens: mudou só na Sintonia.';
+        if (!n.canal.editarTexto) aviso = SO_NA_SINTONIA_EDITAR[n.canal.tipo] ?? 'Este canal não edita mensagens: mudou só na Sintonia.';
         else {
           await n.canal.editarTexto(n.canalId, a, b.texto); // se o WhatsApp recusar, nada muda (o erro vai para a tela)
           noWhatsApp = true;
         }
-      } else aviso = 'Esta mensagem não está no WhatsApp: mudou só na Sintonia.';
+      } else aviso = `Esta mensagem não está no ${nomeDoCanal(n?.canal)}: mudou só na Sintonia.`;
       if (!o.repo.trocarTexto) throw erro('Editar ainda não está disponível.', 501);
       await o.repo.trocarTexto(m.id, b.texto);
       await o.armazem.marcar(c.id, m.id, { editadaEm: agora(), editadaPor: nomeSou(req), ...(e?.textoOriginal ? {} : { textoOriginal: m.texto }) });
@@ -508,8 +530,8 @@ export function criarAcoesMensagem(o: OpcoesAcoesMensagem): ServicoAcoesMensagem
         if (agora().getTime() - new Date(m.em).getTime() >= PRAZO_APAGAR_MS) throw erro('O WhatsApp só deixa apagar para todos até 2 dias depois. Use "Apagar só daqui".', 409);
         const a = alvo(c, m);
         const n = o.sintonia.canalDaConversa(c);
-        if (!a || !n) throw erro('Esta mensagem não está no WhatsApp. Use "Apagar só daqui".', 409);
-        if (!n.canal.apagarParaTodos) throw erro(n.canal.tipo === 'meta' ? 'A API oficial do WhatsApp não deixa apagar para todos. Use "Apagar só daqui".' : 'Este canal não apaga para todos. Use "Apagar só daqui".', 409);
+        if (!a || !n) throw erro(`Esta mensagem não está no ${nomeDoCanal(n?.canal)}. Use "Apagar só daqui".`, 409);
+        if (!n.canal.apagarParaTodos) throw erro(SO_NA_SINTONIA_APAGAR[n.canal.tipo] ?? 'Este canal não apaga para todos. Use "Apagar só daqui".', 409);
         await n.canal.apagarParaTodos(n.canalId, a);
       }
       await o.armazem.marcar(c.id, m.id, { apagada: b.modo, apagadaPor: nomeSou(req), apagadaEm: agora() });

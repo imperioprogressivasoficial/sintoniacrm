@@ -2,7 +2,7 @@ import type { TipoAnexo } from '../domain.js';
 import { ErroMidiaGrande, LIMITE_MIDIA, textoDoAnexo } from '../midia.js';
 import type { ReferenciaAnuncio } from '../rastreio/referencia.js';
 import { ErroMeta, VERSAO_GRAPH } from './meta.js';
-import type { AnexoRecebido, CanalWhatsApp, EnvioResultado, FotoPerfil, MensagemRecebida, MidiaBaixada, MidiaEnvio } from './tipos.js';
+import type { AlvoMensagem, AnexoRecebido, CanalWhatsApp, EnvioResultado, FotoPerfil, MensagemRecebida, MidiaBaixada, MidiaEnvio } from './tipos.js';
 
 /**
  * Facebook Messenger (Messenger Platform) e Instagram Direct (Instagram Messaging), pela Graph API.
@@ -272,14 +272,41 @@ abstract class CanalSocialBase implements CanalWhatsApp {
 
   /** Texto livre (resposta dentro da janela de 24 h). Texto longo vai em partes. */
   async enviarTexto(_canalId: string, telefone: string, texto: string): Promise<EnvioResultado> {
+    return this.enviarPartes(telefone, texto);
+  }
+
+  /** `respondendo`: mid da mensagem citada (vai só na primeira parte, como faz o próprio app). */
+  private async enviarPartes(telefone: string, texto: string, respondendo?: string): Promise<EnvioResultado> {
     const id = idDaCliente(telefone);
     const limite = LIMITE_TEXTO[this.tipo];
     const medir = this.tipo === 'instagram' ? (s: string) => Buffer.byteLength(s) : (s: string) => s.length;
     let ultimo: EnvioResultado = { idExterno: '' };
+    let primeira = true;
     for (const parte of partirTexto(texto, limite, medir)) {
-      ultimo = await this.enviar({ recipient: { id }, messaging_type: 'RESPONSE', message: { text: parte } }, 'o envio');
+      const citando = primeira && respondendo ? { reply_to: { mid: respondendo } } : {};
+      ultimo = await this.enviar({ recipient: { id }, messaging_type: 'RESPONSE', message: { text: parte }, ...citando }, 'o envio');
+      primeira = false;
     }
     return ultimo;
+  }
+
+  /*
+   * reacoes-meta: o que o Messenger e o Instagram Direct deixam fazer ao segurar a mensagem.
+   * - Reagir: sender_action "react" com payload { message_id, reaction: emoji }; tirar = "unreact" só com message_id
+   *   (changelog do Messenger de 02/12/2025: qualquer emoji, nos dois).
+   * - Responder citando: reply_to { mid } junto da mensagem (Messenger desde 15/07/2025; Instagram ligado a Página desde 19/12/2025).
+   * - Editar e apagar para todos: a Send API não tem. Ficam só na Sintonia (a tela avisa).
+   */
+  async enviarReacao(_canalId: string, alvo: AlvoMensagem, emoji: string): Promise<void> {
+    const id = idDaCliente(alvo.telefone);
+    const corpo = emoji
+      ? { recipient: { id }, sender_action: 'react', payload: { message_id: alvo.idExterno, reaction: emoji } }
+      : { recipient: { id }, sender_action: 'unreact', payload: { message_id: alvo.idExterno } };
+    await this.pedir(this.caminhoEnvio(), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) }, 'a reação');
+  }
+
+  async enviarCitando(_canalId: string, telefone: string, texto: string, citada: AlvoMensagem & { texto: string }): Promise<EnvioResultado> {
+    return this.enviarPartes(telefone, texto, citada.idExterno);
   }
 
   abstract enviarMidia(canalId: string, telefone: string, m: MidiaEnvio): Promise<EnvioResultado>;
