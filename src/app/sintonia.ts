@@ -391,7 +391,7 @@ export class Sintonia {
         id: mensagemId,
         conversaId: conversa.id,
         autor: msg.deMim ? 'equipe' : 'cliente',
-        autorNome: msg.deMim ? nomeDoEco || (await this.quemPeloCelular(conversa, msg.dispositivo)) : undefined,
+        autorNome: msg.deMim ? nomeDoEco || (await this.quemPeloCelular(conversa, msg.dispositivo ?? msg.rede)) : undefined,
         texto: this.d.rastreio ? this.d.rastreio.textoParaGuardar(msg) : msg.texto,
         em: msg.em,
         idExterno: msg.idExterno,
@@ -406,7 +406,7 @@ export class Sintonia {
         if (!gravou) return false;
         // disputa: com a IA travada, responder pelo celular conta como "interrompeu a IA".
         if (this.d.disputa && (await this.d.disputa.travada(conversa, agora).catch(() => false))) {
-          const nome = nomeDoEco || (await this.quemPeloCelular(conversa, msg.dispositivo));
+          const nome = nomeDoEco || (await this.quemPeloCelular(conversa, msg.dispositivo ?? msg.rede));
           await this.gancho('disputa', () => this.d.disputa?.interrompeuPeloCelular(conversa, nome));
         }
         // A atendente respondeu pelo celular: a IA sai da frente e os follow-ups recomeçam a contar.
@@ -542,7 +542,7 @@ export class Sintonia {
         const anexo = anexoDoHistorico(msg, numero.canal);
         const gravou = await this.d.repo.adicionarMensagem({
           id: mensagemId,
-          conversaId: conversa.id, autor: msg.deMim ? 'equipe' : 'cliente', autorNome: msg.deMim ? await this.quemPeloCelular(conversa, msg.dispositivo) : undefined,
+          conversaId: conversa.id, autor: msg.deMim ? 'equipe' : 'cliente', autorNome: msg.deMim ? await this.quemPeloCelular(conversa, msg.dispositivo ?? msg.rede) : undefined,
           texto: msg.texto, em: msg.em, idExterno: msg.idExterno, canalId: numero.canalId,
           ...(criada.ponte ? { origemConversa: criada.ponte } : {}),
           ...(anexo ? { anexo, proximaMidia } : {}),
@@ -2190,7 +2190,7 @@ export function desdeOReset<T extends { autor: string; texto: string }>(l: T[]):
 }
 
 /** dono 29/11: quem mandou pelo WhatsApp fora da Sintonia: "Usuário desconhecido (iPhone)". */
-const APARELHO: Record<string, string> = { android: 'Android', ios: 'iPhone', web: 'WhatsApp Web', desktop: 'computador' };
+const APARELHO: Record<string, string> = { android: 'Android', ios: 'iPhone', web: 'WhatsApp Web', desktop: 'computador', instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok' };
 export const nomePeloCelular = (dispositivo?: string): string => {
   const a = APARELHO[String(dispositivo || '').toLowerCase()];
   return a ? `Usuário desconhecido (${a})` : 'Usuário desconhecido';

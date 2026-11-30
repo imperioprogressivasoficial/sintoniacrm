@@ -50,5 +50,6 @@ describe.each(fabricas)('quem mandou pelo celular ($nome)', (f) => {
     expect(nomePeloCelular('web')).toBe('Usuário desconhecido (WhatsApp Web)');
     expect(nomePeloCelular('desktop')).toBe('Usuário desconhecido (computador)');
     expect(nomePeloCelular('unknown')).toBe('Usuário desconhecido');
+    expect(nomePeloCelular('instagram')).toBe('Usuário desconhecido (Instagram)');
   });
 });
