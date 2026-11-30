@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 30/11 (c0a3db3 no ar): vários negócios (src/negocios/*, desligado por padrão). Fase 3 do plano concluída. Próximo: fase 4 (cobrança recorrente, várias empresas, central de ajuda, ligações IA, Google Agenda, cópia do banco fora) — várias dependem do dono.
+
 - 30/11 (ec4fb6a no ar): nota do lead (Chama e gelo). Conferir em produção se o Haiku responde (tabela sintonia.notas_lead enchendo). Juntando varios-negocios (803).
 
 - 30/11 (80bdc59 no ar): Pix do sinal (BR Code local, QR próprio, comprovante pela IA com confirmação, etapa ao pagar = Agendado da unidade). Falta a gestão preencher Empresa › Pix do sinal. Em andamento: nota-lead (801), varios-negocios (803, fazendo merge da principal).

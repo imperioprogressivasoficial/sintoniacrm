@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-30 17:15 UTC (na Bahia -3h)
-commit: ec4fb6a
-pacote sha256: a98c091dae9d4cced7e181895c85154b1737add1ffffe0e58e4ab0030dfe9467
+data: 2026-11-30 17:41 UTC (na Bahia -3h)
+commit: c0a3db3
+pacote sha256: 3c008bdf37c2a171eba76cb99e4daf7aa3162aa166a261692e95cd7d7a27cf3a
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-ec4fb6a.b64); pode apagar depois.
-observação: em cima do 80bdc59. Entra: nota do lead modelo 4 Chama e gelo (migração 801; src/nota-lead/*; Haiku).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-c0a3db3.b64); pode apagar depois.
+observação: em cima do ec4fb6a. Entra: vários negócios por cliente, modelos 2+3 (migração 803; vem desligado; Pipeline › ⋯).
