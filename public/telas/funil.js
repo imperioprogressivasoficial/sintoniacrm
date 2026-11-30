@@ -906,6 +906,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     no.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!s.arrasto && !s.aperto) menuCartao(cartao.conversaId); });
     no.addEventListener('pointerdown', (e) => apertar(e, no, cartao.conversaId));
     no.addEventListener('touchmove', (e) => { if (s.arrasto) e.preventDefault(); }, { passive: false });
+    window.SintoniaNotaLead?.cartao?.(no, cartao, 'pc'); /* nota-lead: chama/gelo na foto, "Quente" e o próximo passo */
     s.cartaoEls.set(cartao.conversaId, { assinatura, no });
     return no;
   }

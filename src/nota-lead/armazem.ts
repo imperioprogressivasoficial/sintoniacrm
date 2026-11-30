@@ -155,15 +155,16 @@ export class ArmazemNotaPostgres implements ArmazemNota {
   }
   async pegarPendentes(empresaId: string, ate: Date, limite: number) {
     // Pega e limpa na mesma consulta: com dois processos, cada conversa sai para um só.
-    const { rows } = await this.pool.query<{ conversa_id: string }>(
-      `update sintonia.notas_lead n set pendente_desde = null
-        where n.conversa_id in (select conversa_id from sintonia.notas_lead
-                                 where empresa_id = $1 and pendente_desde is not null and pendente_desde <= $2
-                                 order by pendente_desde limit $3 for update skip locked)
-        returning n.conversa_id`,
+    // (o "returning" não garante ordem: a de chegada vem da marca antiga, ordenada aqui)
+    const { rows } = await this.pool.query<{ conversa_id: string; desde: Date }>(
+      `with sel as (select conversa_id, pendente_desde from sintonia.notas_lead
+                     where empresa_id = $1 and pendente_desde is not null and pendente_desde <= $2
+                     order by pendente_desde limit $3 for update skip locked)
+       update sintonia.notas_lead n set pendente_desde = null from sel where n.conversa_id = sel.conversa_id
+       returning n.conversa_id, sel.pendente_desde as desde`,
       [empresaId, ate, limite],
     );
-    return rows.map((r) => r.conversa_id);
+    return rows.sort((a, b) => a.desde.getTime() - b.desde.getTime()).map((r) => r.conversa_id);
   }
   async obter(conversaId: string) {
     if (!UUID.test(conversaId)) return undefined;

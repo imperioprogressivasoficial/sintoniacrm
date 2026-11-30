@@ -54,11 +54,13 @@
     const origem = window.SintoniaRastreio?.filtro?.() || '';
     const etapas = [...(e.etapasFiltro || [])].sort();
     const chip = e.filtro && e.filtro !== 'todas' ? e.filtro : '';
-    if (!chip && !e.quem && !e.unidadeFiltro && !etapas.length && !e.tagFiltro && !origem && !arquivo && busca.length < 2) return '';
+    const calores = [...(e.caloresFiltro || [])].sort(); /* nota-lead */
+    if (!chip && !e.quem && !e.unidadeFiltro && !etapas.length && !e.tagFiltro && !origem && !arquivo && busca.length < 2 && !calores.length) return '';
     const p = new URLSearchParams({ f: chip || 'todas' });
     if (e.quem) p.set('quem', e.quem);
     if (e.unidadeFiltro) p.set('unidade', e.unidadeFiltro);
     if (etapas.length) p.set('etapa', etapas.join(','));
+    if (calores.length) p.set('calor', calores.join(','));
     if (e.tagFiltro) p.set('tag', e.tagFiltro);
     if (origem) p.set('origem', origem);
     if (arquivo) p.set('arquivo', '1');
