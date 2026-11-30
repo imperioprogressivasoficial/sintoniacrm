@@ -72,10 +72,14 @@ export interface ArmazemPosVenda {
   /** Reserva a criação da sugestão: true só para quem chegou primeiro (semeado_em estava vazio). */
   reservarSemente(empresaId: string, em: Date, por: string): Promise<boolean>;
   liberarSemente(empresaId: string): Promise<void>;
-  /** Dias (AAAA-MM-DD, Bahia) com atendimento desde `desde`, por conversa (somando as conversas do mesmo telefone). */
-  visitas(empresaId: string, conversaIds: string[], desde: Date): Promise<Map<string, string[]>>;
+  /**
+   * Dias (AAAA-MM-DD, Bahia) com atendimento desde `desde`, por conversa (somando as conversas do mesmo telefone).
+   * trinks-presenca: com `comAgenda`, contam também as visitas do sistema de agenda (Trinks: "compareceu" lido pela
+   * Sintonia e os atendimentos concluídos da importação), sem repetir o dia.
+   */
+  visitas(empresaId: string, conversaIds: string[], desde: Date, comAgenda?: boolean): Promise<Map<string, string[]>>;
   /** Clientes do funil (por telefone, fora a lixeira), a média de visitas e quantas bateram a meta. */
-  resumoFunil(empresaId: string, funilId: string, desde: Date, meta: number): Promise<{ clientes: number; media: number; naMeta: number }>;
+  resumoFunil(empresaId: string, funilId: string, desde: Date, meta: number, comAgenda?: boolean): Promise<{ clientes: number; media: number; naMeta: number }>;
 }
 
 const PADRAO: ConfigPosVenda = { funilId: null, metaVisitas: META_PADRAO, diasSumida: DIAS_SUMIDA_PADRAO, semeadoEm: null };
@@ -87,6 +91,8 @@ export class ArmazemPosVendaMemoria implements ArmazemPosVenda {
   constructor(
     private readonly repo: Repositorio,
     private readonly tags: ArmazemTags,
+    /** trinks-presenca: dias com visita no sistema de agenda, por telefone. */
+    private readonly diasAgenda?: (empresaId: string, desde: Date) => Promise<Map<string, string[]>>,
   ) {}
 
   async config(empresaId: string) {
@@ -106,7 +112,7 @@ export class ArmazemPosVendaMemoria implements ArmazemPosVenda {
     this.configs.set(empresaId, { ...c, semeadoEm: null });
   }
   /** Dias com atendimento por telefone (todas as conversas da empresa). */
-  private async diasPorTelefone(empresaId: string, desde: Date): Promise<Map<string, Set<string>>> {
+  private async diasPorTelefone(empresaId: string, desde: Date, comAgenda = false): Promise<Map<string, Set<string>>> {
     const conversas = new Map((await this.repo.listarConversas({ empresaId })).map((c) => [c.id, c]));
     const r = new Map<string, Set<string>>();
     for (const e of await this.repo.eventosEntre(desde, new Date(8.64e15))) {
@@ -117,10 +123,17 @@ export class ArmazemPosVendaMemoria implements ArmazemPosVenda {
       s.add(dataISO(e.em));
       r.set(c.telefone, s);
     }
+    if (comAgenda && this.diasAgenda) {
+      for (const [tel, ds] of await this.diasAgenda(empresaId, desde)) {
+        const s = r.get(tel) ?? new Set<string>();
+        for (const d of ds) s.add(d);
+        r.set(tel, s);
+      }
+    }
     return r;
   }
-  async visitas(empresaId: string, conversaIds: string[], desde: Date) {
-    const dias = await this.diasPorTelefone(empresaId, desde);
+  async visitas(empresaId: string, conversaIds: string[], desde: Date, comAgenda = false) {
+    const dias = await this.diasPorTelefone(empresaId, desde, comAgenda);
     const r = new Map<string, string[]>();
     for (const id of conversaIds) {
       const c = await this.repo.buscarConversa(id);
@@ -129,8 +142,8 @@ export class ArmazemPosVendaMemoria implements ArmazemPosVenda {
     }
     return r;
   }
-  async resumoFunil(empresaId: string, funilId: string, desde: Date, meta: number) {
-    const dias = await this.diasPorTelefone(empresaId, desde);
+  async resumoFunil(empresaId: string, funilId: string, desde: Date, meta: number, comAgenda = false) {
+    const dias = await this.diasPorTelefone(empresaId, desde, comAgenda);
     const telefones = new Set<string>();
     for (const m of await this.tags.etapasDoFunil(funilId)) {
       const c = await this.repo.buscarConversa(m.conversaId);
@@ -145,6 +158,23 @@ export class ArmazemPosVendaMemoria implements ArmazemPosVenda {
 
 /** Dia da visita no horário da Bahia (igual a dataISO). */
 const DIA_BAHIA = `to_char(e.em at time zone 'America/Bahia', 'YYYY-MM-DD')`;
+
+/**
+ * Dias de visita de um telefone (`tel`, expressão SQL) desde $4: Finalizado na Sintonia e, com $5 (trinks-presenca),
+ * o "compareceu" do sistema de agenda e os atendimentos concluídos da importação do Trinks.
+ */
+const DIAS_DO_TELEFONE = (tel: string) => `
+  select ${DIA_BAHIA} as dia from sintonia.conversas c2
+    join sintonia.eventos e on e.conversa_id = c2.id and e.tipo = 'etapa_mudou' and e.dados->>'para' = $3 and e.em >= $4
+   where c2.empresa_id = $1 and c2.telefone = ${tel}
+  union
+  select to_char(p.inicio at time zone 'America/Bahia', 'YYYY-MM-DD') from sintonia.agenda_presenca p
+    join sintonia.conversas c3 on c3.id = p.conversa_id and c3.telefone = ${tel}
+   where $5 and p.empresa_id = $1 and p.situacao = 'compareceu' and p.inicio >= $4
+  union
+  select to_char(v.dia, 'YYYY-MM-DD') from sintonia.trinks_clientes t
+    join sintonia.trinks_visitas v on v.empresa_id = t.empresa_id and v.unidade = t.unidade and v.cliente_id = t.cliente_id
+   where $5 and t.empresa_id = $1 and t.telefone = ${tel} and v.dia >= ($4::timestamptz at time zone 'America/Bahia')::date`;
 
 export class ArmazemPosVendaPostgres implements ArmazemPosVenda {
   constructor(private readonly pool: pg.Pool) {}
@@ -182,37 +212,31 @@ export class ArmazemPosVendaPostgres implements ArmazemPosVenda {
   async liberarSemente(empresaId: string) {
     await this.pool.query('update sintonia.pos_venda_config set semeado_em = null where empresa_id = $1', [empresaId]);
   }
-  async visitas(empresaId: string, conversaIds: string[], desde: Date) {
+  async visitas(empresaId: string, conversaIds: string[], desde: Date, comAgenda = false) {
     const ids = conversaIds.filter((x) => /^[0-9a-f-]{36}$/i.test(x));
     const r = new Map<string, string[]>(ids.map((id) => [id, []]));
     if (!ids.length) return r;
     const { rows } = await this.pool.query<{ id: string; dias: string[] | null }>(
-      `select a.id::text as id, array_agg(distinct ${DIA_BAHIA}) filter (where e.id is not null) as dias
+      `select a.id::text as id, array(select distinct x.dia from (${DIAS_DO_TELEFONE('a.telefone')}) x order by 1) as dias
          from sintonia.conversas a
-         join sintonia.conversas c2 on c2.empresa_id = a.empresa_id and c2.telefone = a.telefone
-         left join sintonia.eventos e on e.conversa_id = c2.id and e.tipo = 'etapa_mudou' and e.dados->>'para' = $3 and e.em >= $4
-        where a.empresa_id = $1 and a.id = any($2::uuid[])
-        group by a.id`,
-      [empresaId, ids, CHAVE_FINALIZADO, desde],
+        where a.empresa_id = $1 and a.id = any($2::uuid[])`,
+      [empresaId, ids, CHAVE_FINALIZADO, desde, comAgenda],
     );
     for (const l of rows) r.set(l.id, (l.dias ?? []).sort());
     return r;
   }
-  async resumoFunil(empresaId: string, funilId: string, desde: Date, meta: number) {
+  async resumoFunil(empresaId: string, funilId: string, desde: Date, meta: number, comAgenda = false) {
     const { rows } = await this.pool.query<{ clientes: number; media: number | null; na_meta: number }>(
       `with membros as (
          select distinct c.telefone from sintonia.conversa_tags ct join sintonia.conversas c on c.id = ct.conversa_id
           where ct.funil_id = $2 and c.empresa_id = $1
             and not exists (select 1 from sintonia.leads_excluidos lx where lx.funil_id = ct.funil_id and lx.conversa_id = c.id)
        ), v as (
-         select m.telefone, count(distinct ${DIA_BAHIA}) filter (where e.id is not null) as n
+         select m.telefone, (select count(distinct x.dia) from (${DIAS_DO_TELEFONE('m.telefone')}) x) as n
            from membros m
-           join sintonia.conversas c2 on c2.empresa_id = $1 and c2.telefone = m.telefone
-           left join sintonia.eventos e on e.conversa_id = c2.id and e.tipo = 'etapa_mudou' and e.dados->>'para' = $3 and e.em >= $4
-          group by m.telefone
        )
-       select count(*)::int as clientes, avg(n)::float as media, (count(*) filter (where n >= $5))::int as na_meta from v`,
-      [empresaId, funilId, CHAVE_FINALIZADO, desde, meta],
+       select count(*)::int as clientes, avg(n)::float as media, (count(*) filter (where n >= $6))::int as na_meta from v`,
+      [empresaId, funilId, CHAVE_FINALIZADO, desde, comAgenda, meta],
     );
     const l = rows[0];
     return { clientes: l?.clientes ?? 0, media: l?.media ?? 0, naMeta: l?.na_meta ?? 0 };
@@ -382,6 +406,8 @@ export interface OpcoesPosVenda {
   empresaId: string;
   /** Textos de reserva do botão "Criar funil pós-venda sugerido" (padrão 'geral'). */
   estiloPadrao?: Estilo;
+  /** trinks-presenca: as visitas do sistema de agenda (Trinks) contam no ano? (Pipeline › Regras automáticas). */
+  contarAgenda?: () => Promise<boolean>;
   agora?: () => Date;
   log?: (msg: string, extra?: unknown) => void;
 }
@@ -433,16 +459,20 @@ export class PosVenda {
     return new Date(this.agora().getTime() - JANELA_DIAS * DIA);
   }
 
+  private comAgenda(): Promise<boolean> {
+    return this.o.contarAgenda ? this.o.contarAgenda().catch(() => false) : Promise.resolve(false);
+  }
+
   /** Visitas no ano (atendimentos dos últimos 12 meses) de cada conversa. */
   async visitas(conversaIds: string[]): Promise<Map<string, number>> {
-    const dias = await this.o.armazem.visitas(this.empresaId, conversaIds, this.desde());
+    const dias = await this.o.armazem.visitas(this.empresaId, conversaIds, this.desde(), await this.comAgenda());
     return new Map([...dias].map(([id, d]) => [id, d.length]));
   }
 
   /** Ficha: visitas no ano, os dias, a meta e a etapa do pós-venda em que ela está. */
   async daConversa(c: Conversa): Promise<{ visitasAno: number; dias: string[]; meta: number; funilId: string | null; etapa: { id: string; nome: string; cor: string } | null }> {
     const cfg = await this.config();
-    const dias = (await this.o.armazem.visitas(this.empresaId, [c.id], this.desde())).get(c.id) ?? [];
+    const dias = (await this.o.armazem.visitas(this.empresaId, [c.id], this.desde(), await this.comAgenda())).get(c.id) ?? [];
     let etapa: { id: string; nome: string; cor: string } | null = null;
     if (cfg.funilId) {
       const id = await this.o.funis.etapaNoFunil(c.id, cfg.funilId);
@@ -469,7 +499,7 @@ export class PosVenda {
   /** Número do topo do funil pós-venda. */
   async resumo(funilId: string): Promise<ResumoPosVenda> {
     const cfg = await this.o.armazem.config(this.empresaId);
-    const r = await this.o.armazem.resumoFunil(this.empresaId, funilId, this.desde(), cfg.metaVisitas);
+    const r = await this.o.armazem.resumoFunil(this.empresaId, funilId, this.desde(), cfg.metaVisitas, await this.comAgenda());
     return { meta: cfg.metaVisitas, media: Math.round(r.media * 10) / 10, clientes: r.clientes, naMeta: r.naMeta };
   }
 

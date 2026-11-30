@@ -26,6 +26,8 @@ import type { Funis } from './funis.js';
  */
 
 const Ligada = z.object({ ligado: z.boolean() });
+/** trinks-presenca: para onde vai quem faltou (Perdido não: perda só com motivo, pela equipe ou pela IA). */
+export const ETAPAS_FALTOU = ['reagendar', 'em_conversa', 'sem_resposta'] as const;
 export const EsquemaRegrasFunil = z.object({
   voltouEscrever: Ligada,
   lojaRespondeu: Ligada,
@@ -34,6 +36,15 @@ export const EsquemaRegrasFunil = z.object({
   agendou: Ligada,
   finalizado: Ligada.extend({ minutos: z.number().int().min(0).max(24 * 60) }),
   alertaEntrada: Ligada.extend({ minutos: z.number().int().min(1).max(24 * 60), soNoHorario: z.boolean() }),
+  /* trinks-presenca: o que o sistema de agenda (Trinks) diz do horário (src/funis/presenca-agenda.ts). */
+  /** Finalizado/compareceu no sistema → Finalizado. `esperarMin`: se a unidade costuma marcar presença lá, o "Passou o horário" espera até tantos min depois do fim. */
+  compareceuAgenda: Ligada.extend({ esperarMin: z.number().int().min(0).max(24 * 60) }),
+  /** Cliente faltou no sistema → `etapa` (motivo cliente_faltou) e marca a `tag` (vazia = não marca). */
+  faltouAgenda: Ligada.extend({ etapa: z.enum(ETAPAS_FALTOU), tag: z.string().trim().max(30) }),
+  /** Cancelado no sistema (o horário dela) → Reagendar. */
+  canceladoAgenda: Ligada,
+  /** Pós-venda: horário marcado direto no sistema conta como "agendou" (Voltou) e as visitas de lá contam no ano. */
+  voltouAgenda: Ligada,
 });
 export type RegrasFunilCfg = z.infer<typeof EsquemaRegrasFunil>;
 
@@ -46,6 +57,10 @@ export const REGRAS_FUNIL_PADRAO: RegrasFunilCfg = {
   agendou: { ligado: true },
   finalizado: { ligado: true, minutos: 30 },
   alertaEntrada: { ligado: true, minutos: 10, soNoHorario: true },
+  compareceuAgenda: { ligado: true, esperarMin: 120 },
+  faltouAgenda: { ligado: true, etapa: 'reagendar', tag: 'Faltou' },
+  canceladoAgenda: { ligado: true },
+  voltouAgenda: { ligado: true },
 };
 
 /** Junta o que está gravado (pode ser antigo ou parcial) com o padrão; o que não passar na validação volta ao padrão. */
@@ -121,7 +136,7 @@ export interface FonteRegrasFunil {
   /** Em atendimento, a loja falou por último e a 1ª mensagem da loja depois da última da cliente é de antes de `antes`. */
   semResposta(empresaId: string, antes: Date, limite: number): Promise<Array<{ conversaId: string; desde: Date }>>;
   /** Agendado cujo horário (o último marcado) terminou antes de `antes`. */
-  horarioPassou(empresaId: string, antes: Date, limite: number, desde?: Date): Promise<Array<{ conversaId: string; fim: Date }>>;
+  horarioPassou(empresaId: string, antes: Date, limite: number, desde?: Date): Promise<Array<{ conversaId: string; fim: Date; unidade?: string }>>;
   /** Em Novo lead, a cliente escreveu entre `desde` e `antes` e a loja ainda não respondeu; sem alerta para essa mensagem. */
   paradas(empresaId: string, desde: Date, antes: Date, limite: number): Promise<Array<{ conversaId: string; desde: Date }>>;
 }
@@ -151,7 +166,7 @@ export class FonteRegrasFunilMemoria implements FonteRegrasFunil {
     return r;
   }
   async horarioPassou(empresaId: string, antes: Date, limite: number, desde?: Date) {
-    const r: Array<{ conversaId: string; fim: Date }> = [];
+    const r: Array<{ conversaId: string; fim: Date; unidade?: string }> = [];
     for (const c of await this.repo.listarConversas({ empresaId })) {
       if (r.length >= limite) break;
       if (c.etapa !== 'agendada' || c.arquivadaEm) continue;
@@ -163,7 +178,7 @@ export class FonteRegrasFunilMemoria implements FonteRegrasFunil {
       if (!(fim.getTime() <= antes.getTime())) continue;
       if (desde && fim.getTime() < desde.getTime()) continue;
       if (evs.some((e) => MANUAL(e) && e.em.getTime() >= fim.getTime())) continue;
-      r.push({ conversaId: c.id, fim });
+      r.push({ conversaId: c.id, fim, unidade: typeof ag.dados!.unidade === 'string' ? ag.dados!.unidade : c.unidade });
     }
     return r;
   }
@@ -201,10 +216,11 @@ export class FonteRegrasFunilPostgres implements FonteRegrasFunil {
     return rows.map((x) => ({ conversaId: x.id, desde: x.ref }));
   }
   async horarioPassou(empresaId: string, antes: Date, limite: number, desde?: Date) {
-    const { rows } = await this.pool.query<{ id: string; fim: Date }>(
-      `select c.id, a.fim
+    const { rows } = await this.pool.query<{ id: string; fim: Date; unidade: string | null }>(
+      `select c.id, a.fim, coalesce(a.unidade, c.unidade) as unidade
          from sintonia.conversas c
-         cross join lateral (select (e.dados->>'inicio')::timestamptz
+         cross join lateral (select e.dados->>'unidade' as unidade,
+                                    (e.dados->>'inicio')::timestamptz
                                     + make_interval(mins => coalesce(round(nullif(e.dados->>'duracaoMin', '')::numeric)::int, 60)) as fim
                                from sintonia.eventos e
                               where e.conversa_id = c.id and e.tipo in ('agendamento_ia', 'agendamento_equipe')
@@ -218,7 +234,7 @@ export class FonteRegrasFunilPostgres implements FonteRegrasFunil {
         order by a.fim limit $3`,
       [empresaId, antes, limite, desde ?? null],
     );
-    return rows.map((x) => ({ conversaId: x.id, fim: x.fim }));
+    return rows.map((x) => ({ conversaId: x.id, fim: x.fim, unidade: x.unidade ?? undefined }));
   }
   async paradas(empresaId: string, desde: Date, antes: Date, limite: number) {
     const { rows } = await this.pool.query<{ id: string; desde: Date }>(
@@ -247,6 +263,11 @@ export interface OpcoesRegrasFunil {
   comConversa: <T>(conversaId: string, fn: (c: Conversa) => Promise<T>) => Promise<T | undefined>;
   /** A cliente pediu para remarcar: o motor move para "Reagendar" (Sintonia.pediuRemarcar). */
   pediuRemarcar: (conversaId: string, motivo: string) => Promise<boolean>;
+  /**
+   * trinks-presenca: a unidade costuma marcar presença (finalizado/faltou) no sistema de agenda? Então o "Passou o
+   * horário" espera o status até `compareceuAgenda.esperarMin` depois do fim (sem status até lá: move como sempre).
+   */
+  usaStatusAgenda?: (unidade: string) => Promise<boolean>;
   agora?: () => Date;
   log?: (msg: string, extra?: unknown) => void;
 }
@@ -311,7 +332,14 @@ export class RegrasFunil {
     if (!ok.success) {
       const i = ok.error.issues[0];
       const campo = String(i?.path.at(-1) ?? '');
-      const msg = campo === 'minutos' ? 'Tempo fora do limite permitido.' : campo === 'tag' ? 'Escreva o nome da tag (até 30 letras).' : 'Confira os campos.';
+      const msg =
+        campo === 'minutos' || campo === 'esperarMin'
+          ? 'Tempo fora do limite permitido.'
+          : campo === 'tag'
+            ? 'Escreva o nome da tag (até 30 letras).'
+            : campo === 'etapa'
+              ? 'Escolha uma das etapas da lista.'
+              : 'Confira os campos.';
       throw new ErroRegrasFunil(msg, 400);
     }
     await this.o.armazem.gravar(this.o.empresaId, ok.data, por, this.agora());
@@ -385,7 +413,15 @@ export class RegrasFunil {
     // Só horários das últimas 48 h: horário antigo (de antes da regra existir) não vira "Finalizado" sozinho,
     // senão o pós-venda mandaria "obrigada pela visita" semanas depois. Esses a equipe move à mão.
     const desde = new Date(agora.getTime() - 48 * 60 * MIN);
+    const espera = cfg.compareceuAgenda.ligado && this.o.usaStatusAgenda ? cfg.compareceuAgenda.esperarMin : 0;
+    const usa = new Map<string, Promise<boolean>>();
     for (const x of await this.o.fonte.horarioPassou(this.o.empresaId, antes, POR_VOLTA, desde)) {
+      // trinks-presenca: a unidade marca presença no sistema: espera o status (a presença move quando ele chegar).
+      if (espera > cfg.finalizado.minutos && x.unidade && agora.getTime() < x.fim.getTime() + espera * MIN) {
+        const u = x.unidade;
+        if (!usa.has(u)) usa.set(u, this.o.usaStatusAgenda!(u).catch(() => false));
+        if (await usa.get(u)) continue;
+      }
       if (await this.mover(x.conversaId, 'compareceu', (c) => c.etapa === 'agendada', 'horario_passou')) n++;
     }
     return n;

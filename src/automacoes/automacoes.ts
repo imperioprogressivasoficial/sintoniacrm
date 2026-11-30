@@ -860,6 +860,10 @@ export class Automacoes {
     if (e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe') {
       quando = e.tipo === 'agendamento_ia' ? 'ia' : 'equipe';
       chave = `agendou:${String(d.trinksId ?? d.inicio ?? e.em.toISOString())}`;
+    } else if (e.tipo === 'agendamento_sistema') {
+      // trinks-presenca: marcado direto no sistema de agenda (src/funis/presenca-agenda.ts). Mesma chave do "agendou".
+      quando = 'sistema';
+      chave = `agendou:${String(d.trinksId ?? d.inicio ?? e.em.toISOString())}`;
     } else if (e.tipo === 'confirmacao' && d.status === 'confirmado') {
       quando = 'confirmou';
       chave = `confirmou:${String(d.agendamento ?? e.em.toISOString())}`;

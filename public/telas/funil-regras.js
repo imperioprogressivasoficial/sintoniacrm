@@ -18,6 +18,11 @@
     cadeado: I('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
     mao: I('<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11.5V5a1.5 1.5 0 0 1 3 0v6.5"/><path d="M14 11.5V7a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-6 6h-.5a6 6 0 0 1-4.7-2.3L4 15.5a1.6 1.6 0 0 1 2.5-2L8 15"/>'),
     perda: I('<circle cx="12" cy="12" r="8"/><path d="M9 9l6 6M15 9l-6 6"/>'),
+    /* trinks-presenca */
+    veio: I('<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/><path d="m15.5 12.5 1.8 1.8 3.2-3.6"/>'),
+    faltou: I('<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/><path d="m16 11 4 4M20 11l-4 4"/>'),
+    cancelou: I('<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="m10 13 4 4M14 13l-4 4"/>'),
+    voltou: I('<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4h4"/><path d="m9 12 2 2 4-4"/>'),
   };
   const CSS = `
   .fr { display: grid; gap: 14px; }
@@ -35,6 +40,8 @@
   .fr-tempo { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
   .fr-tempo input[type="number"] { width: 84px; height: 38px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--linha); background: var(--fundo); color: var(--texto); font: inherit; font-size: 15px; padding: 0 10px; }
   .fr-tempo input[type="text"] { width: 170px; height: 38px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--linha); background: var(--fundo); color: var(--texto); font: inherit; font-size: 15px; padding: 0 10px; }
+  .fr-tempo select { height: 38px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--linha); background: var(--fundo); color: var(--texto); font: inherit; font-size: 15px; padding: 0 10px; max-width: 100%; }
+  .fr-tempo select:focus-visible { outline: 2px solid var(--marca-menta, #0ffcbe); outline-offset: 1px; }
   .fr-tempo input:focus-visible { outline: 2px solid var(--marca-menta, #0ffcbe); outline-offset: 1px; }
   .fr-tempo small { color: var(--sub); font-size: 12.5px; }
   .fr-tempo label { display: inline-flex; align-items: center; gap: 6px; color: var(--sub); font-size: 13.5px; cursor: pointer; }
@@ -88,17 +95,17 @@
       i.addEventListener('change', () => salvar({ [nomeRegra]: { ligado: i.checked } }));
       return i;
     }
-    function minutos(nomeRegra, rotulo, depois, min, max) {
+    function minutos(nomeRegra, rotulo, depois, min, max, campo = 'minutos', antes = null) {
       const i = el('input', { type: 'number', min: String(min), max: String(max), step: '1', inputmode: 'numeric', 'aria-label': rotulo });
-      i.value = String(dados.regras[nomeRegra].minutos);
+      i.value = String(dados.regras[nomeRegra][campo]);
       i.disabled = !dados.podeEditar;
-      const dica = el('small', { text: `(${tempoBonito(dados.regras[nomeRegra].minutos)})` });
+      const dica = el('small', { text: `(${tempoBonito(dados.regras[nomeRegra][campo])})` });
       i.addEventListener('change', () => {
         const n = Math.round(Number(i.value));
-        if (!Number.isFinite(n) || n < min || n > max) { ui.toast(`Use de ${min} a ${tempoBonito(max)}.`); i.value = String(dados.regras[nomeRegra].minutos); return; }
-        salvar({ [nomeRegra]: { minutos: n } });
+        if (!Number.isFinite(n) || n < min || n > max) { ui.toast(`Use de ${min} a ${tempoBonito(max)}.`); i.value = String(dados.regras[nomeRegra][campo]); return; }
+        salvar({ [nomeRegra]: { [campo]: n } });
       });
-      return el('div', { class: 'fr-tempo' }, i, el('span', { text: 'minutos' }), dica, depois ? el('span', { text: depois }) : null);
+      return el('div', { class: 'fr-tempo' }, antes ? el('span', { text: antes }) : null, i, el('span', { text: 'minutos' }), dica, depois ? el('span', { text: depois }) : null);
     }
     function cartao({ icone, titulo, texto, regra, rotulo, extra = [], fixa = false }) {
       const ligada = fixa || Boolean(dados.regras[regra]?.ligado);
@@ -119,6 +126,20 @@
       const soAberta = el('input', { type: 'checkbox' }); soAberta.checked = Boolean(r.alertaEntrada.soNoHorario); soAberta.disabled = !dados.podeEditar;
       soAberta.addEventListener('change', () => salvar({ alertaEntrada: { soNoHorario: soAberta.checked } }));
       const quando = dados.atualizadoEm ? new Date(dados.atualizadoEm) : null;
+      /* trinks-presenca: quem faltou vai para a etapa escolhida e ganha a tag (vazia = sem tag). */
+      const fa = r.faltouAgenda || { etapa: 'reagendar', tag: '' };
+      const etapaFalta = el('select', { 'aria-label': 'Etapa de quem faltou' });
+      for (const chaveEtapa of ['reagendar', 'em_conversa', 'sem_resposta']) {
+        const e = etapa(chaveEtapa)[0];
+        const o = el('option', { value: chaveEtapa, text: e ? e.nome : chaveEtapa });
+        if (fa.etapa === chaveEtapa) o.selected = true;
+        etapaFalta.append(o);
+      }
+      etapaFalta.disabled = !dados.podeEditar;
+      etapaFalta.addEventListener('change', () => salvar({ faltouAgenda: { etapa: etapaFalta.value } }));
+      const tagFalta = el('input', { type: 'text', maxlength: '30', placeholder: 'sem tag', 'aria-label': 'Tag de quem faltou' });
+      tagFalta.value = fa.tag || ''; tagFalta.disabled = !dados.podeEditar;
+      tagFalta.addEventListener('change', () => salvar({ faltouAgenda: { tag: tagFalta.value.trim() } }));
 
       corpo.replaceChildren(el('div', { class: 'fr' },
         el('p', { class: 'fr-intro', text: 'O sistema e a IA movem o lead sozinhos pelo funil Atendimento. Desligue o que não quiser e mude os tempos quando precisar.' }),
@@ -141,7 +162,20 @@
           el('div', { class: 'fr-tempo' }, el('span', { text: 'Também quando marcam a tag' }), nomeTag),
           para('reagendar'),
         ] }),
-        cartao({ icone: IC.feito, titulo: 'Passou o horário', texto: 'Terminou o horário agendado e ninguém marcou falta. O pós-venda começa aqui.', regra: 'finalizado', extra: [minutos('finalizado', 'Minutos depois do fim do horário', 'depois do fim do horário', 0, 1440), para('compareceu')] }),
+        cartao({ icone: IC.feito, titulo: 'Passou o horário', texto: 'Terminou o horário agendado e a agenda não disse se ela veio ou faltou. O pós-venda começa aqui.', regra: 'finalizado', extra: [minutos('finalizado', 'Minutos depois do fim do horário', 'depois do fim do horário', 0, 1440), para('compareceu')] }),
+
+        el('h3', { class: 'fr-grupo', text: 'Presença na agenda (Trinks)' }),
+        el('p', { class: 'fr-intro', text: 'Usa o que a recepção marca no sistema de agenda (finalizado, cliente faltou, cancelado). Sem esse status, vale o "Passou o horário".' }),
+        cartao({ icone: IC.veio, titulo: 'Ela veio', texto: 'O atendimento foi finalizado no sistema de agenda. Se a unidade costuma marcar isso, o "Passou o horário" espera um pouco pelo status.', regra: 'compareceuAgenda', extra: [
+          minutos('compareceuAgenda', 'Minutos de espera pelo status', 'depois do fim do horário', 0, 1440, 'esperarMin', 'Esperar até'),
+          para('compareceu'),
+        ] }),
+        cartao({ icone: IC.faltou, titulo: 'Ela faltou', texto: 'Marcaram "cliente faltou" no sistema de agenda. Fica registrado o motivo "faltou". A mensagem para quem faltou só vai se o follow-up "Faltou" estiver ligado.', regra: 'faltouAgenda', extra: [
+          el('div', { class: 'fr-tempo' }, el('span', { text: 'Vai para' }), etapaFalta),
+          el('div', { class: 'fr-tempo' }, el('span', { text: 'Marca a tag' }), tagFalta),
+        ] }),
+        cartao({ icone: IC.cancelou, titulo: 'Cancelou na agenda', texto: 'O horário que ela tinha foi cancelado direto no sistema de agenda.', regra: 'canceladoAgenda', extra: [para('reagendar')] }),
+        cartao({ icone: IC.voltou, titulo: 'Voltou pelo sistema de agenda', texto: 'Quem está no pós-venda e marcou horário direto no sistema de agenda conta como "agendou de novo" (Voltou). As visitas de lá contam nas visitas do ano.', regra: 'voltouAgenda' }),
 
         el('h3', { class: 'fr-grupo', text: 'Sempre com a equipe' }),
         cartao({ icone: IC.perda, titulo: 'Perdido', texto: 'Só a equipe ou a IA marcam, sempre com o motivo. O sistema nunca marca perda sozinho.', fixa: true, extra: [para('perdida', 'Etapa')] }),

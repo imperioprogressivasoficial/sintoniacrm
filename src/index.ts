@@ -146,6 +146,7 @@ import { ArmazemPerdasMemoria, ArmazemPerdasPostgres } from './perdas/armazem.js
 import { registrarPerdas } from './perdas/rotas.js';
 import { ArmazemRegrasFunilMemoria, ArmazemRegrasFunilPostgres, FonteRegrasFunilMemoria, FonteRegrasFunilPostgres, RegrasFunil } from './funis/regras-funil.js';
 import { registrarRegrasFunil } from './funis/regras-rotas.js';
+import { ArmazemPresencaMemoria, ArmazemPresencaPostgres, PresencaAgenda } from './funis/presenca-agenda.js'; // trinks-presenca
 import { ArmazemReorganizarMemoria, ArmazemReorganizarPostgres, FonteReorganizarMemoria, FonteReorganizarPostgres, IaReorganizar, Reorganizar } from './funis/reorganizar.js'; // reorganizar-funil
 import { registrarReorganizar } from './funis/reorganizar-rotas.js'; // reorganizar-funil
 import { ArmazemImportacaoTrinksMemoria, ArmazemImportacaoTrinksPostgres, ImportadorTrinks } from './contatos/importar-trinks.js'; // importar-trinks
@@ -522,9 +523,24 @@ const regrasFunil = new RegrasFunil({
   empresaId: cfg.SINTONIA_EMPRESA_ID,
   comConversa: (id, fn) => sintonia.comConversa(id, fn),
   pediuRemarcar: (id, motivo) => sintonia.pediuRemarcar(id, motivo),
+  usaStatusAgenda: (u) => presencaAgenda.usaStatus(u), // trinks-presenca: espera o status da agenda um pouco
   log,
 });
 observarEventos(repo, (e) => regrasFunil.aoEvento(e));
+/* trinks-presenca: compareceu / faltou / cancelou no sistema de agenda (Trinks) movem o funil, e o horário marcado direto
+   lá conta como "voltou" no pós-venda. Lê só o que o espelho da agenda e a importação já leem (nenhuma chamada nova). */
+const armazemPresenca = pool ? new ArmazemPresencaPostgres(pool) : new ArmazemPresencaMemoria(repo);
+const presencaAgenda = new PresencaAgenda({
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  armazem: armazemPresenca,
+  regras: () => regrasFunil.config(),
+  funis,
+  repo,
+  comConversa: (id, fn) => sintonia.comConversa(id, fn),
+  tags,
+  funilPosVenda: async () => (await posVenda.config()).funilId,
+  log,
+});
 tags.aoMarcar((c, tag) => regrasFunil.aoMarcarTag(c, tag));
 /* perdas-saude: cada ida para uma etapa de perda fica registrada (com o motivo pedido na tela) */
 const perdas = new Perdas({ armazem: pool ? new ArmazemPerdasPostgres(pool) : new ArmazemPerdasMemoria(repo), funis, empresaId: cfg.SINTONIA_EMPRESA_ID, log });
@@ -595,10 +611,11 @@ const automacoes = new Automacoes({
 });
 /* pos-venda: funil pós-venda (Conscientização → Retorno 30 → Manutenção 60 → Retorno 90 → Inativa; Voltou) e visitas no ano */
 const posVenda = new PosVenda({
-  armazem: pool ? new ArmazemPosVendaPostgres(pool) : new ArmazemPosVendaMemoria(repo, armazemTags),
+  armazem: pool ? new ArmazemPosVendaPostgres(pool) : new ArmazemPosVendaMemoria(repo, armazemTags, (e, desde) => armazemPresenca.diasCompareceu(e, desde)),
   funis,
   automacoes,
   empresaId: cfg.SINTONIA_EMPRESA_ID,
+  contarAgenda: async () => (await regrasFunil.config()).voltouAgenda.ligado, // trinks-presenca
   estiloPadrao: cfg.SINTONIA_EMPRESA_ID === EMPRESA_IMPERIO ? 'salao' : 'geral',
   log,
 });
@@ -1362,6 +1379,7 @@ const importadorTrinks = new ImportadorTrinks({
   unidades: unidadesTrinks,
   automatica: producao,
   pausaMs: cfg.TRINKS_IMPORTACAO_PAUSA_MS, // trinks-limite
+  aoLerAgenda: (u, itens) => presencaAgenda.aoLerAgenda(u, itens, 'trinks'), // trinks-presenca
   log,
 });
 registrarImportarTrinks(app, { importador: importadorTrinks, unidades: unidadesTrinks, empresaId: cfg.SINTONIA_EMPRESA_ID });
@@ -1417,6 +1435,7 @@ const espelho =
         ttlPertoMs: cfg.ESPELHO_TTL_PERTO_MIN * 60_000,
         ttlLongeMs: cfg.ESPELHO_TTL_LONGE_MIN * 60_000,
         porRodada: cfg.ESPELHO_POR_RODADA,
+        aoLerMarcados: (u, itens, tipo) => presencaAgenda.aoLerAgenda(u, itens, tipo), // trinks-presenca
       });
 if (espelho) {
   await espelho.carregar().catch((e) => log('Falha ao ler o espelho da agenda', String(e)));

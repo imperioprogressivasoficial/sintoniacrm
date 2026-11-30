@@ -441,7 +441,7 @@ export function descreverGatilho(g: Gatilho, nomes: Map<string, string>): NoFlux
     case 'sem_resposta':
       return { tipo: g.tipo, titulo: g.quem === 'equipe' ? 'Cliente sem resposta da equipe' : 'Cliente não responde', detalhe: `Há ${tempo(g.minutos)}` };
     case 'agendou':
-      return { tipo: g.tipo, titulo: g.quando === 'confirmou' ? 'Cliente confirmou o horário' : 'Agendou', detalhe: { qualquer: 'IA, equipe ou link online', ia: 'Pela IA', equipe: 'Pela equipe', online: 'Pelo link de agendamento online', confirmou: 'Na confirmação de agenda' }[g.quando] };
+      return { tipo: g.tipo, titulo: g.quando === 'confirmou' ? 'Cliente confirmou o horário' : 'Agendou', detalhe: { qualquer: 'IA, equipe, link online ou direto na agenda', ia: 'Pela IA', equipe: 'Pela equipe', online: 'Pelo link de agendamento online', confirmou: 'Na confirmação de agenda', sistema: 'Direto no sistema de agenda (Trinks)' }[g.quando] };
     case 'mensagem_recebida':
       return { tipo: g.tipo, titulo: 'Mensagem recebida', detalhe: 'Qualquer mensagem do contato' };
   }

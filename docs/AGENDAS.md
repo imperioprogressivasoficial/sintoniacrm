@@ -40,7 +40,13 @@ O que é **suposição** está marcado assim e não foi testado contra a API rea
   - `PATCH /v1/agendamentos/{id}/status/cancelado`: cancelar. Há também `confirmado`, `finalizado`, `clientefaltou` e `ematendimento`.
     **Suposição:** a chamada vai sem corpo. A referência não deixa claro se aceita um motivo.
 - **Webhooks:** a referência lista eventos de agendamento (cadastro, alteração e exclusão), de cliente, de
-  profissional, de estabelecimento e de fechamento e estorno de conta. A Sintonia ainda não usa nenhum.
+  profissional, de estabelecimento e de fechamento e estorno de conta. A Sintonia ainda não usa nenhum
+  (o formato do corpo não está documentado aqui). Quando ligar, a rota só chama `PresencaAgenda.aoLerAgenda`.
+- **Presença (trinks-presenca):** o status de cada agendamento (`status { id, nome }`) diz se a cliente veio, faltou
+  ou cancelou. `src/funis/presenca-agenda.ts` lê o status pelo nome ("Finalizado", "Cliente faltou", "Cancelado";
+  id 9 = cancelado) dos agendamentos que o espelho da agenda e a importação **já leem** (nenhuma chamada nova) e move
+  o funil (Pipeline › Regras automáticas › Presença na agenda). **Suposição:** os outros ids de status não estão
+  documentados aqui; se o Trinks usar outros nomes, ajuste `presencaDoAgendamento`.
 - **Limitações:**
   - a API **não confere conflito** ao criar agendamento. A Sintonia reconsulta os horários vagos sem cache antes de gravar;
   - o limite de requisições existe, mas o valor não aparece na página. Há `GET /v1/consumo` para acompanhar o uso;
