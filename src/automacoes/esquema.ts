@@ -13,7 +13,7 @@ export const MODOS = ['ia', 'copiloto', 'humano'] as const;
 /** automacao-vendas: de quem é a vez de responder no gatilho "sem resposta". */
 export const QUEM_SEM_RESPOSTA = ['equipe', 'cliente'] as const;
 /** automacao-vendas: "qualquer" = feito de qualquer jeito (IA, equipe ou link online); "confirmou" = a cliente confirmou. */
-export const QUANDO_AGENDOU = ['qualquer', 'ia', 'equipe', 'online', 'confirmou'] as const;
+export const QUANDO_AGENDOU = ['qualquer', 'ia', 'equipe', 'online', 'confirmou', 'sistema'] as const;
 export type QuandoAgendou = (typeof QUANDO_AGENDOU)[number];
 
 const id = z.string().trim().min(1).max(100);

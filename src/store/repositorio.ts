@@ -66,6 +66,8 @@ export type TipoEvento =
   | 'etapa_reorganizada'
   /** unidade-cliente: a conversa mudou de unidade (dados: de, para, motivo cliente_escolheu|agendamento|equipe|reclassificacao, porNome, porId). */
   | 'unidade_mudou'
+  /** trinks-presenca: horário marcado direto no sistema de agenda (Trinks) para quem está no pós-venda (dados: trinksId, unidade, inicio, servico, profissional, duracaoMin). Gatilho "agendou" (quando: sistema). */
+  | 'agendamento_sistema'
   | 'falha';
 
 export interface Evento {

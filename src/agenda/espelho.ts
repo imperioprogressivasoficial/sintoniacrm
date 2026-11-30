@@ -5,7 +5,7 @@ import { dataISO, DIA, MIN } from '../util/tempo.js';
 import { horaDoSistema } from './agenda-externa.js';
 import { agendaDaUnidade } from './agendar.js';
 import { emSegundoPlano, ErroLimiteAgenda } from './fila-http.js';
-import type { AgendamentoDaAgenda, FonteAgenda, ServicoAgenda } from './sistema.js';
+import type { AgendamentoDaAgenda, FonteAgenda, ServicoAgenda, TipoSistemaAgenda } from './sistema.js';
 
 /**
  * serena-regras (item 9): espelho da agenda do sistema do salão (Trinks) por unidade, para os próximos 14 dias.
@@ -167,6 +167,8 @@ export interface OpcoesEspelho {
   /** Até que idade a aba Agenda usa a lista de marcados (padrão: o maior entre 4 min e ttlPerto + 2 min). */
   maxIdadeMarcadosMs?: number;
   log?: (msg: string, detalhe?: string) => void;
+  /** trinks-presenca: a lista de marcados acabou de ser lida (com o status de cada um). Sem chamada a mais. */
+  aoLerMarcados?: (unidade: UnidadeId, agendamentos: AgendamentoDaAgenda[], tipo: TipoSistemaAgenda) => void;
 }
 
 /**
@@ -387,7 +389,7 @@ export class EspelhoAgenda {
   }
 
   private async lerMarcados(unidade: UnidadeId, inicio: string, fim: string): Promise<void> {
-    const { sistema, local } = agendaDaUnidade(this.o.fonte, unidade);
+    const { sistema, local, tipo } = agendaDaUnidade(this.o.fonte, unidade);
     if (!sistema.listarAgendamentosDoPeriodo) return;
     const marca = this.sujos.get(`m|${unidade}`);
     this.leituras++;
@@ -401,6 +403,11 @@ export class EspelhoAgenda {
     }
     const m: MarcadosEspelho = { unidade, inicio, fim, agendamentos, apelidos, atualizadoEm: this.agora() };
     this.marc.set(unidade, m);
+    try {
+      this.o.aoLerMarcados?.(unidade, agendamentos, tipo); // trinks-presenca
+    } catch {
+      /* quem ouve não atrapalha o espelho */
+    }
     await this.o.armazem.gravarMarcados(this.o.empresaId, m).catch((e) => this.o.log?.('Espelho da agenda: falha ao gravar', String(e)));
   }
 }

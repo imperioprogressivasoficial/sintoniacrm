@@ -279,6 +279,8 @@ export interface OpcoesImportador {
   agora?: () => Date;
   dormir?: (ms: number) => Promise<void>;
   log?: (msg: string, extra?: string) => void;
+  /** trinks-presenca: cada página da agenda lida (com o status de cada horário). Sem chamada a mais. */
+  aoLerAgenda?: (unidade: string, agendamentos: AgendamentoDaAgenda[]) => void;
 }
 
 export class ImportadorTrinks {
@@ -489,6 +491,11 @@ export class ImportadorTrinks {
 
   private async gravarAgenda(unidade: string, itens: AgendamentoDaAgenda[], r: ResumoImportacao): Promise<void> {
     const agora = this.agora();
+    try {
+      this.o.aoLerAgenda?.(unidade, itens); // trinks-presenca
+    } catch {
+      /* quem ouve não atrapalha a importação */
+    }
     const concluidas: VisitaTrinks[] = [];
     const nao: number[] = [];
     for (const ag of itens) {

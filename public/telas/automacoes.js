@@ -36,7 +36,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     ['agendou', 'Agendou', 'Agendamento feito (IA, equipe ou link online) ou confirmado'],
     ['mensagem_recebida', 'Qualquer mensagem', 'Toda mensagem que a cliente mandar'],
   ];
-  const QUANDO_AGENDOU = { qualquer: 'Agendamento feito (de qualquer jeito)', ia: 'Agendamento feito pela IA', equipe: 'Agendamento feito pela equipe', online: 'Marcou pelo link de agendamento online', confirmou: 'A cliente confirmou o horário' };
+  const QUANDO_AGENDOU = { qualquer: 'Agendamento feito (de qualquer jeito)', ia: 'Agendamento feito pela IA', equipe: 'Agendamento feito pela equipe', online: 'Marcou pelo link de agendamento online', confirmou: 'A cliente confirmou o horário', sistema: 'Marcado direto no sistema de agenda (Trinks)' };
   const MOTIVOS_FINAL = { resolvido: 'Resolvido', venda_feita: 'Venda feita ou serviço realizado', agendado: 'Agendou', sem_interesse: 'Sem interesse', sem_resposta: 'A cliente não respondeu', outro: 'Outro motivo' };
   const PASSOS = [
     ['enviar_mensagem', '💬', 'Enviar mensagem', 'Manda uma mensagem no WhatsApp'],
@@ -288,7 +288,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       case 'atendimento_finalizado': return (g.motivos || []).length ? `Quando finalizarem o atendimento como ${(g.motivos || []).map((m) => aspas(MOTIVOS_FINAL[m] || m)).join(' ou ')}` : 'Quando finalizarem o atendimento';
       case 'nota_nps': return g.min === g.max ? `Quando a cliente der nota ${g.min} na pesquisa` : `Quando a cliente der nota de ${g.min ?? 0} a ${g.max ?? 10} na pesquisa`;
       case 'sem_resposta': return g.quem === 'cliente' ? `Quando a cliente não responder há ${duracao(g.minutos)}` : `Quando a cliente estiver sem resposta da equipe há ${duracao(g.minutos)}`;
-      case 'agendou': return g.quando === 'confirmou' ? 'Quando a cliente confirmar o horário' : `Quando ${({ qualquer: 'a cliente agendar', ia: 'a IA agendar', equipe: 'a equipe agendar', online: 'a cliente marcar pelo link online' })[g.quando] || 'a cliente agendar'}`;
+      case 'agendou': return g.quando === 'confirmou' ? 'Quando a cliente confirmar o horário' : `Quando ${({ qualquer: 'a cliente agendar', ia: 'a IA agendar', equipe: 'a equipe agendar', online: 'a cliente marcar pelo link online', sistema: 'marcarem direto no sistema de agenda' })[g.quando] || 'a cliente agendar'}`;
       case 'mensagem_recebida': return `Quando a cliente mandar qualquer mensagem${g.unidade ? ` (${UNIDADES[g.unidade] || g.unidade})` : ''}`;
       default: return 'Quando…';
     }
