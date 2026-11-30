@@ -75,19 +75,14 @@
     return l ? l.tipoCliente ?? null : null;
   }
 
+  /* dono 30/11: "esses ícones de novo lead, cliente da casa… antes do nome: remova, ficou muito poluído".
+     O ícone saiu da lista e do topo da conversa; o tipo de cliente continua na ficha da cliente (Dados). */
   function item(c, linha) {
-    const l1 = linha.querySelector('.l1'); if (!l1) return;
-    l1.querySelector('.tc-ic')?.remove();
-    const t = tipoDe(c); if (!valido(t)) return;
-    l1.prepend(icone(t));
+    linha.querySelector('.l1 .tc-ic')?.remove();
   }
 
-  function topo(c) {
-    const n = document.getElementById('c-nome'); if (!n) return;
-    const t = tipoDe(c); const ja = n.querySelector(':scope > .tc-ic');
-    if (ja && valido(t) && ja.dataset.tipo === t.tipo && ja.title === rotulo(t) && n.firstChild === ja) return;
-    ja?.remove();
-    if (valido(t)) n.prepend(icone(t));
+  function topo() {
+    document.querySelector('#c-nome > .tc-ic')?.remove();
   }
 
   function ficha(c) {
