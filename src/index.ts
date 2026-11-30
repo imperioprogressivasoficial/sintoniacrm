@@ -197,7 +197,7 @@ import { avisoPorPush, registrarChatEquipe } from './equipe/rotas.js';
 import { AgendadasMemoria, AgendadasPostgres, MotorAgendadas } from './agendadas/agendadas.js';
 import { registrarAgendadas } from './agendadas/rotas.js';
 /* pix-sinal: Pix do sinal na conversa (src/pix) */
-import { ArmazemPixMemoria, ArmazemPixPostgres, ServicoPix } from './pix/pix.js';
+import { ArmazemPixMemoria, ArmazemPixPostgres, moverEtapaPix, ServicoPix } from './pix/pix.js';
 import { leitorClaude } from './pix/comprovante.js';
 import { registrarPix } from './pix/rotas.js';
 /* empresa-conta: menu Empresa (dados, unidades, produtos e serviços, tabelas de preço, documentos) e Conta (perfil) */
@@ -1867,11 +1867,7 @@ const pix = new ServicoPix({
   },
   nomeUnidade: (u) => nomeUnidadePix(u, cfg.SINTONIA_EMPRESA_ID),
   valorNegocio: (c) => funis.valor(c),
-  moverEtapa: async (conversaId, funilId, etapaId, por) => {
-    const r = await funis.mover(conversaId, funilId, etapaId, { nome: por });
-    if (!r.mudou) return null;
-    return (await funis.etapas(funilId)).find((e) => e.id === etapaId)?.nome ?? null;
-  },
+  moverEtapa: (c, alvo, por) => moverEtapaPix(funis, c, alvo, por), /* "Agendado da unidade da conversa" ou etapa fixa */
   leitor: (a) => comContexto({ conversaId: 'pix-comprovante', origem: 'pix' }, () => leitorPix(a)),
   iaLigada: () => iaLigada,
   avisar: async (cob, conversa, titulo, texto) => {

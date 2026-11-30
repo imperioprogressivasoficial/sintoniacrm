@@ -17,7 +17,11 @@ import {
   type ArmazemPix,
   type EnviadorPix,
   type LeituraComprovante,
+  moverEtapaPix,
+  type AlvoEtapaPix,
 } from '../src/pix/pix.js';
+import { Funis, ArmazemFunisMemoria } from '../src/funis/funis.js';
+import { ArmazemTagsMemoria, Tags } from '../src/tags/tags.js';
 import { registrarPix } from '../src/pix/rotas.js';
 import { executarFerramenta, ferramentaCobrarPix, novaSessao, type AcaoAgente } from '../src/ai/ferramentas.js';
 import { RepositorioMemoria } from '../src/store/repositorio.js';
@@ -155,7 +159,7 @@ for (const f of fabricas) {
         agora: r.agora,
         valorNegocio: async () => 389,
         nomeUnidade: (u) => (u === 'norte' ? 'Salvador Norte' : u),
-        ...(o.mover ? { moverEtapa: async (id: string, funilId: string, etapaId: string) => (movidos.push(`${id}:${funilId}:${etapaId}`), 'Agendado') } : {}),
+        ...(o.mover ? { moverEtapa: async (c: Conversa, alvo: AlvoEtapaPix) => (movidos.push(`${c.id}:${alvo.tipo === 'fixa' ? `${alvo.funilId}:${alvo.etapaId}` : alvo.tipo}`), 'Agendado') } : {}),
         ...(o.leitor ? { leitor: o.leitor } : {}),
       });
       await pix.salvarConfig({ ligado: true, recebedores: { norte: RECEBEDOR_NORTE, sumare: RECEBEDOR_SUMARE } }, 'Bruno');
@@ -228,7 +232,8 @@ for (const f of fabricas) {
 
     it('etapa ao pagar: o negócio vai para a etapa escolhida e o cartão mostra o nome dela', async () => {
       const m = await montar({ mover: true });
-      await m.pix.salvarConfig({ etapaAoPagar: { funilId: 'f-sis', etapaId: 'e-agendado' } }, 'Bruno');
+      expect((await m.pix.config()).etapaAoPagar).toEqual({ tipo: 'agendado_unidade' }); // padrão
+      await m.pix.salvarConfig({ etapaAoPagar: { tipo: 'fixa', funilId: 'f-sis', etapaId: 'e-agendado' } }, 'Bruno');
       const cob = await m.pix.cobrar(m.conversa, { valor: 100, descricao: 'Sinal' }, { nome: 'Carla' });
       const pago = await m.pix.marcarPago(cob.id, { nome: 'Carla' }, 'equipe');
       expect(m.movidos).toEqual([`${m.conversa.id}:f-sis:e-agendado`]);
@@ -322,6 +327,57 @@ describe('pix-sinal: conferência do comprovante', () => {
   });
   it('mensagem com variáveis e sem nome da cliente', () => {
     expect(montarMensagem('Oi {nome}! {descricao}: {valor}', { nome: '', valor: 'R$ 1,00', descricao: 'Sinal', recebedor: '', chave: '', tipo_chave: '', unidade: '' })).toBe('Oi! Sinal: R$ 1,00');
+  });
+});
+
+// ---------------------------------------------------------------- etapa ao pagar segue a unidade da conversa
+
+describe('pix-sinal: "Agendado da unidade da conversa" ao pagar', () => {
+  async function montar() {
+    const repo = new RepositorioMemoria();
+    const armazemTags = new ArmazemTagsMemoria(() => repo.listarConversas());
+    const funis = new Funis({
+      armazem: new ArmazemFunisMemoria(repo, armazemTags), armazemTags, tags: new Tags(armazemTags, EMPRESA), repo, empresaId: EMPRESA,
+      comConversa: async (id, fn) => { const c = await repo.buscarConversa(id); return c ? fn(c) : undefined; },
+      unidadesQueAgendam: () => [{ id: 'norte', nome: 'Norte' }, { id: 'sumare', nome: 'Sumaré' }],
+    });
+    await funis.listar();
+    await funis.conferirAgendados();
+    const env = enviadorFalso();
+    const pix = new ServicoPix({ armazem: new ArmazemPixMemoria(), empresaId: EMPRESA, repo, enviadorEquipe: (q) => env.de(q.nome), moverEtapa: (c, alvo, por) => moverEtapaPix(funis, c, alvo, por) });
+    await pix.salvarConfig({ ligado: true, recebedores: { _padrao: RECEBEDOR_NORTE } }, 'Bruno');
+    const conversa = async (unidade: string, tel: string) => (await repo.buscarOuCriarConversa({ empresaId: EMPRESA, unidade, canalId: 't', telefone: tel, nome: 'Mary', agora: INICIO })).conversa;
+    return { repo, funis, pix, conversa };
+  }
+
+  it('Norte vai para "Agendado Norte" e Sumaré para "Agendado Sumaré"; o aviso mostra a etapa real', async () => {
+    const m = await montar();
+    for (const [unidade, tel] of [['norte', '5571900000001'], ['sumare', '5571900000002']] as const) {
+      const c = await m.conversa(unidade, tel);
+      const cob = await m.pix.cobrar(c, { valor: 100, descricao: 'Sinal' }, { nome: 'Carla' });
+      const pago = await m.pix.marcarPago(cob.id, { nome: 'Carla' }, 'equipe');
+      const esperada = (await m.funis.tagDoSistema('agendada', unidade))!.tag;
+      expect(esperada.unidade).toBe(unidade);
+      expect(pago.etapaAoPagar).toBe(esperada.nome);
+      expect(pago.etapaAoPagar).toMatch(unidade === 'norte' ? /Norte/ : /Sumaré/);
+      expect((await m.repo.buscarConversa(c.id))!.etapa).toBe('agendada');
+      expect((await m.pix.daConversa(c)).cobrancas[0]!.etapaAoPagar).toBe(esperada.nome);
+    }
+  });
+
+  it('etapa fixa continua valendo (e "não mudar" não mexe)', async () => {
+    const m = await montar();
+    const sis = (await m.funis.listar()).find((f) => f.sistema)!;
+    const sumare = (await m.funis.tagDoSistema('agendada', 'sumare'))!.tag;
+    await m.pix.salvarConfig({ etapaAoPagar: { tipo: 'fixa', funilId: sis.id, etapaId: sumare.id } }, 'Bruno');
+    const c = await m.conversa('norte', '5571900000003');
+    const cob = await m.pix.cobrar(c, { valor: 50, descricao: 'Sinal' }, { nome: 'Carla' });
+    expect((await m.pix.marcarPago(cob.id, { nome: 'Carla' }, 'equipe')).etapaAoPagar).toBe(sumare.nome);
+    await m.pix.salvarConfig({ etapaAoPagar: null }, 'Bruno');
+    const c2 = await m.conversa('norte', '5571900000004');
+    const cob2 = await m.pix.cobrar(c2, { valor: 50, descricao: 'Sinal' }, { nome: 'Carla' });
+    expect((await m.pix.marcarPago(cob2.id, { nome: 'Carla' }, 'equipe')).etapaAoPagar).toBeNull();
+    expect((await m.repo.buscarConversa(c2.id))!.etapa).not.toBe('agendada');
   });
 });
 

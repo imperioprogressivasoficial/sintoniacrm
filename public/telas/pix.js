@@ -458,14 +458,20 @@
     if (![...prazo.options].some((o) => Number(o.value) === cfg.prazoHoras)) prazo.append(el('option', { value: String(cfg.prazoHoras), text: `${cfg.prazoHoras} horas` }));
     prazo.value = String(cfg.prazoHoras);
     prazo.addEventListener('change', () => { cfg.prazoHoras = Number(prazo.value); marcar('prazoHoras'); });
-    const etapa = el('select', { 'aria-label': 'Etapa ao pagar', ...(pode ? {} : { disabled: '' }) }, el('option', { value: '', text: 'Não mudar a etapa' }));
+    const etapa = el('select', { 'aria-label': 'Etapa ao pagar', ...(pode ? {} : { disabled: '' }) }, el('option', { value: '', text: 'Não mudar a etapa' }), el('option', { value: '_unidade', text: 'Agendado da unidade da conversa' }));
     for (const f of Array.isArray(funis) ? funis : []) {
       const g = el('optgroup', { label: f.nome });
       for (const e of f.etapas || []) g.append(el('option', { value: `${f.id}|${e.id}`, text: e.nome }));
       etapa.append(g);
     }
-    etapa.value = cfg.etapaAoPagar ? `${cfg.etapaAoPagar.funilId}|${cfg.etapaAoPagar.etapaId}` : '';
-    etapa.addEventListener('change', () => { const [funilId, etapaId] = etapa.value.split('|'); cfg.etapaAoPagar = etapa.value ? { funilId, etapaId } : null; marcar('etapaAoPagar'); });
+    /* "Agendado da unidade da conversa": "Agendado Norte" para quem é da Norte, "Agendado Sumaré" para a Sumaré */
+    const ea = cfg.etapaAoPagar;
+    etapa.value = !ea ? '' : ea.tipo === 'agendado_unidade' ? '_unidade' : `${ea.funilId}|${ea.etapaId}`;
+    etapa.addEventListener('change', () => {
+      const [funilId, etapaId] = etapa.value.split('|');
+      cfg.etapaAoPagar = !etapa.value ? null : etapa.value === '_unidade' ? { tipo: 'agendado_unidade' } : { tipo: 'fixa', funilId, etapaId };
+      marcar('etapaAoPagar');
+    });
 
     const ligado = sw('ligado', 'Cobrar sinal por Pix nas conversas', 'Aparece "Pix" no "+" da conversa.');
     const qr = sw('mandarQr', 'Mandar também o QR Code', 'Uma imagem com o QR Code depois do código (só no WhatsApp).', previa);
