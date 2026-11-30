@@ -1,3 +1,4 @@
+import type { NotaVisivel } from './nota-lead/tipos.js';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { aoFormatoEstranho, ErroEnvioWhatsApp, eventoEvolution, lerAcoesEvolution, lerWebhookEvolution } from './channels/evolution.js';
 import type { SaudeWhatsApp } from './channels/whatsapp-saude.js';
@@ -134,6 +135,8 @@ export interface DependenciasServidor {
   radarIds?: () => Promise<string[]>;
   /** filtros-servidor: selo de origem de todas as conversas (filtro e contagens de Origem). */
   selosTodos?: () => Promise<Record<string, SeloLeve>>;
+  /** nota-lead: nota, calor e próximo passo de cada conversa (src/nota-lead); calor para o filtro em memória. */
+  notaLead?: { dasConversas(ids: string[]): Promise<Map<string, NotaVisivel>>; calores(ids: string[]): Promise<Map<string, string>> };
   gestao?: Partial<Pick<OpcoesGestao, 'tags' | 'empresa' | 'base' | 'painel' | 'simularIa' | 'iaLigada' | 'tagsDaIa' | 'jeito'>> /* serena-config: jeito */;
   /** robustez: histórico ao conectar em lotes no banco (src/app/historico.ts). Ausente = importa em memória, como antes. */
   /** puxar-historico: busca na Evolution tudo o que ela guardou do número (src/app/puxar-historico.ts). */
@@ -458,6 +461,8 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     arquivo: z.enum(['0', '1']).optional(),
     /** filtros-servidor: 1 = manda os números dos chips e do painel no cabeçalho x-sintonia-contagens; 2 = também por origem (painel aberto). */
     contagens: z.enum(['0', '1', '2']).optional(),
+    /** nota-lead: calor (quente, morno, frio), separados por vírgula. */
+    calor: z.string().max(40).optional(),
   });
   const lerCursorLista = (c?: string): { em: Date; id: string } | undefined => {
     if (!c) return undefined;
@@ -471,7 +476,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     }
   };
   /* filtros-servidor: filtros e contagens no banco (Postgres) ou, sem ele, em memória com as mesmas regras */
-  const listaConversas: ListaConversas = d.listaConversas ?? new ListaConversasMemoria({ repo: d.repo, leituras: d.leituras, pessoais: d.pessoais, tags: d.gestao?.tags });
+  const listaConversas: ListaConversas = d.listaConversas ?? new ListaConversasMemoria({ repo: d.repo, leituras: d.leituras, pessoais: d.pessoais, tags: d.gestao?.tags, calores: d.notaLead ? (ids) => d.notaLead!.calores(ids) : undefined });
   /* Selos de origem: a tela já os pede a cada 20 s; aqui ficam 15 s guardados (o filtro de origem é raro). */
   let selosCache: { em: number; selos: Promise<Record<string, SeloLeve>> } | undefined;
   const selosTodos = () => {
@@ -494,6 +499,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
           origem: q.origem || undefined,
           arquivo: q.arquivo === '1',
           busca: q.q || undefined,
+          calores: q.calor ? q.calor.split(',').filter((x) => ['quente', 'morno', 'frio'].includes(x)) : undefined /* nota-lead */,
         }
       : undefined;
     const contar = q.contagens === '1' || q.contagens === '2';
@@ -522,12 +528,14 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     const tipos = d.tiposCliente ? await d.tiposCliente(lista).catch(() => new Map<string, { tipo: string; visitasAno: number; ultimaVisita: string | null }>()) : undefined;
     /* conversa-extra: silenciada e arquivada para esta pessoa */
     const pessoais = d.pessoais && req.usuario ? await d.pessoais.doUsuario(req.usuario.id).catch(() => undefined) : undefined;
+    /* nota-lead: nota, calor e próximo passo (ícone na foto) */
+    const notas = d.notaLead ? await d.notaLead.dasConversas(lista.map((c) => c.id)).catch(() => undefined) : undefined;
     const agoraLista = new Date();
     const saida = lista
       .filter((c) => !q.tag || (tags.get(c.id) ?? []).some((t) => t.id === q.tag))
       .map((c) => {
         const m = pagina.ultimas.get(c.id);
-        return { ...c, tags: tags.get(c.id) ?? [], ...(origens ? { origem: origens[c.id] ?? { icone: 'desconhecido' } } : {}), lidaAte: lidas.get(c.id) ?? null, marcadaNaoLida: marcadas.has(c.id), finalizadaEm: finalizadas.get(c.id) ?? null, ...(tipos ? { tipoCliente: tipos.get(c.id) ?? null } : {}), ...(pessoais ? camposPessoais(pessoais.get(c.id), c, agoraLista) : {}), ultima: m ? { autor: m.autor, autorNome: m.autorNome, texto: m.texto.slice(0, 140), em: m.em, anexo: m.anexo, ...(m.entrega ? { entrega: m.entrega } : {}) } : null };
+        return { ...c, tags: tags.get(c.id) ?? [], ...(origens ? { origem: origens[c.id] ?? { icone: 'desconhecido' } } : {}), lidaAte: lidas.get(c.id) ?? null, marcadaNaoLida: marcadas.has(c.id), finalizadaEm: finalizadas.get(c.id) ?? null, ...(tipos ? { tipoCliente: tipos.get(c.id) ?? null } : {}), ...(pessoais ? camposPessoais(pessoais.get(c.id), c, agoraLista) : {}), ...(notas ? { nota: notas.get(c.id) ?? null } : {}), ultima: m ? { autor: m.autor, autorNome: m.autorNome, texto: m.texto.slice(0, 140), em: m.em, anexo: m.anexo, ...(m.entrega ? { entrega: m.entrega } : {}) } : null };
       });
     if (pagina.proximo) reply.header('x-sintonia-proximo', Buffer.from(`${pagina.proximo.em.toISOString()}|${pagina.proximo.id}`).toString('base64url'));
     /* filtros-servidor: total do filtro (o "Mostrar N conversas") e os números dos chips e do painel (texto codificado: nomes de campanha têm acento) */
@@ -663,8 +671,10 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     const mensagens = await comMiniaturas(await d.repo.mensagens(id, 200));
     /* tipo-cliente: o mesmo tipo da lista, para o topo e a ficha */
     const tipoCliente = d.tiposCliente ? ((await d.tiposCliente([conversa]).catch(() => undefined))?.get(id) ?? null) : undefined;
+    /* nota-lead: "Quente · quer agendar" e a faixa do próximo passo */
+    const notaLead = d.notaLead ? ((await d.notaLead.dasConversas([id]).catch(() => undefined))?.get(id) ?? null) : undefined;
     return responderComEtag(req, reply, {
-      conversa: { ...conversa, tags, ...(tipoCliente !== undefined ? { tipoCliente } : {}) },
+      conversa: { ...conversa, tags, ...(tipoCliente !== undefined ? { tipoCliente } : {}), ...(notaLead !== undefined ? { nota: notaLead } : {}) },
       /* disputa: "Puxe em 0:45" ou "IA atendendo até agendar" no topo da conversa */
       ...(d.disputa ? { disputa: await d.disputa.estadoDe(conversa).catch(() => null) } : {}),
       mensagens,

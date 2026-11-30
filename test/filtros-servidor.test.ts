@@ -296,6 +296,7 @@ function gabarito(cen: Cenario, u: Usuario, q: Q) {
       etapas: contar(base, (c) => [c.etapa]),
       unidades,
       tags: contar(base, (c) => tags.get(c.id)!),
+      calores: {}, // nota-lead: nenhuma conversa com nota neste cenário
       origens: contar(base, (c) => chavesOrigem(cen.selos[c.id])),
       radar: Object.fromEntries(todas.filter((c) => cen.radarIds.includes(c.id)).map((c) => [c.id, c.unidade || 'sem_unidade'])),
       arquivo: q.arquivo === '1',
