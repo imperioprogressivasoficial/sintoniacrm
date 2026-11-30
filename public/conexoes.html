@@ -646,12 +646,14 @@
   let agenda = null;
   const SISTEMAS = [['trinks', 'Trinks', 'API pública'], ['avec', 'Avec', 'Avec Salão'], ['appbarber', 'AppBarber', 'Barbearias'], ['nenhum', 'Nenhum', 'Sem agenda']];
   // Campos de cada sistema, por unidade (o id do input é o nome do campo salvo).
+  /* conexoes-unidade: o nome de cada campo vem do servidor (info.campos), para qualquer unidade do cadastro */
   const CAMPOS_AGENDA = {
-    trinks: (suf) => [['trinksEstabelecimento' + suf, 'ID do estabelecimento no Trinks', 'text', 'Só os números (Trinks › Configurações do estabelecimento)']],
-    avec: (suf) => [['avecToken' + suf, 'Token da API da Avec', 'password', 'Gerado no painel da Avec (API de relatórios)'], ['avecUnidade' + suf, 'ID da unidade na Avec (opcional)', 'text', 'Ex.: 1234']],
-    appbarber: (suf) => [['appbarberToken' + suf, 'Token do AppBarber', 'password', 'Enviado pelo AppBarber'], ['appbarberLoja' + suf, 'ID da loja no AppBarber', 'text', 'Ex.: 1234']],
+    trinks: (k) => [[k.trinksEstabelecimento, 'ID do estabelecimento no Trinks', 'text', 'Só os números (Trinks › Configurações do estabelecimento)']],
+    avec: (k) => [[k.avecToken, 'Token da API da Avec', 'password', 'Gerado no painel da Avec (API de relatórios)'], [k.avecUnidade, 'ID da unidade na Avec (opcional)', 'text', 'Ex.: 1234']],
+    appbarber: (k) => [[k.appbarberToken, 'Token do AppBarber', 'password', 'Enviado pelo AppBarber'], [k.appbarberLoja, 'ID da loja no AppBarber', 'text', 'Ex.: 1234']],
     nenhum: () => [],
   };
+  const camposAgendaDe = (info, suf) => info.campos || { sistema: 'agendaSistema' + suf, trinksEstabelecimento: 'trinksEstabelecimento' + suf, avecToken: 'avecToken' + suf, avecUnidade: 'avecUnidade' + suf, appbarberToken: 'appbarberToken' + suf, appbarberLoja: 'appbarberLoja' + suf };
   async function carregarAgenda() {
     try { agenda = await api('/api/conexoes/agenda'); } catch (x) { $('agenda-unidades').textContent = x.message; return; }
     desenharAgenda();
@@ -664,22 +666,26 @@
     $('ag-g-appbarber').hidden = !usados.has('appbarber');
     $('agenda-geral').hidden = !['trinks', 'avec', 'appbarber'].some((s) => usados.has(s));
     $('agenda-unidades').replaceChildren(...agenda.unidades.map((info) => {
-      const achada = UNIDADES.find(([u]) => u === info.unidade); if (!achada) return document.createTextNode(''); /* unidades */
-      const [, suf, nome] = achada;
+      /* conexoes-unidade: um cartão por unidade que o servidor manda (as ativas do cadastro) */
+      const achada = UNIDADES.find(([u]) => u === info.unidade);
+      const suf = achada ? achada[1] : `__${info.unidade}`;
+      const nome = achada ? achada[2] : info.nome;
+      const k = camposAgendaDe(info, suf);
       const atual = info.sistema;
+      const semEscolha = atual === 'nenhum' && info.escolhida === false; /* unidade nova: nada escolhido ainda */
       const estado = el('span', {
-        className: 'estado' + (info.pronta ? ' ok' : atual === 'nenhum' ? '' : ' aviso'),
-        textContent: info.pronta ? `${info.sistemaNome} conectado` : atual === 'nenhum' ? 'Sem agenda' : info.conectada ? `${info.sistemaNome}: aguardando documentação` : `${info.sistemaNome}: falta configurar`,
+        className: 'estado' + (info.pronta ? ' ok' : atual === 'nenhum' && !semEscolha ? '' : ' aviso'),
+        textContent: info.situacao || (info.pronta ? `${info.sistemaNome} conectado` : atual === 'nenhum' ? 'Sem agenda' : info.conectada ? `${info.sistemaNome}: aguardando documentação` : `${info.sistemaNome}: falta configurar`),
       });
       const res = el('span', { className: 'res', role: 'status' });
       const opcao = ([valor, titulo, sub]) => {
         const b = el('button', { type: 'button' }, titulo, el('small', { textContent: sub }));
-        b.setAttribute('aria-pressed', String(atual === valor));
+        b.setAttribute('aria-pressed', String(atual === valor && !semEscolha));
         b.addEventListener('click', async () => {
-          if (valor === atual) return;
+          if (valor === atual && !semEscolha) return;
           if (!(await window.SintoniaPergunta({ titulo: valor === 'nenhum' ? `Deixar ${nome} sem agenda?` : `Usar o ${titulo} em ${nome}?`, texto: valor === 'nenhum' ? 'O Agendar e a IA deixam de marcar horário nesta unidade.' : `${nome} passa a usar o ${titulo} para consultar e marcar horários.`, ok: 'Continuar', perigo: valor === 'nenhum' }))) return; /* pergunta-bonita */
           b.parentElement.setAttribute('aria-busy', 'true');
-          try { resumo = await api('/api/conexoes', { method: 'PUT', body: JSON.stringify({ ['agendaSistema' + suf]: valor }) }); await carregarAgenda(); preencher(); }
+          try { resumo = await api('/api/conexoes', { method: 'PUT', body: JSON.stringify({ [k.sistema]: valor }) }); await carregarAgenda(); preencher(); }
           catch (x) { mostrar(res, false, x.message); }
           finally { b.parentElement.removeAttribute('aria-busy'); }
         });
@@ -687,7 +693,7 @@
       };
       const escolha = el('div', { className: 'escolha quatro', role: 'group' }, ...SISTEMAS.map(opcao));
       escolha.setAttribute('aria-label', `Sistema de agenda de ${nome}`);
-      const campos = CAMPOS_AGENDA[atual](suf, nome, info.unidade);
+      const campos = CAMPOS_AGENDA[atual](k);
       const inputs = campos.map(([id, rotulo, tipo, ph]) => {
         const input = el('input', { id, type: tipo, autocomplete: 'off', placeholder: ph });
         input.dataset.ph = ph;

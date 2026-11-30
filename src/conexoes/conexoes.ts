@@ -9,26 +9,11 @@ import { Cofre } from './cofre.js';
 export const CAMPOS = {
   anthropicApiKey: { segredo: true },
   trinksApiKey: { segredo: true },
-  /** ID do estabelecimento no Trinks (header estabelecimentoId), por unidade. Vazio = o padrão de src/unidades.ts. */
-  trinksEstabelecimentoNorte: { segredo: false },
-  trinksEstabelecimentoSumare: { segredo: false },
-
-  // ---------- Agenda: qual sistema cada unidade usa ("trinks", "avec", "appbarber" ou "nenhum"; vazio = trinks) ----------
-  agendaSistemaNorte: { segredo: false },
-  agendaSistemaSumare: { segredo: false },
+  /* conexoes-unidade: agenda e API oficial de cada unidade ficam em CAMPOS_POR_UNIDADE (mapa por unidade). */
   /** Avec: URL base da API (a documentação pública mostra só um endereço de exemplo). */
   avecUrl: { segredo: false },
-  avecTokenNorte: { segredo: true },
-  avecTokenSumare: { segredo: true },
-  /** ID da unidade na Avec (opcional enquanto só os relatórios estão documentados). */
-  avecUnidadeNorte: { segredo: false },
-  avecUnidadeSumare: { segredo: false },
-  /** AppBarber: URL base, token e ID da loja, quando o AppBarber liberar a integração. */
+  /** AppBarber: URL base, quando o AppBarber liberar a integração. */
   appbarberUrl: { segredo: false },
-  appbarberTokenNorte: { segredo: true },
-  appbarberTokenSumare: { segredo: true },
-  appbarberLojaNorte: { segredo: false },
-  appbarberLojaSumare: { segredo: false },
   /** OpenAI (Whisper): transcrição dos áudios na conversa. */
   openaiApiKey: { segredo: true },
   evolutionUrl: { segredo: false },
@@ -40,22 +25,6 @@ export const CAMPOS = {
   /** Telefones (só dígitos, separados por vírgula) que recebem o relatório do dia. */
   relatorioDestinos: { segredo: false },
 
-  // ---------- WhatsApp: qual API cada unidade usa ("evolution" = não oficial, QR Code; "meta" = oficial) ----------
-  canalNorte: { segredo: false },
-  canalSumare: { segredo: false },
-
-  // ---------- WhatsApp oficial (Cloud API da Meta), por unidade ----------
-  metaPhoneNumberIdNorte: { segredo: false },
-  metaWabaIdNorte: { segredo: false },
-  metaTokenNorte: { segredo: true },
-  metaAppSecretNorte: { segredo: true },
-  /** Gerado pela Sintonia; é colado no painel da Meta junto com a URL do webhook. */
-  metaVerifyTokenNorte: { segredo: false },
-  metaPhoneNumberIdSumare: { segredo: false },
-  metaWabaIdSumare: { segredo: false },
-  metaTokenSumare: { segredo: true },
-  metaAppSecretSumare: { segredo: true },
-  metaVerifyTokenSumare: { segredo: false },
 
   // ---------- Meta Ads: API de Conversões (CAPI) e nomes dos anúncios ----------
   /** "1" = envia os eventos. */
@@ -120,17 +89,23 @@ export const CAMPOS = {
  * "base__id" ("metaToken__loja-centro"). Assim 1, 2 ou 10 unidades têm cada uma o seu WhatsApp e a sua agenda.
  */
 export const CAMPOS_POR_UNIDADE = {
+  /** ID do estabelecimento no Trinks (header estabelecimentoId). Vazio = o que a unidade já usava (src/unidades.ts). */
   trinksEstabelecimento: { segredo: false },
+  /** Sistema de agenda: "trinks", "avec", "appbarber" ou "nenhum" (vazio = trinks nas unidades antigas, nenhum nas novas). */
   agendaSistema: { segredo: false },
   avecToken: { segredo: true },
+  /** ID da unidade na Avec (opcional enquanto só os relatórios estão documentados). */
   avecUnidade: { segredo: false },
   appbarberToken: { segredo: true },
   appbarberLoja: { segredo: false },
+  /** Qual WhatsApp a unidade usa: "evolution" (não oficial, QR Code) ou "meta" (oficial). */
   canal: { segredo: false },
+  // WhatsApp oficial (Cloud API da Meta) da unidade.
   metaPhoneNumberId: { segredo: false },
   metaWabaId: { segredo: false },
   metaToken: { segredo: true },
   metaAppSecret: { segredo: true },
+  /** Gerado pela Sintonia; é colado no painel da Meta junto com a URL do webhook. */
   metaVerifyToken: { segredo: false },
   /** unidade-cliente: nome livre do número da API oficial (ex.: "Oficial 1"). Vazio = "WhatsApp oficial". */
   metaNome: { segredo: false },
@@ -138,7 +113,10 @@ export const CAMPOS_POR_UNIDADE = {
   metaAmarrar: { segredo: false },
 } as const;
 export type BaseUnidade = keyof typeof CAMPOS_POR_UNIDADE;
-export type Campo = keyof typeof CAMPOS | `${BaseUnidade}__${string}`;
+/** conexoes-unidade: "base__id" (qualquer unidade) ou o nome antigo das unidades da Império ("metaTokenNorte"). */
+export type Campo = keyof typeof CAMPOS | `${BaseUnidade}__${string}` | `${BaseUnidade}${'Norte' | 'Sumare'}`;
+/** Campos de uma unidade, pela base (mapa por unidade: chave = id da unidade). */
+export type CamposDaUnidade = Partial<Record<BaseUnidade, string>>;
 export type ValoresConexao = Partial<Record<Campo, string>>;
 
 /** Unidades que podem ter WhatsApp: todas as ativas do cadastro. */
@@ -163,6 +141,14 @@ export function campoDeUnidade(chave: string): { base: BaseUnidade; unidade: str
     if (chave.endsWith(suf) && chave.slice(0, -suf.length) in CAMPOS_POR_UNIDADE) return { base: chave.slice(0, -suf.length) as BaseUnidade, unidade: u };
   }
   return undefined;
+}
+/**
+ * conexoes-unidade: o nome em uso de um campo. "agendaSistema__norte" e "agendaSistemaNorte" são o mesmo campo da
+ * unidade norte: grava e lê sempre pelo nome que já está no banco (o antigo, nas unidades da Império).
+ */
+export function campoCanonico(chave: string): string {
+  const u = campoDeUnidade(chave);
+  return u ? campoDaUnidade(u.base, u.unidade) : chave;
 }
 /** O campo existe? (fixo ou de unidade) e se é segredo. */
 export function infoCampo(chave: string): { segredo: boolean } | undefined {
@@ -257,14 +243,21 @@ export class Conexoes {
     const salvos: ValoresConexao = {};
     /* banco-seguranca: valor gravado sem cifra (formato antigo, ou posto à mão no banco) é lido e regravado cifrado. */
     const semCifra: ValoresConexao = {};
-    for (const [chave, valor] of Object.entries(brutos)) {
+    // conexoes-unidade: o nome em uso vem primeiro; a outra grafia do mesmo campo de unidade só vale se ele faltar.
+    const ordem = Object.entries(brutos).sort(([a], [b]) => Number(campoCanonico(a) !== a) - Number(campoCanonico(b) !== b));
+    for (const [chave, valor] of ordem) {
       if (!infoCampo(chave)) continue;
+      const nome = campoCanonico(chave) as Campo;
+      if (salvos[nome] !== undefined) continue;
       if (!valor.startsWith('v1.')) {
-        if (valor.trim()) salvos[chave as Campo] = semCifra[chave as Campo] = valor.trim();
+        if (valor.trim()) {
+          salvos[nome] = valor.trim();
+          semCifra[chave as Campo] = valor.trim();
+        }
         continue;
       }
       try {
-        salvos[chave as Campo] = this.cofre.decifrar(valor);
+        salvos[nome] = this.cofre.decifrar(valor);
       } catch {
         this.log(`Conexão "${chave}" não pôde ser lida (segredo do servidor mudou?)`);
       }
@@ -292,6 +285,21 @@ export class Conexoes {
 
   get(campo: Campo): string | undefined {
     return this.valores[campo] || undefined;
+  }
+
+  /** conexoes-unidade: os campos de uma unidade (agenda, WhatsApp, API oficial), qualquer que seja o nome salvo. */
+  daUnidade(u: string): CamposDaUnidade {
+    const r: CamposDaUnidade = {};
+    for (const b of Object.keys(CAMPOS_POR_UNIDADE) as BaseUnidade[]) {
+      const v = this.get(campoDaUnidade(b, u));
+      if (v) r[b] = v;
+    }
+    return r;
+  }
+
+  /** conexoes-unidade: mapa por unidade (chave = id) de todas as unidades do cadastro, inclusive desativadas. */
+  porUnidade(): Record<string, CamposDaUnidade> {
+    return Object.fromEntries(idsUnidades(undefined, { inativas: true }).map((u) => [u, this.daUnidade(u)]));
   }
 
   numeros(): NumeroCfg[] {
@@ -341,10 +349,14 @@ export class Conexoes {
 
   /** Grava (cifrado) e aplica. String vazia apaga o campo salvo e volta ao valor do ambiente, se houver. */
   async salvar(parcial: ValoresConexao, quem: string): Promise<void> {
-    for (const [campo, valor] of Object.entries(parcial) as Array<[Campo, string | undefined]>) {
-      if (!infoCampo(campo) || valor === undefined) continue;
+    for (const [chave, valor] of Object.entries(parcial) as Array<[Campo, string | undefined]>) {
+      if (!infoCampo(chave) || valor === undefined) continue;
+      const campo = campoCanonico(chave) as Campo; // conexoes-unidade: "agendaSistema__norte" grava em "agendaSistemaNorte"
       const v = valor.trim();
       await this.armazem.gravar(campo, v ? this.cofre.cifrar(v) : null, quem);
+      // A outra grafia de um campo de unidade antiga sai do banco, para não voltar a valer depois.
+      const cu = campoDeUnidade(campo);
+      if (cu && campo !== `${cu.base}__${cu.unidade}`) await this.armazem.gravar(`${cu.base}__${cu.unidade}`, null, quem);
       if (v) this.valores[campo] = v;
       else if (this.doAmbiente[campo]) this.valores[campo] = this.doAmbiente[campo];
       else delete this.valores[campo];

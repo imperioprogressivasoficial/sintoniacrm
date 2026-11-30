@@ -54,6 +54,18 @@ export interface ConfigAgendaUnidade {
   pronta: boolean;
   /** Aviso quando conectada mas a integração ainda depende do fornecedor. */
   aviso: string | null;
+  /** conexoes-unidade: a gestão já escolheu o sistema (false = vale o padrão da unidade). */
+  escolhida?: boolean;
+}
+
+/** conexoes-unidade: unidade sem sistema que ninguém escolheu ainda (unidade nova do cadastro). */
+export const TEXTO_FALTA_SISTEMA = 'Agenda pronta — falta escolher o sistema';
+
+/** conexoes-unidade: o selo do cartão da unidade em Conexões › Agenda. */
+export function situacaoAgenda(c: ConfigAgendaUnidade): string {
+  if (c.escolha === 'nenhum') return c.escolhida ? 'Sem agenda' : TEXTO_FALTA_SISTEMA;
+  if (c.pronta) return `${c.sistemaNome} conectado`;
+  return c.conectada ? `${c.sistemaNome}: aguardando documentação` : `${c.sistemaNome}: falta configurar`;
 }
 
 type Ler = (campo: string) => string | undefined;
@@ -67,7 +79,8 @@ const ehUnidadeAgenda = (u: string): u is UnidadeAgenda => existeUnidade(u);
 /** Configuração da agenda de uma unidade, lida das Conexões (ler = conexoes.get). */
 export function configAgendaDa(ler: Ler, u: UnidadeAgenda): ConfigAgendaUnidade {
   const c = camposAgenda(u);
-  const escolha = escolhaDe(ler(c.sistema), padraoDa(u));
+  const salvo = ler(c.sistema);
+  const escolha = escolhaDe(salvo, padraoDa(u));
   // Só o nome do cadastro: unidadeDe() pergunta a agenda para cá (index), e daria volta.
   const nome = nomeUnidade(u);
   const falta: string[] = [];
@@ -103,6 +116,7 @@ export function configAgendaDa(ler: Ler, u: UnidadeAgenda): ConfigAgendaUnidade 
     conectada,
     pronta: conectada && completa,
     aviso,
+    escolhida: escolhaDe(salvo, 'trinks') === salvo,
   };
 }
 

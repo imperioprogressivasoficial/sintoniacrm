@@ -8,7 +8,7 @@ import type { SaudeWhatsApp } from '../channels/whatsapp-saude.js';
 import { GraphMeta } from '../channels/meta.js';
 import { CamposSociais, registrarRotasSociais } from './sociais.js';
 import { NOMES_SISTEMA } from '../agenda/sistema.js';
-import type { AgendasDasUnidades } from '../agenda/unidades-agenda.js';
+import { camposAgenda, situacaoAgenda, type AgendasDasUnidades } from '../agenda/unidades-agenda.js';
 import { campoCanal, campoDeUnidade, campoMeta, novoVerifyToken, unidadesWhatsApp, type BaseUnidade, type Conexoes, type NumeroCfg, type UnidadeWhatsApp } from './conexoes.js';
 import { existeUnidade, primeiraUnidade, unidadeDe, zUnidade } from '../unidades.js';
 import { AVISO_COPIAS, type Quem, type TrocaNumero } from './troca-numero.js';
@@ -193,6 +193,10 @@ export function registrarConexoes(app: FastifyInstance, o: OpcoesConexoes): void
         conectada: cfg.conectada,
         pronta: cfg.pronta,
         aviso: cfg.aviso,
+        /* conexoes-unidade: selo pronto, se já escolheu o sistema e o nome dos campos da unidade (a tela não monta nomes) */
+        escolhida: Boolean(cfg.escolhida),
+        situacao: situacaoAgenda(cfg),
+        campos: camposAgenda(cfg.unidade),
       })),
     };
   });
