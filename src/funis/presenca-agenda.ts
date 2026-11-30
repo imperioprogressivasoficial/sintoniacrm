@@ -343,27 +343,32 @@ export class PresencaAgenda {
   }
 
   async processar(unidade: string, agendamentos: AgendamentoDaAgenda[], tipo: TipoSistemaAgenda = 'trinks'): Promise<void> {
-    const cfg = await this.o.regras();
     const agora = this.agora();
     const t = agora.getTime();
     const hoje = dataISO(agora);
-    const ligada: Record<Presenca, boolean> = { compareceu: cfg.compareceuAgenda.ligado, faltou: cfg.faltouAgenda.ligado, cancelado: cfg.canceladoAgenda.ligado };
-    const funilPv = cfg.voltouAgenda.ligado && this.o.funilPosVenda ? await this.o.funilPosVenda().catch(() => null) : null;
 
-    // 1) Só o que interessa, antes de qualquer consulta: presença das últimas 48 h e, para o pós-venda, horários futuros.
-    const presencas: Item[] = [];
-    const futuros: Item[] = [];
+    // 1) Só o que interessa, antes de qualquer consulta: presença das últimas 48 h e horários futuros (pós-venda).
+    // (A importação passa 24 meses de agenda por aqui: quase tudo sai já neste filtro, sem ler nada do banco.)
+    const comPresenca: Item[] = [];
+    const semStatus: Item[] = [];
     for (const a of agendamentos) {
       if (!a || typeof a.id !== 'number') continue;
       const inicio = horaDoSistema(a.dataHoraInicio);
       if (!inicio) continue;
       const presenca = presencaDoAgendamento(a, tipo);
-      if (presenca && ligada[presenca] && inicio.getTime() >= t - JANELA && (presenca === 'cancelado' || inicio.getTime() <= t + 24 * HORA)) presencas.push({ a, inicio, presenca });
-      else if (!presenca && funilPv && dataISO(inicio) > hoje) {
+      if (presenca && inicio.getTime() >= t - JANELA && (presenca === 'cancelado' || inicio.getTime() <= t + 24 * HORA)) comPresenca.push({ a, inicio, presenca });
+      else if (!presenca && dataISO(inicio) > hoje) {
         const ultima = this.conferidoVoltou.get(`${unidade}|${a.id}`);
-        if (!ultima || t - ultima >= RECONFERIR_VOLTOU) futuros.push({ a, inicio, presenca: null });
+        if (!ultima || t - ultima >= RECONFERIR_VOLTOU) semStatus.push({ a, inicio, presenca: null });
       }
     }
+    if (!comPresenca.length && !semStatus.length) return;
+
+    const cfg = await this.o.regras();
+    const ligada: Record<Presenca, boolean> = { compareceu: cfg.compareceuAgenda.ligado, faltou: cfg.faltouAgenda.ligado, cancelado: cfg.canceladoAgenda.ligado };
+    const presencas = comPresenca.filter((x) => ligada[x.presenca!]);
+    const funilPv = semStatus.length && cfg.voltouAgenda.ligado && this.o.funilPosVenda ? await this.o.funilPosVenda().catch(() => null) : null;
+    const futuros = funilPv ? semStatus : [];
     if (!presencas.length && !futuros.length) return;
 
     // 2) O que já foi visto (uma vez por mudança de status).
