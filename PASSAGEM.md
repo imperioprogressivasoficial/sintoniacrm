@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 30/11 (2fad790 no ar): filtros da lista no servidor (GET /api/conversas ?f= quem unidade etapa tag origem q, contagens no cabeçalho). Funil/Dashboard ainda contam só as carregadas. Próximo do plano: fase 3 (nota do lead, vários negócios, Pix do sinal, IA nos comentários, relatórios no banco).
+
 - 30/11 (08ebf2a no ar): auditoria + plano em 4 fases (doc Claude: https://claude.ai/artifact/QLRcLX25pM6jhNG2rnvFrS). Publicado: conexões por unidade (Feira), compareceu/faltou/cancelou do Trinks (src/funis/presenca-agenda.ts, regras em Pipeline › Regras automáticas), reações e citação no Messenger/IG, "não trazer grupos" por número, lead do TikTok vira conversa (src/leads/formulario.ts), trava de banco nos testes (test/banco-exclusivo.ts). Em andamento: filtros da lista no servidor (wt-filtros-servidor, migração 799).
 
 - 29/11 (38ad3fd no ar): corrigido símbolo gigante da Sintonia no topo da lista no computador (puxar-atualizar.js: estilo só existia no celular).
