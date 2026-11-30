@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-30 23:34 UTC (na Bahia -3h)
-commit: f72d48c
-pacote sha256: 326dcca9c63d407c8880c83df3e6aa8e1e5bce1d5b4e7cc1b876937516499dd6
+data: 2026-11-30 23:51 UTC (na Bahia -3h)
+commit: 0b66abe
+pacote sha256: dca8f78b617cc002399fd76f33fa9a7357963615109e86d2a806c9ee0cbf159b
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-f72d48c.b64); pode apagar depois.
-observação: em cima do c0a3db3. Entra: "Mudar etapa" mostra Agendado Norte/Sumaré em conversa sem unidade.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-0b66abe.b64); pode apagar depois.
+observação: em cima do f72d48c. Entra: final do número do chip (•• 4471) na lista e na conversa (public/telas/chip-final.js, GET /api/canais/finais).
