@@ -7,6 +7,7 @@ import {
   type Agenda,
   executarFerramenta,
   ferramentaMarcarTag,
+  ferramentaCobrarPix /* pix-sinal */,
   FERRAMENTAS_AGENDA_MUDAR,
   FERRAMENTAS_ESCRITA,
   FERRAMENTAS_LEITURA,
@@ -66,6 +67,8 @@ export interface PedidoAgente {
   tipoAtivo?: keyof typeof INSTRUCAO_ATIVA;
   /** Tags existentes que a IA pode marcar (só quando a empresa ligou "IA marca tags"). */
   tagsDisponiveis?: string[];
+  /** pix-sinal: a IA pode cobrar o sinal por Pix (empresa ligou e a unidade tem chave). Ausente = não pode. */
+  pix?: { valores: number[] };
   /** "Testar a IA": responde como responderia, sem instrução de copiloto e sem gravar nada no Trinks. */
   simulacao?: boolean;
   /** Objetivo do "fluxo de IA" (automação) em vigor nesta conversa: instrução extra da loja. */
@@ -182,6 +185,7 @@ export class Agente {
       ...(crm ? FERRAMENTAS_CRM_LEITURA : []),
       ...(escreve ? [...FERRAMENTAS_ESCRITA, ...FERRAMENTAS_AGENDA_MUDAR, ...(crm ? FERRAMENTAS_CRM_ESCRITA : [])] : []),
       ...(p.tagsDisponiveis?.length ? [ferramentaMarcarTag(p.tagsDisponiveis)] : []),
+      ...(escreve && p.pix ? [ferramentaCobrarPix(p.pix.valores)] : []), /* pix-sinal */
     ];
     const base = await this.baseAtual();
     const jeito = await this.jeitoAtual();
@@ -229,6 +233,7 @@ export class Agente {
             acoes,
             podeEscrever: escreve,
             tagsDisponiveis: p.tagsDisponiveis,
+            ...(p.pix ? { pix: p.pix } : {}), /* pix-sinal */
             crm,
             aindaComIa: p.continuar,
             sessao,

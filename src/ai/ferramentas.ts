@@ -44,6 +44,8 @@ export type AcaoAgente =
   | { tipo: 'remarcou'; antigo: AgendamentoAntigo; agendamento: Agendamento; clienteTrinksId: number; cancelouAntigo: boolean; erroCancelar?: string }
   /** ia-completa: cancelou na agenda. `restam` = outros horários futuros da cliente. */
   | { tipo: 'cancelou'; antigo: AgendamentoAntigo; motivo: string; restam: number }
+  /** pix-sinal: a IA pediu o Pix do sinal (o texto e o código vão logo depois da resposta dela). */
+  | { tipo: 'cobrar_pix'; valor: number; descricao: string }
   | AcaoCrm;
 
 /** Unidades que a IA pode consultar e agendar: as que têm agenda; sem nenhuma, as ativas (a ferramenta explica o que falta). */
@@ -118,6 +120,22 @@ export function ferramentaMarcarTag(nomes: string[]): Ferramenta {
     'marcar_tag',
     `Marca na conversa uma das tags da loja, quando a conversa deixar isso claro (ex.: a cliente diz que veio pelo Instagram → "Instagram"). Use só se tiver certeza; não precisa avisar a cliente. Tags existentes: ${nomes.map((n) => `"${n}"`).join(', ')}.`,
     { nome: { type: 'string', enum: nomes, description: 'Nome exato de uma tag existente' } },
+  );
+}
+
+/**
+ * pix-sinal: cobrar o sinal por Pix. Só entra quando a empresa ligou "A IA pode cobrar" (Empresa › Pix do sinal)
+ * e a unidade da conversa tem chave. Sem uniões: valor e descrição são campos simples (strict).
+ */
+export function ferramentaCobrarPix(valores: number[]): Ferramenta {
+  const sug = valores.length ? ` Valores combinados pela loja: ${valores.map((v) => `R$ ${v.toFixed(2).replace('.', ',')}`).join(', ')}.` : '';
+  return def(
+    'cobrar_sinal_pix',
+    `Manda para a cliente o Pix do sinal: uma mensagem com o valor e a chave e outra só com o código Pix Copia e Cola (vão logo depois da sua resposta). Use só quando a cliente já aceitou pagar o sinal (ex.: confirmou o horário e a regra da loja pede sinal). Não escreva o código nem a chave na sua mensagem.${sug}`,
+    {
+      valor: { type: 'number', description: 'Valor do sinal em reais (ex.: 100)' },
+      descricao: { type: 'string', description: 'Curta, ex.: "Sinal do agendamento de sábado 6/12"' },
+    },
   );
 }
 
@@ -256,6 +274,8 @@ export interface ContextoFerramentas {
   prazoAgendaMs?: number;
   /** serena-faz: quem agendou, gravado na observação do agendamento (padrão: "IA via WhatsApp"). */
   origemAgendamento?: string;
+  /** pix-sinal: a IA pode cobrar o sinal por Pix (valores combinados pela loja). Ausente = não pode. */
+  pix?: { valores: number[] };
 }
 
 /** Chamadas idênticas permitidas numa resposta antes de a ferramenta recusar (laço). */
@@ -781,6 +801,15 @@ async function rodar(nome: string, entrada: unknown, ctx: ContextoFerramentas): 
       if (!existente) throw new RecusaFerramenta('Essa tag não existe. Use só as tags da lista; a IA não cria tags.');
       if (!ctx.acoes.some((a) => a.tipo === 'marcar_tag' && a.nome === existente)) ctx.acoes.push({ tipo: 'marcar_tag', nome: existente });
       return 'ok';
+    }
+    case 'cobrar_sinal_pix': {
+      /* pix-sinal */
+      if (!ctx.pix) throw new RecusaFerramenta('A loja não deixou a IA cobrar por Pix. Diga que alguém da equipe vai mandar o Pix.');
+      if (!ctx.podeEscrever) throw new RecusaFerramenta('Modo sugestão: não cobre. Sugira na mensagem para a atendente mandar o Pix.');
+      const i = z.object({ valor: z.number().finite().min(1).max(100_000), descricao: z.string().trim().max(120) }).parse(entrada);
+      if (ctx.acoes.some((a) => a.tipo === 'cobrar_pix')) return 'ok: o Pix já vai nesta resposta.';
+      ctx.acoes.push({ tipo: 'cobrar_pix', valor: Math.round(i.valor * 100) / 100, descricao: i.descricao || 'Sinal' });
+      return 'ok: a mensagem do Pix e o código vão logo depois da sua resposta. Não escreva o código nem a chave; só avise que o Pix vem a seguir.';
     }
     default:
       if (FERRAMENTAS_CRM_NOMES.has(nome)) {
