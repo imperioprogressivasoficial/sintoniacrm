@@ -171,6 +171,7 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   '/telas/puxar-atualizar.js': { arquivo: 'telas/puxar-atualizar.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/rastreio.js': { arquivo: 'telas/rastreio.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/etapa-na-conversa.js': { arquivo: 'telas/etapa-na-conversa.js', tipo: 'text/javascript; charset=utf-8' },
+  '/telas/chip-final.js': { arquivo: 'telas/chip-final.js', tipo: 'text/javascript; charset=utf-8' }, /* chip-final */
   '/telas/negocios.js': { arquivo: 'telas/negocios.js', tipo: 'text/javascript; charset=utf-8' }, // varios-negocios
   '/telas/tipo-cliente.js': { arquivo: 'telas/tipo-cliente.js', tipo: 'text/javascript; charset=utf-8' } /* tipo-cliente */,
   '/telas/nota-lead.js': { arquivo: 'telas/nota-lead.js', tipo: 'text/javascript; charset=utf-8' } /* nota-lead */,

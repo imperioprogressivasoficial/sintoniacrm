@@ -1409,6 +1409,17 @@ chaveSerena.aoMudar(async (m) => {
 // O construtor de bot usa agentesIa.executarAgente(agenteIaId, conversa, objetivo).
 agentesIa.registrar(app, { tagsDaIa: () => tagsDaIa.nomes(), disputa /* disputa */ });
 
+/* chip-final (dono 30/11, modelo 5): "•• 4471" = final do chip que recebeu, na lista e na conversa. Só o fim do número. */
+app.get('/api/canais/finais', async () => {
+  const finais: Record<string, { fim: string; nome: string }> = {};
+  const salvos = conexoes.numeros();
+  for (const [i, n] of salvos.entries()) {
+    const num = await trocaNumero.numeroDe(n.canalId).catch(() => null);
+    const dig = String(num ?? '').replace(/\D/g, '');
+    if (dig.length >= 4) finais[n.canalId] = { fim: dig.slice(-4), nome: n.nome?.trim() || `WhatsApp ${i + 1}` };
+  }
+  return { finais };
+});
 // Rotas dos funis e das automações (depois de criarServidor: valem o login e o tratamento de erros de lá).
 registrarFunis(app, { repo, funis, automacoes, origens: (ids) => rastreio.selos(ids), selosTodos: () => rastreio.selos(), perdas, posVenda, negocios, notaLead /* nota-lead */ });
 registrarNegocios(app, { negocios, repo }); /* varios-negocios */

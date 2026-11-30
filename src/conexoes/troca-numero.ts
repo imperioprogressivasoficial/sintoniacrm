@@ -198,6 +198,11 @@ export class TrocaNumero {
   }
 
   /** Troca esperando a decisão, com o que existe do número anterior. Sem nada para decidir, encerra a pendência. */
+  /** chip-final (dono 30/11): número que está conectado no canal agora (só dígitos), para mostrar o "•• 4471". */
+  async numeroDe(canalId: string): Promise<string | null> {
+    return (await this.o.armazem.ler(canalId))?.numero ?? null;
+  }
+
   async situacao(canalId: string, unidade: string): Promise<SituacaoTroca | null> {
     const r = await this.o.armazem.ler(canalId);
     if (!r?.trocaPendente || !r.trocaEm) return null;

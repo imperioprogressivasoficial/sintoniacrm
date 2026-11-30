@@ -1875,6 +1875,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   }
   addEventListener('sintonia:fotos', () => { try { redesenharFotos(); } catch {} });
   addEventListener('sintonia:radar', () => { if (estado.conversas) desenharLista(); }); /* radar: lista muda quando o radar muda */
+  addEventListener('sintonia:chip-final', () => { if (estado.conversas) desenharLista(); if (estado.detalhe?.conversa) window.SintoniaChip?.topo?.(estado.detalhe.conversa); }); /* chip-final: chegaram os finais dos chips */
   addEventListener('sintonia:lista', () => { if (!estado.conversasDoServidor || !window.SintoniaListaServidor) return; estado.conversas = window.SintoniaListaServidor.juntar(); desenharLista(); if (window.SintoniaPainel?.aberto('filtros')) desenharPainelFiltros(); /* filtros-servidor: números e "Mostrar N" chegaram */ }); /* robustez: chegou página mais antiga ou achado da busca */
   const avatares = new Map();
   const avatarDaLista = (c) => { let a = avatares.get(c.id); if (!a || (semFoto.has(c.id) && a.querySelector('img'))) { a = avatar(c); avatares.set(c.id, a); } return a; };
@@ -2065,6 +2066,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
         if (estado.filtro === 'aguardando' && esperando(c)) l2.append(el('em', { class: 'motivo-radar', text: esperaTxt(c) }));
       }
       const lado = el('div', { class: 'lado' }, ...(ladoTopo ? [ladoTopo] : []), el('span', { class: 'fila' }, quemAtende(c), ladoHora));
+      { const cf = window.SintoniaChip?.fim?.(c); if (cf) lado.append(cf); } /* chip-final (modelo 5): "•• 4471" do chip embaixo do horário */
       const ladoPe = [];
       if (c.silenciada && window.SintoniaConversaExtra) ladoPe.push(window.SintoniaConversaExtra.sino(c)); /* conversa-extra: sino cortado */
       if (nova) ladoPe.push(el('span', { class: 'badge' + (esperando(c) ? '' : ' cg-ponto'), text: esperando(c) ? '1' : '', 'aria-label': 'Não lida' })); /* conversas-gestos: marcada à mão = só a bolinha */
@@ -3227,6 +3229,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     $('f-dono').textContent = c.responsavelId ? (c.responsavelId === eu.id ? 'Você' : c.responsavelNome) : 'Sem responsável';
     window.SintoniaConversaUx?.chip?.(c); /* conversa-ux: foto de quem é responsável no chip */
     window.SintoniaEtapaConversa?.topo?.(c); /* etapa-na-conversa: "Etapa: … ▾" no topo */
+    window.SintoniaChip?.topo?.(c); /* chip-final: "· •• 4471" ao lado da etapa */
     window.SintoniaNegocios?.faixa?.(c); /* varios-negocios: faixa com os negócios da cliente embaixo do topo */
     window.SintoniaTipoCliente?.topo?.(c); /* tipo-cliente: ícone antes do nome no topo */
     window.SintoniaNotaLead?.topo?.(c); /* nota-lead: "Quente · quer agendar" e a faixa do próximo passo */
@@ -4031,7 +4034,7 @@ addEventListener('load', () => { const b = document.getElementById('tema-cel'); 
 <script src="/telas/tipo-cliente.js" defer></script>
 <script src="/telas/nota-lead.js" defer></script><!-- nota-lead: chama/gelo na foto, próximo passo na conversa e no Pipeline --><!-- tipo-cliente: ícone do tipo de cliente antes do nome -->
 <script src="/telas/unidade-conversa.js" defer></script><!-- unidade-cliente: unidade da conversa (Sem unidade, trocar na ficha/topo) -->
-<script src="/telas/etapa-na-conversa.js" defer></script><script src="/telas/negocios.js" defer></script><!-- varios-negocios: faixa na conversa e pilha no Pipeline --><!-- etapa-na-conversa: etapa do funil na lista e no topo da conversa -->
+<script src="/telas/etapa-na-conversa.js" defer></script><script src="/telas/chip-final.js" defer></script><!-- chip-final --><script src="/telas/negocios.js" defer></script><!-- varios-negocios: faixa na conversa e pilha no Pipeline --><!-- etapa-na-conversa: etapa do funil na lista e no topo da conversa -->
 <script src="/telas/criativos.js" defer></script><!-- marketing: Central de criativos -->
 <script src="/telas/acessos.js" defer></script>
 <script src="/telas/foto-perfil.js" defer></script><!-- primeiro-acesso: foto de perfil logo ao entrar (public/telas/foto-perfil.js) -->
