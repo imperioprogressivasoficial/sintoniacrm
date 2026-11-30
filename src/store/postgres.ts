@@ -6,7 +6,7 @@ import { nomeEhReal, nomeParaTrocar } from '../contatos/nome.js';
 
 /** Repositório de produção: tudo no Postgres, esquema "sintonia". Mesmo contrato do RepositorioMemoria. */
 
-interface LinhaConversa {
+export interface LinhaConversa {
   id: string;
   empresa_id: string;
   unidade: string;
@@ -42,7 +42,7 @@ function sugestaoDa(j: NonNullable<LinhaConversa['sugestao_juntar']>): NonNullab
   return { conversaId: j.conversaId, telefone: j.telefone, em: new Date(j.em), ...(j.nome ? { nome: j.nome } : {}), ...(j.recusadaEm ? { recusadaEm: new Date(j.recusadaEm) } : {}) };
 }
 
-function paraConversa(l: LinhaConversa): Conversa {
+export function paraConversa(l: LinhaConversa): Conversa {
   return {
     id: l.id,
     empresaId: l.empresa_id,
@@ -72,7 +72,7 @@ function paraConversa(l: LinhaConversa): Conversa {
   };
 }
 
-const COLUNAS_CONVERSA = `id, empresa_id, unidade, canal_id, telefone, nome, modo, etapa, trinks_cliente_id, pausa_ia_ate,
+export const COLUNAS_CONVERSA = `id, empresa_id, unidade, canal_id, telefone, nome, modo, etapa, trinks_cliente_id, pausa_ia_ate,
   ultima_mensagem_cliente, ultima_mensagem_equipe, ultima_mensagem_ia, etiquetas, resumo, responsavel_id, responsavel_nome, arquivada_em, arquivada_motivo,
   canais, responder_por, juntada_em, sugestao_juntar, criada_em, atualizada_em`;
 

@@ -72,23 +72,26 @@
   /** Gancho de desenharLista(): a linha "Arquivadas (N)" no topo, ou o aviso quando o arquivo está aberto. */
   function topoLista() {
     const lista = arquivadas();
-    if (arquivo && !lista.length) trocar(false, true);
+    /* filtros-servidor: quantas arquivadas (e não lidas) existem em todas as conversas, contadas no banco */
+    const sv = window.SintoniaListaServidor?.contagensBase?.()?.arquivadas;
+    const qtd = sv ? sv.total : lista.length;
+    if (arquivo && !qtd) trocar(false, true);
     pintarTopo();
     if (estado.busca) return null;
     if (arquivo) {
       aviso ??= el('div', { class: 'cx-arq-aviso', text: 'Voltam para a lista quando a cliente manda mensagem nova. Arquivar é só para você: a equipe continua vendo, e a IA, o Pipeline e os alarmes seguem normais.' });
       return aviso;
     }
-    if (!lista.length) return null;
-    const naoLidas = lista.filter((c) => ui.naoLida(c)).length;
-    const ass = `${lista.length}|${naoLidas}`;
+    if (!qtd) return null;
+    const naoLidas = sv ? sv.naoLidas : lista.filter((c) => ui.naoLida(c)).length;
+    const ass = `${qtd}|${naoLidas}`;
     if (linhaArq && ass === linhaArqAss) return linhaArq;
     linhaArqAss = ass;
-    linhaArq = el('button', { class: 'item cx-arq-linha', type: 'button', 'aria-label': `Arquivadas: ${lista.length} conversa${lista.length === 1 ? '' : 's'}${naoLidas ? `, ${naoLidas} não lida${naoLidas === 1 ? '' : 's'}` : ''}`, onclick: () => trocar(true) },
+    linhaArq = el('button', { class: 'item cx-arq-linha', type: 'button', 'aria-label': `Arquivadas: ${qtd} conversa${qtd === 1 ? '' : 's'}${naoLidas ? `, ${naoLidas} não lida${naoLidas === 1 ? '' : 's'}` : ''}`, onclick: () => trocar(true) },
       el('span', { class: 'avatar', html: SVG.arquivo }),
       el('div', { class: 'corpo' },
         el('div', { class: 'l1' }, el('span', { class: 'nome', text: 'Arquivadas' }),
-          naoLidas ? el('span', { class: 'badge', text: naoLidas > 99 ? '99+' : String(naoLidas), title: 'Conversas arquivadas não lidas' }) : el('span', { class: 'hora', text: String(lista.length) }))));
+          naoLidas ? el('span', { class: 'badge', text: naoLidas > 99 ? '99+' : String(naoLidas), title: 'Conversas arquivadas não lidas' }) : el('span', { class: 'hora', text: String(qtd) }))));
     return linhaArq;
   }
   let volta = null;

@@ -48,6 +48,7 @@ import { registrarProtecao, type OpcoesProtecao } from './seguranca/protecao.js'
 import { CacheLid } from './channels/lid-cache.js'; /* aud-numeros */
 import { lembrarServicos, registrarSugestaoAgendamento } from './agenda/sugestao-agendamento.js'; /* agendar-ficha */
 import { ErroAgenda } from './agenda/sistema.js'; /* agendar-ficha: erro do sistema de agenda com frase clara */
+import { CHIPS, ListaConversasMemoria, type FiltroLista, type ListaConversas, type SeloLeve } from './conversa/lista-filtrada.js'; /* filtros-servidor */
 
 export interface DependenciasServidor {
   sintonia: Sintonia;
@@ -126,6 +127,12 @@ export interface DependenciasServidor {
   /** tipo-cliente: nova, da casa, fiel ou sumida de cada conversa (uma consulta só, pelos telefones). */
   tiposCliente?: (conversas: Array<Pick<Conversa, 'id' | 'telefone' | 'empresaId'>>) => Promise<Map<string, { tipo: string; visitasAno: number; ultimaVisita: string | null }>>;
   origens?: (ids: string[]) => Promise<Record<string, { icone: string; canal?: string; rotulo?: string; campanha?: string }>>;
+  /* filtros-servidor: filtros e contagens da lista de Conversas no banco (src/conversa/lista-filtrada.ts). Sem: versão em memória. */
+  listaConversas?: ListaConversas;
+  /** filtros-servidor: conversas no radar da empresa (filtro Radar e o número vermelho do chip). */
+  radarIds?: () => Promise<string[]>;
+  /** filtros-servidor: selo de origem de todas as conversas (filtro e contagens de Origem). */
+  selosTodos?: () => Promise<Record<string, SeloLeve>>;
   gestao?: Partial<Pick<OpcoesGestao, 'tags' | 'empresa' | 'base' | 'painel' | 'simularIa' | 'iaLigada' | 'tagsDaIa' | 'jeito'>> /* serena-config: jeito */;
   /** robustez: histórico ao conectar em lotes no banco (src/app/historico.ts). Ausente = importa em memória, como antes. */
   /** puxar-historico: busca na Evolution tudo o que ela guardou do número (src/app/puxar-historico.ts). */
@@ -441,6 +448,15 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     q: z.string().trim().max(100).optional(),
     limite: z.coerce.number().int().min(1).max(500).default(300),
     antes: z.string().max(200).optional(),
+    /* filtros-servidor: com ?f= a lista sai filtrada do banco (todos os filtros da tela) e com o total */
+    f: z.enum(CHIPS).optional(),
+    quem: z.enum(['minhas', 'sem']).optional(),
+    unidade: z.string().trim().max(60).optional(),
+    etapa: z.string().max(400).optional(),
+    origem: z.string().max(200).optional(),
+    arquivo: z.enum(['0', '1']).optional(),
+    /** filtros-servidor: 1 = manda os números dos chips e do painel no cabeçalho x-sintonia-contagens; 2 = também por origem (painel aberto). */
+    contagens: z.enum(['0', '1', '2']).optional(),
   });
   const lerCursorLista = (c?: string): { em: Date; id: string } | undefined => {
     if (!c) return undefined;
@@ -453,17 +469,46 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
       return undefined;
     }
   };
+  /* filtros-servidor: filtros e contagens no banco (Postgres) ou, sem ele, em memória com as mesmas regras */
+  const listaConversas: ListaConversas = d.listaConversas ?? new ListaConversasMemoria({ repo: d.repo, leituras: d.leituras, pessoais: d.pessoais, tags: d.gestao?.tags });
+  /* Selos de origem: a tela já os pede a cada 20 s; aqui ficam 15 s guardados (o filtro de origem é raro). */
+  let selosCache: { em: number; selos: Promise<Record<string, SeloLeve>> } | undefined;
+  const selosTodos = () => {
+    if (!d.selosTodos) return Promise.resolve({} as Record<string, SeloLeve>);
+    if (!selosCache || Date.now() - selosCache.em > 15_000) selosCache = { em: Date.now(), selos: d.selosTodos().catch(() => ({})) };
+    return selosCache.selos;
+  };
   app.get('/api/conversas', async (req, reply) => {
     const sino = await cabecalhoNotificacoes(opNotif, req, reply);
     const q = ListaQ.parse(req.query);
     const tagUuid = q.tag && /^[0-9a-f-]{36}$/i.test(q.tag) ? q.tag : undefined;
-    const pagina = await d.repo.paginaConversas({
-      escopo: escopoDe(req.usuario),
-      limite: q.limite,
-      antes: lerCursorLista(q.antes),
-      busca: q.q && q.q.length >= 2 ? q.q : undefined,
-      tagId: tagUuid,
-    });
+    const escopo = escopoDe(req.usuario);
+    const filtro: FiltroLista | undefined = q.f
+      ? {
+          chip: q.f,
+          quem: q.quem,
+          unidade: q.unidade || undefined,
+          etapas: q.etapa ? q.etapa.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 30) : undefined,
+          tagId: q.tag || undefined,
+          origem: q.origem || undefined,
+          arquivo: q.arquivo === '1',
+          busca: q.q || undefined,
+        }
+      : undefined;
+    const contar = q.contagens === '1' || q.contagens === '2';
+    const precisaRadar = filtro?.chip === 'radar' || contar;
+    const ctx = {
+      escopo,
+      usuarioId: req.usuario?.id,
+      radarIds: precisaRadar && d.radarIds ? await d.radarIds().catch(() => []) : [],
+      selos: filtro?.origem || q.contagens === '2' ? await selosTodos() : {},
+    };
+    const [pagina, contagens] = await Promise.all([
+      filtro
+        ? listaConversas.pagina(filtro, ctx, q.limite, lerCursorLista(q.antes)).then(async (p) => ({ ...p, ultimas: await d.repo.ultimasMensagens(p.conversas.map((c) => c.id)) }))
+        : d.repo.paginaConversas({ escopo, limite: q.limite, antes: lerCursorLista(q.antes), busca: q.q && q.q.length >= 2 ? q.q : undefined, tagId: tagUuid }).then((p) => ({ ...p, total: undefined as number | undefined })),
+      contar ? listaConversas.contagens({ arquivo: q.arquivo === '1', busca: q.q || undefined, origens: q.contagens === '2' }, ctx).catch(() => undefined) : undefined,
+    ]);
     const lista = pagina.conversas.filter(visivelPara(req));
     const ids = lista.map((c) => c.id);
     const tags = d.gestao?.tags ? await d.gestao.tags.dasConversas(ids) : new Map<string, Array<{ id: string; nome: string; cor: string }>>();
@@ -484,7 +529,11 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
         return { ...c, tags: tags.get(c.id) ?? [], ...(origens ? { origem: origens[c.id] ?? { icone: 'desconhecido' } } : {}), lidaAte: lidas.get(c.id) ?? null, marcadaNaoLida: marcadas.has(c.id), finalizadaEm: finalizadas.get(c.id) ?? null, ...(tipos ? { tipoCliente: tipos.get(c.id) ?? null } : {}), ...(pessoais ? camposPessoais(pessoais.get(c.id), c, agoraLista) : {}), ultima: m ? { autor: m.autor, autorNome: m.autorNome, texto: m.texto.slice(0, 140), em: m.em, anexo: m.anexo, ...(m.entrega ? { entrega: m.entrega } : {}) } : null };
       });
     if (pagina.proximo) reply.header('x-sintonia-proximo', Buffer.from(`${pagina.proximo.em.toISOString()}|${pagina.proximo.id}`).toString('base64url'));
-    return responderComEtag(req, reply, saida, sino ? JSON.stringify(sino) : '');
+    /* filtros-servidor: total do filtro (o "Mostrar N conversas") e os números dos chips e do painel (texto codificado: nomes de campanha têm acento) */
+    if (pagina.total !== undefined) reply.header('x-sintonia-total', String(pagina.total));
+    const cont = contagens ? encodeURIComponent(JSON.stringify(contagens)) : '';
+    if (cont) reply.header('x-sintonia-contagens', cont);
+    return responderComEtag(req, reply, saida, (sino ? JSON.stringify(sino) : '') + `|${pagina.total ?? ''}|${cont}`);
   });
 
   // Lidas e não lidas por pessoa (menu ⋯ da lista: marcar tudo como lido, selecionar conversas).
