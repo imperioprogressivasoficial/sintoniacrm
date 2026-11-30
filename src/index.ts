@@ -1440,6 +1440,8 @@ app.get('/api/canais/finais', async () => {
     const nome = (i >= 0 ? salvos[i]!.nome?.trim() || `WhatsApp ${i + 1}` : n.canal.tipo === 'meta' ? `Oficial ${unidadeDe(n.unidade).nomeApp}` : n.canalId);
     finais[n.canalId] = { fim: dig.slice(-4), nome };
   }
+  // chip-final: para conferir no log quais chips têm o final (só os 4 últimos dígitos) e quais ficaram sem.
+  log('Finais dos chips', numeros.map((n) => `${n.canalId} (${n.canal.tipo}): ${finais[n.canalId]?.fim ?? 'sem número'}`).join(' | '));
   finaisCache = { em: Date.now(), finais };
   return { finais };
 });
