@@ -46,6 +46,8 @@ export interface FiltroLista {
   arquivo?: boolean;
   /** Texto da pesquisa. Com 1 letra só muda a regra do arquivo (a tela filtra); com 2+ filtra por nome, telefone ou mensagem. */
   busca?: string;
+  /** nota-lead: calor dado pela IA (quente, morno, frio); várias = qualquer uma delas. */
+  calores?: string[];
 }
 
 /** O que o servidor sabe da origem de cada conversa (o selo de src/rastreio). */
@@ -86,6 +88,8 @@ export interface ContagensLista {
   /** Por chave de unidade (inclui as unidades que só existem no arquivo, com 0). */
   unidades: Record<string, number>;
   tags: Record<string, number>;
+  /** nota-lead: por calor (quente, morno, frio). */
+  calores: Record<string, number>;
   /**
    * Pelo valor do filtro de origem da tela ('icone:x', 'icone:x@canal', 'canal:x', 'campanha:x', 'sem'). Só quando pedido
    * (painel de filtros aberto): contar origem custa mais (o selo de cada conversa vai junto para o banco).
@@ -161,6 +165,8 @@ const buscaTexto = (f: Pick<FiltroLista, 'busca'>) => {
 interface TagsDasConversas {
   dasConversas(ids?: string[]): Promise<Map<string, Array<{ id: string }>>>;
 }
+/** nota-lead: calor de cada conversa (src/nota-lead). */
+type CaloresDasConversas = (ids: string[]) => Promise<Map<string, string>>;
 
 /** Versão em memória (testes e uso local): as mesmas regras, em JavaScript, sobre o repositório. */
 export class ListaConversasMemoria implements ListaConversas {
@@ -170,6 +176,7 @@ export class ListaConversasMemoria implements ListaConversas {
       leituras?: Leituras;
       pessoais?: ConversasPessoais;
       tags?: TagsDasConversas;
+      calores?: CaloresDasConversas;
       /** varios-negocios: etapas (chaves do sistema) dos negócios extras de cada conversa, com vários negócios ligado. */
       etapasExtras?: () => Promise<Map<string, string[]>>;
     },
@@ -199,6 +206,8 @@ export class ListaConversasMemoria implements ListaConversas {
     const excluir = origem.excluir ? new Set(origem.excluir) : null;
     const etapas = f.etapas?.length ? new Set(f.etapas) : null;
     const extras = etapas && this.o.etapasExtras ? await this.o.etapasExtras() : new Map<string, string[]>();
+    const calores = f.calores?.length ? new Set(f.calores) : null;
+    const calorDe = calores ? await (this.o.calores?.(linhas.map((l) => l.c.id)) ?? Promise.resolve(new Map<string, string>())) : null;
     const passa = ({ c, naoLida, arquivada }: (typeof linhas)[number]) => {
       if (!temBusca(f) && arquivada !== Boolean(f.arquivo)) return false;
       if (f.chip === 'esperando' && !naoLida) return false;
@@ -209,6 +218,7 @@ export class ListaConversasMemoria implements ListaConversas {
       if (f.quem === 'sem' && c.responsavelId) return false;
       if (f.unidade && chaveUnidade(c.unidade) !== f.unidade) return false;
       if (etapas && !etapas.has(c.etapa) && !(extras.get(c.id) ?? []).some((k) => etapas.has(k))) return false; // varios-negocios
+      if (calores && !calores.has(calorDe?.get(c.id) ?? '')) return false;
       if (f.tagId && !(comTag?.get(c.id) ?? []).some((t) => t.id === f.tagId)) return false;
       if (incluir && !incluir.has(c.id)) return false;
       if (excluir && excluir.has(c.id)) return false;
@@ -228,7 +238,8 @@ export class ListaConversasMemoria implements ListaConversas {
     const radar = new Set(ctx.radarIds ?? []);
     const extras = this.o.etapasExtras ? await this.o.etapasExtras() : new Map<string, string[]>();
     const origens: Record<string, number> | undefined = f.origens ? {} : undefined;
-    const r: ContagensLista = { naoLidas: 0, arquivadas: { total: 0, naoLidas: 0 }, base: 0, minhas: 0, semAtendente: 0, etapas: {}, unidades: {}, tags: {}, ...(origens ? { origens } : {}), radar: {}, arquivo: Boolean(f.arquivo), busca: temBusca(f) };
+    const calorDe = this.o.calores ? await this.o.calores(linhas.map((l) => l.c.id)) : new Map<string, string>();
+    const r: ContagensLista = { naoLidas: 0, arquivadas: { total: 0, naoLidas: 0 }, base: 0, minhas: 0, semAtendente: 0, etapas: {}, unidades: {}, tags: {}, calores: {}, ...(origens ? { origens } : {}), radar: {}, arquivo: Boolean(f.arquivo), busca: temBusca(f) };
     const mais = (m: Record<string, number>, k: string) => void (m[k] = (m[k] ?? 0) + 1);
     for (const { c, naoLida, arquivada } of linhas) {
       if (naoLida && !arquivada) r.naoLidas++;
@@ -247,6 +258,8 @@ export class ListaConversasMemoria implements ListaConversas {
       for (const k of new Set(extras.get(c.id) ?? [])) if (k !== c.etapa) mais(r.etapas, k); // varios-negocios: conta em cada etapa com negócio
       mais(r.unidades, un);
       for (const t of tags.get(c.id) ?? []) mais(r.tags, t.id);
+      const calor = calorDe.get(c.id);
+      if (calor) mais(r.calores, calor);
       if (origens) for (const k of chavesOrigem(ctx.selos?.[c.id])) mais(origens, k);
     }
     return r;
@@ -306,6 +319,8 @@ function condicoes(f: FiltroLista, ctx: ContextoLista, ps: Params, { naoLida, ar
     const p = ps.p(f.etapas, '::text[]');
     w.push(`(c.etapa = any(${p}) or ${SQL_TEM_EXTRA_NA_ETAPA(p)})`);
   }
+  /* nota-lead: calor da nota (tabela notas_lead, migração 801) */
+  if (f.calores?.length) w.push(`exists (select 1 from sintonia.notas_lead nl where nl.conversa_id = c.id and nl.calor = any(${ps.p(f.calores, '::text[]')}))`);
   if (f.tagId) w.push(UUID.test(f.tagId) ? `exists (select 1 from sintonia.conversa_tags ct where ct.conversa_id = c.id and ct.tag_id = ${ps.p(f.tagId, '::uuid')})` : 'false');
   if (f.origem) {
     const o = idsDaOrigem(f.origem, ctx.selos);
@@ -393,7 +408,7 @@ export class ListaConversasPostgres implements ListaConversas {
     const BASE = busca ? 'true' : arquivo ? 'v.arq' : 'not v.arq';
     const { rows } = await this.semJit<{
       nao_lidas: number; arq_total: number; arq_nao_lidas: number; base: number; minhas: number; sem: number; sem_origem: number;
-      etapas: Record<string, number> | null; unidades: Record<string, number> | null; tags: Record<string, number> | null; origens: Record<string, number> | null; radar: Record<string, string> | null;
+      etapas: Record<string, number> | null; unidades: Record<string, number> | null; tags: Record<string, number> | null; calores: Record<string, number> | null; origens: Record<string, number> | null; radar: Record<string, string> | null;
     }>(
       `with v as materialized (
          select c.id, c.etapa, coalesce(nullif(c.unidade, ''), '${SEM_UNIDADE_CHAVE}') as un, c.responsavel_id, ${NAO_LIDA} as nl, ${ARQUIVADA} as arq
@@ -415,6 +430,7 @@ export class ListaConversasPostgres implements ListaConversas {
             where ${BASE} group by e.etapa) x) as etapas, -- varios-negocios: cada etapa em que a cliente tem negócio
          (select jsonb_object_agg(un, n) from (select un, (count(*) filter (where ${BASE}))::int n from v group by un) x) as unidades,
          (select jsonb_object_agg(tag_id, n) from (select ct.tag_id, count(*)::int n from v join sintonia.conversa_tags ct on ct.conversa_id = v.id where ${BASE} group by ct.tag_id) x) as tags,
+         (select jsonb_object_agg(calor, n) from (select nl.calor, count(*)::int n from v join sintonia.notas_lead nl on nl.conversa_id = v.id where ${BASE} and nl.calor is not null group by nl.calor) x) as calores,
          ${f.origens ? `(select jsonb_object_agg(k, n) from (select s.k, count(*)::int n from v join unnest(${ps.p(sIds, '::uuid[]')}, ${ps.p(sChaves, '::text[]')}) as s(id, k) on s.id = v.id where ${BASE} group by s.k) x)` : 'null::jsonb'} as origens,
          (select jsonb_object_agg(id, un) from v where v.id = any(${ps.p(radar, '::uuid[]')})) as radar
        from v`,
@@ -433,6 +449,7 @@ export class ListaConversasPostgres implements ListaConversas {
       etapas: x.etapas ?? {},
       unidades: x.unidades ?? {},
       tags: x.tags ?? {},
+      calores: x.calores ?? {},
       ...(origens ? { origens } : {}),
       radar: x.radar ?? {},
       arquivo,

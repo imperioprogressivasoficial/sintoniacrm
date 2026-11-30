@@ -359,7 +359,7 @@
     const acao = acaoDoFunil(ctx);
     const ganho = colGanho(ctx);
     const jaGanhou = (acao === 'ganho' || acao === 'venda') && ganho === col;
-    return el('article', { class: 'fc-grande', 'data-id': cartao.conversaId, 'aria-label': `Próximo a atender: ${nome}` },
+    const art = el('article', { class: 'fc-grande', 'data-id': cartao.conversaId, 'aria-label': `Próximo a atender: ${nome}` },
       el('div', { class: 'fc-g0' }, el('b', { text: 'PRÓXIMO A ATENDER' }),
         el('div', {}, el('span', { class: 'fc-selo ' + sl.cor, title: 'Tempo nesta etapa', text: sl.texto }),
           el('button', { class: 'fc-mini', type: 'button', 'aria-label': `Mais opções de ${nome}`, title: 'Mover para…, ficha e valor', html: IC.pontos, onclick: () => ctx.menuCartao(cartao.conversaId, col.etapa.id) }))),
@@ -378,6 +378,8 @@
         podeAvancar
           ? el('button', { class: 'fc-ico', type: 'button', 'aria-label': `Mover para ${prox.etapa.nome}`, title: `Mover para ${prox.etapa.nome}`, html: IC.avancar, onclick: () => ctx.mover(cartao.conversaId, prox.etapa.id, col.etapa.id) })
           : null));
+    window.SintoniaNotaLead?.cartao?.(art, cartao, 'grande'); /* nota-lead: "Quente" no topo e a caixinha do próximo passo */
+    return art;
   }
 
   function cartaoPequeno(ctx, cartao, col, aoTocar, comChip) {
@@ -400,6 +402,7 @@
       ...(window.SintoniaPosVenda?.selo(ctx.ui, cartao) ? [window.SintoniaPosVenda.selo(ctx.ui, cartao)] : []), /* pos-venda */
       ...(window.SintoniaNegocios?.pilha(ctx.ui, cartao, col.etapa.id) ? [window.SintoniaNegocios.pilha(ctx.ui, cartao, col.etapa.id)] : [])); /* varios-negocios: pilha da cliente */
     if (window.SintoniaNegocios?.empilhado(cartao)) b.classList.add('ng-empilhado');
+    window.SintoniaNotaLead?.cartao?.(b, cartao, 'pequeno'); /* nota-lead: ícone na foto */
     return b;
   }
   function situacao(ctx, cartao) {
@@ -604,7 +607,7 @@
     const jaGanhou = (acao === 'ganho' || acao === 'venda') && colGanho(ctx) === col;
     const etapa = el('span', { class: 'fc-etq' }, document.createTextNode(col.etapa.nome));
     const tel = cartao.nome && ctx.ui.formatarTel ? ctx.ui.formatarTel(cartao.telefone) : '';
-    return el('article', { class: 'fc-carta', 'data-id': cartao.conversaId, tabindex: '0', 'aria-label': `${nome}, ${col.etapa.nome}. Toque para abrir a conversa` },
+    const carta = el('article', { class: 'fc-carta', 'data-id': cartao.conversaId, tabindex: '0', 'aria-label': `${nome}, ${col.etapa.nome}. Toque para abrir a conversa` },
       el('div', { class: 'fc-c0' }, etapa,
         el('div', {}, el('span', { class: 'fc-selo ' + sl.cor, text: sl.texto }),
           el('button', { class: 'fc-mini', type: 'button', 'aria-label': `Mais opções de ${nome}`, html: IC.pontos, onclick: (e) => { e.stopPropagation(); ctx.menuCartao(cartao.conversaId, col.etapa.id); } }))),
@@ -622,6 +625,8 @@
         podeAvancar
           ? el('button', { class: 'fc-ico', type: 'button', 'aria-label': `Mover para ${prox.etapa.nome}`, title: `Mover para ${prox.etapa.nome}`, html: IC.avancar, onclick: (e) => { e.stopPropagation(); ctx.mover(cartao.conversaId, prox.etapa.id, col.etapa.id); } })
           : null));
+    window.SintoniaNotaLead?.cartao?.(carta, cartao, 'grande'); /* nota-lead: "Quente" no topo e a caixinha do próximo passo */
+    return carta;
   }
 
   /** Arrastar a carta para o lado (dedo ou mouse). `aoSoltar(direção)` decide; toque curto chama `aoTocar`. */

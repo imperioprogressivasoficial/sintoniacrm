@@ -924,7 +924,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     no.addEventListener('pointerdown', (e) => apertar(e, no, cartao.conversaId));
     no.addEventListener('touchmove', (e) => { if (s.arrasto) e.preventDefault(); }, { passive: false });
     if (window.SintoniaNegocios?.empilhado(cartao)) no.classList.add('ng-empilhado'); /* varios-negocios */
-    s.cartaoEls.set(chaveEl, { assinatura, no });
+    window.SintoniaNotaLead?.cartao?.(no, cartao, 'pc'); /* nota-lead: chama/gelo na foto, "Quente" e o próximo passo */
+    s.cartaoEls.set(chaveEl, { assinatura, no }); /* varios-negocios: chave cliente + coluna */
     return no;
   }
   /* varios-negocios: o elemento do cartão é por cliente E coluna (com vários negócios ela aparece em mais de uma) */

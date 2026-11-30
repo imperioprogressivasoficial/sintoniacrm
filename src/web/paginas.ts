@@ -173,6 +173,7 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   '/telas/etapa-na-conversa.js': { arquivo: 'telas/etapa-na-conversa.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/negocios.js': { arquivo: 'telas/negocios.js', tipo: 'text/javascript; charset=utf-8' }, // varios-negocios
   '/telas/tipo-cliente.js': { arquivo: 'telas/tipo-cliente.js', tipo: 'text/javascript; charset=utf-8' } /* tipo-cliente */,
+  '/telas/nota-lead.js': { arquivo: 'telas/nota-lead.js', tipo: 'text/javascript; charset=utf-8' } /* nota-lead */,
   '/telas/unidade-conversa.js': { arquivo: 'telas/unidade-conversa.js', tipo: 'text/javascript; charset=utf-8' } /* unidade-cliente */,
   // marketing: Central de criativos e a conexão de anúncios (Conexões › Meta Ads)
   '/telas/criativos.js': { arquivo: 'telas/criativos.js', tipo: 'text/javascript; charset=utf-8' },

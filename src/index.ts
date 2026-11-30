@@ -180,6 +180,10 @@ import { Radar } from './radar/radar.js';
 import { ArmazemRadarMemoria, ArmazemRadarPostgres } from './radar/armazem.js';
 import { juizClaude } from './radar/juiz.js';
 import { registrarRadar } from './radar/rotas.js';
+import { NotaLead } from './nota-lead/nota-lead.js'; /* nota-lead */
+import { ArmazemNotaMemoria, ArmazemNotaPostgres } from './nota-lead/armazem.js';
+import { avaliadorClaude } from './nota-lead/avaliador.js';
+import { registrarNotaLead } from './nota-lead/rotas.js';
 import { ListaConversasPostgres } from './conversa/lista-filtrada.js'; /* filtros-servidor */
 import { ArmazemRodizioMemoria, ArmazemRodizioPostgres, Rodizio } from './rodizio/rodizio.js'; // automacao-vendas
 import { registrarRodizio } from './rodizio/rotas.js'; // automacao-vendas
@@ -713,6 +717,20 @@ const radar = new Radar({
   log,
 });
 observarEventos(repo, (e) => radar.aoEvento(e));
+/* nota-lead (src/nota-lead): nota, calor e próximo passo de cada conversa. Usa o cliente medido (plano e uso), o portão da
+   IA (chave + Serena não pausada) e a guarda de custo por conversa. Sem chave: nada (ou o calor por regra, se ligado). */
+const notaLead = new NotaLead({
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  armazem: pool ? new ArmazemNotaPostgres(pool) : new ArmazemNotaMemoria(),
+  repo,
+  avaliador: (p, op) => comContexto({ conversaId: p.conversa.id, origem: 'nota_lead' }, () => avaliadorClaude(claude)(p, op)),
+  iaDisponivel: () => iaLigada && portao.iaAtiva() && !chaveSerena.pausada(),
+  custoEstourou: (id) => guardaCusto.situacao(id) === 'estourou',
+  finalizadas: (ids) => armazemNps.ultimasFinalizacoes(ids),
+  negocio: () => identidade().nome,
+  log,
+});
+observarEventos(repo, (e) => void notaLead.aoEvento(e).catch((e2) => log('Nota do lead: falha ao marcar', String(e2))));
 const ganchos: typeof ganchosBase = {
   ...ganchosBase,
   // radar: a instrução do radar que acabou de disparar vai junto com o objetivo dos fluxos de IA.
@@ -1279,6 +1297,7 @@ const app = criarServidor({
   selosTodos: () => rastreio.selos(),
   finalizadas: (ids) => armazemNps.ultimasFinalizacoes(ids),
   tiposCliente: (conversas) => perfisCliente.tiposDe(conversas) /* tipo-cliente */,
+  notaLead /* nota-lead */,
   fotos: new Fotos(repo, (canalId) => numeros.find((n) => n.canalId === canalId)?.canal, undefined, log),
   situacao: () => ({
     iaLigada,
@@ -1391,8 +1410,9 @@ chaveSerena.aoMudar(async (m) => {
 agentesIa.registrar(app, { tagsDaIa: () => tagsDaIa.nomes(), disputa /* disputa */ });
 
 // Rotas dos funis e das automações (depois de criarServidor: valem o login e o tratamento de erros de lá).
-registrarFunis(app, { repo, funis, automacoes, origens: (ids) => rastreio.selos(ids), selosTodos: () => rastreio.selos(), perdas, posVenda, negocios });
+registrarFunis(app, { repo, funis, automacoes, origens: (ids) => rastreio.selos(ids), selosTodos: () => rastreio.selos(), perdas, posVenda, negocios, notaLead /* nota-lead */ });
 registrarNegocios(app, { negocios, repo }); /* varios-negocios */
+registrarNotaLead(app, { nota: notaLead, repo }); /* nota-lead */
 registrarPosVenda(app, { posVenda, repo }); /* pos-venda */
 registrarPerdas(app, { perdas }); /* perdas-saude */
 registrarRegrasFunil(app, { regras: regrasFunil, funis }); /* funil-atendimento */
@@ -1984,6 +2004,7 @@ const rodadaRelogio = umaPorVez('30 s', async () => {
   await followup.tick().catch((e) => log('Falha no relógio do follow-up', String(e))); // cadências e confirmações de agenda
   await nps.tick().catch((e) => log('Falha no relógio da pesquisa de satisfação', String(e))); // pesquisas sem resposta no prazo
   await radar.tick().catch((e) => log('Falha no relógio do radar', String(e))); // prazos vencidos e respostas da IA pedidas pelo radar
+  await notaLead.tick().catch((e) => log('Falha no relógio da nota do lead', String(e))); // nota-lead: avalia as que esperaram 2 min
   await avisosReuniao?.tick().catch((e) => log('Falha no relógio do agendamento online', String(e))); // atendimento-extra: lembrete antes da reunião
   await relatorioDia.tick().catch((e) => log('Falha no relógio dos relatórios automáticos', String(e))); // relatorio-dia: uma vez só (chave única no banco)
   const agora = new Date();
