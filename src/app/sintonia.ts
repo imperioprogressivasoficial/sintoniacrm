@@ -1838,7 +1838,7 @@ export class Sintonia {
         });
       }
       if (a.tipo === 'remarcou' || a.tipo === 'cancelou') await this.aplicarMudancaDeAgenda(c, a, autor === 'equipe' && atendente ? atendente : 'IA');
-      if (a.tipo === 'mover_funil' || a.tipo === 'vincular_produto' || a.tipo === 'tarefa_equipe' || a.tipo === 'retorno' || a.tipo === 'enviar_arquivo') {
+      if (a.tipo === 'mover_funil' || a.tipo === 'vincular_produto' || a.tipo === 'tarefa_equipe' || a.tipo === 'retorno' || a.tipo === 'enviar_arquivo' || a.tipo === 'abrir_negocio' /* varios-negocios */) {
         await this.aplicarCrm(c, a).catch(async (e) => {
           this.log(`Falha ao aplicar ação da IA (${a.tipo})`, String(e));
           await this.d.repo.registrarEvento({ tipo: 'falha', conversaId: c.id, unidade: c.unidade, em: this.agora(), dados: { etapa: 'ia_acao', acao: a.tipo, erro: String(e).slice(0, 300) } }).catch(() => undefined);
@@ -1888,9 +1888,17 @@ export class Sintonia {
   }
 
   /** ia-completa: ações de CRM da IA (já sob a trava da conversa; quem chama grava a conversa). */
-  private async aplicarCrm(c: Conversa, a: Extract<AcaoAgente, { tipo: 'mover_funil' | 'vincular_produto' | 'tarefa_equipe' | 'retorno' | 'enviar_arquivo' }>): Promise<void> {
+  private async aplicarCrm(c: Conversa, a: Extract<AcaoAgente, { tipo: 'mover_funil' | 'vincular_produto' | 'tarefa_equipe' | 'retorno' | 'enviar_arquivo' | 'abrir_negocio' }>): Promise<void> {
     const crm = this.d.crmIa;
     switch (a.tipo) {
+      case 'abrir_negocio': {
+        /* varios-negocios: a cliente pediu outro serviço: negócio novo (o atual continua) */
+        if (!crm?.abrirNegocio) return;
+        await crm.abrirNegocio(c, a);
+        await this.evento('ia_acao', c, { acao: a.tipo, nome: a.nome, valor: a.valor, produtoId: a.produtoId, motivo: a.motivo });
+        await this.nota(c, `IA abriu o negócio "${a.nome}"${a.valor != null ? ` (R$ ${a.valor.toLocaleString('pt-BR')})` : ''}: ${a.motivo}`);
+        return;
+      }
       case 'mover_funil': {
         if (!crm) return;
         const mudou = await crm.moverFunil(c, a);

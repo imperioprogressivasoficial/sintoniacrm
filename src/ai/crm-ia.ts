@@ -5,6 +5,7 @@ import type { ArmazemCadastro } from '../empresa/cadastro.js';
 import type { ProdutosLead } from '../empresa/lead-produtos.js';
 import { ehEtapaDePerda, type Funis } from '../funis/funis.js';
 import type { Perdas } from '../perdas/perdas.js';
+import type { Negocios } from '../negocios/negocios.js';
 import { nomeOuTelefone } from '../contatos/nome.js';
 
 /**
@@ -69,6 +70,11 @@ export interface ServicosCrmIa {
   motivosPerda(): Promise<MotivoPerdaIa[]>;
   produtos(): Promise<ProdutoIa[]>;
   documentos(): Promise<DocumentoIa[]>;
+  /**
+   * varios-negocios: negócios da cliente (nome, etapa, valor, aberto/ganho/perdido) e se dá para abrir outro.
+   * Ausente ou desligado = a empresa usa um negócio só por cliente.
+   */
+  negocios?(c: Conversa): Promise<{ ligado: boolean; podeAbrir: boolean; maxAbertos: number; negocios: Array<{ nome: string; etapa: string | null; valor: number | null; situacao: string; principal: boolean }> }>;
 }
 
 /** Escrita: aplicada pela Sintonia, sob a trava da conversa, depois que a IA terminou. */
@@ -77,6 +83,8 @@ export interface AplicadorCrmIa {
   vincularProduto(c: Conversa, produtoId: string, quantidade: number): Promise<void>;
   criarTarefa(c: Conversa, t: { titulo: string; descricao: string; venceEm: Date | null; prioridade: 'baixa' | 'normal' | 'alta' }): Promise<{ responsavel: string }>;
   arquivo(c: Conversa, origem: 'foto_produto' | 'documento', id: string): Promise<ArquivoIa | undefined>;
+  /** varios-negocios: abre outro negócio para a cliente (ela pediu outro serviço). */
+  abrirNegocio?(c: Conversa, a: Extract<AcaoCrm, { tipo: 'abrir_negocio' }>): Promise<void>;
 }
 
 export type CrmIa = ServicosCrmIa & AplicadorCrmIa;
@@ -87,7 +95,9 @@ export type AcaoCrm =
   | { tipo: 'vincular_produto'; produtoId: string; nome: string; quantidade: number }
   | { tipo: 'tarefa_equipe'; titulo: string; descricao: string; venceEm: Date | null; prioridade: 'baixa' | 'normal' | 'alta' }
   | { tipo: 'retorno'; quando: Date; motivo: string }
-  | { tipo: 'enviar_arquivo'; origem: 'foto_produto' | 'documento'; id: string; nome: string; legenda: string | null };
+  | { tipo: 'enviar_arquivo'; origem: 'foto_produto' | 'documento'; id: string; nome: string; legenda: string | null }
+  /** varios-negocios: a cliente pediu outro serviço: um negócio novo (o atual continua). */
+  | { tipo: 'abrir_negocio'; nome: string; valor: number | null; produtoId: string | null; motivo: string };
 
 // ---------------------------------------------------------------- tarefas da equipe
 
@@ -122,6 +132,8 @@ export interface OpcoesCrmIa {
   perdas?: Perdas;
   cadastro: ArmazemCadastro;
   produtosLead?: ProdutosLead;
+  /** varios-negocios: vários negócios por cliente (a IA abre outro quando a cliente pede outro serviço). */
+  negocios?: Negocios;
   tarefas: ArmazemTarefasIa;
   /** Quem recebe a tarefa quando a conversa não tem dona: a primeira pessoa da gestão ativa. */
   responsavelPadrao: () => Promise<{ id: string; nome: string } | undefined>;
@@ -169,6 +181,15 @@ export function montarCrmIa(o: OpcoesCrmIa): CrmIa {
       } finally {
         limpar();
       }
+    },
+    async negocios(c) {
+      if (!o.negocios) return { ligado: false, podeAbrir: false, maxAbertos: 1, negocios: [] };
+      const r = await o.negocios.daConversa(c);
+      return { ligado: r.ligado, podeAbrir: r.podeAbrir, maxAbertos: r.maxAbertos, negocios: r.negocios.map((n) => ({ nome: n.nome, etapa: n.etapa?.nome ?? null, valor: n.valor, situacao: n.situacao, principal: n.principal })) };
+    },
+    async abrirNegocio(c, a) {
+      if (!o.negocios) throw new Error('Vários negócios por cliente indisponível.');
+      await o.negocios.criar(c, { nome: a.nome, valor: a.valor, produtoId: a.produtoId }, { nome: 'IA', id: null });
     },
     async vincularProduto(c, produtoId, quantidade) {
       if (!o.produtosLead) throw new Error('Produtos do lead indisponíveis.');

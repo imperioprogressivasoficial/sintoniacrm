@@ -53,6 +53,8 @@ export function descreverAcao(a: AcaoAgente): { tipo: string; descricao: string 
       return { tipo: a.tipo, descricao: `Combinaria retorno (${a.motivo})` };
     case 'enviar_arquivo':
       return { tipo: a.tipo, descricao: `Mandaria "${a.nome}"` };
+    case 'abrir_negocio': /* varios-negocios */
+      return { tipo: a.tipo, descricao: `Abriria o negócio "${a.nome}"` };
   }
 }
 

@@ -71,7 +71,7 @@ export function ferramentasPermitidas(permitidas: FerramentaAgente[], memoria: b
   // unidade-cliente: quem pergunta "Para qual unidade…" liga a conversa à unidade que a cliente escolheu.
   if (tem('consultar_agenda') || tem('agendar') || tem('mover_etapa')) s.add('definir_unidade');
   if (tem('agendar')) ['agendar', 'remarcar_agendamento', 'cancelar_agendamento'].forEach((n) => s.add(n));
-  if (tem('mover_etapa')) ['registrar_etapa', 'ver_funis', 'mover_no_funil'].forEach((n) => s.add(n));
+  if (tem('mover_etapa')) ['registrar_etapa', 'ver_funis', 'mover_no_funil', 'abrir_negocio' /* varios-negocios */].forEach((n) => s.add(n));
   if (tem('produtos')) ['ver_produtos', 'vincular_produto'].forEach((n) => s.add(n));
   if (tem('tarefas')) s.add('criar_tarefa_equipe');
   if (tem('retorno')) s.add('agendar_retorno');

@@ -84,6 +84,8 @@ import { simularResposta } from './ai/simulacao.js';
 import { ArmazemFunisMemoria, ArmazemFunisPostgres, Funis } from './funis/funis.js';
 import { ArmazemAutomacoesMemoria, ArmazemAutomacoesPostgres, Automacoes, ligarFunis } from './automacoes/automacoes.js';
 import { registrarFunis } from './rotas/funis.js';
+import { ArmazemNegociosMemoria, ArmazemNegociosPostgres, Negocios } from './negocios/negocios.js'; /* varios-negocios */
+import { registrarNegocios } from './negocios/rotas.js'; /* varios-negocios */
 import { ArmazemBotsMemoria, ArmazemBotsPostgres, Bots, ligarBots } from './bot/bot.js';
 import { registrarBots } from './bot/rotas.js';
 import { registrarConversa } from './conversa/rotas.js';
@@ -506,8 +508,9 @@ const armazemDemo: ArmazemDemo = pool
     });
 
 // Funis por tags e automações. A Sintonia nasce com os ganchos deles; eles usam a trava da Sintonia.
+const armazemFunis = pool ? new ArmazemFunisPostgres(pool) : new ArmazemFunisMemoria(repo, armazemTags);
 const funis = new Funis({
-  armazem: pool ? new ArmazemFunisPostgres(pool) : new ArmazemFunisMemoria(repo, armazemTags),
+  armazem: armazemFunis,
   armazemTags,
   tags,
   repo,
@@ -554,6 +557,19 @@ const armazemCadastro = pool ? new ArmazemCadastroPostgres(pool) : new ArmazemCa
 await semearDocumentos({ empresaId: cfg.SINTONIA_EMPRESA_ID, cadastro: armazemCadastro, pool, log }).catch((e) => log('Falha ao colocar os documentos iniciais', String(e)));
 /* produtos-lead: produtos e serviços vinculados ao lead (ficha, cartão do Pipeline, filtro, exportar, IA e Análises) */
 const produtosLead = new ProdutosLead({ armazem: pool ? new ArmazemProdutosLeadPostgres(pool) : new ArmazemProdutosLeadMemoria(), cadastro: armazemCadastro, valor: funis });
+/* varios-negocios: vários negócios por cliente (Pipeline em pilha, faixa na conversa; desligado = 1 cartão por cliente) */
+const armazemNegocios = pool ? new ArmazemNegociosPostgres(pool) : new ArmazemNegociosMemoria(armazemTags);
+if (armazemFunis instanceof ArmazemFunisMemoria) armazemFunis.ligarNegocios((id) => armazemNegocios.extrasDoFunil(id));
+const negocios = new Negocios({
+  armazem: armazemNegocios,
+  funis,
+  repo,
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  comConversa: (id, fn) => sintonia.comConversa(id, fn),
+  perdas,
+  nomesProdutos: (ids) => produtosLead.resumoDe(cfg.SINTONIA_EMPRESA_ID, ids),
+  log,
+});
 /* ia-completa: o que a IA enxerga e mexe no CRM (pipelines, motivos de perda, produtos, tarefas da equipe, arquivos). */
 const crmIa = montarCrmIa({
   empresaId: cfg.SINTONIA_EMPRESA_ID,
@@ -561,6 +577,7 @@ const crmIa = montarCrmIa({
   perdas,
   cadastro: armazemCadastro,
   produtosLead,
+  negocios, /* varios-negocios: a IA abre outro negócio quando a cliente pede outro serviço */
   tarefas: pool ? new ArmazemTarefasIaPostgres(pool) : new ArmazemTarefasIaMemoria(),
   responsavelPadrao: async () => {
     const todos = (await contas.listarUsuarios(cfg.SINTONIA_EMPRESA_ID)).filter((u) => u.ativo);
@@ -1368,7 +1385,8 @@ chaveSerena.aoMudar(async (m) => {
 agentesIa.registrar(app, { tagsDaIa: () => tagsDaIa.nomes(), disputa /* disputa */ });
 
 // Rotas dos funis e das automações (depois de criarServidor: valem o login e o tratamento de erros de lá).
-registrarFunis(app, { repo, funis, automacoes, origens: (ids) => rastreio.selos(ids), perdas, posVenda });
+registrarFunis(app, { repo, funis, automacoes, origens: (ids) => rastreio.selos(ids), perdas, posVenda, negocios });
+registrarNegocios(app, { negocios, repo }); /* varios-negocios */
 registrarPosVenda(app, { posVenda, repo }); /* pos-venda */
 registrarPerdas(app, { perdas }); /* perdas-saude */
 registrarRegrasFunil(app, { regras: regrasFunil, funis }); /* funil-atendimento */

@@ -68,6 +68,8 @@ export type TipoEvento =
   | 'unidade_mudou'
   /** trinks-presenca: horário marcado direto no sistema de agenda (Trinks) para quem está no pós-venda (dados: trinksId, unidade, inicio, servico, profissional, duracaoMin). Gatilho "agendou" (quando: sistema). */
   | 'agendamento_sistema'
+  /** varios-negocios: um negócio da conversa foi criado, movido, mudou de valor ou virou o principal (dados.acao: criado, movido, valor, principal, ganho, perdido). Nenhum gatilho lê. */
+  | 'negocio'
   | 'falha';
 
 export interface Evento {

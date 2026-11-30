@@ -28,6 +28,9 @@ import { OrigensConversa } from '../src/analises/origens.js';
 import { ArmazemRegrasFunilMemoria, ArmazemRegrasFunilPostgres, FonteRegrasFunilMemoria, FonteRegrasFunilPostgres, RegrasFunil, type ArmazemRegrasFunil } from '../src/funis/regras-funil.js';
 import { registrarRegrasFunil } from '../src/funis/regras-rotas.js';
 import { observarEventos } from '../src/notificacoes/notificador.js';
+/* varios-negocios */
+import { ArmazemNegociosMemoria, ArmazemNegociosPostgres, Negocios, type ArmazemNegocios } from '../src/negocios/negocios.js';
+import { registrarNegocios } from '../src/negocios/rotas.js';
 
 export { ambientes, quinta, AgenteFalso };
 
@@ -40,13 +43,13 @@ interface Base {
   relogio: { t: Date };
   enviados: Array<{ canalId: string; telefone: string; texto: string }>;
   /** Memória: o "banco" é o mesmo objeto (sobrevive ao "reinício"). Postgres: cada instância cria os seus. */
-  armazens: { tags: ArmazemTags; funis: ArmazemFunis; automacoes: ArmazemAutomacoes; nps: ArmazemNps; perdas: ArmazemPerdas; regras: ArmazemRegrasFunil };
+  armazens: { tags: ArmazemTags; funis: ArmazemFunis; automacoes: ArmazemAutomacoes; nps: ArmazemNps; perdas: ArmazemPerdas; regras: ArmazemRegrasFunil; negocios: ArmazemNegocios };
   /** funil-atendimento: unidades que agendam (etapas "Agendado <unidade>"). */
   unidadesQueAgendam?: () => Array<{ id: string; nome: string }>;
 }
 
 /** Uma "instância do servidor": Sintonia, funis, automações e a API, sobre o mesmo banco. */
-function instancia(b: Base, agente: AgenteFalso, maxEncadeamento?: number, comNps = false, comPerdas = false, extrasAuto: Partial<OpcoesAutomacoes> = {}) {
+function instancia(b: Base, agente: AgenteFalso, maxEncadeamento?: number, comNps = false, comPerdas = false, extrasAuto: Partial<OpcoesAutomacoes> = {}, comNegocios = false) {
   const agora = () => b.relogio.t;
   const canal = (tipo: CanalWhatsApp['tipo']): CanalWhatsApp => ({
     tipo,
@@ -57,7 +60,7 @@ function instancia(b: Base, agente: AgenteFalso, maxEncadeamento?: number, comNp
     },
   });
   const armazens = b.pool
-    ? { tags: new ArmazemTagsPostgres(b.pool), funis: new ArmazemFunisPostgres(b.pool), automacoes: new ArmazemAutomacoesPostgres(b.pool), nps: new ArmazemNpsPostgres(b.pool), perdas: new ArmazemPerdasPostgres(b.pool), regras: new ArmazemRegrasFunilPostgres(b.pool) }
+    ? { tags: new ArmazemTagsPostgres(b.pool), funis: new ArmazemFunisPostgres(b.pool), automacoes: new ArmazemAutomacoesPostgres(b.pool), nps: new ArmazemNpsPostgres(b.pool), perdas: new ArmazemPerdasPostgres(b.pool), regras: new ArmazemRegrasFunilPostgres(b.pool), negocios: new ArmazemNegociosPostgres(b.pool) }
     : b.armazens;
   const tags = new Tags(armazens.tags, 'imperio', agora);
   let sintonia: Sintonia;
@@ -99,7 +102,10 @@ function instancia(b: Base, agente: AgenteFalso, maxEncadeamento?: number, comNp
   });
   const app = criarServidor({ sintonia, repo: b.repo, agora, auth: { contas: b.contas, agora }, gestao: { tags } });
   const perdas = comPerdas ? new Perdas({ armazem: armazens.perdas, funis, empresaId: 'imperio', agora }) : undefined;
-  registrarFunis(app, { repo: b.repo, funis, automacoes, ...(perdas ? { perdas } : {}) });
+  /* varios-negocios */
+  const negocios = comNegocios ? new Negocios({ armazem: armazens.negocios, funis, repo: b.repo, empresaId: 'imperio', comConversa: (id, fn) => sintonia.comConversa(id, fn), agora, ...(perdas ? { perdas } : {}) }) : undefined;
+  registrarFunis(app, { repo: b.repo, funis, automacoes, ...(perdas ? { perdas } : {}), ...(negocios ? { negocios } : {}) });
+  if (negocios) registrarNegocios(app, { negocios, repo: b.repo });
   registrarRegrasFunil(app, { regras, funis });
   if (nps) registrarNps(app, { nps, repo: b.repo, automacoes, agora });
   if (perdas) {
@@ -115,10 +121,10 @@ function instancia(b: Base, agente: AgenteFalso, maxEncadeamento?: number, comNp
       agora,
     });
   }
-  return { sintonia, funis, automacoes, tags, app, nps, perdas, regras };
+  return { sintonia, funis, automacoes, tags, app, nps, perdas, regras, negocios };
 }
 
-export async function montarFunis(amb: Ambiente, opcoes: { agente?: AgenteFalso; inicio?: Date; maxEncadeamento?: number; ignorarParadas?: (conversaId: string) => boolean; marcaSilenciosa?: (conversaId: string, tagId: string, desde: Date) => boolean; nps?: boolean; perdas?: boolean; automacoes?: Partial<OpcoesAutomacoes>; unidadesQueAgendam?: () => Array<{ id: string; nome: string }> } = {}) {
+export async function montarFunis(amb: Ambiente, opcoes: { agente?: AgenteFalso; inicio?: Date; maxEncadeamento?: number; ignorarParadas?: (conversaId: string) => boolean; marcaSilenciosa?: (conversaId: string, tagId: string, desde: Date) => boolean; nps?: boolean; perdas?: boolean; automacoes?: Partial<OpcoesAutomacoes>; unidadesQueAgendam?: () => Array<{ id: string; nome: string }>; negocios?: boolean } = {}) {
   const { repo, contas, pool } = await amb.criar();
   const relogio = { t: opcoes.inicio ?? quinta(14) };
   const armazemTags = new ArmazemTagsMemoria(() => repo.listarConversas());
@@ -128,14 +134,16 @@ export async function montarFunis(amb: Ambiente, opcoes: { agente?: AgenteFalso;
     pool,
     relogio,
     enviados: [],
-    armazens: { tags: armazemTags, funis: new ArmazemFunisMemoria(repo, armazemTags), automacoes: new ArmazemAutomacoesMemoria(armazemTags, opcoes.ignorarParadas, opcoes.marcaSilenciosa /* reorganizar-funil */), nps: new ArmazemNpsMemoria(), perdas: new ArmazemPerdasMemoria(repo), regras: new ArmazemRegrasFunilMemoria() },
+    armazens: { tags: armazemTags, funis: new ArmazemFunisMemoria(repo, armazemTags), negocios: new ArmazemNegociosMemoria(armazemTags), automacoes: new ArmazemAutomacoesMemoria(armazemTags, opcoes.ignorarParadas, opcoes.marcaSilenciosa /* reorganizar-funil */), nps: new ArmazemNpsMemoria(), perdas: new ArmazemPerdasMemoria(repo), regras: new ArmazemRegrasFunilMemoria() },
     ...(opcoes.unidadesQueAgendam ? { unidadesQueAgendam: opcoes.unidadesQueAgendam } : {}),
   };
   if (pool) await pool.query('truncate sintonia.funil_regras');
+  if (pool && opcoes.negocios) await pool.query('truncate sintonia.negocios_config');
+  if (!pool) (b.armazens.funis as ArmazemFunisMemoria).ligarNegocios((id) => b.armazens.negocios.extrasDoFunil(id)); /* varios-negocios */
   if (pool && opcoes.perdas) await pool.query('truncate sintonia.perdas, sintonia.perdas_config');
   if (pool && opcoes.nps) await pool.query('truncate sintonia.nps_config, sintonia.atendimentos_finalizados, sintonia.nps_pesquisas');
   const agente = opcoes.agente ?? new AgenteFalso();
-  let atual = instancia(b, agente, opcoes.maxEncadeamento, opcoes.nps, opcoes.perdas, opcoes.automacoes);
+  let atual = instancia(b, agente, opcoes.maxEncadeamento, opcoes.nps, opcoes.perdas, opcoes.automacoes, opcoes.negocios);
   // funil-atendimento: "preciso remarcar" na confirmação de agenda vai para a instância em uso.
   observarEventos(repo, (e) => atual.regras.aoEvento(e));
   const sistema = await atual.funis.garantirSistema();
@@ -221,6 +229,11 @@ export async function montarFunis(amb: Ambiente, opcoes: { agente?: AgenteFalso;
     get perdas() {
       return atual.perdas;
     },
+    /* varios-negocios */
+    get negocios() {
+      return atual.negocios;
+    },
+    armazemNegocios: (pool ? new ArmazemNegociosPostgres(pool) : b.armazens.negocios) as ArmazemNegocios,
     /* funil-atendimento */
     get regras() {
       return atual.regras;
@@ -233,7 +246,7 @@ export async function montarFunis(amb: Ambiente, opcoes: { agente?: AgenteFalso;
     },
     /** "Reinício": nova Sintonia, novos funis e automações lendo do mesmo banco. */
     reiniciar() {
-      atual = instancia(b, agente, opcoes.maxEncadeamento, opcoes.nps, opcoes.perdas, opcoes.automacoes);
+      atual = instancia(b, agente, opcoes.maxEncadeamento, opcoes.nps, opcoes.perdas, opcoes.automacoes, opcoes.negocios);
     },
     como,
     conversa,

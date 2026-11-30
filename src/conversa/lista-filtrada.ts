@@ -6,6 +6,7 @@ import { COLUNAS_CONVERSA, paraConversa, type LinhaConversa } from '../store/pos
 import { digitosBusca, type Repositorio } from '../store/repositorio.js';
 import type { Leituras } from '../app/leituras.js';
 import { estaArquivada, type ConversasPessoais } from './pessoal.js';
+import { SQL_TEM_EXTRA_NA_ETAPA } from '../negocios/negocios.js';
 
 /**
  * filtros-servidor (dono 30/11, Fase 2): os filtros da lista de Conversas rodam no servidor.
@@ -163,7 +164,16 @@ interface TagsDasConversas {
 
 /** Versão em memória (testes e uso local): as mesmas regras, em JavaScript, sobre o repositório. */
 export class ListaConversasMemoria implements ListaConversas {
-  constructor(private readonly o: { repo: Repositorio; leituras?: Leituras; pessoais?: ConversasPessoais; tags?: TagsDasConversas }) {}
+  constructor(
+    private readonly o: {
+      repo: Repositorio;
+      leituras?: Leituras;
+      pessoais?: ConversasPessoais;
+      tags?: TagsDasConversas;
+      /** varios-negocios: etapas (chaves do sistema) dos negócios extras de cada conversa, com vários negócios ligado. */
+      etapasExtras?: () => Promise<Map<string, string[]>>;
+    },
+  ) {}
 
   private async linhas(ctx: ContextoLista) {
     const conversas = (await this.o.repo.listarConversas({ escopo: ctx.escopo })).filter((c) => !c.juntadaEm && !c.arquivadaEm && noEscopo(ctx.escopo, c));
@@ -188,6 +198,7 @@ export class ListaConversasMemoria implements ListaConversas {
     const incluir = origem.incluir ? new Set(origem.incluir) : null;
     const excluir = origem.excluir ? new Set(origem.excluir) : null;
     const etapas = f.etapas?.length ? new Set(f.etapas) : null;
+    const extras = etapas && this.o.etapasExtras ? await this.o.etapasExtras() : new Map<string, string[]>();
     const passa = ({ c, naoLida, arquivada }: (typeof linhas)[number]) => {
       if (!temBusca(f) && arquivada !== Boolean(f.arquivo)) return false;
       if (f.chip === 'esperando' && !naoLida) return false;
@@ -197,7 +208,7 @@ export class ListaConversasMemoria implements ListaConversas {
       if (f.quem === 'minhas' && (!ctx.usuarioId || c.responsavelId !== ctx.usuarioId)) return false;
       if (f.quem === 'sem' && c.responsavelId) return false;
       if (f.unidade && chaveUnidade(c.unidade) !== f.unidade) return false;
-      if (etapas && !etapas.has(c.etapa)) return false;
+      if (etapas && !etapas.has(c.etapa) && !(extras.get(c.id) ?? []).some((k) => etapas.has(k))) return false; // varios-negocios
       if (f.tagId && !(comTag?.get(c.id) ?? []).some((t) => t.id === f.tagId)) return false;
       if (incluir && !incluir.has(c.id)) return false;
       if (excluir && excluir.has(c.id)) return false;
@@ -215,6 +226,7 @@ export class ListaConversasMemoria implements ListaConversas {
     const linhas = await this.linhas(ctx);
     const tags = this.o.tags ? await this.o.tags.dasConversas(linhas.map((l) => l.c.id)) : new Map<string, Array<{ id: string }>>();
     const radar = new Set(ctx.radarIds ?? []);
+    const extras = this.o.etapasExtras ? await this.o.etapasExtras() : new Map<string, string[]>();
     const origens: Record<string, number> | undefined = f.origens ? {} : undefined;
     const r: ContagensLista = { naoLidas: 0, arquivadas: { total: 0, naoLidas: 0 }, base: 0, minhas: 0, semAtendente: 0, etapas: {}, unidades: {}, tags: {}, ...(origens ? { origens } : {}), radar: {}, arquivo: Boolean(f.arquivo), busca: temBusca(f) };
     const mais = (m: Record<string, number>, k: string) => void (m[k] = (m[k] ?? 0) + 1);
@@ -232,6 +244,7 @@ export class ListaConversasMemoria implements ListaConversas {
       if (ctx.usuarioId && c.responsavelId === ctx.usuarioId) r.minhas++;
       if (!c.responsavelId) r.semAtendente++;
       mais(r.etapas, c.etapa);
+      for (const k of new Set(extras.get(c.id) ?? [])) if (k !== c.etapa) mais(r.etapas, k); // varios-negocios: conta em cada etapa com negócio
       mais(r.unidades, un);
       for (const t of tags.get(c.id) ?? []) mais(r.tags, t.id);
       if (origens) for (const k of chavesOrigem(ctx.selos?.[c.id])) mais(origens, k);
@@ -288,7 +301,11 @@ function condicoes(f: FiltroLista, ctx: ContextoLista, ps: Params, { naoLida, ar
   if (f.quem === 'minhas') w.push(`c.responsavel_id = ${u()}`);
   if (f.quem === 'sem') w.push('c.responsavel_id is null');
   if (f.unidade) w.push(f.unidade === SEM_UNIDADE_CHAVE ? `coalesce(c.unidade, '') = ''` : `c.unidade = ${ps.p(f.unidade)}`);
-  if (f.etapas?.length) w.push(`c.etapa = any(${ps.p(f.etapas, '::text[]')})`);
+  if (f.etapas?.length) {
+    // varios-negocios: também quem tem um negócio extra numa dessas etapas (com vários negócios ligado).
+    const p = ps.p(f.etapas, '::text[]');
+    w.push(`(c.etapa = any(${p}) or ${SQL_TEM_EXTRA_NA_ETAPA(p)})`);
+  }
   if (f.tagId) w.push(UUID.test(f.tagId) ? `exists (select 1 from sintonia.conversa_tags ct where ct.conversa_id = c.id and ct.tag_id = ${ps.p(f.tagId, '::uuid')})` : 'false');
   if (f.origem) {
     const o = idsDaOrigem(f.origem, ctx.selos);
@@ -390,7 +407,12 @@ export class ListaConversasPostgres implements ListaConversas {
          count(*) filter (where ${BASE} and responsavel_id = ${pU})::int as minhas,
          count(*) filter (where ${BASE} and responsavel_id is null)::int as sem,
          ${f.origens ? `count(*) filter (where ${BASE} and not (v.id = any(${ps.p(conhecidas, '::uuid[]')})))::int` : 'null::int'} as sem_origem,
-         (select jsonb_object_agg(etapa, n) from (select etapa, count(*)::int n from v where ${BASE} group by etapa) x) as etapas,
+         (select jsonb_object_agg(etapa, n) from (select e.etapa, count(distinct v.id)::int n from v
+            cross join lateral (select v.etapa union
+              select t.chave_sistema from sintonia.negocios ng join sintonia.tags t on t.id = ng.etapa_id
+               where ng.conversa_id = v.id and not ng.principal and t.chave_sistema is not null
+                 and exists (select 1 from sintonia.negocios_config nc where nc.empresa_id = ng.empresa_id and nc.ligado)) e(etapa)
+            where ${BASE} group by e.etapa) x) as etapas, -- varios-negocios: cada etapa em que a cliente tem negócio
          (select jsonb_object_agg(un, n) from (select un, (count(*) filter (where ${BASE}))::int n from v group by un) x) as unidades,
          (select jsonb_object_agg(tag_id, n) from (select ct.tag_id, count(*)::int n from v join sintonia.conversa_tags ct on ct.conversa_id = v.id where ${BASE} group by ct.tag_id) x) as tags,
          ${f.origens ? `(select jsonb_object_agg(k, n) from (select s.k, count(*)::int n from v join unnest(${ps.p(sIds, '::uuid[]')}, ${ps.p(sChaves, '::text[]')}) as s(id, k) on s.id = v.id where ${BASE} group by s.k) x)` : 'null::jsonb'} as origens,

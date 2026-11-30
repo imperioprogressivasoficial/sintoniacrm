@@ -33,7 +33,7 @@ export interface OpcoesPerdas {
   log?: (msg: string, extra?: unknown) => void;
 }
 
-interface Pendente {
+export interface Pendente {
   motivo: string;
   nome: string;
   detalhe: string | null;
@@ -106,20 +106,61 @@ export class Perdas {
     if (!etapa || !ehEtapaDePerda(funil, etapa)) return nada;
     const atual = (await this.o.funis.daConversa(c)).find((x) => x.funilId === funilId)?.etapa?.id;
     if (atual === etapaId) return nada;
+    const pendente = await this.validarMotivo(c, etapa.nome, informada);
+    const chave = `${c.id}|${funilId}`;
+    this.pendentes.set(chave, pendente);
+    if (this.pendentes.size > 2000) this.pendentes.clear();
+    return () => this.pendentes.delete(chave);
+  }
+
+  /**
+   * O motivo informado (da lista, com o detalhe quando o motivo pede). Sem motivo: 409 com a lista (a tela pergunta).
+   * varios-negocios: também usado ao perder um negócio que não é o principal (não passa pelo movimento do funil).
+   */
+  async validarMotivo(c: Pick<Conversa, 'nome'>, etapaNome: string, informada: unknown): Promise<Pendente> {
     const motivos = await this.motivos();
     const pedir = (msg: string, status = 409) =>
-      new ErroPerda(msg, status, { codigo: 'motivo_perda', etapa: etapa.nome, cliente: c.nome ?? null, motivos: motivos.map((m) => ({ id: m.id, nome: m.nome, pedeTexto: m.pedeTexto })) });
-    if (informada === undefined || informada === null) throw pedir(`Para mover para “${etapa.nome}”, conte o motivo da perda.`);
+      new ErroPerda(msg, status, { codigo: 'motivo_perda', etapa: etapaNome, cliente: c.nome ?? null, motivos: motivos.map((m) => ({ id: m.id, nome: m.nome, pedeTexto: m.pedeTexto })) });
+    if (informada === undefined || informada === null) throw pedir(`Para mover para “${etapaNome}”, conte o motivo da perda.`);
     const p = PerdaInformada.safeParse(informada);
     if (!p.success) throw pedir('Escolha o motivo da perda.', 400);
     const m = motivos.find((x) => x.id === p.data.motivo);
     if (!m) throw pedir('Esse motivo não está mais na lista. Escolha outro.', 400);
     const detalhe = p.data.detalhe?.trim() || null;
     if ((m.pedeTexto || m.id === MOTIVO_OUTRO) && (!detalhe || detalhe.length < 2)) throw pedir(`Em “${m.nome}”, escreva o motivo em poucas palavras.`, 400);
-    const chave = `${c.id}|${funilId}`;
-    this.pendentes.set(chave, { motivo: m.id, nome: m.nome, detalhe });
-    if (this.pendentes.size > 2000) this.pendentes.clear();
-    return () => this.pendentes.delete(chave);
+    return { motivo: m.id, nome: m.nome, detalhe };
+  }
+
+  /**
+   * varios-negocios: perda de um negócio que não é o principal da conversa (o cartão da conversa não se move, então o
+   * aviso de movimento não acontece). Fica no mesmo registro de perdas, com o nome do negócio no detalhe.
+   */
+  async registrarNegocio(p: { conversa: Conversa; funilId: string; etapaId: string; deEtapaId: string | null; deEtapaNome: string | null; motivo: Pendente; negocio: string; por: { nome: string; id?: string | null }; automatico?: boolean }): Promise<void> {
+    if (p.conversa.empresaId !== this.o.empresaId) return;
+    const detalhe = [p.motivo.detalhe, `Negócio: ${p.negocio}`].filter(Boolean).join(' · ').slice(0, 300);
+    try {
+      await this.o.armazem.registrar({
+        id: randomUUID(),
+        empresaId: p.conversa.empresaId,
+        conversaId: p.conversa.id,
+        funilId: p.funilId,
+        etapaId: p.etapaId,
+        deEtapaId: p.deEtapaId,
+        deEtapaNome: p.deEtapaNome,
+        motivo: p.motivo.motivo,
+        motivoNome: p.motivo.nome,
+        detalhe,
+        automatico: Boolean(p.automatico),
+        atendenteId: p.conversa.responsavelId ?? null,
+        atendenteNome: p.conversa.responsavelNome ?? null,
+        porId: p.por.id ?? null,
+        porNome: p.por.nome || 'Equipe',
+        unidade: p.conversa.unidade,
+        em: this.agora(),
+      });
+    } catch (e) {
+      this.log('Falha ao registrar a perda do negócio', String(e));
+    }
   }
 
   // ---------- registro ----------

@@ -122,6 +122,12 @@ export interface FiltroQuadro {
   paradaAntes?: Date;
   /** Filtro completo (painel "Filtrar"), já resolvido pelo serviço. Sem ele, os excluídos ficam de fora. */
   avancado?: FiltroResolvido;
+  /**
+   * varios-negocios: "vários negócios por cliente" ligado. A cliente aparece em cada coluna em que tem um negócio (o
+   * principal é a marcação da conversa; os outros vêm de sintonia.negocios) e a soma da coluna conta o valor de cada
+   * negócio na sua etapa, sem contar duas vezes. Desligado (ou ausente) = o quadro de sempre, uma linha por conversa.
+   */
+  negocios?: boolean;
   offset: number;
   limite: number;
 }
@@ -144,8 +150,8 @@ export interface ArmazemFunis {
   apagar(id: string): Promise<void>;
   /** Conversas visíveis em cada etapa do funil. */
   contar(funilId: string, escopo: EscopoVisao): Promise<Map<string, number>>;
-  /** Totais por coluna (com os filtros) e a página de cartões de cada coluna. */
-  quadro(funilId: string, f: FiltroQuadro): Promise<{ totais: Map<string, number>; paradas: Map<string, number>; linhas: LinhaQuadro[] }>;
+  /** Totais por coluna (com os filtros) e a página de cartões de cada coluna. varios-negocios: com `negocios`, `valores` = soma dos negócios por coluna. */
+  quadro(funilId: string, f: FiltroQuadro): Promise<{ totais: Map<string, number>; paradas: Map<string, number>; valores?: Map<string, number>; linhas: LinhaQuadro[] }>;
   /** Ids das conversas do quadro que passam no filtro (todas as colunas; no máximo `max`), mais recentes primeiro. */
   ids(funilId: string, f: Omit<FiltroQuadro, 'offset' | 'limite' | 'apos'>, max: number): Promise<string[]>;
   /** Lixeira do pipeline: esconde os leads (sem apagar nada). Devolve quantos entraram agora. */
@@ -174,8 +180,22 @@ const digitosDaBusca = (busca: string) => (/\p{L}/u.test(busca) ? '' : soDigitos
 
 // ---------------------------------------------------------------- memória
 
+/** varios-negocios: negócio que não é o principal (linha extra no quadro). */
+export interface NegocioExtraQuadro {
+  conversaId: string;
+  funilId: string;
+  etapaId: string;
+  movidoEm: Date;
+  valor: number | null;
+}
+
 export class ArmazemFunisMemoria implements ArmazemFunis {
   private readonly funis = new Map<string, Funil>();
+  /** varios-negocios: de onde vêm os negócios extras (o armazém de negócios em memória liga aqui). */
+  private extras?: (funilId: string) => Promise<NegocioExtraQuadro[]>;
+  ligarNegocios(fn: (funilId: string) => Promise<NegocioExtraQuadro[]>): void {
+    this.extras = fn;
+  }
 
   constructor(
     private readonly repo: Repositorio,
@@ -232,7 +252,8 @@ export class ArmazemFunisMemoria implements ArmazemFunis {
   }
   async ids(funilId: string, f: Omit<FiltroQuadro, 'offset' | 'limite' | 'apos'>, max: number) {
     const { linhas } = await this.quadro(funilId, { ...f, offset: 0, limite: 1_000_000 });
-    return linhas.sort((a, b) => b.atualizadaEm.getTime() - a.atualizadaEm.getTime()).slice(0, max).map((l) => l.conversaId);
+    const ids = linhas.sort((a, b) => b.atualizadaEm.getTime() - a.atualizadaEm.getTime()).map((l) => l.conversaId);
+    return [...new Set(ids)].slice(0, max); // varios-negocios: a cliente com negócios em duas colunas conta uma vez
   }
   async contar(funilId: string, escopo: EscopoVisao) {
     const conversas = await this.conversasPorId();
@@ -260,7 +281,8 @@ export class ArmazemFunisMemoria implements ArmazemFunis {
     const limiteParada = (f.paradaAntes ?? new Date(Date.now() - 3 * DIA_MS)).getTime();
     const av = f.avancado;
     const marcas = av ? await this.tags.marcacoes(this.empresaDoFunil(funilId) ?? '') : new Map<string, string[]>();
-    for (const m of await this.tags.etapasDoFunil(funilId)) {
+    const valores = new Map<string, number>();
+    for (const m of await this.linhasDoFunil(funilId, Boolean(f.negocios))) {
       const c = conversas.get(m.conversaId);
       if (!c || !noEscopo(f.escopo, c)) continue;
       const excluido = this.excluido(funilId, c.id);
@@ -271,6 +293,7 @@ export class ArmazemFunisMemoria implements ArmazemFunis {
       if (f.dona && (f.dona === 'sem' ? c.responsavelId : c.responsavelId !== f.dona)) continue;
       if (busca && !(c.nome ?? '').toLowerCase().includes(busca) && !(digitos && c.telefone.includes(digitos))) continue;
       if (m.desde.getTime() < limiteParada) paradas.set(m.tagId, (paradas.get(m.tagId) ?? 0) + 1);
+      if (f.negocios) valores.set(m.tagId, (valores.get(m.tagId) ?? 0) + (m.valor ?? 0));
       const u = ultimas.get(c.id);
       const l: LinhaQuadro = {
         ...cartaoBase(c, m.desde),
@@ -288,7 +311,29 @@ export class ArmazemFunisMemoria implements ArmazemFunis {
       const depois = f.apos ? lista.filter((l) => l.atualizadaEm.getTime() < f.apos!.em.getTime() || (l.atualizadaEm.getTime() === f.apos!.em.getTime() && l.conversaId > f.apos!.id)) : lista.slice(f.offset);
       linhas.push(...depois.slice(0, f.limite));
     }
-    return { totais, paradas, linhas };
+    return { totais, paradas, ...(f.negocios ? { valores } : {}), linhas };
+  }
+  /**
+   * Marcações do funil; varios-negocios: com `negocios`, mais uma linha por etapa em que a cliente tem negócio extra
+   * (fora a etapa da marcação) e o valor dos negócios de cada linha (principal = valor do cartão).
+   */
+  private async linhasDoFunil(funilId: string, negocios: boolean): Promise<Array<{ conversaId: string; tagId: string; funilId: string; desde: Date; valor: number | null }>> {
+    const marcas = await this.tags.etapasDoFunil(funilId);
+    if (!negocios || !this.extras) return marcas.map((m) => ({ ...m, valor: this.valores.get(m.conversaId) ?? null }));
+    const extras = await this.extras(funilId);
+    const soma = (l: NegocioExtraQuadro[]) => (l.some((x) => x.valor != null) ? l.reduce((a, x) => a + (x.valor ?? 0), 0) : null);
+    const juntar = (a: number | null, b: number | null) => (a == null && b == null ? null : (a ?? 0) + (b ?? 0));
+    const r = marcas.map((m) => ({ ...m, valor: juntar(this.valores.get(m.conversaId) ?? null, soma(extras.filter((x) => x.conversaId === m.conversaId && x.etapaId === m.tagId))) }));
+    const grupos = new Map<string, NegocioExtraQuadro[]>();
+    for (const x of extras) {
+      if (marcas.some((m) => m.conversaId === x.conversaId && m.tagId === x.etapaId)) continue;
+      const k = `${x.conversaId}|${x.etapaId}`;
+      grupos.set(k, [...(grupos.get(k) ?? []), x]);
+    }
+    for (const l of grupos.values()) {
+      r.push({ conversaId: l[0]!.conversaId, tagId: l[0]!.etapaId, funilId, desde: new Date(Math.max(...l.map((x) => x.movidoEm.getTime()))), valor: soma(l) });
+    }
+    return r;
   }
   async buscarCartoes(funilId: string, termo: string, escopo: EscopoVisao, limite: number) {
     const conversas = await this.conversasPorId();
@@ -368,6 +413,29 @@ const COLUNAS_FUNIL = 'id::text, empresa_id, nome, ordem, sistema, criada_por, c
 
 export class ArmazemFunisPostgres implements ArmazemFunis {
   constructor(private readonly pool: pg.Pool) {}
+
+  /**
+   * De onde vêm as linhas do quadro (alias ct). Sem `negocios`: as marcações, como sempre. varios-negocios: com
+   * `negocios`, as marcações (o negócio principal, valor = cartão + extras na mesma etapa) mais uma linha por etapa em
+   * que a cliente tem negócio extra fora da etapa da marcação; `ct.valor_neg` = soma dos negócios da linha.
+   */
+  private fonte(f: { negocios?: boolean }): string {
+    if (!f.negocios) return 'sintonia.conversa_tags';
+    return `(select ct0.conversa_id, ct0.tag_id, ct0.funil_id, ct0.marcada_em,
+                    case when cv0.valor is null and ex.s is null then null else coalesce(cv0.valor, 0) + coalesce(ex.s, 0) end as valor_neg
+               from sintonia.conversa_tags ct0
+               left join sintonia.cartao_valores cv0 on cv0.conversa_id = ct0.conversa_id
+               left join (select n1.conversa_id, n1.funil_id, n1.etapa_id, sum(n1.valor) as s from sintonia.negocios n1
+                           where not n1.principal and n1.etapa_id is not null group by n1.conversa_id, n1.funil_id, n1.etapa_id) ex
+                 on ex.conversa_id = ct0.conversa_id and ex.funil_id = ct0.funil_id and ex.etapa_id = ct0.tag_id
+              where ct0.funil_id is not null
+             union all
+             select n.conversa_id, n.etapa_id, n.funil_id, max(n.movido_em), sum(n.valor)
+               from sintonia.negocios n
+              where not n.principal and n.etapa_id is not null
+                and not exists (select 1 from sintonia.conversa_tags y where y.conversa_id = n.conversa_id and y.funil_id = n.funil_id and y.tag_id = n.etapa_id)
+              group by n.conversa_id, n.etapa_id, n.funil_id)`;
+  }
 
   async listar(empresaId: string) {
     const { rows } = await this.pool.query<LinhaFunil>(`select ${COLUNAS_FUNIL} from sintonia.funis where empresa_id = $1`, [empresaId]);
@@ -463,16 +531,18 @@ export class ArmazemFunisPostgres implements ArmazemFunis {
     }
     pAgg.push(f.paradaAntes ?? new Date(Date.now() - 3 * DIA_MS));
     const iParada = pAgg.length;
-    const agg = await this.pool.query<{ tag_id: string; n: number; paradas: number }>(
-      `select ct.tag_id::text as tag_id, count(*)::int as n, (count(*) filter (where ct.marcada_em < $${iParada}))::int as paradas
-         from sintonia.conversa_tags ct join sintonia.conversas c on c.id = ct.conversa_id
+    const agg = await this.pool.query<{ tag_id: string; n: number; paradas: number; valor?: string }>(
+      `select ct.tag_id::text as tag_id, count(*)::int as n, (count(*) filter (where ct.marcada_em < $${iParada}))::int as paradas${f.negocios ? ', coalesce(sum(ct.valor_neg), 0)::text as valor' : ''}
+         from ${this.fonte(f)} ct join sintonia.conversas c on c.id = ct.conversa_id
         where ${ondeAgg} group by ct.tag_id`,
       pAgg,
     );
     const totais = new Map(agg.rows.map((r) => [r.tag_id, r.n]));
     const paradas = new Map(agg.rows.map((r) => [r.tag_id, r.paradas]));
+    /* varios-negocios: soma dos negócios de cada coluna (todas as que passam no filtro, não só as carregadas) */
+    const valores = f.negocios ? { valores: new Map(agg.rows.map((r) => [r.tag_id, Number(r.valor ?? 0)])) } : {};
     const etapas = agg.rows.filter((r) => r.n > 0).map((r) => r.tag_id);
-    if (!etapas.length) return { totais, paradas, linhas: [] };
+    if (!etapas.length) return { totais, paradas, ...valores, linhas: [] };
 
     const params: unknown[] = [];
     const onde = this.filtrosQuadro(funilId, f, params);
@@ -510,7 +580,7 @@ export class ArmazemFunisPostgres implements ArmazemFunis {
          cross join lateral (
            select ct.marcada_em, c.id::text as id, c.nome, c.telefone, c.unidade, c.modo, c.etapa,
                   c.responsavel_id::text as responsavel_id, c.responsavel_nome, c.atualizada_em, c.criada_em
-             from sintonia.conversa_tags ct join sintonia.conversas c on c.id = ct.conversa_id
+             from ${this.fonte(f)} ct join sintonia.conversas c on c.id = ct.conversa_id
             where ${onde} and ct.tag_id = e.tag_id${cursor}
             order by c.atualizada_em desc, c.id
             limit $${iLim} offset $${iLim + 1}
@@ -526,6 +596,7 @@ export class ArmazemFunisPostgres implements ArmazemFunis {
     return {
       totais,
       paradas,
+      ...valores,
       linhas: rows.map(
         (r): LinhaQuadro => ({
           tagId: r.tag_id,
@@ -554,9 +625,10 @@ export class ArmazemFunisPostgres implements ArmazemFunis {
       onde += ` and ct.tag_id = $${params.length}::uuid`;
     }
     params.push(max);
+    // varios-negocios: com negócios, a cliente pode estar em duas colunas: conta uma vez.
     const { rows } = await this.pool.query<{ id: string }>(
-      `select c.id::text as id from sintonia.conversa_tags ct join sintonia.conversas c on c.id = ct.conversa_id
-        where ${onde} order by c.atualizada_em desc, c.id limit $${params.length}`,
+      `select c.id::text as id from ${this.fonte(f)} ct join sintonia.conversas c on c.id = ct.conversa_id
+        where ${onde} group by c.id, c.atualizada_em order by c.atualizada_em desc, c.id limit $${params.length}`,
       params,
     );
     return rows.map((r) => r.id);
@@ -1181,7 +1253,7 @@ export class Funis implements DelegadoEtapas {
   async quadro(funilId: string, filtro: FiltroQuadro) {
     const funil = await this.exigir(funilId);
     const etapas = (await this.etapas(funilId)).filter((e) => !filtro.etapaId || e.id === filtro.etapaId);
-    const { totais, paradas, linhas } = await this.o.armazem.quadro(funilId, filtro);
+    const { totais, paradas, linhas, valores } = await this.o.armazem.quadro(funilId, filtro);
     const tags = await this.o.tags.dasConversas(linhas.map((l) => l.conversaId));
     return {
       funil,
@@ -1196,6 +1268,8 @@ export class Funis implements DelegadoEtapas {
           total,
           /** Na etapa há mais de 3 dias (contado no servidor, com os filtros). */
           paradas: paradas.get(e.id) ?? 0,
+          /* varios-negocios: soma dos negócios da coluna (só com vários negócios ligado) */
+          ...(valores ? { valor: valores.get(e.id) ?? 0 } : {}),
           cartoes,
           offset: filtro.offset,
           mais: filtro.apos ? cartoes.length === filtro.limite : filtro.offset + cartoes.length < total,
@@ -1271,6 +1345,31 @@ export class Funis implements DelegadoEtapas {
     const antes = c.etapa;
     const r = await this.moverSobTrava(c, alvo.funil.id, alvo.tag.id, { nome: o.por ?? 'Sintonia', id: null }, true, o.motivo, o.silencio);
     return r.mudou || c.etapa !== antes;
+  }
+
+  /**
+   * varios-negocios: o negócio principal da conversa mudou (a equipe escolheu outro, ou o principal fechou e outro
+   * aberto assumiu). O cartão da conversa vai para a etapa do novo principal SEM avisar ninguém: nada dispara e nada
+   * que esperava a saída da etapa para (o negócio que estava ali continua ali). No funil do sistema conversa.etapa
+   * acompanha; o histórico fica num evento "negocio" (nenhum gatilho lê). Já sob a trava; quem chama grava a conversa.
+   */
+  async marcarSemAviso(c: Conversa, funilId: string, etapaId: string, por: QuemMove, dados: Record<string, unknown> = {}): Promise<boolean> {
+    const funil = await this.exigir(funilId);
+    const etapa = await this.exigirEtapa(funilId, etapaId);
+    const agora = this.agora();
+    const r = await this.o.armazemTags.marcarEtapa(c.id, etapa.id, funilId, por.nome, agora);
+    const de = c.etapa;
+    if (funil.sistema && etapa.chaveSistema && c.etapa !== etapa.chaveSistema) c.etapa = etapa.chaveSistema as Etapa;
+    if (r.mudou || de !== c.etapa) {
+      await this.o.repo.registrarEvento({
+        tipo: 'negocio',
+        conversaId: c.id,
+        unidade: c.unidade,
+        em: agora,
+        dados: { acao: 'principal', funilId, de: r.de, para: etapa.id, etapaDe: de, etapaPara: c.etapa, por: por.nome, porId: por.id ?? null, ...dados },
+      });
+    }
+    return r.mudou || de !== c.etapa;
   }
 
   /** Move pela tela (pega a trava da conversa). */

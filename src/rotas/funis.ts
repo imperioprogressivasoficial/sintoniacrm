@@ -11,6 +11,7 @@ import type { Automacoes } from '../automacoes/automacoes.js';
 import { zUnidade } from '../unidades.js';
 import { ErroPerda, type Perdas } from '../perdas/perdas.js';
 import type { PosVenda } from '../pos-venda/pos-venda.js';
+import type { Negocios } from '../negocios/negocios.js';
 
 /**
  * Rotas dos funis por tags e das automações. Registradas depois de criarServidor (src/index.ts),
@@ -30,6 +31,8 @@ export interface OpcoesRotasFunis {
   perdas?: Perdas;
   /** pos-venda: no quadro do funil pós-venda, visitas no ano de cada cartão e a média do funil (meta). */
   posVenda?: PosVenda;
+  /** varios-negocios: com "vários negócios por cliente" ligado, a cliente aparece em cada coluna em que tem negócio. */
+  negocios?: Negocios;
 }
 
 const proibido = (msg: string) => Object.assign(new Error(msg), { statusCode: 403 });
@@ -145,7 +148,10 @@ export function registrarFunis(app: FastifyInstance, o: OpcoesRotasFunis): void 
     const [em, id] = q.apos ? q.apos.split('|') : [];
     const apos = em && id && !Number.isNaN(Date.parse(em)) ? { em: new Date(em), id } : undefined;
     const av = await avancado(req, param(req, 'id'), filtro);
-    let r = { ...(await funis.quadro(param(req, 'id'), { ...q, apos, busca: q.busca || undefined, escopo: escopoDe(req.usuario), avancado: av.avancado })), avisos: av.avisos };
+    const negocios = (await o.negocios?.ligado().catch(() => false)) ?? false; /* varios-negocios */
+    let r = { ...(await funis.quadro(param(req, 'id'), { ...q, apos, busca: q.busca || undefined, escopo: escopoDe(req.usuario), avancado: av.avancado, negocios })), avisos: av.avisos };
+    /* varios-negocios: os negócios da cliente em cada cartão (o da coluna em destaque, os outros resumidos e o total) */
+    if (negocios && o.negocios) r = await o.negocios.decorarQuadro(r).catch(() => r);
     /* perdas-saude: motivo da perda nos cartões das etapas de perda */
     if (o.perdas) {
       const ids = r.colunas.filter((c) => ehEtapaDePerda(r.funil, c.etapa)).flatMap((c) => c.cartoes.map((x) => x.conversaId));
@@ -174,7 +180,8 @@ export function registrarFunis(app: FastifyInstance, o: OpcoesRotasFunis): void 
   app.get('/api/funis/:id/ids', async (req) => {
     const { filtro, max, ...q } = IdsQ.parse(req.query);
     const av = await avancado(req, param(req, 'id'), filtro);
-    const ids = await funis.idsDoQuadro(param(req, 'id'), { ...q, escopo: escopoDe(req.usuario), avancado: av.avancado }, max);
+    const negocios = (await o.negocios?.ligado().catch(() => false)) ?? false; /* varios-negocios: quem tem negócio na coluna também */
+    const ids = await funis.idsDoQuadro(param(req, 'id'), { ...q, escopo: escopoDe(req.usuario), avancado: av.avancado, negocios }, max);
     return { ids, limite: ids.length >= max, avisos: av.avisos };
   });
 

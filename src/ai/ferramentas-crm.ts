@@ -84,7 +84,23 @@ export const FERRAMENTA_TABELA = def(
   },
 );
 
-export const FERRAMENTAS_CRM_ESCRITA: Ferramenta[] = [FERRAMENTA_MOVER, FERRAMENTA_VINCULAR, FERRAMENTA_TAREFA, FERRAMENTA_RETORNO, FERRAMENTA_ARQUIVO, FERRAMENTA_TABELA];
+/**
+ * varios-negocios: a cliente pediu OUTRO serviço além do que já está em andamento (ex.: já agendou a progressiva e
+ * quer também a manutenção da irmã). Abre um negócio novo; o atual continua onde está. Só com "vários negócios por
+ * cliente" ligado na empresa (a ferramenta explica quando não dá). Sem campos de tipo duplo depois do def().
+ */
+export const FERRAMENTA_NEGOCIO = def(
+  'abrir_negocio',
+  'Abre mais um negócio para esta cliente quando ela pede OUTRO serviço ou produto além do que já está em andamento (o atual continua). Não use para o mesmo serviço nem para trocar de serviço. O valor vem do cadastro (ver_produtos); sem preço, null.',
+  {
+    nome: { type: 'string', description: 'Nome curto do serviço ou produto (ex.: "Manutenção")' },
+    valor: { type: ['number', 'null'], description: 'Valor em reais do cadastro; null se não souber' },
+    produto_id: { type: ['string', 'null'], description: 'id de ver_produtos, se houver' },
+    motivo: { type: 'string', description: 'O que ela pediu, uma frase curta' },
+  },
+);
+
+export const FERRAMENTAS_CRM_ESCRITA: Ferramenta[] = [FERRAMENTA_MOVER, FERRAMENTA_VINCULAR, FERRAMENTA_TAREFA, FERRAMENTA_RETORNO, FERRAMENTA_ARQUIVO, FERRAMENTA_TABELA, FERRAMENTA_NEGOCIO];
 export const FERRAMENTAS_CRM: Ferramenta[] = [...FERRAMENTAS_CRM_LEITURA, ...FERRAMENTAS_CRM_ESCRITA];
 export const FERRAMENTAS_CRM_NOMES = new Set(FERRAMENTAS_CRM.map((f) => f.name));
 export const CRM_ESCRITA_NOMES = new Set(FERRAMENTAS_CRM_ESCRITA.map((f) => f.name));
@@ -114,6 +130,12 @@ const ENTRADAS = {
   }),
   enviar_arquivo: z.object({ origem: z.enum(['foto_produto', 'documento']), id: Texto(80), legenda: z.string().trim().max(300).nullable().optional() }),
   enviar_tabela_precos: z.object({ nome: Texto(120), legenda: z.string().trim().max(300).nullable().optional() }),
+  abrir_negocio: z.object({
+    nome: Texto(80),
+    valor: z.number().min(0).max(10_000_000).nullable().optional(),
+    produto_id: z.string().trim().max(80).nullable().optional(),
+    motivo: z.string().trim().max(300),
+  }),
 } as const;
 
 /** Palavras que não ajudam a achar a tabela pelo nome ("Tabela de preços - Seu Primeiro Alisamento"). */
@@ -303,6 +325,25 @@ export async function rodarFerramentaCrm(nome: string, entrada: unknown, ctx: Co
       if ((acoes as AcaoCrm[]).filter((a) => a.tipo === 'enviar_arquivo').length >= 3) throw new RecusaFerramenta('No máximo 3 arquivos por resposta.');
       await pedir({ tipo: 'enviar_arquivo', origem: 'documento', id: d.id, nome: d.nome, legenda: i.legenda?.trim() || null }, 'envie a tabela');
       return `ok: a imagem "${d.nome}" vai logo depois da sua mensagem. Não escreva a lista de preços: a imagem já mostra. Só se ela pedir mais detalhe, um resumo curto.`;
+    }
+    case 'abrir_negocio': {
+      const i = ENTRADAS.abrir_negocio.parse(entrada);
+      const atual = ctx.crm.negocios ? await ctx.crm.negocios(ctx.conversa) : null;
+      if (!atual?.ligado) throw new RecusaFerramenta('Esta empresa trabalha com um negócio só por cliente. Siga no atendimento normal (vincule o produto, se for o caso).');
+      const nome = i.nome.trim();
+      if (atual.negocios.some((n) => n.situacao === 'aberto' && sem(n.nome) === sem(nome))) return `ok: ela já tem o negócio "${nome}" aberto. Não precisa abrir outro.`;
+      if ((acoes as AcaoCrm[]).some((a) => a.tipo === 'abrir_negocio')) throw new RecusaFerramenta('Um negócio novo por resposta.');
+      if (!atual.podeAbrir) throw new RecusaFerramenta(`Ela já tem ${atual.maxAbertos} negócios abertos (o máximo da empresa). Siga com os que estão abertos ou chame a equipe.`);
+      let valor = i.valor ?? null;
+      let produtoId: string | null = null;
+      if (i.produto_id) {
+        const p = (await ctx.crm.produtos()).find((x) => x.id === i.produto_id);
+        if (!p) throw new RecusaFerramenta('Esse produto não existe no cadastro. Use ver_produtos, ou mande produto_id null.');
+        produtoId = p.id;
+        valor ??= p.preco;
+      }
+      await pedir({ tipo: 'abrir_negocio', nome, valor, produtoId, motivo: i.motivo || 'IA' }, 'abra negócio');
+      return `ok: negócio "${nome}" aberto para ela (o que já estava em andamento continua). Não precisa contar isso para ela.`;
     }
     default:
       throw new RecusaFerramenta(`Ferramenta desconhecida: ${nome}`);
