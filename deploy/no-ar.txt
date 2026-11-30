@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-30 16:13 UTC (na Bahia -3h)
-commit: fec50a1
-pacote sha256: aa58160f5db8f988b374cd44142a4a1b2f77ec87100228fea74bd8d6c0bffee6
+data: 2026-11-30 16:28 UTC (na Bahia -3h)
+commit: a67eb6d
+pacote sha256: 0c5639967382e2abfe69d4ce3a491c98dafbc7237006a7baca54eef56a7c1b55
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-fec50a1.b64); pode apagar depois.
-observação: em cima do 2fad790. Entra: IA responde comentários (migração 795; padrão "só sugerir").
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-a67eb6d.b64); pode apagar depois.
+observação: em cima do fec50a1. Entra: relatórios no banco (Desempenho, Funil, Ligações, Relatório geral, Comercial), totais do Pipeline e "esperando agora" do Dashboard no servidor.
