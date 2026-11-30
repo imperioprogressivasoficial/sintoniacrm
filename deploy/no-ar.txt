@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-30 17:41 UTC (na Bahia -3h)
-commit: c0a3db3
-pacote sha256: 3c008bdf37c2a171eba76cb99e4daf7aa3162aa166a261692e95cd7d7a27cf3a
+data: 2026-11-30 23:34 UTC (na Bahia -3h)
+commit: f72d48c
+pacote sha256: 326dcca9c63d407c8880c83df3e6aa8e1e5bce1d5b4e7cc1b876937516499dd6
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-c0a3db3.b64); pode apagar depois.
-observação: em cima do ec4fb6a. Entra: vários negócios por cliente, modelos 2+3 (migração 803; vem desligado; Pipeline › ⋯).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-f72d48c.b64); pode apagar depois.
+observação: em cima do c0a3db3. Entra: "Mudar etapa" mostra Agendado Norte/Sumaré em conversa sem unidade.
