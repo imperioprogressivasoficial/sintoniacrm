@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-30 13:43 UTC (na Bahia -3h)
-commit: 2fad790
-pacote sha256: 6419fb405e842a2d3c4103b444bc381e027740a3027e1b2238ca00725e4b01c5
+data: 2026-11-30 16:13 UTC (na Bahia -3h)
+commit: fec50a1
+pacote sha256: aa58160f5db8f988b374cd44142a4a1b2f77ec87100228fea74bd8d6c0bffee6
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-2fad790.b64); pode apagar depois.
-observação: em cima do 08ebf2a. Entra: filtros da lista de conversas no servidor (src/conversa/lista-filtrada.ts, public/telas/lista-servidor.js).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-fec50a1.b64); pode apagar depois.
+observação: em cima do 2fad790. Entra: IA responde comentários (migração 795; padrão "só sugerir").

@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 30/11 (fec50a1 no ar): IA nos comentários (src/comentarios/ia-comentarios.ts). Dono escolheu: nota do lead modelo 4 (Chama e gelo), Pix pelo clipe (modelo 1), vários negócios 2+3. Agentes: nota-lead (801), pix-sinal (802), relatorios-banco (799); falta lançar vários negócios (803).
+
 - 30/11 (2fad790 no ar): filtros da lista no servidor (GET /api/conversas ?f= quem unidade etapa tag origem q, contagens no cabeçalho). Funil/Dashboard ainda contam só as carregadas. Próximo do plano: fase 3 (nota do lead, vários negócios, Pix do sinal, IA nos comentários, relatórios no banco).
 
 - 30/11 (08ebf2a no ar): auditoria + plano em 4 fases (doc Claude: https://claude.ai/artifact/QLRcLX25pM6jhNG2rnvFrS). Publicado: conexões por unidade (Feira), compareceu/faltou/cancelou do Trinks (src/funis/presenca-agenda.ts, regras em Pipeline › Regras automáticas), reações e citação no Messenger/IG, "não trazer grupos" por número, lead do TikTok vira conversa (src/leads/formulario.ts), trava de banco nos testes (test/banco-exclusivo.ts). Em andamento: filtros da lista no servidor (wt-filtros-servidor, migração 799).
