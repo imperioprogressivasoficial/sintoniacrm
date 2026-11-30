@@ -16,6 +16,16 @@ export interface DadosComercial {
 
 export interface FonteComercial {
   carregar(inicio: Date, fim: Date, escopo: EscopoVisao): Promise<DadosComercial>;
+  /**
+   * relatorios-banco: várias janelas de uma vez (o resumo do Dashboard pedia 4 e lia os mesmos agendamentos 4 vezes).
+   * Resultado igual a chamar `carregar` para cada janela, na mesma ordem.
+   */
+  carregarVarios?(janelas: Array<{ inicio: Date; fim: Date }>, escopo: EscopoVisao): Promise<DadosComercial[]>;
+}
+
+/** Janelas de uma vez: com `carregarVarios` (Postgres) ou uma por uma. */
+export function carregarJanelas(f: FonteComercial, janelas: Array<{ inicio: Date; fim: Date }>, escopo: EscopoVisao): Promise<DadosComercial[]> {
+  return f.carregarVarios ? f.carregarVarios(janelas, escopo) : Promise.all(janelas.map((j) => f.carregar(j.inicio, j.fim, escopo)));
 }
 
 const TIPOS = ['agendamento_ia', 'agendamento_equipe'];
@@ -43,6 +53,20 @@ export class FonteComercialPostgres implements FonteComercial {
   constructor(private readonly pool: pg.Pool) {}
 
   async carregar(inicio: Date, fim: Date, escopo: EscopoVisao): Promise<DadosComercial> {
+    const [vendas, atendimento] = await Promise.all([this.vendas(inicio, fim, escopo), this.atendimento(inicio, fim, escopo)]);
+    return { vendas, atendimento };
+  }
+
+  async carregarVarios(janelas: Array<{ inicio: Date; fim: Date }>, escopo: EscopoVisao): Promise<DadosComercial[]> {
+    if (!janelas.length) return [];
+    const ini = new Date(Math.min(...janelas.map((j) => j.inicio.getTime())));
+    const fim = new Date(Math.max(...janelas.map((j) => j.fim.getTime())));
+    // Os agendamentos de todas as janelas numa leitura só (cada venda não depende da janela); o atendimento é por janela.
+    const [todas, ...atend] = await Promise.all([this.vendas(ini, fim, escopo), ...janelas.map((j) => this.atendimento(j.inicio, j.fim, escopo))]);
+    return janelas.map((j, i) => ({ vendas: (todas as Venda[]).filter((v) => v.em >= j.inicio && v.em < j.fim), atendimento: atend[i] as Atendimento[] }));
+  }
+
+  private async vendas(inicio: Date, fim: Date, escopo: EscopoVisao): Promise<Venda[]> {
     const p1: unknown[] = [inicio, fim, TIPOS];
     // trocar-numero: vendas já registradas contam mesmo com a conversa arquivada (número antigo)…
     const onde1 = sqlEscopo(escopo, 'c', p1, { arquivadas: true });
@@ -51,10 +75,7 @@ export class FonteComercialPostgres implements FonteComercial {
     const n = p1.length;
     const ondeApagada = `e.conversa_id is null and e.dados->>'conversaApagada' = 'true' and not $${n}::boolean
       and ($${n - 2}::text is null or e.dados->>'empresaId' = $${n - 2}) and ($${n - 1}::text[] is null or e.unidade = any($${n - 1}::text[]))`;
-    const p2: unknown[] = [inicio, fim];
-    const onde2 = sqlEscopo(escopo, 'c', p2);
-    const [v, a] = await Promise.all([
-      this.pool.query<{ tipo: string; em: Date; unidade: string; dados: Record<string, unknown>; id: string; nome: string | null; responsavel_id: string | null; compareceu: boolean }>(
+    const v = await this.pool.query<{ tipo: string; em: Date; unidade: string; dados: Record<string, unknown>; id: string; nome: string | null; responsavel_id: string | null; compareceu: boolean }>(
         `select e.tipo, e.em, coalesce(e.unidade, c.unidade) as unidade, e.dados, coalesce(c.id::text, '') as id, c.nome,
                 coalesce(c.responsavel_id::text, e.dados->>'responsavelId') as responsavel_id,
                 case when c.id is null then coalesce((e.dados->>'compareceu')::boolean, false)
@@ -63,10 +84,16 @@ export class FonteComercialPostgres implements FonteComercial {
            from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
           where e.em >= $1 and e.em < $2 and e.tipo = any($3::text[])
             and ((c.id is not null and ${onde1}) or (${ondeApagada}))
-          order by e.em`,
+          order by e.em, e.id`,
         p1,
-      ),
-      this.pool.query<{ id: string; nome: string | null; conversas: number; st: number; nt: number }>(
+      );
+    return v.rows.map((r) => venda(r.tipo, r.em, r.unidade, r.dados, { id: r.id, nome: r.nome, responsavelId: r.responsavel_id }, r.compareceu));
+  }
+
+  private async atendimento(inicio: Date, fim: Date, escopo: EscopoVisao): Promise<Atendimento[]> {
+    const p2: unknown[] = [inicio, fim];
+    const onde2 = sqlEscopo(escopo, 'c', p2);
+    const a = await this.pool.query<{ id: string; nome: string | null; conversas: number; st: number; nt: number }>(
         `select s.id, max(s.nome) as nome, count(*)::int as conversas,
                 coalesce(sum(s.t), 0)::float8 as st, count(s.t)::int as nt
            from (select distinct on (e.dados->>'atendenteId', e.conversa_id)
@@ -77,12 +104,8 @@ export class FonteComercialPostgres implements FonteComercial {
                   order by e.dados->>'atendenteId', e.conversa_id, e.em) s
           group by s.id`,
         p2,
-      ),
-    ]);
-    return {
-      vendas: v.rows.map((r) => venda(r.tipo, r.em, r.unidade, r.dados, { id: r.id, nome: r.nome, responsavelId: r.responsavel_id }, r.compareceu)),
-      atendimento: a.rows.map((r) => ({ id: r.id, nome: r.nome ?? 'Atendente', conversas: r.conversas, primeiraMs: r.st, primeiraN: r.nt })),
-    };
+      );
+    return a.rows.map((r) => ({ id: r.id, nome: r.nome ?? 'Atendente', conversas: r.conversas, primeiraMs: r.st, primeiraN: r.nt }));
   }
 }
 

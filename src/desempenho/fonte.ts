@@ -4,15 +4,20 @@ import type { Conversa } from '../domain.js';
 import { sqlEscopo } from '../painel/escopo-sql.js';
 import type { Repositorio } from '../store/repositorio.js';
 import { DIA } from '../util/tempo.js';
-import { NOVA_SESSAO_MS, type AgD, type Autor, type ConvD, type DadosDesempenho, type EvD } from './calculo.js';
+import { NOVA_SESSAO_MS, PAUSA_MS, type AgD, type Autor, type AutorMsgs, type ConvD, type DadosDesempenho, type EvD, type PessoaD, type ResumoMensagens, type TurnoD } from './calculo.js';
+import { dataISO } from '../util/tempo.js';
 
 /**
- * De onde saem os dados do Desempenho. O Postgres filtra tudo no banco (período, unidade, escopo) e devolve
- * só as colunas que as contas usam (sem texto das mensagens); a "1ª mensagem da cliente" de cada agendamento
- * e o comparecimento saem de subconsultas indexadas. A memória serve os testes e o uso local.
+ * De onde saem os dados do Desempenho. O Postgres filtra tudo no banco (período, unidade, escopo) e
+ * (relatorios-banco) já resume as mensagens lá: contagens, mapa de calor, trechos de atividade de cada atendente e as
+ * "vezes" da cliente com quem respondeu (janelas do SQL), em vez de mandar cada mensagem para a memória do servidor.
+ * Os eventos vêm enxutos (só os que mudam números; os nomes da equipe vêm em pares id → nome) e as conversas, só as
+ * citadas. A "1ª mensagem da cliente" de cada agendamento e o comparecimento saem de subconsultas indexadas.
+ * A memória serve os testes e o uso local (as mesmas contas, em calculo.ts › resumirMensagens).
  */
 export interface FonteDesempenho {
-  carregar(inicio: Date, fim: Date, agora: Date, escopo: EscopoVisao): Promise<DadosDesempenho>;
+  /** `limiteMin`: com ele, o banco deixa de fora as "vezes" que não mudam nenhum número (respostas rápidas no meio da conversa). */
+  carregar(inicio: Date, fim: Date, agora: Date, escopo: EscopoVisao, o?: { limiteMin?: number }): Promise<DadosDesempenho>;
   /** Conversas do escopo em que a última mensagem é da cliente (fila de agora). */
   esperando(escopo: EscopoVisao): Promise<ConvD[]>;
 }
@@ -116,46 +121,153 @@ const COLUNAS_CONV = `c.id::text as id, c.nome, c.telefone, c.unidade, c.etapa, 
 export class FonteDesempenhoPostgres implements FonteDesempenho {
   constructor(private readonly pool: pg.Pool) {}
 
-  async carregar(inicio: Date, fim: Date, agora: Date, escopo: EscopoVisao): Promise<DadosDesempenho> {
+  async carregar(inicio: Date, fim: Date, agora: Date, escopo: EscopoVisao, o: { limiteMin?: number } = {}): Promise<DadosDesempenho> {
     const desde = new Date(inicio.getTime() - NOVA_SESSAO_MS);
-    const pm: unknown[] = [desde, fim];
-    const om = sqlEscopo(escopo, 'c', pm);
-    const pe: unknown[] = [inicio, agora, TIPOS_EVENTO];
+    const ultimoDia = dataISO(new Date(Math.min(fim.getTime(), agora.getTime()) - 1));
+    // Mensagens do período (com 12 h antes, só para saber se a cliente abriu um atendimento novo), no escopo.
+    const msgs = (p: unknown[]) => {
+      const onde = sqlEscopo(escopo, 'c', p);
+      return `m as materialized (
+        select m.id, m.conversa_id, m.autor, nullif(m.autor_nome, '') as autor_nome, m.em
+          from sintonia.mensagens m join sintonia.conversas c on c.id = m.conversa_id
+         where m.em >= $1 and m.em < $2 and m.autor <> 'sistema' and ${onde})`;
+    };
+    // Bahia = UTC−3 fixo (util/tempo.ts).
+    const BAHIA = `((m.em at time zone 'UTC') - interval '3 hours')`;
+
+    const pTot: unknown[] = [desde, fim, inicio];
+    const qTot = this.pool.query<{ d: number | null; h: number | null; autor: string | null; n: number; conversas: number; com_ia: number; com_equipe: number }>(
+      `with ${msgs(pTot)}, p as (select * from m where m.em >= $3)
+       select extract(dow from ${BAHIA})::int as d, extract(hour from ${BAHIA})::int as h, m.autor, count(*)::int as n, null::int as conversas, null::int as com_ia, null::int as com_equipe
+         from p m group by 1, 2, 3
+       union all
+       select null, null, null, 0, count(distinct conversa_id)::int, count(distinct conversa_id) filter (where autor = 'ia')::int,
+              count(distinct conversa_id) filter (where autor = 'equipe')::int from p`,
+      pTot,
+    );
+
+    const pAut: unknown[] = [desde, fim, inicio, PAUSA_MS / 1000, ultimoDia];
+    const qAut = this.pool.query<{ nome: string; mensagens: number; conversas: string[]; segmentos: Array<{ ini: string; fim: string; n: number }>; horas: number[] | null }>(
+      `with ${msgs(pAut)},
+       e as (select m.conversa_id, m.autor_nome, m.em, to_char(${BAHIA}, 'YYYY-MM-DD') as dia from m
+              where m.em >= $3 and m.autor = 'equipe' and m.autor_nome is not null),
+       g as (select e.*, case when lag(e.em) over w is null or lag(e.dia) over w <> e.dia or e.em - lag(e.em) over w > make_interval(secs => $4) then 1 else 0 end as novo
+               from e window w as (partition by e.autor_nome order by e.em)),
+       s as (select g.*, sum(g.novo) over (partition by g.autor_nome order by g.em rows between unbounded preceding and current row) as seg from g),
+       segs as (select autor_nome, seg, min(em) as ini, max(em) as fim, count(*)::int as n from s group by 1, 2),
+       hs as (select autor_nome, extract(hour from (em at time zone 'UTC') - interval '3 hours')::int as h, count(*)::int as n from e where dia = $5 group by 1, 2)
+       select x.autor_nome as nome, x.mensagens, x.conversas,
+              (select jsonb_agg(jsonb_build_object('ini', segs.ini, 'fim', segs.fim, 'n', segs.n)) from segs where segs.autor_nome = x.autor_nome) as segmentos,
+              (select array_agg(coalesce((select n from hs where hs.autor_nome = x.autor_nome and hs.h = hora), 0) order by hora)
+                 from generate_series(0, 23) hora where exists (select 1 from hs where hs.autor_nome = x.autor_nome)) as horas
+         from (select autor_nome, count(*)::int as mensagens, array_agg(distinct conversa_id::text) as conversas from e group by 1) x`,
+      pAut,
+    );
+
+    // As "vezes" da cliente: a 1ª mensagem dela depois de uma resposta (ou a primeira de todas) e a resposta seguinte.
+    // k = quantas respostas (equipe ou IA) vieram até a linha: a resposta k+1 encerra a vez das mensagens com k.
+    const pTur: unknown[] = [desde, fim, inicio, NOVA_SESSAO_MS / 1000];
+    const filtroTurno = o.limiteMin === undefined ? '' : (pTur.push(o.limiteMin * 60), `where v.abertura or r.em is null or (r.autor = 'equipe' and r.autor_nome is not null) or r.em - v.vez > make_interval(secs => $${pTur.length})`);
+    const qTur = this.pool.query<{ conversa_id: string; vez: Date; abertura: boolean; resp: Date | null; autor: 'ia' | 'equipe' | null; autor_nome: string | null }>(
+      `with ${msgs(pTur)},
+       w as (select m.conversa_id, m.autor, m.autor_nome, m.em, lag(m.em) over p as ant_em, lag(m.autor) over p as ant_autor,
+                    (count(*) filter (where m.autor <> 'cliente') over (p rows between unbounded preceding and current row))::int as k
+               from m window p as (partition by m.conversa_id order by m.em, m.id)),
+       v as (select conversa_id, k, em as vez, (ant_em is null or em - ant_em > make_interval(secs => $4)) as abertura from w
+              where autor = 'cliente' and (ant_autor is null or ant_autor <> 'cliente') and em >= $3),
+       r as (select conversa_id, k - 1 as k, em, case when autor = 'ia' then 'ia' else 'equipe' end as autor, autor_nome from w
+              where autor <> 'cliente' and ant_autor = 'cliente')
+       select v.conversa_id::text as conversa_id, v.vez, v.abertura, r.em as resp, r.autor, r.autor_nome
+         from v left join r on r.conversa_id = v.conversa_id and r.k = v.k
+         ${filtroTurno}
+        order by v.conversa_id, v.vez`,
+      pTur,
+    );
+
+    // Eventos: só os que mudam números (ligações, IA assumiu, lembretes, perdas); os nomes da equipe vêm em pares.
+    const pe: unknown[] = [inicio, agora];
     const oe = sqlEscopo(escopo, 'c', pe);
+    const qEv = this.pool.query<{ tipo: string; conversa_id: string; em: Date; dados: Record<string, unknown> | null }>(
+      `select e.tipo, e.conversa_id::text as conversa_id, e.em, e.dados
+         from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
+        where e.em >= $1 and e.em <= $2 and ${oe}
+          and (e.tipo in ('ligacao', 'ia_assumiu', 'lembrete_ligacao') or (e.tipo = 'etapa_mudou' and e.dados->>'para' = 'perdida'))
+        order by e.em, e.id`,
+      pe,
+    );
+    const pi: unknown[] = [inicio, agora, TIPOS_EVENTO];
+    const oi = sqlEscopo(escopo, 'c', pi);
+    const qIds = this.pool.query<{ id: string; nome: string }>(
+      `select distinct x.id, x.nome from (
+         select coalesce(nullif(btrim(e.dados->>'atendenteId'), ''), nullif(btrim(e.dados->>'porId'), '')) as id,
+                coalesce(nullif(btrim(e.dados->>'atendente'), ''), nullif(btrim(e.dados->>'porNome'), '')) as nome
+           from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
+          where e.em >= $1 and e.em <= $2 and e.tipo = any($3::text[]) and ${oi}) x
+        where x.id is not null and x.nome is not null`,
+      pi,
+    );
+    // Donas das conversas do período (com mensagem, evento ou agendamento): também dão nome às atendentes.
+    const pDon: unknown[] = [desde, fim, inicio, agora, TIPOS_EVENTO, TIPOS_AG];
+    const qDonas = this.pool.query<{ id: string; nome: string }>(
+      `with ${msgs(pDon)},
+       ids as (select conversa_id from m
+               union select e.conversa_id from sintonia.eventos e where e.em >= $3 and e.em <= $4 and e.tipo = any($5::text[]) and e.conversa_id is not null
+               union select e.conversa_id from sintonia.eventos e where e.em >= $3 and e.em < $2 and e.tipo = any($6::text[]) and e.conversa_id is not null)
+       select distinct c.responsavel_id::text as id, c.responsavel_nome as nome from sintonia.conversas c join ids on ids.conversa_id = c.id
+        where c.responsavel_id is not null and nullif(c.responsavel_nome, '') is not null and ${sqlEscopo(escopo, 'c', pDon)}`,
+      pDon,
+    );
     const pa: unknown[] = [inicio, fim, TIPOS_AG, `${JANELA_PRIMEIRA / 1000} seconds`];
     const oa = sqlEscopo(escopo, 'c', pa);
-    const [m, e, a] = await Promise.all([
-      this.pool.query<{ conversa_id: string; autor: Autor; autor_nome: string | null; em: Date }>(
-        `select m.conversa_id::text as conversa_id, m.autor, m.autor_nome, m.em
-           from sintonia.mensagens m join sintonia.conversas c on c.id = m.conversa_id
-          where m.em >= $1 and m.em < $2 and m.autor <> 'sistema' and ${om}`,
-        pm,
-      ),
-      this.pool.query<{ tipo: string; conversa_id: string; em: Date; dados: Record<string, unknown> | null }>(
-        `select e.tipo, e.conversa_id::text as conversa_id, e.em, e.dados
-           from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
-          where e.em >= $1 and e.em <= $2 and e.tipo = any($3::text[]) and ${oe}`,
-        pe,
-      ),
-      this.pool.query<{ tipo: string; conversa_id: string; em: Date; unidade: string; dados: Record<string, unknown> | null; compareceu: boolean; primeira: Date | null }>(
-        `select e.tipo, e.conversa_id::text as conversa_id, e.em, coalesce(e.unidade, c.unidade) as unidade, e.dados,
-                (c.etapa = 'compareceu' or exists (select 1 from sintonia.eventos x where x.conversa_id = e.conversa_id and x.tipo = 'etapa_mudou'
-                                                    and x.dados->>'para' = 'compareceu' and x.em >= e.em)) as compareceu,
-                (select min(p.em) from sintonia.mensagens p where p.conversa_id = e.conversa_id and p.autor = 'cliente'
-                    and p.em <= e.em and p.em >= e.em - $4::interval) as primeira
-           from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
-          where e.em >= $1 and e.em < $2 and e.tipo = any($3::text[]) and ${oa}`,
-        pa,
-      ),
-    ]);
-    const ids = new Set<string>([...m.rows.map((r) => r.conversa_id), ...e.rows.map((r) => r.conversa_id), ...a.rows.map((r) => r.conversa_id)]);
+    const qAg = this.pool.query<{ tipo: string; conversa_id: string; em: Date; unidade: string; dados: Record<string, unknown> | null; compareceu: boolean; primeira: Date | null }>(
+      `select e.tipo, e.conversa_id::text as conversa_id, e.em, coalesce(e.unidade, c.unidade) as unidade, e.dados,
+              (c.etapa = 'compareceu' or exists (select 1 from sintonia.eventos x where x.conversa_id = e.conversa_id and x.tipo = 'etapa_mudou'
+                                                  and x.dados->>'para' = 'compareceu' and x.em >= e.em)) as compareceu,
+              (select min(p.em) from sintonia.mensagens p where p.conversa_id = e.conversa_id and p.autor = 'cliente'
+                  and p.em <= e.em and p.em >= e.em - $4::interval) as primeira
+         from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
+        where e.em >= $1 and e.em < $2 and e.tipo = any($3::text[]) and ${oa}
+        order by e.em, e.id`,
+      pa,
+    );
+    const [tot, aut, tur, e, ids, donas, a] = await Promise.all([qTot, qAut, qTur, qEv, qIds, qDonas, qAg]);
+
+    const resumo: ResumoMensagens = { conversas: 0, conversasIa: 0, conversasEquipe: 0, cli: 0, eq: 0, ia: 0, calor: Array.from({ length: 7 }, () => Array(24).fill(0) as number[]), autores: [], turnos: [] };
+    for (const x of tot.rows) {
+      if (x.d === null || x.h === null) {
+        resumo.conversas = x.conversas;
+        resumo.conversasIa = x.com_ia;
+        resumo.conversasEquipe = x.com_equipe;
+        continue;
+      }
+      if (x.autor === 'cliente') resumo.cli += x.n;
+      else if (x.autor === 'ia') resumo.ia += x.n;
+      else resumo.eq += x.n;
+      resumo.calor[x.d]![x.h]! += x.n;
+    }
+    resumo.autores = aut.rows.map((x): AutorMsgs => ({
+      nome: x.nome,
+      mensagens: x.mensagens,
+      conversas: x.conversas,
+      segmentos: (x.segmentos ?? []).map((g) => ({ ini: new Date(g.ini).getTime(), fim: new Date(g.fim).getTime(), n: g.n })),
+      horas: x.horas,
+    }));
+    resumo.turnos = tur.rows.map((x): TurnoD => ({ conversaId: x.conversa_id, vez: x.vez, abertura: x.abertura, resp: x.resp, autor: x.resp ? x.autor : null, autorNome: x.resp ? x.autor_nome : null }));
+
+    // Só as conversas citadas: eventos, agendamentos e as vezes que podem virar espera.
+    const citadas = new Set<string>([...e.rows.map((r) => r.conversa_id), ...a.rows.map((r) => r.conversa_id)]);
+    const limiteMs = (o.limiteMin ?? 0) * 60_000;
+    for (const t of resumo.turnos) if ((t.resp ? t.resp.getTime() : agora.getTime()) - t.vez.getTime() > limiteMs) citadas.add(t.conversaId);
     const conversas = new Map<string, ConvD>();
-    if (ids.size) {
-      const c = await this.pool.query<LinhaConv>(`select ${COLUNAS_CONV} from sintonia.conversas c where c.id = any($1::uuid[])`, [[...ids]]);
+    if (citadas.size) {
+      const c = await this.pool.query<LinhaConv>(`select ${COLUNAS_CONV} from sintonia.conversas c where c.id = any($1::uuid[])`, [[...citadas]]);
       for (const r of c.rows) conversas.set(r.id, daLinha(r));
     }
+    const identidades: PessoaD[] = [...donas.rows, ...ids.rows];
     return {
-      mensagens: m.rows.map((r) => ({ conversaId: r.conversa_id, autor: r.autor, autorNome: r.autor_nome, em: r.em })),
+      mensagens: [],
+      resumo,
+      identidades,
       eventos: e.rows.map((r) => ({ tipo: r.tipo, conversaId: r.conversa_id, em: r.em, dados: r.dados })),
       agendamentos: a.rows.map((r) => agDe(r.tipo, r.conversa_id, r.em, r.unidade, r.dados, r.compareceu, r.primeira)),
       conversas,

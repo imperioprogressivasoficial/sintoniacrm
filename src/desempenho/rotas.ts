@@ -73,7 +73,7 @@ export function registrarDesempenho(app: FastifyInstance, o: OpcoesDesempenho): 
     const esc = escopo(req, f);
     const { inicio, fim } = intervalo(f, agora);
     const [dados, pessoas, reg, esperando] = await Promise.all([
-      o.fonte.carregar(inicio, fim, agora, esc),
+      o.fonte.carregar(inicio, fim, agora, esc, { limiteMin: f.limite }),
       equipe(req, esc),
       o.armazem?.ler(esc.empresaId ?? o.empresaId),
       o.fonte.esperando(esc),

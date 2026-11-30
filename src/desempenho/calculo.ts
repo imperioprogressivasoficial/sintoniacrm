@@ -60,12 +60,58 @@ export interface AgD {
   primeiraClienteEm: Date | null;
 }
 export interface DadosDesempenho {
-  /** Mensagens de [inicio − 12 h, fim): as anteriores ao início só servem de contexto. */
+  /** Mensagens de [inicio − 12 h, fim): as anteriores ao início só servem de contexto. Vazia quando vem `resumo`. */
   mensagens: MsgD[];
+  /**
+   * relatorios-banco: as mensagens já resumidas no banco (contagens, trechos de atividade e as "vezes" da cliente).
+   * Com ele, `mensagens` fica vazia e `conversas` só traz as conversas citadas (eventos, agendamentos e esperas).
+   */
+  resumo?: ResumoMensagens;
+  /** Pares id → nome conhecidos (dos eventos e das donas das conversas) quando os eventos vêm enxutos. */
+  identidades?: PessoaD[];
   /** Eventos de [inicio, agora] (lembretes feitos depois do fim também contam). */
   eventos: EvD[];
   agendamentos: AgD[];
   conversas: Map<string, ConvD>;
+}
+
+/** Trecho de atividade de uma atendente num dia: ações seguidas com pausas de até `PAUSA_MS` (ms desde 1970). */
+export interface SegmentoAcao {
+  ini: number;
+  fim: number;
+  n: number;
+}
+/** Mensagens da equipe de um nome (como gravado na mensagem), dentro do período. */
+export interface AutorMsgs {
+  nome: string;
+  mensagens: number;
+  conversas: string[];
+  segmentos: SegmentoAcao[];
+  /** Mensagens por hora no último dia do período (null = nenhuma nesse dia). */
+  horas: number[] | null;
+}
+/** Uma "vez" da cliente que começou no período e quem a encerrou (resp = null: ninguém respondeu ainda). */
+export interface TurnoD {
+  conversaId: string;
+  vez: Date;
+  abertura: boolean;
+  resp: Date | null;
+  autor: 'ia' | 'equipe' | null;
+  autorNome: string | null;
+}
+/** O que as contas tiram das mensagens (a mesma coisa calculada no banco ou aqui). */
+export interface ResumoMensagens {
+  conversas: number;
+  /** Conversas com mensagem da IA / da equipe no período (comparativo dos planos). */
+  conversasIa: number;
+  conversasEquipe: number;
+  cli: number;
+  eq: number;
+  ia: number;
+  calor: number[][];
+  autores: AutorMsgs[];
+  /** Em ordem: por conversa, e dentro dela pela hora. Pode vir sem as vezes que não mudam nenhum número. */
+  turnos: TurnoD[];
 }
 export interface PessoaD {
   id: string;
@@ -118,7 +164,7 @@ export function horaPico(g: number[][]): number | null {
 export class Identidades {
   private porNome = new Map<string, PessoaD>();
   private porId = new Map<string, PessoaD>();
-  constructor(pessoas: PessoaD[], eventos: EvD[], conversas: Iterable<ConvD> = []) {
+  constructor(pessoas: PessoaD[], eventos: EvD[], conversas: Iterable<ConvD> = [], conhecidas: PessoaD[] = []) {
     for (const p of pessoas) this.guardar(p.id, p.nome);
     for (const c of conversas) if (c.responsavelId && c.responsavelNome) this.guardar(c.responsavelId, c.responsavelNome);
     for (const e of eventos) {
@@ -126,6 +172,7 @@ export class Identidades {
       const nome = str(e.dados?.atendente) ?? str(e.dados?.porNome);
       if (id && nome) this.guardar(id, nome);
     }
+    for (const p of conhecidas) if (p.id && p.nome) this.guardar(p.id, p.nome);
   }
   private guardar(id: string, nome: string) {
     if (!this.porId.has(id)) this.porId.set(id, { id, nome });
@@ -234,7 +281,8 @@ interface Acum {
   ate: number[];
   ags: AgD[];
   ligacoes: number;
-  acoes: Date[];
+  /** Ações (mensagens, ligações e agendamentos) em trechos de atividade. */
+  acoes: SegmentoAcao[];
   calor: number[][];
 }
 
@@ -243,7 +291,7 @@ export function calcularDesempenho(e: Entrada): Desempenho {
   const t0 = inicio.getTime();
   const t1 = fim.getTime();
   const dentro = (d: Date) => d.getTime() >= t0 && d.getTime() < t1;
-  const ids = new Identidades(e.pessoas, dados.eventos, dados.conversas.values());
+  const ids = new Identidades(e.pessoas, dados.eventos, dados.conversas.values(), dados.identidades);
   const conv = (id: string) => dados.conversas.get(id);
   const nomeCliente = (id: string) => { const c = conv(id); return c ? nomeOuTelefone(c.nome, c.telefone) : 'Cliente'; };
   const acum = new Map<string, Acum>();
@@ -253,78 +301,44 @@ export function calcularDesempenho(e: Entrada): Desempenho {
     return a;
   };
 
-  // ---- mensagens, por conversa em ordem
-  const porConversa = new Map<string, MsgD[]>();
-  for (const m of dados.mensagens) {
-    if (m.autor === 'sistema') continue;
-    const l = porConversa.get(m.conversaId) ?? [];
-    l.push(m);
-    porConversa.set(m.conversaId, l);
-  }
+  // ---- mensagens (resumidas no banco, ou aqui a partir da lista)
+  const ultimoDia = dataISO(new Date(Math.min(t1, agora.getTime()) - 1));
+  const r = dados.resumo ?? resumirMensagens(dados.mensagens, inicio, fim, ultimoDia);
   const limiteMs = e.limiteMin * MIN;
-  const tot = { conversas: new Set<string>(), cli: 0, eq: 0, ia: 0 };
   const iaPrim: number[] = [];
   const eqPrim: number[] = [];
   const todasPrimeiras: number[] = [];
-  const calorMsgs = grade();
+  const calorMsgs = r.calor;
   /** Esperas longas por conversa (para "deixou passar" da dona). */
   const esperas: Espera[] = [];
-  const ultimoDia = dataISO(new Date(Math.min(t1, agora.getTime()) - 1));
   const linha = new Map<string, number[]>();
-
-  for (const [cid, msgs] of porConversa) {
-    msgs.sort((a, b) => a.em.getTime() - b.em.getTime());
-    let anterior: MsgD | undefined;
-    /** Início da vez da cliente ainda sem resposta (e se abriu atendimento). */
-    let vez: { em: Date; abertura: boolean } | null = null;
-    for (const m of msgs) {
-      const conta = dentro(m.em);
-      if (m.autor === 'cliente') {
-        if (!vez) {
-          const abertura = !anterior || m.em.getTime() - anterior.em.getTime() > NOVA_SESSAO_MS;
-          vez = { em: m.em, abertura };
-        }
-        if (conta) {
-          tot.cli++;
-          tot.conversas.add(cid);
-          marcar(calorMsgs, m.em);
-        }
-      } else {
-        const chave = m.autor === 'equipe' ? ids.chave(null, m.autorNome) : null;
-        if (conta) {
-          if (m.autor === 'ia') tot.ia++;
-          else tot.eq++;
-          tot.conversas.add(cid);
-          marcar(calorMsgs, m.em);
-          if (chave) {
-            const a = de(chave, m.autorNome);
-            a.mensagens++;
-            a.conversas.add(cid);
-            a.acoes.push(m.em);
-            if (dataISO(m.em) === ultimoDia) {
-              const h = linha.get(chave) ?? Array(24).fill(0);
-              h[partesBahia(m.em).hora]++;
-              linha.set(chave, h);
-            }
-          }
-        }
-        if (vez && vez.em.getTime() >= t0 && vez.em.getTime() < t1) {
-          const ms = m.em.getTime() - vez.em.getTime();
-          if (ms > limiteMs) esperas.push({ conversaId: cid, cliente: nomeCliente(cid), unidade: conv(cid)?.unidade ?? '', desde: vez.em.toISOString(), esperaMin: Math.round(ms / MIN), respondeu: m.autor === 'ia' ? 'ia' : 'equipe' });
-          if (vez.abertura) {
-            todasPrimeiras.push(ms);
-            (m.autor === 'ia' ? iaPrim : eqPrim).push(ms);
-            if (chave) de(chave, m.autorNome).primeiras.push(ms);
-          } else if (chave) de(chave, m.autorNome).durante.push(ms);
-        }
-        vez = null;
-      }
-      anterior = m;
+  for (const x of r.autores) {
+    const chave = ids.chave(null, x.nome);
+    if (!chave) continue;
+    const a = de(chave, x.nome);
+    a.mensagens += x.mensagens;
+    for (const c of x.conversas) a.conversas.add(c);
+    a.acoes.push(...x.segmentos);
+    if (x.horas) {
+      const h = linha.get(chave) ?? Array(24).fill(0);
+      x.horas.forEach((n, i) => (h[i] += n));
+      linha.set(chave, h);
     }
-    // Ainda esperando agora.
-    if (vez && vez.em.getTime() >= t0 && vez.em.getTime() < t1) {
-      const ms = agora.getTime() - vez.em.getTime();
-      if (ms > limiteMs) esperas.push({ conversaId: cid, cliente: nomeCliente(cid), unidade: conv(cid)?.unidade ?? '', desde: vez.em.toISOString(), esperaMin: Math.round(ms / MIN), respondeu: null });
+  }
+  for (const t of r.turnos) {
+    if (t.resp) {
+      const chave = t.autor === 'equipe' ? ids.chave(null, t.autorNome) : null;
+      const ms = t.resp.getTime() - t.vez.getTime();
+      if (ms > limiteMs) esperas.push({ conversaId: t.conversaId, cliente: nomeCliente(t.conversaId), unidade: conv(t.conversaId)?.unidade ?? '', desde: t.vez.toISOString(), esperaMin: Math.round(ms / MIN), respondeu: t.autor === 'ia' ? 'ia' : 'equipe' });
+      if (t.abertura) {
+        todasPrimeiras.push(ms);
+        (t.autor === 'ia' ? iaPrim : eqPrim).push(ms);
+        if (chave) de(chave, t.autorNome).primeiras.push(ms);
+      } else if (chave) de(chave, t.autorNome).durante.push(ms);
+    } else {
+      // Ainda esperando agora.
+      const ms = agora.getTime() - t.vez.getTime();
+      if (ms > limiteMs) esperas.push({ conversaId: t.conversaId, cliente: nomeCliente(t.conversaId), unidade: conv(t.conversaId)?.unidade ?? '', desde: t.vez.toISOString(), esperaMin: Math.round(ms / MIN), respondeu: null });
     }
   }
 
@@ -343,7 +357,7 @@ export function calcularDesempenho(e: Entrada): Desempenho {
       if (k) {
         const a = de(k, str(ev.dados?.atendente));
         a.ligacoes++;
-        a.acoes.push(ev.em);
+        a.acoes.push(ponto(ev.em));
       }
     }
     const dona = donaDe(ev.conversaId);
@@ -377,7 +391,7 @@ export function calcularDesempenho(e: Entrada): Desempenho {
     if (!k) continue;
     const x = de(k, a.atendenteNome);
     x.ags.push(a);
-    x.acoes.push(a.em);
+    x.acoes.push(ponto(a.em));
     marcar(x.calor, a.em);
     if (a.primeiraClienteEm && a.primeiraClienteEm.getTime() <= a.em.getTime()) x.ate.push(a.em.getTime() - a.primeiraClienteEm.getTime());
   }
@@ -387,7 +401,7 @@ export function calcularDesempenho(e: Entrada): Desempenho {
   let linhas: LinhaAtendente[] = [...acum.values()].map((a) => {
     const vals = a.ags.map(valor);
     const comValor = vals.filter((v) => v > 0).length;
-    const expediente = expedienteDe(a.acoes);
+    const expediente = expedienteDeSegmentos(a.acoes);
     const minhas = esperasDa(a.id).sort((x, y) => y.esperaMin - x.esperaMin);
     return {
       id: a.id,
@@ -448,10 +462,10 @@ export function calcularDesempenho(e: Entrada): Desempenho {
     periodo: { inicio: inicio.toISOString(), fim: fim.toISOString() },
     limiteMin: e.limiteMin,
     totais: {
-      conversas: tot.conversas.size,
-      mensagensCliente: tot.cli,
-      mensagensEquipe: tot.eq,
-      mensagensIa: tot.ia,
+      conversas: r.conversas,
+      mensagensCliente: r.cli,
+      mensagensEquipe: r.eq,
+      mensagensIa: r.ia,
       agendamentos: ags.length,
       comValor,
       semValor: ags.length - comValor,
@@ -464,8 +478,8 @@ export function calcularDesempenho(e: Entrada): Desempenho {
     servicos: servicosMaisAgendados(vendas, { precos: e.precos } as ConfigComercial).slice(0, 15),
     clientes: [...clientes.values()].sort((a, b) => b.agendamentos - a.agendamentos || b.valor - a.valor).slice(0, 15),
     iaEquipe: {
-      ia: { mensagens: tot.ia, primeiras: iaPrim.length, primeiraMediaMs: media(iaPrim), ...lado(true) },
-      equipe: { mensagens: tot.eq, primeiras: eqPrim.length, primeiraMediaMs: media(eqPrim), ...lado(false) },
+      ia: { mensagens: r.ia, primeiras: iaPrim.length, primeiraMediaMs: media(iaPrim), ...lado(true) },
+      equipe: { mensagens: r.eq, primeiras: eqPrim.length, primeiraMediaMs: media(eqPrim), ...lado(false) },
     },
     calor: { mensagens: calorMsgs, agendamentos: calorAgs },
     picos: { mensagens: pico(calorMsgs), agendamentos: pico(calorAgs) },
@@ -475,10 +489,22 @@ export function calcularDesempenho(e: Entrada): Desempenho {
 
 /** Início, fim e horas ativas de cada dia (horário da Bahia). */
 export function expedienteDe(acoes: Date[]): DiaExpediente[] {
-  const porDia = new Map<string, number[]>();
-  for (const d of acoes) {
-    const k = dataISO(d);
-    porDia.set(k, [...(porDia.get(k) ?? []), d.getTime()]);
+  return expedienteDeSegmentos(acoes.map(ponto));
+}
+
+const ponto = (d: Date): SegmentoAcao => ({ ini: d.getTime(), fim: d.getTime(), n: 1 });
+
+/**
+ * O mesmo expediente a partir de trechos de atividade (relatorios-banco: o banco manda os trechos, não cada mensagem).
+ * Horas ativas = soma das distâncias de até `PAUSA_MS` entre ações seguidas. Dentro de um trecho toda distância já é
+ * de até 30 min (e continua sendo com ações de outros trechos no meio), então basta juntar os trechos que se cruzam e
+ * somar o tamanho de cada bloco mais as pontes de até 30 min entre blocos vizinhos. Dá o mesmo que olhar ação por ação.
+ */
+export function expedienteDeSegmentos(segs: SegmentoAcao[]): DiaExpediente[] {
+  const porDia = new Map<string, SegmentoAcao[]>();
+  for (const x of segs) {
+    const k = dataISO(new Date(x.ini));
+    porDia.set(k, [...(porDia.get(k) ?? []), x]);
   }
   const hm = (t: number) => {
     const p = partesBahia(new Date(t));
@@ -486,15 +512,120 @@ export function expedienteDe(acoes: Date[]): DiaExpediente[] {
   };
   return [...porDia.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([dia, ts]) => {
-      ts.sort((a, b) => a - b);
+    .map(([dia, lista]) => {
+      lista.sort((a, b) => a.ini - b.ini || a.fim - b.fim);
       let ativo = 0;
-      for (let i = 1; i < ts.length; i++) {
-        const g = ts[i]! - ts[i - 1]!;
-        if (g <= PAUSA_MS) ativo += g;
+      let acoes = 0;
+      let bloco: { ini: number; fim: number } | null = null;
+      for (const x of lista) {
+        acoes += x.n;
+        if (bloco && x.ini <= bloco.fim) {
+          bloco.fim = Math.max(bloco.fim, x.fim);
+          continue;
+        }
+        if (bloco) {
+          ativo += bloco.fim - bloco.ini;
+          if (x.ini - bloco.fim <= PAUSA_MS) ativo += x.ini - bloco.fim;
+        }
+        bloco = { ini: x.ini, fim: x.fim };
       }
-      return { dia, inicio: hm(ts[0]!), fim: hm(ts.at(-1)!), spanMin: Math.round((ts.at(-1)! - ts[0]!) / MIN), ativoMin: Math.round(ativo / MIN), acoes: ts.length };
+      if (bloco) ativo += bloco.fim - bloco.ini;
+      const ini = lista[0]!.ini;
+      const fim = Math.max(...lista.map((x) => x.fim));
+      return { dia, inicio: hm(ini), fim: hm(fim), spanMin: Math.round((fim - ini) / MIN), ativoMin: Math.round(ativo / MIN), acoes };
     });
+}
+
+/**
+ * As contas das mensagens feitas aqui (memória e uso local): o mesmo resumo que o banco faz em SQL
+ * (desempenho/fonte.ts). Conversa por conversa, em ordem: quem começou cada "vez" da cliente e quem a encerrou.
+ */
+export function resumirMensagens(mensagens: MsgD[], inicio: Date, fim: Date, ultimoDia: string): ResumoMensagens {
+  const t0 = inicio.getTime();
+  const t1 = fim.getTime();
+  const dentro = (d: Date) => d.getTime() >= t0 && d.getTime() < t1;
+  const porConversa = new Map<string, MsgD[]>();
+  for (const m of mensagens) {
+    if (m.autor === 'sistema') continue;
+    const l = porConversa.get(m.conversaId) ?? [];
+    l.push(m);
+    porConversa.set(m.conversaId, l);
+  }
+  const r: ResumoMensagens = { conversas: 0, conversasIa: 0, conversasEquipe: 0, cli: 0, eq: 0, ia: 0, calor: grade(), autores: [], turnos: [] };
+  const conversas = new Set<string>();
+  const comIa = new Set<string>();
+  const comEquipe = new Set<string>();
+  const autores = new Map<string, { nome: string; mensagens: number; conversas: Set<string>; tempos: number[]; horas: number[] | null }>();
+  for (const [cid, msgs] of porConversa) {
+    msgs.sort((a, b) => a.em.getTime() - b.em.getTime());
+    let anterior: MsgD | undefined;
+    let vez: TurnoD | null = null;
+    for (const m of msgs) {
+      const conta = dentro(m.em);
+      if (m.autor === 'cliente') {
+        if (!vez) {
+          const abertura = !anterior || m.em.getTime() - anterior.em.getTime() > NOVA_SESSAO_MS;
+          vez = { conversaId: cid, vez: m.em, abertura, resp: null, autor: null, autorNome: null };
+          if (dentro(m.em)) r.turnos.push(vez);
+        }
+        if (conta) {
+          r.cli++;
+          conversas.add(cid);
+          marcar(r.calor, m.em);
+        }
+      } else {
+        if (conta) {
+          if (m.autor === 'ia') {
+            r.ia++;
+            comIa.add(cid);
+          } else r.eq++;
+          if (m.autor === 'equipe') comEquipe.add(cid);
+          conversas.add(cid);
+          marcar(r.calor, m.em);
+          if (m.autor === 'equipe' && m.autorNome) {
+            let a = autores.get(m.autorNome);
+            if (!a) autores.set(m.autorNome, (a = { nome: m.autorNome, mensagens: 0, conversas: new Set(), tempos: [], horas: null }));
+            a.mensagens++;
+            a.conversas.add(cid);
+            a.tempos.push(m.em.getTime());
+            if (dataISO(m.em) === ultimoDia) (a.horas ??= Array(24).fill(0))[partesBahia(m.em).hora]++;
+          }
+        }
+        if (vez) {
+          vez.resp = m.em;
+          vez.autor = m.autor === 'ia' ? 'ia' : 'equipe';
+          vez.autorNome = m.autorNome ?? null;
+        }
+        vez = null;
+      }
+      anterior = m;
+    }
+  }
+  r.conversas = conversas.size;
+  r.conversasIa = comIa.size;
+  r.conversasEquipe = comEquipe.size;
+  r.autores = [...autores.values()].map((a) => ({ nome: a.nome, mensagens: a.mensagens, conversas: [...a.conversas], segmentos: segmentosDe(a.tempos), horas: a.horas }));
+  return r;
+}
+
+/** Ações (ms) → trechos do mesmo dia com pausas de até `PAUSA_MS`. */
+export function segmentosDe(tempos: number[]): SegmentoAcao[] {
+  const ts = [...tempos].sort((a, b) => a - b);
+  const out: SegmentoAcao[] = [];
+  let atual: SegmentoAcao | null = null;
+  let dia = '';
+  for (const t of ts) {
+    const d = dataISO(new Date(t));
+    if (atual && d === dia && t - atual.fim <= PAUSA_MS) {
+      atual.fim = t;
+      atual.n++;
+    } else {
+      atual = { ini: t, fim: t, n: 1 };
+      dia = d;
+      out.push(atual);
+    }
+  }
+  return out;
 }
 
 /** Fila de agora: conversas esperando resposta, da espera mais longa para a mais curta. */

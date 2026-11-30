@@ -24,7 +24,7 @@ import {
   type Pessoa,
   type PeriodoRanking,
 } from './calculo.js';
-import type { FonteComercial } from './fonte.js';
+import { carregarJanelas, type DadosComercial, type FonteComercial } from './fonte.js';
 import { unidadesDa } from '../unidades.js';
 
 /**
@@ -70,11 +70,14 @@ export function registrarComercial(app: FastifyInstance, o: OpcoesComercial): vo
     return p === 'dia' ? 1 / dias : p === 'semana' ? 7 / dias : 1;
   };
 
-  async function ranking(empresaId: string, escopo: EscopoVisao, pessoas: Pessoa[], cfg: ConfigComercial, periodo: PeriodoRanking, criterio: (typeof CRITERIOS)[number]) {
-    const agora = o.agora();
+  /**
+   * Ranking do período e as janelas extras pedidas junto (relatorios-banco: os agendamentos de todas as janelas saem
+   * numa leitura só do banco; os números são os mesmos de carregar cada janela).
+   */
+  async function ranking(empresaId: string, escopo: EscopoVisao, pessoas: Pessoa[], cfg: ConfigComercial, periodo: PeriodoRanking, criterio: (typeof CRITERIOS)[number], extras: Array<{ inicio: Date; fim: Date }> = [], agora = o.agora()) {
     const j = janelaRanking(periodo, agora);
-    const [atual, anterior] = await Promise.all([o.fonte.carregar(j.inicio, j.fim, escopo), o.fonte.carregar(j.inicioAnterior, j.fimAnterior, escopo)]);
-    return { atual, linhas: montarRanking({ atual, anterior, pessoas, cfg, criterio, fatorMeta: fatorMeta(periodo, agora) }) };
+    const [atual, anterior, ...outras] = await carregarJanelas(o.fonte, [{ inicio: j.inicio, fim: j.fim }, { inicio: j.inicioAnterior, fim: j.fimAnterior }, ...extras], escopo);
+    return { atual: atual!, outras, linhas: montarRanking({ atual: atual!, anterior: anterior!, pessoas, cfg, criterio, fatorMeta: fatorMeta(periodo, agora) }) };
   }
 
   // ------------------------------------------------------------ resumo do Dashboard
@@ -88,11 +91,8 @@ export function registrarComercial(app: FastifyInstance, o: OpcoesComercial): vo
     const pessoas = await pessoasDe(empresaId, u);
     const agora = o.agora();
     const m = mesDe(agora);
-    const [rk, mes, desde] = await Promise.all([
-      ranking(empresaId, escopo, pessoas, cfg, periodo, criterio),
-      o.fonte.carregar(m.inicio, agora, escopo),
-      o.fonte.carregar(inicioVendido(agora), agora, escopo),
-    ]);
+    const rk = await ranking(empresaId, escopo, pessoas, cfg, periodo, criterio, [{ inicio: m.inicio, fim: agora }, { inicio: inicioVendido(agora), fim: agora }], agora);
+    const [mes, desde] = rk.outras as [DadosComercial, DadosComercial];
     const metas = progressoMetas(mes.vendas, cfg, pessoas, o.unidades);
     const minha = u ? { ...progresso(mes.vendas.filter((v) => v.atendenteId === u.id), cfg.metas.atendentes[u.id], cfg), posicao: rk.linhas.find((l) => l.id === u.id)?.posicao ?? null } : null;
     return {
@@ -236,7 +236,8 @@ export function registrarComercial(app: FastifyInstance, o: OpcoesComercial): vo
     const m = mesDe(agora);
     const d = partesBahia(agora);
     const inicioDia = bahia(d.ano, d.mes, d.dia);
-    const [rk, mes] = await Promise.all([ranking(empresaId, escopo, pessoas, cfg, 'mes', 'agendamentos'), o.fonte.carregar(m.inicio, agora, escopo)]);
+    const rk = await ranking(empresaId, escopo, pessoas, cfg, 'mes', 'agendamentos', [{ inicio: m.inicio, fim: agora }], agora);
+    const mes = rk.outras[0]!;
     const metaEq = metaDaEquipe(cfg);
     const antiga = metaEq.agendamentos || metaEq.valor ? null : ((await o.metaMesAntiga?.().catch(() => null)) ?? null);
     const meta = progresso(mes.vendas, antiga ? { agendamentos: antiga } : metaEq, cfg);

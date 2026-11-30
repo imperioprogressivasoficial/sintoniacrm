@@ -3,7 +3,7 @@ import { noEscopo, type EscopoVisao } from '../auth/acesso.js';
 import { sqlEscopo } from '../painel/escopo-sql.js';
 import type { Repositorio } from '../store/repositorio.js';
 import { DIA } from '../util/tempo.js';
-import { gradeDe, gradeVazia, type AgendamentoCliente, type ConversaFunil, type Grade, type MudancaEtapa, type SerieHorario } from './calculo.js';
+import { ETAPAS_ABERTAS, gradeDe, gradeVazia, type AgendamentoCliente, type ConversaFunil, type Grade, type MudancaEtapa, type ResumoFunil, type SerieHorario } from './calculo.js';
 
 /**
  * De onde saem os dados das Análises (só leitura). O Postgres agrega no banco (contagens por dia da semana e hora
@@ -21,6 +21,8 @@ export interface FonteAnalises {
   leads(inicio: Date, fim: Date, escopo: EscopoVisao, atendente?: string): Promise<LeadDoPeriodo[]>;
   grades(inicio: Date, fim: Date, escopo: EscopoVisao, atendente?: string): Promise<Record<SerieHorario, Grade>>;
   funil(desde: Date, agora: Date, escopo: EscopoVisao, atendente?: string): Promise<{ mudancas: MudancaEtapa[]; conversas: ConversaFunil[] }>;
+  /** relatorios-banco: o funil já somado no banco (sem trazer as conversas nem as mudanças). Só no Postgres. */
+  funilResumo?(desde: Date, inicio: Date, fim: Date, agora: Date, escopo: EscopoVisao, atendente?: string): Promise<ResumoFunil>;
   agendamentos(desde: Date, ate: Date, escopo: EscopoVisao, atendente?: string): Promise<AgendamentoCliente[]>;
 }
 
@@ -120,6 +122,69 @@ export class FonteAnalisesPostgres implements FonteAnalises {
     return {
       mudancas: m.rows.map((r) => ({ conversaId: r.conversa_id, em: r.em, de: r.de, para: r.para, motivo: r.motivo })),
       conversas: c.rows.map((r) => ({ id: r.id, nome: r.nome, unidade: r.unidade, etapa: r.etapa, criadaEm: r.criada_em })),
+    };
+  }
+
+  /**
+   * relatorios-banco: as mesmas contas de analisarFunil, no banco. Passagens: cada mudança sabe a anterior da mesma
+   * conversa (janela do SQL): saiu de `de` (ou da etapa anterior), depois de quanto tempo. "Agora": a última mudança
+   * para a etapa atual (ou a chegada). Perdas: a 1ª ida para "perdida" de cada conversa no período.
+   */
+  async funilResumo(desde: Date, inicio: Date, fim: Date, agora: Date, escopo: EscopoVisao, atendente?: string): Promise<ResumoFunil> {
+    const mud = (p: unknown[]) => `mud as materialized (
+        select e.id, e.conversa_id, e.em, e.dados->>'de' as de, e.dados->>'para' as para, e.dados->>'motivo' as motivo
+          from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
+         where e.em >= $1 and e.em <= $2 and e.tipo = 'etapa_mudou' and e.dados->>'para' is not null and ${this.onde(escopo, atendente, p)})`;
+    const ms = (x: string) => `(extract(epoch from ${x}) * 1000)::float8`;
+    const pT: unknown[] = [desde, agora, inicio, fim];
+    const qT = this.pool.query<{ de: string; para: string; n: number; soma: number; mediana: number; ordem: number }>(
+      `with ${mud(pT)},
+       w as (select m.*, c.criada_em, lag(m.em) over p as ant_em, lag(m.para) over p as ant_para, min(m.em) over (partition by m.conversa_id) as primeira
+               from mud m join sintonia.conversas c on c.id = m.conversa_id window p as (partition by m.conversa_id order by m.em, m.id)),
+       t as (select coalesce(de, ant_para, 'novo_lead') as de, para, ${ms('em - coalesce(ant_em, criada_em)')} as dur,
+                    row_number() over (order by primeira, conversa_id, em, id) as ordem
+               from w where em >= $3 and em < $4 and em >= coalesce(ant_em, criada_em))
+       select de, para, count(*)::int as n, sum(dur)::float8 as soma, null::float8 as mediana, min(ordem)::int as ordem from t where de <> '' group by de, para
+       union all
+       select de, null, count(*)::int, sum(dur)::float8, percentile_cont(0.5) within group (order by dur)::float8, min(ordem)::int from t where de <> '' group by de`,
+      pT,
+    );
+    const pA: unknown[] = [desde, agora, ETAPAS_ABERTAS];
+    const qA = this.pool.query<{ etapa: string; n: number; mediana: number | null; paradas: Array<{ id: string; nome: string | null; unidade: string; desde: string; ms: number }> | null; total: number }>(
+      `with ${mud(pA)},
+       ult as (select conversa_id, para, max(em) as em from mud group by 1, 2),
+       cv as (select c.id, c.nome, c.unidade, c.etapa, coalesce(u.em, c.criada_em) as desde,
+                     greatest(0, ${ms(`$2::timestamptz - coalesce(u.em, c.criada_em)`)}) as ms
+                from sintonia.conversas c left join ult u on u.conversa_id = c.id and u.para = c.etapa
+               where ${this.onde(escopo, atendente, pA)})
+       select etapa, count(*)::int as n, percentile_cont(0.5) within group (order by ms)::float8 as mediana,
+              case when etapa = any($3::text[]) then (
+                select jsonb_agg(jsonb_build_object('id', x.id, 'nome', x.nome, 'unidade', x.unidade, 'desde', x.desde, 'ms', x.ms) order by x.ms desc, x.id)
+                  from (select * from cv y where y.etapa = cv.etapa order by y.ms desc, y.id limit 30) x) end as paradas,
+              count(*)::int as total
+         from cv group by etapa`,
+      pA,
+    );
+    const pP: unknown[] = [desde, agora, inicio, fim];
+    const qP = this.pool.query<{ motivo: string | null; de: string | null; n: number }>(
+      `with ${mud(pP)},
+       p as (select distinct on (conversa_id) motivo, de from mud where para = 'perdida' and em >= $3 and em < $4 order by conversa_id, em, id)
+       select motivo, de, count(*)::int as n from p group by 1, 2`,
+      pP,
+    );
+    const [t, a, p] = await Promise.all([qT, qA, qP]);
+    const abertas = a.rows.filter((x) => (ETAPAS_ABERTAS as string[]).includes(x.etapa));
+    const paradas = abertas
+      .flatMap((x) => (x.paradas ?? []).map((y) => ({ conversaId: y.id, cliente: y.nome || 'Cliente', unidade: y.unidade, etapa: x.etapa, desde: new Date(y.desde), paradoMs: y.ms })))
+      .sort((x, y) => y.paradoMs - x.paradoMs || (x.conversaId < y.conversaId ? -1 : 1))
+      .slice(0, 30);
+    return {
+      tempos: t.rows.filter((x) => x.para === null).map((x) => ({ de: x.de, n: x.n, somaMs: x.soma, medianaMs: x.mediana!, ordem: x.ordem })),
+      destinos: t.rows.filter((x) => x.para !== null).map((x) => ({ de: x.de, para: x.para, n: x.n, ordem: x.ordem })),
+      agora: a.rows.map((x) => ({ etapa: x.etapa, n: x.n, medianaMs: x.mediana })),
+      paradas,
+      paradasTotal: abertas.reduce((s, x) => s + x.total, 0),
+      perdas: p.rows,
     };
   }
 

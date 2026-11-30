@@ -1351,7 +1351,7 @@ chaveSerena.aoMudar(async (m) => {
 agentesIa.registrar(app, { tagsDaIa: () => tagsDaIa.nomes(), disputa /* disputa */ });
 
 // Rotas dos funis e das automações (depois de criarServidor: valem o login e o tratamento de erros de lá).
-registrarFunis(app, { repo, funis, automacoes, origens: (ids) => rastreio.selos(ids), perdas, posVenda });
+registrarFunis(app, { repo, funis, automacoes, origens: (ids) => rastreio.selos(ids), selosTodos: () => rastreio.selos(), perdas, posVenda });
 registrarPosVenda(app, { posVenda, repo }); /* pos-venda */
 registrarPerdas(app, { perdas }); /* perdas-saude */
 registrarRegrasFunil(app, { regras: regrasFunil, funis }); /* funil-atendimento */

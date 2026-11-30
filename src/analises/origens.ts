@@ -30,7 +30,8 @@ export class OrigensConversa {
     if (!ids.length) return r;
     const unicos = [...new Set(ids)];
     const quer = new Set(unicos);
-    const conversas = (await this.d.repo.listarConversas()).filter((c) => quer.has(c.id) && c.empresaId === empresaId);
+    // relatorios-banco: só as conversas pedidas (antes vinham todas e eram filtradas aqui); arquivadas ficam de fora, como antes.
+    const conversas = (await this.d.repo.listarConversas({ ids: unicos })).filter((c) => quer.has(c.id) && c.empresaId === empresaId && !c.arquivadaEm);
     const selos = this.d.selos ? await this.d.selos(unicos).catch(() => ({}) as Record<string, SeloOrigem>) : {};
     const campos = this.d.contatos ? await this.d.contatos.campos(empresaId).catch(() => []) : [];
     const campo = campos.find((c) => /^origem/.test(semAcento(c.nome)) || /como (nos )?conheceu/.test(semAcento(c.nome)));

@@ -3125,7 +3125,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
         el('span', { text: estado.situacao.iaLigada ? 'Hoje a IA' : 'IA desligada' }),
         el('b', { text: estado.situacao.iaLigada ? `${r ? r.agendamentosIa : 0} agendamentos` : 'Falta a chave da IA' }),
         el('small', { text: estado.situacao.iaLigada ? `assumiu ${r ? r.iaAssumiu : 0} conversas · pediu ajuda ${r ? r.passouParaHumano : 0} vezes · ${r ? r.enviosAtivos : 0} lembretes e follow-ups` : 'A administração liga em Conta › Conexões e integrações.' })),
-      el('div', { class: 'numeros' }, num(conduzindo.length, 'conversas com o Agente de IA'), num(estado.conversas.filter((c) => c.modo === 'copiloto').length, 'em Sugestões'), num(estado.conversas.filter((c) => c.modo === 'humano').length, 'em Minha resposta')),
+      el('div', { class: 'numeros' }, num(r?.agoraConversas?.modos.ia ?? conduzindo.length, 'conversas com o Agente de IA'), num(r?.agoraConversas?.modos.copiloto ?? estado.conversas.filter((c) => c.modo === 'copiloto').length, 'em Sugestões'), num(r?.agoraConversas?.modos.humano ?? estado.conversas.filter((c) => c.modo === 'humano').length, 'em Minha resposta')), /* relatorios-banco: contados no banco */
       el('h3', { class: 'secao', text: 'Conduzindo agora' }),
       ...(conduzindo.length ? conduzindo.slice(0, 30).map((c) => el('button', { class: 'item', onclick: () => { mostrar('conversas'); abrir(c.id); } }, avatarDaLista(c), el('div', { class: 'corpo' }, el('div', { class: 'l1' }, el('span', { class: 'nome', text: nomeDe(c) }), el('span', { class: 'hora', text: horaLista(c.ultima ? c.ultima.em : c.atualizadaEm) })), el('div', { class: 'l2' }, el('span', { class: 'previa', text: c.ultima ? c.ultima.texto : '' }))))) : [el('p', { class: 'info', style: 'padding:0 4px', text: 'Nenhuma conversa com o Agente de IA agora. Escolha "Agente de IA" no modo da conversa para a IA conduzir.' })]),
       el('h3', { class: 'secao', text: 'O que ela fez hoje' }),
@@ -3144,7 +3144,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     caixa.replaceChildren(
       el('h1', { text: 'Hoje' }),
       el('div', { class: 'numeros' },
-        num(r.conversas, 'clientes conversaram'), num(estado.conversas.filter(esperando).length, 'esperando resposta agora'),
+        num(r.conversas, 'clientes conversaram'), num(r.agoraConversas?.esperando ?? estado.conversas.filter(esperando).length, 'esperando resposta agora'), /* relatorios-banco: contado no banco */
         num(r.agendamentosIa + r.agendamentosEquipe, 'agendamentos'), num(r.agendamentosIa, 'agendados pela IA'),
         num(r.agendamentosEquipe, 'agendados pela equipe'), num(r.iaAssumiu, 'vezes que a IA assumiu'),
         num(r.enviosAtivos, 'follow-ups e lembretes'), num(r.falhas, 'falhas')),

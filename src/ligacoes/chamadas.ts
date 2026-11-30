@@ -52,7 +52,8 @@ export interface ArmazemChamadas {
   atualizar(id: string, campos: Partial<Pick<Chamada, 'direcao' | 'resultado'>>): Promise<Chamada | undefined>;
   buscar(id: string): Promise<Chamada | undefined>;
   /** Mais novas primeiro (quem pode ver é filtrado por quem chama, com `podeVer`). */
-  listar(f: FiltroChamadas, podeVer: (c: Chamada) => boolean): Promise<Chamada[]>;
+  /** `preparar` (relatorios-banco): chamado com cada lote antes de `podeVer`, para buscar só as conversas do lote. */
+  listar(f: FiltroChamadas, podeVer: (c: Chamada) => boolean, preparar?: (lote: Chamada[]) => Promise<void>): Promise<Chamada[]>;
   limpeza(usuarioId: string): Promise<Date | undefined>;
   limpar(usuarioId: string, ate: Date): Promise<void>;
   favoritos(usuarioId: string): Promise<string[]>;
@@ -84,11 +85,13 @@ export class ArmazemChamadasMemoria implements ArmazemChamadas {
     const c = this.itens.find((x) => x.id === id);
     return c ? { ...c } : undefined;
   }
-  async listar(f: FiltroChamadas, podeVer: (c: Chamada) => boolean) {
-    return this.itens
+  async listar(f: FiltroChamadas, podeVer: (c: Chamada) => boolean, preparar?: (lote: Chamada[]) => Promise<void>) {
+    const lote = this.itens
       .filter((c) => c.empresaId === f.empresaId && (!f.perdidas || c.direcao === 'perdida') && (!f.desde || c.em > f.desde))
       .filter((c) => !f.antes || c.em < f.antes.em || (c.em.getTime() === f.antes.em.getTime() && c.id < f.antes.id))
-      .sort((a, b) => b.em.getTime() - a.em.getTime() || (a.id < b.id ? 1 : -1))
+      .sort((a, b) => b.em.getTime() - a.em.getTime() || (a.id < b.id ? 1 : -1));
+    await preparar?.(lote);
+    return lote
       .filter(podeVer)
       .slice(0, f.limite)
       .map((c) => ({ ...c }));
@@ -172,7 +175,7 @@ export class ArmazemChamadasPostgres implements ArmazemChamadas {
     const { rows } = await this.pool.query<Linha>(`select ${COLUNAS} from sintonia.chamadas where id = $1`, [id]);
     return rows[0] ? daLinha(rows[0]) : undefined;
   }
-  async listar(f: FiltroChamadas, podeVer: (c: Chamada) => boolean) {
+  async listar(f: FiltroChamadas, podeVer: (c: Chamada) => boolean, preparar?: (lote: Chamada[]) => Promise<void>) {
     // Busca em lotes e filtra quem pode ver (as regras de visão moram em podeVer), até encher a página.
     const saida: Chamada[] = [];
     let antes = f.antes;
@@ -185,8 +188,9 @@ export class ArmazemChamadasPostgres implements ArmazemChamadas {
           order by em desc, id desc limit $6`,
         [f.empresaId, f.perdidas ?? false, f.desde ?? null, antes?.em ?? null, antes?.id ?? '00000000-0000-0000-0000-000000000000', lote],
       );
-      for (const l of rows) {
-        const c = daLinha(l);
+      const doLote = rows.map(daLinha);
+      await preparar?.(doLote);
+      for (const c of doLote) {
         if (podeVer(c)) saida.push(c);
         if (saida.length >= f.limite) break;
       }
