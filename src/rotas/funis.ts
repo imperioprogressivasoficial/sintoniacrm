@@ -30,6 +30,8 @@ export interface OpcoesRotasFunis {
   perdas?: Perdas;
   /** pos-venda: no quadro do funil pós-venda, visitas no ano de cada cartão e a média do funil (meta). */
   posVenda?: PosVenda;
+  /** nota-lead: nota, calor e próximo passo de cada cartão (ícone na foto, "Quente" e a caixinha do passo). */
+  notaLead?: { dasConversas(ids: string[]): Promise<Map<string, unknown>> };
 }
 
 const proibido = (msg: string) => Object.assign(new Error(msg), { statusCode: 403 });
@@ -154,6 +156,11 @@ export function registrarFunis(app: FastifyInstance, o: OpcoesRotasFunis): void 
     }
     /* pos-venda: visitas no ano nos cartões e a média no topo (só no funil pós-venda) */
     if (o.posVenda) r = await o.posVenda.decorarQuadro(r).catch(() => r);
+    /* nota-lead: nota de cada cartão (só a decoração; não mexe nas contagens) */
+    if (o.notaLead) {
+      const notas = await o.notaLead.dasConversas(r.colunas.flatMap((c) => c.cartoes.map((x) => x.conversaId))).catch(() => new Map<string, unknown>());
+      if (notas.size) r = { ...r, colunas: r.colunas.map((c) => ({ ...c, cartoes: c.cartoes.map((x) => (notas.has(x.conversaId) ? { ...x, nota: notas.get(x.conversaId) } : x)) })) };
+    }
     if (!o.origens) return r;
     const mapa = await o.origens(r.colunas.flatMap((c) => c.cartoes.map((x) => x.conversaId))).catch(() => ({}) as Record<string, { icone: string }>);
     return { ...r, colunas: r.colunas.map((c) => ({ ...c, cartoes: c.cartoes.map((x) => ({ ...x, origem: mapa[x.conversaId] ?? { icone: 'desconhecido' } })) })) };
