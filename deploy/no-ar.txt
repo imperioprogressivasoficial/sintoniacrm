@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-30 17:00 UTC (na Bahia -3h)
-commit: 80bdc59
-pacote sha256: 64c2d7715a3f9ac7795006640187a2f76cae998cacb87c6707779a5424122b77
+data: 2026-11-30 17:15 UTC (na Bahia -3h)
+commit: ec4fb6a
+pacote sha256: a98c091dae9d4cced7e181895c85154b1737add1ffffe0e58e4ab0030dfe9467
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-80bdc59.b64); pode apagar depois.
-observação: em cima do a67eb6d. Entra: Pix do sinal pelo clipe (migração 802; src/pix/*; Empresa › Pix do sinal).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-ec4fb6a.b64); pode apagar depois.
+observação: em cima do 80bdc59. Entra: nota do lead modelo 4 Chama e gelo (migração 801; src/nota-lead/*; Haiku).

@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 30/11 (ec4fb6a no ar): nota do lead (Chama e gelo). Conferir em produção se o Haiku responde (tabela sintonia.notas_lead enchendo). Juntando varios-negocios (803).
+
 - 30/11 (80bdc59 no ar): Pix do sinal (BR Code local, QR próprio, comprovante pela IA com confirmação, etapa ao pagar = Agendado da unidade). Falta a gestão preencher Empresa › Pix do sinal. Em andamento: nota-lead (801), varios-negocios (803, fazendo merge da principal).
 
 - 30/11 (a67eb6d no ar): relatórios no banco + totais do Pipeline/Dashboard no servidor (src/painel/agora-conversas.ts; test/relatorios-banco.test.ts com gabarito). Em andamento: nota-lead, pix-sinal, varios-negocios.
