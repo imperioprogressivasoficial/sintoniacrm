@@ -182,7 +182,7 @@ async function montar(a: Ambiente) {
   const canal = new CanalFalso();
   const agente = new AgenteFalso();
   const admin = new AdminFalso();
-  const numeros = [{ canalId: INST, unidade: 'norte' as const, canal }];
+  const numeros: Array<{ canalId: string; unidade: 'norte'; canal: CanalFalso; semGrupos?: boolean }> = [{ canalId: INST, unidade: 'norte' as const, canal }];
   const sintonia = new Sintonia({ empresaId: 'imperio', repo, numeros, agente, configIa: async () => ({ modoPadrao: 'ia' }) });
   const fotosBaixadas: string[] = [];
   const fetchFn = (async (url: string) => {
@@ -207,7 +207,7 @@ async function montar(a: Ambiente) {
     await grupos.ocioso();
     return r;
   };
-  return { repo, canal, agente, admin, grupos, armazem, app, gente, como, webhook, fotosBaixadas };
+  return { repo, canal, agente, admin, grupos, armazem, app, gente, como, webhook, fotosBaixadas, numeros };
 }
 
 for (const a of ambientes) {
@@ -228,6 +228,39 @@ for (const a of ambientes) {
       await m.grupos.ocioso();
       await m.como(m.gente.carla, 'GET', '/api/grupos');
       expect(m.admin.infos).toBe(1);
+    });
+
+    it('nao-trazer-grupos: com "Não trazer grupos" ligado no número, nada de grupo é criado nem atualizado', async () => {
+      const m = await montar(a);
+      // Padrão: traz (como hoje).
+      await m.webhook(upsert(msgGrupo({ id: 'G1', texto: 'antes de ligar' })));
+      expect((await m.como(m.gente.admin, 'GET', '/api/grupos')).json().grupos).toHaveLength(1);
+      // Liga a opção no número.
+      m.numeros[0]!.semGrupos = true;
+      const r = await m.webhook(upsert(msgGrupo({ id: 'G2', texto: 'depois de ligar' }), msgGrupo({ id: 'G3', texto: 'grupo novo', jid: '555@g.us' })));
+      expect(r.statusCode).toBe(200);
+      expect(r.json().grupos ?? 0).toBe(0);
+      // Nenhum grupo novo, nenhuma mensagem nova no que já existia, e a lista some (sem contador).
+      const guardados = await m.armazem.listar('imperio');
+      expect(guardados.map((g) => g.jid)).toEqual([GRUPO]);
+      const msgs = (await m.como(m.gente.admin, 'GET', `/api/grupos/${guardados[0]!.id}/mensagens`)).json().mensagens;
+      expect(msgs.map((x: { texto: string }) => x.texto)).toEqual(['antes de ligar']);
+      const lista = (await m.como(m.gente.admin, 'GET', '/api/grupos')).json();
+      expect(lista).toMatchObject({ grupos: [], naoLidas: 0 });
+      // Nem a busca de grupos na Evolution, nem desligar o "ignorar grupos" de lá, para esse número.
+      m.admin.liberadas = [];
+      m.admin.todos = [{ jid: '777@g.us', nome: 'Fornecedores', participantes: 3, fotoUrl: null }];
+      expect((await m.como(m.gente.admin, 'POST', '/api/grupos/sincronizar')).json()).toMatchObject({ grupos: 0, novos: 0, mensagens: 0 });
+      expect(m.admin.liberadas).toEqual([]);
+      expect((await m.armazem.listar('imperio')).map((g) => g.jid)).toEqual([GRUPO]);
+      // Conversas de cliente continuam de fora (grupo nunca vira conversa).
+      expect(await m.repo.listarConversas()).toEqual([]);
+      // Desliga: volta a trazer, e o grupo guardado reaparece.
+      m.numeros[0]!.semGrupos = false;
+      await m.webhook(upsert(msgGrupo({ id: 'G4', texto: 'voltou' })));
+      const de = (await m.como(m.gente.admin, 'GET', '/api/grupos')).json();
+      expect(de.grupos).toHaveLength(1);
+      expect(de.grupos[0].ultima).toMatchObject({ texto: 'voltou' });
     });
 
     it('não duplica a mesma mensagem e o histórico (messages.set) entra sem contar como não lida', async () => {

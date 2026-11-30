@@ -157,7 +157,6 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   '/logos/appbarber.png': { arquivo: 'logos/appbarber.png', tipo: 'image/png' },
   '/telas/catalogo-conexoes.js': { arquivo: 'telas/catalogo-conexoes.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/agenda.js': { arquivo: 'telas/agenda.js', tipo: 'text/javascript; charset=utf-8' },
-  '/telas/agendar-compacto.js': { arquivo: 'telas/agendar-compacto.js', tipo: 'text/javascript; charset=utf-8' }, // agendar-compacto: Agendar da conversa com busca
   '/telas/agendar-ficha.js': { arquivo: 'telas/agendar-ficha.js', tipo: 'text/javascript; charset=utf-8' }, // agendar-ficha: Agendar em forma de ficha + sugestão da conversa
   '/telas/agenda-topo.js': { arquivo: 'telas/agenda-topo.js', tipo: 'text/javascript; charset=utf-8' }, // reagendar: menu do botão de agenda (Reagendar / outra pessoa)
   '/telas/agenda.css': { arquivo: 'telas/agenda.css', tipo: 'text/css; charset=utf-8' },

@@ -203,6 +203,7 @@ import { ArmazemPerfisMemoria, ArmazemPerfisPostgres, registrarConta, telefonesD
 /* integracoes: área de desenvolvedores (chaves de API, API v1, webhooks de saída e MCP) */
 import { ArmazemIntegracoesMemoria, ArmazemIntegracoesPostgres } from './integracoes/armazem.js';
 import { montarIntegracoes } from './integracoes/rotas.js';
+import { receberLeadTikTok } from './leads/formulario.js'; // lead-tiktok
 /* atendimento-extra: avisos do agendamento online (sino, WhatsApp para o contato e lembrete antes) */
 import { AvisosReuniao } from './reunioes/avisos.js';
 import { ArmazemPosVendaMemoria, ArmazemPosVendaPostgres, PosVenda } from './pos-venda/pos-venda.js'; /* pos-venda */
@@ -1205,9 +1206,12 @@ const app = criarServidor({
     conexoes,
     canalDe: (canalId) => numeros.find((n) => n.canalId === canalId)?.canal,
     comentarios: (corpo, rede) => comentarios.aoWebhook(corpo, rede) /* comentarios */,
-    // Esqueleto: o lead do TikTok fica no log até existir a tela de leads de formulário.
+    /* lead-tiktok: o lead do formulário do TikTok vira lead/conversa (sem mensagem automática; origem "Formulário do TikTok") */
     aoLeadTikTok: async (leads, unidade) => {
-      for (const l of leads) log(`Lead do TikTok recebido (${unidade})`, { leadId: l.leadId, adId: l.adId, temTelefone: Boolean(l.telefone), temEmail: Boolean(l.email) });
+      for (const l of leads) {
+        await receberLeadTikTok({ empresaId: cfg.SINTONIA_EMPRESA_ID, repo, servico: integracoes.servico, origens: rastreio.armazem, log }, l, unidade)
+          .catch((e) => log('Falha ao registrar lead do TikTok', { leadId: l.leadId, erro: String(e).slice(0, 200) }));
+      }
     },
   },
   origens: (ids) => rastreio.selos(ids),

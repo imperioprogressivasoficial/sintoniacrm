@@ -4,7 +4,6 @@ CRM automático com IA para o WhatsApp da Império Progressivas.
 
 A atendente e a IA trabalham juntas na mesma conversa. A IA lê cada mensagem, sugere a resposta, revisa o rascunho antes do envio, entra sozinha quando ninguém responde, agenda no Trinks, move o funil e manda o relatório do dia.
 
-- Protótipo visual: [`prototipo/index.html`](prototipo/index.html)
 - Plano e fases: [`docs/PLANO.md`](docs/PLANO.md)
 - O que falta da Império: [`docs/CHECKLIST.md`](docs/CHECKLIST.md)
 - Base de conhecimento da IA: [`knowledge/imperio.md`](knowledge/imperio.md)

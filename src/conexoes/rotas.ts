@@ -330,6 +330,7 @@ export function registrarConexoes(app: FastifyInstance, o: OpcoesConexoes): void
   const IdCanal = z.string().regex(/^sintonia-[a-z0-9-]{2,40}$/);
   const NomeCanal = z.string().trim().min(1, 'Dê um nome ao canal.').max(40);
   const Amarrado = z.boolean({ message: 'Amarrar: use sim ou não.' }).optional(); /* unidade-cliente */
+  const SemGrupos = z.boolean({ message: 'Não trazer grupos: use sim ou não.' }).optional(); /* nao-trazer-grupos */
   const ehCanalEvo = (n: NumeroCfg) => n.canalId.startsWith(PREFIXO_INSTANCIA);
   const canaisSalvos = () => c.numeros().filter(ehCanalEvo);
   const nomeDe = (n: NumeroCfg, i: number) => n.nome?.trim() || `WhatsApp ${i + 1}`;
@@ -397,6 +398,8 @@ export function registrarConexoes(app: FastifyInstance, o: OpcoesConexoes): void
           unidadeNome: unidadeDe(n.unidade).nomeApp,
           // unidade-cliente: "Amarrar este número a uma unidade" (desligado = a conversa nasce sem unidade e segue a cliente).
           amarrado: n.amarrado === true,
+          // nao-trazer-grupos: "Não trazer grupos" (desligado = os grupos do WhatsApp chegam, como antes).
+          semGrupos: n.semGrupos === true,
           estado: erro ? 'erro' : (info?.estado ?? 'inexistente'),
           numero: info?.numero ?? null,
           perfil: info?.perfil ?? null,
@@ -432,7 +435,7 @@ export function registrarConexoes(app: FastifyInstance, o: OpcoesConexoes): void
   app.patch('/api/conexoes/whatsapp/canais/:id', async (req) => {
     const autor = await quem(req);
     const id = IdCanal.parse((req.params as { id: string }).id);
-    const corpo = (req.body ?? {}) as { nome?: unknown; unidade?: unknown; amarrado?: unknown };
+    const corpo = (req.body ?? {}) as { nome?: unknown; unidade?: unknown; amarrado?: unknown; semGrupos?: unknown };
     const salvos = canaisSalvos();
     const atual = salvos.find((n) => n.canalId === id);
     // Muda o nome, a unidade, a amarra ou tudo (o que vier).
@@ -440,14 +443,17 @@ export function registrarConexoes(app: FastifyInstance, o: OpcoesConexoes): void
     const unidade = corpo.unidade === undefined && atual ? atual.unidade : unidadeDoCanal(req);
     // unidade-cliente: "Amarrar este número a uma unidade" (sem nada salvo = desligado).
     const amarrado = Amarrado.parse(corpo.amarrado) ?? atual?.amarrado === true;
+    // nao-trazer-grupos: "Não trazer grupos" (sem nada salvo = desligado: os grupos chegam).
+    const semGrupos = SemGrupos.parse(corpo.semGrupos) ?? atual?.semGrupos === true;
     const novo = (n: NumeroCfg): NumeroCfg => {
-      const { amarrado: _a, ...resto } = n;
-      return { ...resto, nome, unidade, ...(amarrado ? { amarrado: true } : {}) };
+      const { amarrado: _a, semGrupos: _g, ...resto } = n;
+      return { ...resto, nome, unidade, ...(amarrado ? { amarrado: true } : {}), ...(semGrupos ? { semGrupos: true } : {}) };
     };
     // Canal antigo que só existia na Evolution: passa a ficar salvo com o nome novo.
     await salvarCanais(atual ? salvos.map((n) => (n.canalId === id ? novo(n) : n)) : [...salvos, novo({ canalId: id, unidade, nome })], autor);
     if (atual && (atual.amarrado === true) !== amarrado) req.log.info({ canal: id, amarrado, unidade }, 'unidade-cliente: amarra do número mudou');
-    return { id, nome, unidade, amarrado };
+    if ((atual?.semGrupos === true) !== semGrupos) req.log.info({ canal: id, semGrupos }, 'nao-trazer-grupos: opção do número mudou');
+    return { id, nome, unidade, amarrado, semGrupos };
   });
 
   app.delete('/api/conexoes/whatsapp/canais/:id', async (req) => {

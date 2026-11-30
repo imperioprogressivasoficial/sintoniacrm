@@ -75,7 +75,8 @@ export function registrarGrupos(app: FastifyInstance, o: OpcoesRotasGrupos): voi
     o.grupos.prepararPorTras();
     // Lista completa (arquivados e grupos sem mensagem recente), por trás e com cache de 30 min.
     o.grupos.descobrirPorTras();
-    const lista = (await o.armazem.listar(o.empresaId)).filter(ve(req));
+    // nao-trazer-grupos: grupos de número com "Não trazer grupos" ligado não aparecem (ficam guardados).
+    const lista = (await o.armazem.listar(o.empresaId)).filter((g) => ve(req)(g) && o.grupos.traz(g.canalId));
     const ids = lista.map((g) => g.id);
     const [ultimas, naoLidas] = await Promise.all([
       o.armazem.ultimas(ids),
