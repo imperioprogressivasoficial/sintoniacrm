@@ -476,7 +476,12 @@ export class CanalMeta implements CanalWhatsApp {
     return this.mensagem(phoneNumberId, { to: telefone, type: tipo, [tipo]: midia }, 'o envio do arquivo');
   }
 
-  /* menu-mensagem: reação e resposta citando. A API oficial não edita nem apaga para todos. */
+  /*
+   * menu-mensagem / reacoes-meta: reação e resposta citando. A API oficial não edita nem apaga para todos.
+   * Reação: type "reaction" { message_id, emoji }; emoji vazio tira. Não chega em mensagem com mais de 30 dias (erro 131009).
+   * Docs: https://developers.facebook.com/docs/whatsapp/cloud-api/messages/reaction-messages
+   * Citando: "context": { "message_id" } (https://developers.facebook.com/docs/whatsapp/cloud-api/reference/messages).
+   */
   async enviarReacao(phoneNumberId: string, alvo: AlvoMensagem, emoji: string): Promise<void> {
     await this.mensagem(phoneNumberId, { to: alvo.telefone, type: 'reaction', reaction: { message_id: alvo.idExterno, emoji } }, 'a reação');
   }

@@ -189,6 +189,7 @@
   .mm-fixada button:hover { background: var(--hover); } .mm-fixada button svg { width: 18px; height: 18px; }
   .mm-resp { display: flex; align-items: center; gap: 6px; padding: 0 0 0 2px; }
   .mm-resp[hidden] { display: none; }
+  .mm-cit small.mm-so-aqui { display: block; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--sub); opacity: .9; }
   .mm-resp .mm-cit { flex: 1; min-width: 0; margin: 0; cursor: default; background: var(--painel); }
   .mm-resp button { all: unset; cursor: pointer; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--sub); flex: none; }
   .mm-resp button:hover { background: var(--hover); } .mm-resp button svg { width: 20px; height: 20px; }
@@ -214,6 +215,25 @@
   const trechoDe = (m) => (m.anexo ? (m.anexo.legenda || ROTULO_ANEXO[m.anexo.tipo] || m.texto) : m.texto) || '';
   const corCit = (autor) => autor === 'cliente' ? '#7f66ff' : autor === 'ia' ? '#0fbf96' : '#106ebe';
   const recarregar = async () => { estado.assinatura = ''; try { await ui.atualizar(); } catch {} };
+  /* reacoes-meta: o nome do canal nos avisos e o que ele leva de verdade (o servidor manda em acoes.canal) */
+  const nomeCanal = (canal) => canal?.nome || 'WhatsApp';
+  const SO_REDE = { messenger: 'Messenger', instagram: 'Instagram' };
+  /** Aviso discreto quando a reação não vai chegar ao canal (fica só na Sintonia). */
+  function reacaoSoAqui(m) {
+    const canal = acoes().canal || {};
+    if (!m.idExterno) return `Esta mensagem não está no ${nomeCanal(canal)}: a reação fica só na Sintonia.`;
+    if (!canal.reagir) return `O ${nomeCanal(canal)} desta conversa não recebe reações: fica só na Sintonia.`;
+    if (canal.reagirDias && Date.now() - new Date(m.em).getTime() >= canal.reagirDias * 86_400_000) return `A API oficial do WhatsApp só leva reação a mensagens de até ${canal.reagirDias} dias: fica só na Sintonia.`;
+    return '';
+  }
+  /** Aviso discreto quando a resposta vai sem a citação (a cliente não vê a mensagem respondida em cima). */
+  function citacaoSoAqui(m) {
+    const canal = acoes().canal || {};
+    if (!canal.tipo) return '';
+    if (!m.idExterno) return `Esta mensagem não está no ${nomeCanal(canal)}: a resposta vai sem a citação.`;
+    if (!canal.citar) return `O ${nomeCanal(canal)} desta conversa não mostra a citação: a resposta vai sem ela.`;
+    return '';
+  }
   const quandoTxt = (d) => { const x = new Date(d); return `${x.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${ui.hm(x)}`; };
 
   /** O que esta mensagem mostra no menu (o servidor confere de novo). */
@@ -408,6 +428,8 @@
     const pil = el('div', { class: 'mm-peca mm-pilula mm-entra', role: 'group', 'aria-label': 'Reagir' });
     for (const emo of RAPIDOS) pil.append(el('button', { type: 'button', 'aria-label': 'Reagir com ' + emo, 'aria-pressed': String(minha === emo), text: emo, onclick: () => reagir(m, minha === emo ? null : emo) }));
     pil.append(el('button', { type: 'button', class: 'mm-mais', 'aria-label': 'Mais emojis', html: IC.mais2, onclick: () => grade(m, minha) }));
+    const soAqui = reacaoSoAqui(m); /* reacoes-meta: não promete o que não chega */
+    if (soAqui) { pil.title = soAqui; pil.setAttribute('aria-label', 'Reagir (fica só na Sintonia)'); }
     return pil;
   }
 
@@ -425,7 +447,7 @@
       return [op('Dados', IC.dados, () => dados(m)), p.apagarAqui ? op('Apagar só daqui', IC.apagar, () => confirmarApagar(m, p), { perigo: true }) : null];
     }
     return [
-      p.responder && op('Responder', IC.responder, () => { fechar(); responder(m); }),
+      p.responder && op('Responder', IC.responder, () => { fechar(); responder(m); }, citacaoSoAqui(m) ? { sub: 'A cliente recebe sem a citação' } : {}),
       p.encaminhar && op('Encaminhar', IC.encaminhar, () => { fechar(); encaminhar(m); }),
       p.copiar && op('Copiar', IC.copiar, () => { fechar(); copiar(trechoDe(m)); }),
       p.editar && op('Editar', IC.editar, () => editar(m)),
@@ -538,7 +560,10 @@
   function responder(m) {
     const c = conversa(); if (!c) return;
     resp = { id: m.id, conversaId: c.id };
-    faixaResp.replaceChildren(citacaoEl(m, false), el('button', { type: 'button', 'aria-label': 'Não responder a esta mensagem', html: IC.fechar, onclick: () => limparResposta() }));
+    const cit = citacaoEl(m, false);
+    const soAqui = citacaoSoAqui(m); /* reacoes-meta */
+    if (soAqui) cit.append(el('small', { class: 'mm-so-aqui', text: soAqui }));
+    faixaResp.replaceChildren(cit, el('button', { type: 'button', 'aria-label': 'Não responder a esta mensagem', html: IC.fechar, onclick: () => limparResposta() }));
     faixaResp.hidden = false;
     const t = $('texto'); t?.focus();
   }
@@ -573,7 +598,7 @@
     const erro = el('div', { class: 'mm-erro', role: 'alert' });
     const salvar = el('button', { type: 'button', class: 'mm-ok', text: 'Salvar' });
     const canal = acoes().canal || {};
-    const aviso = !m.idExterno ? 'Esta mensagem não está no WhatsApp: muda só aqui.' : canal.editar ? 'Muda também no WhatsApp da cliente (até 15 minutos depois de mandar).' : canal.tipo === 'meta' ? 'A API oficial do WhatsApp não deixa editar: muda só aqui, a cliente continua vendo o texto antigo.' : 'Este canal não edita: muda só aqui.';
+    const aviso = !m.idExterno ? `Esta mensagem não está no ${nomeCanal(canal)}: muda só aqui.` : canal.editar ? 'Muda também no WhatsApp da cliente (até 15 minutos depois de mandar).' : canal.tipo === 'meta' ? 'A API oficial do WhatsApp não deixa editar: muda só aqui, a cliente continua vendo o texto antigo.' : SO_REDE[canal.tipo] ? `O ${SO_REDE[canal.tipo]} não deixa a empresa editar: muda só aqui, a cliente continua vendo o texto antigo.` : 'Este canal não edita: muda só aqui.';
     salvar.addEventListener('click', async () => {
       const t = caixa.value.trim(); if (!t) { erro.textContent = 'Escreva o texto.'; return; }
       salvar.disabled = true; erro.textContent = '';
@@ -606,7 +631,7 @@
       linha(loja ? 'Enviada' : 'Recebida', quandoTxt(d.em)),
       loja && d.entrega ? linha(ENTREGA[d.entrega] || d.entrega, d.entregaEm ? quandoTxt(d.entregaEm) : 'sim') : null,
       loja && !d.entrega && d.noWhatsApp ? linha('Entrega', 'sem aviso do WhatsApp') : null,
-      !d.noWhatsApp ? linha('WhatsApp', 'só na Sintonia') : null,
+      !d.noWhatsApp ? linha(d.canal || 'WhatsApp', 'só na Sintonia') : null,
       d.editadaEm ? linha('Editada', `${quandoTxt(d.editadaEm)}${d.editadaPor ? ' · ' + d.editadaPor : ''}`) : null,
       d.apagada ? linha('Apagada', `${d.apagada === 'todos' ? 'para todos' : d.apagada === 'cliente' ? 'pela cliente' : 'só daqui'}${d.apagadaEm ? ' · ' + quandoTxt(d.apagadaEm) : ''}`) : null,
       ...(d.reacoes || []).map((r) => linha(r.emoji, r.nome || 'Cliente')),
@@ -649,7 +674,7 @@
     };
     const canal = p.canal || {};
     const semTodos = !p.apagarTodos && (m.autor === 'equipe' || m.autor === 'ia') && !p.apagada
-      ? (!m.idExterno ? 'Não está no WhatsApp: só dá para apagar daqui.' : canal.tipo === 'meta' ? 'A API oficial do WhatsApp não apaga para todos.' : !canal.apagar ? 'Este canal não apaga para todos.' : (gestor() || mesmoNome(m.autorNome, eu().nome)) ? 'Passou o prazo do WhatsApp (2 dias) para apagar para todos.' : '')
+      ? (!m.idExterno ? `Não está no ${nomeCanal(canal)}: só dá para apagar daqui.` : canal.tipo === 'meta' ? 'A API oficial do WhatsApp não apaga para todos.' : SO_REDE[canal.tipo] ? `O ${SO_REDE[canal.tipo]} não deixa a empresa apagar para todos.` : !canal.apagar ? 'Este canal não apaga para todos.' : (gestor() || mesmoNome(m.autorNome, eu().nome)) ? 'Passou o prazo do WhatsApp (2 dias) para apagar para todos.' : '')
       : '';
     preencher(menu.cartao, [
       cabecalho('Apagar mensagem?', () => preencher(menu.cartao, opcoesPrincipais(m, possiveis(m, menu.bal)))),
