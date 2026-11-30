@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 30/11 (08ebf2a no ar): auditoria + plano em 4 fases (doc Claude: https://claude.ai/artifact/QLRcLX25pM6jhNG2rnvFrS). Publicado: conexões por unidade (Feira), compareceu/faltou/cancelou do Trinks (src/funis/presenca-agenda.ts, regras em Pipeline › Regras automáticas), reações e citação no Messenger/IG, "não trazer grupos" por número, lead do TikTok vira conversa (src/leads/formulario.ts), trava de banco nos testes (test/banco-exclusivo.ts). Em andamento: filtros da lista no servidor (wt-filtros-servidor, migração 799).
+
 - 29/11 (38ad3fd no ar): corrigido símbolo gigante da Sintonia no topo da lista no computador (puxar-atualizar.js: estilo só existia no celular).
 
 - 29/11 (982099c no ar): Agendar = ficha (modelo 3) + cartão da IA (modelo 5). O ícone de calendário abre a ficha direto (outra pessoa = "trocar" do Cliente; Reagendar = faixa dentro da ficha). agendar-compacto.js não é mais carregado. Confirmar com o dono: "segunda que vem" = próxima segunda; "às 3" sem período = 15h.

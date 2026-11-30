@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-11-29 23:23 UTC (na Bahia -3h)
-commit: 38ad3fd
-pacote sha256: fbfbc401d7b2b518211ddcfa2067e62345940e0cb6d0229656f2744edefe3971
+data: 2026-11-30 13:29 UTC (na Bahia -3h)
+commit: 08ebf2a
+pacote sha256: 1258652b59b07739a370598a53b56b2aa41822417b484a73f16d1c661736b15f
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-38ad3fd.b64); pode apagar depois.
-observação: em cima do 982099c. Entra: símbolo do puxar-para-atualizar escondido no computador.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-08ebf2a.b64); pode apagar depois.
+observação: em cima do 38ad3fd. Entra (plano fase 1/2): conexões por unidade, presença do Trinks (migração 797), reações Messenger/IG, não trazer grupos, lead TikTok vira conversa, testes estáveis, limpeza.
