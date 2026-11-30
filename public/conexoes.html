@@ -545,6 +545,8 @@
        Ligado, funciona como antes: as conversas novas entram na unidade escolhida. -->
   <label class="wa-chk wa-amarra" id="dc-amarrar-rotulo"><input type="checkbox" id="dc-amarrar"><span>Amarrar este número a uma unidade<small id="dc-amarrar-dica">Desligado: a conversa nasce sem unidade e vai para a unidade que a cliente escolher.</small></span></label>
   <label class="wa-unidade" id="dc-unidade-rotulo" hidden>Unidade deste número<select id="dc-unidade" class="sel"></select></label>
+  <!-- nao-trazer-grupos (dono 23/11): ignora as mensagens dos grupos do WhatsApp deste número (desligado por padrão) -->
+  <label class="wa-chk wa-amarra" id="dc-grupos-rotulo"><input type="checkbox" id="dc-sem-grupos"><span>Não trazer grupos<small id="dc-grupos-dica">Desligado: os grupos do WhatsApp deste número aparecem em Conversas de grupo.</small></span></label>
   <div class="wa-botoes">
     <button class="botao wa-pri" type="button" id="dc-conectar">Conectar</button>
     <button class="botao leve" type="button" id="dc-renomear">Renomear</button>
@@ -791,7 +793,7 @@
       const sit = situacaoCanal(k, Boolean(r.erro));
       const logo = el('span', { className: 'wa-logo' + (ok ? '' : ' off'), innerHTML: LOGO_WA });
       const ponto = el('i', { className: sit.ponto });
-      const textos = el('span', {}, el('b', { textContent: k.nome }), el('small', {}, ponto, sit.info, UNIDADES.length > 1 ? (k.amarrado && k.unidade ? ` · só ${NOMES[k.unidade] || k.unidadeNome || k.unidade}` : ' · todas as unidades') : '' /* unidade-cliente */), sit.motivo ? el('span', { className: 'wa-motivo', textContent: sit.motivo }) : null);
+      const textos = el('span', {}, el('b', { textContent: k.nome }), el('small', {}, ponto, sit.info, UNIDADES.length > 1 ? (k.amarrado && k.unidade ? ` · só ${NOMES[k.unidade] || k.unidadeNome || k.unidade}` : ' · todas as unidades') : '' /* unidade-cliente */, k.semGrupos ? ' · sem grupos' : '' /* nao-trazer-grupos */), sit.motivo ? el('span', { className: 'wa-motivo', textContent: sit.motivo }) : null);
       const linha = el('button', { className: 'wa-linha', type: 'button' }, logo, textos, el('span', { className: 'estado wa-selo ' + sit.cor, textContent: sit.selo }), el('span', { className: 'seta', textContent: '›' }));
       linha.addEventListener('click', () => menuCanal(k, ok, sit.info, sit.reconectar));
       const item = el('div', { className: 'wa-item' }, linha);
@@ -830,6 +832,7 @@
     $('dc-amarrar').checked = Boolean(k.amarrado); dicaAmarra();
     $('dc-amarrar-rotulo').hidden = UNIDADES.length < 2;
     $('dc-unidade-rotulo').hidden = UNIDADES.length < 2 || !k.amarrado;
+    $('dc-sem-grupos').checked = Boolean(k.semGrupos); dicaGrupos(); /* nao-trazer-grupos */
     $('d-canal').showModal();
   }
   $('dc-fechar').addEventListener('click', () => $('d-canal').close());
@@ -851,6 +854,18 @@
     $('dc-unidade-rotulo').hidden = !amarrado; dicaAmarra();
     try { await api(`/api/conexoes/whatsapp/canais/${canalMenu.id}`, { method: 'PATCH', body: JSON.stringify({ amarrado, ...(amarrado && unidade ? { unidade } : {}) }) }); canalMenu.amarrado = amarrado; if (amarrado && unidade) canalMenu.unidade = unidade; resumo = await api('/api/conexoes'); carregarLojas(); }
     catch (x) { e.target.checked = !amarrado; $('dc-unidade-rotulo').hidden = !e.target.checked; dicaAmarra(); window.SintoniaPergunta.aviso(x.message); }
+  });
+  /* nao-trazer-grupos: ligar/desligar "Não trazer grupos" */
+  function dicaGrupos() {
+    $('dc-grupos-dica').textContent = $('dc-sem-grupos').checked
+      ? 'Ligado: as mensagens dos grupos deste número são ignoradas e os grupos dele somem de Conversas de grupo.'
+      : 'Desligado: os grupos do WhatsApp deste número aparecem em Conversas de grupo.';
+  }
+  $('dc-sem-grupos').addEventListener('change', async (e) => {
+    const semGrupos = e.target.checked;
+    dicaGrupos();
+    try { await api(`/api/conexoes/whatsapp/canais/${canalMenu.id}`, { method: 'PATCH', body: JSON.stringify({ semGrupos }) }); canalMenu.semGrupos = semGrupos; carregarLojas(); }
+    catch (x) { e.target.checked = !semGrupos; dicaGrupos(); window.SintoniaPergunta.aviso(x.message); }
   });
   $('dc-sincronizar').addEventListener('click', () => { $('d-canal').close(); lojaAtual = canalMenu.id; clearInterval(espera); tela('ok'); $('d-wa').showModal(); sincronizar(canalMenu.id); });
   $('dc-conectar').addEventListener('click', () => { $('d-canal').close(); if (canalMenu.saude?.estado === 'desconectado') reconectar(canalMenu); else conectar(canalMenu); });

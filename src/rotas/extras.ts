@@ -14,7 +14,7 @@ import type { Contas } from '../auth/contas.js';
 import type { Repositorio } from '../store/repositorio.js';
 import { agendamentosEntre } from '../agenda/agenda-dia.js';
 import { conversasDasClientes, mesclarAgenda, type AgendaExterna } from '../agenda/agenda-externa.js';
-import { maisUsadosDaUnidade } from '../agenda/mais-usados.js'; // agendar-compacto
+import { maisUsadosDaUnidade } from '../agenda/mais-usados.js'; // Agendar da conversa (agendar-ficha.js)
 import { ErroLeads, PedidoImportacao, unidadesLeads, type Leads } from '../leads/leads.js';
 import { ICONES } from '../rastreio/rastreio.js';
 import { PERIODOS_RELATORIO, RELATORIOS, type NomeRelatorio, type Relatorios } from '../relatorios/relatorios.js';

@@ -180,13 +180,14 @@ export interface ContaMeta {
 export const novoVerifyToken = () => `sintonia-${randomBytes(16).toString('hex')}`;
 
 // A unidade só precisa ter o formato certo: um canal salvo nunca some porque a unidade foi desativada.
-export const NumeroConectadoCfg = z.object({ canalId: z.string().min(1), unidade: z.string().regex(ID_NO_CAMPO), nome: z.string().max(60).optional(), amarrado: z.boolean().optional() });
+export const NumeroConectadoCfg = z.object({ canalId: z.string().min(1), unidade: z.string().regex(ID_NO_CAMPO), nome: z.string().max(60).optional(), amarrado: z.boolean().optional(), semGrupos: z.boolean().optional() });
 /**
  * Canal de WhatsApp registrado. `nome` é o apelido que a pessoa deu (ex.: "Chip principal").
  * unidade-cliente: `amarrado` = "Amarrar este número a uma unidade" (desligado por padrão: a conversa nasce sem unidade
  * e segue a cliente). Ligado, a conversa nova nasce em `unidade`, como antes. Desligado, `unidade` é só interna.
+ * nao-trazer-grupos (dono 23/11): `semGrupos` = "Não trazer grupos" (desligado por padrão: os grupos chegam, como antes).
  */
-export type NumeroCfg = { canalId: string; unidade: UnidadeId; nome?: string; amarrado?: boolean };
+export type NumeroCfg = { canalId: string; unidade: UnidadeId; nome?: string; amarrado?: boolean; semGrupos?: boolean };
 
 export interface ArmazemConexoes {
   lerTudo(): Promise<Record<string, string>>;

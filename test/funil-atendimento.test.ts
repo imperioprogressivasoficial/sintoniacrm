@@ -16,7 +16,9 @@ import type { Conversa } from '../src/domain.js';
  */
 
 type EtapaJson = { id: string; nome: string; chaveSistema: string | null; unidade?: string | null };
-const agendamento = (unidade: string, inicio: Date, duracaoMin = 60) => ({ trinksId: 900 + Math.floor(Math.random() * 1000), unidade, servico: 'Progressiva', inicio, duracaoMin });
+// Id do agendamento único no arquivo (antes era ao acaso entre 900 e 1899: dois iguais no mesmo teste viravam o mesmo agendamento).
+let proximoTrinksId = 900;
+const agendamento = (unidade: string, inicio: Date, duracaoMin = 60) => ({ trinksId: proximoTrinksId++, unidade, servico: 'Progressiva', inicio, duracaoMin });
 const UNIDADES = () => [
   { id: 'norte', nome: 'Salvador Norte' },
   { id: 'sumare', nome: 'Sumaré' },

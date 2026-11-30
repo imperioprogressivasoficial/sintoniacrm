@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,25 +89,52 @@ async function prepararBanco(nome: string): Promise<string> {
   return u.toString();
 }
 
+/**
+ * Porta livre de verdade: o sistema escolhe (porta 0) e a gente devolve. Antes era um número ao acaso, que às vezes
+ * já estava em uso quando a suíte roda em paralelo (EADDRINUSE).
+ */
+function portaLivre(): Promise<number> {
+  return new Promise((ok, erro) => {
+    const s = createServer();
+    s.unref();
+    s.once('error', erro);
+    s.listen(0, '127.0.0.1', () => {
+      const porta = (s.address() as { port: number }).port;
+      s.close(() => ok(porta));
+    });
+  });
+}
+
+/** Sobe o app numa porta livre; se outra coisa pegar a porta entre a escolha e o app abrir, tenta outra. */
+async function abrirApp(env: NodeJS.ProcessEnv) {
+  for (let tentativa = 1; ; tentativa++) {
+    saida = '';
+    const porta = await portaLivre();
+    base = `http://127.0.0.1:${porta}`;
+    app = spawn(process.execPath, ['--import', 'tsx', '--import', new URL('./varredura-preload.mjs', import.meta.url).href, 'src/index.ts'], { cwd: RAIZ, env: { ...env, PORT: String(porta) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const este = app;
+    app.stdout?.on('data', (b) => (saida = (saida + String(b)).slice(-4000)));
+    app.stderr?.on('data', (b) => (saida = (saida + String(b)).slice(-4000)));
+    for (let i = 0; ; i++) {
+      // Só vale a resposta se o NOSSO processo continua vivo (outra coisa pode responder na mesma porta).
+      const ok = await fetch(base + '/saude').then((r) => r.ok, () => false);
+      if (ok && este.exitCode === null) return;
+      if (este.exitCode !== null) break;
+      if (i > 120) throw new Error(`O app não subiu:\n${saida}`);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    if (!/EADDRINUSE/.test(saida) || tentativa >= 5) throw new Error(`O app não subiu:\n${saida}`);
+  }
+}
+
 async function subir(banco?: string) {
-  saida = '';
   pasta = mkdtempSync(join(tmpdir(), 'sintonia-varredura-'));
   const arquivo = join(pasta, 'rotas.txt');
-  const porta = 41000 + Math.floor(Math.random() * 8000);
-  base = `http://127.0.0.1:${porta}`;
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const k of ['DATABASE_URL', 'SINTONIA_TESTE_PG', 'SINTONIA_URL_PUBLICA', 'ANTHROPIC_API_KEY', 'EVOLUTION_URL', 'EVOLUTION_API_KEY', 'SINTONIA_NUMEROS', 'SINTONIA_CSP']) delete env[k];
   if (banco) env.DATABASE_URL = await prepararBanco(banco);
-  Object.assign(env, { PORT: String(porta), COOKIE_SEGURO: '0', ADMIN_NOME: 'Bruno Batista', ADMIN_EMAIL: 'bruno@teste.com', ADMIN_SENHA: SENHA_ADMIN, ROTAS_SAIDA: arquivo, SINTONIA_EMPRESA_ID: 'imperio' });
-  app = spawn(process.execPath, ['--import', 'tsx', '--import', new URL('./varredura-preload.mjs', import.meta.url).href, 'src/index.ts'], { cwd: RAIZ, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  app.stdout?.on('data', (b) => (saida = (saida + String(b)).slice(-4000)));
-  app.stderr?.on('data', (b) => (saida = (saida + String(b)).slice(-4000)));
-  for (let i = 0; ; i++) {
-    const ok = await fetch(base + '/saude').then((r) => r.ok, () => false);
-    if (ok) break;
-    if (i > 120 || app.exitCode !== null) throw new Error(`O app não subiu:\n${saida}`);
-    await new Promise((r) => setTimeout(r, 500));
-  }
+  Object.assign(env, { COOKIE_SEGURO: '0', ADMIN_NOME: 'Bruno Batista', ADMIN_EMAIL: 'bruno@teste.com', ADMIN_SENHA: SENHA_ADMIN, ROTAS_SAIDA: arquivo, SINTONIA_EMPRESA_ID: 'imperio' });
+  await abrirApp(env);
   rotas = readFileSync(arquivo, 'utf8')
     .trim()
     .split('\n')

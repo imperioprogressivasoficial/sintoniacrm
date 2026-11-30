@@ -93,6 +93,14 @@ export class Grupos {
     return this.d.numeros().find((n) => n.canalId === canalId);
   }
 
+  /**
+   * nao-trazer-grupos (dono 23/11): este número traz os grupos do WhatsApp? Com "Não trazer grupos" ligado em
+   * Mais › Conexões, não: as mensagens de grupo dele são ignoradas e os grupos dele saem da lista.
+   */
+  traz(canalId: string): boolean {
+    return this.numero(canalId)?.semGrupos !== true;
+  }
+
   /** Espera os trabalhos de fundo (nome e foto dos grupos). Para os testes. */
   async ocioso(): Promise<void> {
     while (this.pendentes.length) {
@@ -127,6 +135,7 @@ export class Grupos {
         this.log('Mensagem de grupo de número não cadastrado', m.canalId);
         continue;
       }
+      if (numero.semGrupos === true) continue; // nao-trazer-grupos: nem cria nem atualiza o grupo
       const g = await this.d.armazem.grupo({ empresaId: this.d.empresaId, canalId: numero.canalId, unidade: numero.unidade, jid: m.grupoJid });
       tocados.set(g.id, g);
       const anexo = anexoDe(m.anexo);
@@ -191,7 +200,7 @@ export class Grupos {
   private instancias(): string[] {
     return this.d
       .numeros()
-      .filter((n) => n.canal.tipo === 'evolution' && n.canalId.startsWith(PREFIXO_INSTANCIA))
+      .filter((n) => n.canal.tipo === 'evolution' && n.canalId.startsWith(PREFIXO_INSTANCIA) && n.semGrupos !== true /* nao-trazer-grupos */)
       .map((n) => n.canalId);
   }
 

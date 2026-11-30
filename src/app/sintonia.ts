@@ -65,6 +65,11 @@ export interface NumeroConectado {
    * (número de teste, redes sociais e a configuração antiga do ambiente continuam assim).
    */
   amarrado?: boolean;
+  /**
+   * nao-trazer-grupos (dono 23/11): true = as mensagens dos grupos do WhatsApp deste número são ignoradas (nenhuma
+   * conversa de grupo é criada nem atualizada). Ausente/false = os grupos chegam, como antes.
+   */
+  semGrupos?: boolean;
 }
 
 /** unidade-cliente: por que a conversa mudou de unidade. */

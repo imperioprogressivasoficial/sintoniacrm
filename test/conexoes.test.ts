@@ -256,4 +256,29 @@ describe('Rotas de Conexões', () => {
     l = (await app.inject({ url: '/api/conexoes/whatsapp/canais', headers: { cookie } })).json();
     expect(l.canais.some((x: { id: string }) => x.id === novo.id)).toBe(false);
   });
+  it('nao-trazer-grupos: "Não trazer grupos" por número; nasce desligado, liga, desliga e não mexe no resto', async () => {
+    const { app, entrar, conexoes, evo } = await montar();
+    const cookie = await entrar('bruno@imperio.com');
+    await app.inject({ method: 'PUT', url: '/api/conexoes', headers: { cookie }, payload: { evolutionUrl: 'https://evo.exemplo', evolutionApiKey: 'chave-global' } });
+    const novo = (await app.inject({ method: 'POST', url: '/api/conexoes/whatsapp/canais', headers: { cookie }, payload: { nome: 'Atendimento', amarrado: true } })).json();
+    evo.instancias.set(novo.id, 'open');
+    const canal = async () => (await app.inject({ url: '/api/conexoes/whatsapp/canais', headers: { cookie } })).json().canais.find((x: { id: string }) => x.id === novo.id);
+    // Padrão: continua como hoje (traz os grupos).
+    expect(await canal()).toMatchObject({ nome: 'Atendimento', amarrado: true, semGrupos: false });
+    let r = await app.inject({ method: 'PATCH', url: `/api/conexoes/whatsapp/canais/${novo.id}`, headers: { cookie }, payload: { semGrupos: true } });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({ nome: 'Atendimento', amarrado: true, semGrupos: true });
+    expect(conexoes.numeros().find((n) => n.canalId === novo.id)).toMatchObject({ semGrupos: true, amarrado: true });
+    expect(await canal()).toMatchObject({ semGrupos: true, amarrado: true });
+    // Mudar outra coisa não desliga a opção; valor que não é sim/não é recusado.
+    r = await app.inject({ method: 'PATCH', url: `/api/conexoes/whatsapp/canais/${novo.id}`, headers: { cookie }, payload: { nome: 'Vendas' } });
+    expect(r.json()).toMatchObject({ nome: 'Vendas', semGrupos: true });
+    expect((await app.inject({ method: 'PATCH', url: `/api/conexoes/whatsapp/canais/${novo.id}`, headers: { cookie }, payload: { semGrupos: 'talvez' } })).statusCode).toBe(400);
+    r = await app.inject({ method: 'PATCH', url: `/api/conexoes/whatsapp/canais/${novo.id}`, headers: { cookie }, payload: { semGrupos: false } });
+    expect(r.json()).toMatchObject({ semGrupos: false, amarrado: true });
+    expect(conexoes.numeros().find((n) => n.canalId === novo.id)).not.toHaveProperty('semGrupos');
+    // Atendente não mexe.
+    const carla = await entrar('carla@imperio.com');
+    expect((await app.inject({ method: 'PATCH', url: `/api/conexoes/whatsapp/canais/${novo.id}`, headers: { cookie: carla }, payload: { semGrupos: true } })).statusCode).toBe(403);
+  });
 });

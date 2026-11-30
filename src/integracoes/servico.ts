@@ -263,14 +263,14 @@ export class ServicoApi {
   }
 
   /** Conversa do número (a mais recente da empresa) ou uma nova, como em "Novo contato" da tela. */
-  private async conversaDoNumero(ctx: Contexto, telefone: string, nome?: string, unidade?: UnidadeId): Promise<{ conversa: Conversa; nova: boolean }> {
+  private async conversaDoNumero(ctx: Contexto, telefone: string, nome?: string, unidade?: UnidadeId, origem = 'api'): Promise<{ conversa: Conversa; nova: boolean }> {
     const existentes = (await this.conversasDa(ctx)).filter((c) => c.telefone === telefone && (!unidade || c.unidade === unidade)).sort((a, b) => b.atualizadaEm.getTime() - a.atualizadaEm.getTime());
     if (existentes[0]) return { conversa: existentes[0], nova: false };
     const destino = this.unidadePara(unidade);
     const agora = this.agora();
     const r = await this.o.repo.buscarOuCriarConversa({ empresaId: ctx.empresaId, unidade: destino.unidade, canalId: destino.canalId, telefone, nome: nome || undefined, agora });
     if (r.nova) {
-      await this.o.repo.registrarEvento({ tipo: 'conversa_nova', conversaId: r.conversa.id, unidade: r.conversa.unidade, em: agora, dados: { por: this.autor(ctx), origem: 'api' } });
+      await this.o.repo.registrarEvento({ tipo: 'conversa_nova', conversaId: r.conversa.id, unidade: r.conversa.unidade, em: agora, dados: { por: this.autor(ctx), origem } });
       if (this.o.modoInicial) await this.o.sintonia.mudarModo(r.conversa.id, await this.o.modoInicial());
     }
     return { conversa: (await this.o.repo.buscarConversa(r.conversa.id)) ?? r.conversa, nova: r.nova };
@@ -293,10 +293,11 @@ export class ServicoApi {
     await this.o.contatos.salvar(ctx.empresaId, nova, this.autor(ctx));
   }
 
-  async criarContato(ctx: Contexto, d: z.infer<typeof NovoContato>) {
+  /** `origem`: de onde veio o lead (evento conversa_nova). 'api' por padrão; lead-tiktok usa 'tiktok'. */
+  async criarContato(ctx: Contexto, d: z.infer<typeof NovoContato>, o: { origem?: string } = {}) {
     const telefone = this.telefoneValido(d.telefone);
     const { telefone: _t, unidade, ...edicao } = d;
-    const r = await this.conversaDoNumero(ctx, telefone, d.nome ?? undefined, unidade);
+    const r = await this.conversaDoNumero(ctx, telefone, d.nome ?? undefined, unidade, o.origem);
     if (r.nova) {
       // etapa-entrada: lead criado pela API nasce na "Entrada de leads" (e já aparece no funil do sistema).
       const c = (await this.o.repo.buscarConversa(r.conversa.id)) ?? r.conversa;
