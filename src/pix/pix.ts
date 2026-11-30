@@ -48,8 +48,12 @@ export interface ConfigPix {
   mandarQr: boolean;
   /** Em quantas horas o Pix vence sem pagamento (0 = não vence). */
   prazoHoras: number;
-  /** Ao pagar, o negócio vai para esta etapa (null = não mexe). */
-  etapaAoPagar: { funilId: string; etapaId: string } | null;
+  /**
+   * Ao pagar, o negócio vai para: `agendado_unidade` = o "Agendado" da unidade da conversa (no funil do sistema há
+   * um por unidade que agenda: "Agendado Norte", "Agendado Sumaré"; com uma unidade só, o "Agendado"); `fixa` = a
+   * etapa escolhida; null = não mexe.
+   */
+  etapaAoPagar: AlvoEtapaPix | null;
   /** A IA lê o comprovante que a cliente manda e confere valor e quem recebe. */
   conferirComprovante: boolean;
   /** Comprovante que confere já marca "Pago" sem a equipe confirmar (padrão: não). */
@@ -57,6 +61,8 @@ export interface ConfigPix {
   /** A IA de atendimento pode mandar a cobrança (ferramenta cobrar_sinal_pix). Padrão: não. */
   iaPodeCobrar: boolean;
 }
+
+export type AlvoEtapaPix = { tipo: 'agendado_unidade' } | { tipo: 'fixa'; funilId: string; etapaId: string };
 
 export const MENSAGEM_PADRAO = 'Oi {nome}! {descricao}: *{valor}* pelo Pix 💙\nÉ só copiar o código da próxima mensagem e colar no app do banco, em *Pix Copia e Cola*.\nOu use a chave {tipo_chave} *{chave}* · {recebedor}';
 
@@ -68,7 +74,7 @@ export const CONFIG_PADRAO: ConfigPix = {
   mensagem: MENSAGEM_PADRAO,
   mandarQr: false,
   prazoHoras: 24,
-  etapaAoPagar: null,
+  etapaAoPagar: { tipo: 'agendado_unidade' },
   conferirComprovante: true,
   confirmarSozinho: false,
   iaPodeCobrar: false,
@@ -100,7 +106,12 @@ export const EntradaConfig = z
     mensagem: z.string().trim().min(5, 'Escreva a mensagem.').max(1000),
     mandarQr: z.boolean(),
     prazoHoras: z.number().int().min(0).max(24 * 30),
-    etapaAoPagar: z.object({ funilId: z.string().min(1).max(80), etapaId: z.string().min(1).max(80) }).strict().nullable(),
+    etapaAoPagar: z
+      .discriminatedUnion('tipo', [
+        z.object({ tipo: z.literal('agendado_unidade') }).strict(),
+        z.object({ tipo: z.literal('fixa'), funilId: z.string().min(1).max(80), etapaId: z.string().min(1).max(80) }).strict(),
+      ])
+      .nullable(),
     conferirComprovante: z.boolean(),
     confirmarSozinho: z.boolean(),
     iaPodeCobrar: z.boolean(),
@@ -180,7 +191,37 @@ export interface ArmazemPix {
 }
 
 const copia = <T>(x: T): T => structuredClone(x);
-const juntarConfig = (c: Partial<ConfigPix> | undefined): ConfigPix => ({ ...CONFIG_PADRAO, ...(c ?? {}), recebedores: { ...(c?.recebedores ?? {}) } });
+const juntarConfig = (c: Partial<ConfigPix> | undefined): ConfigPix => {
+  const r: ConfigPix = { ...CONFIG_PADRAO, ...(c ?? {}), recebedores: { ...(c?.recebedores ?? {}) } };
+  const e = r.etapaAoPagar as { tipo?: string; funilId?: string; etapaId?: string } | null;
+  if (e && !e.tipo && e.funilId && e.etapaId) r.etapaAoPagar = { tipo: 'fixa', funilId: e.funilId, etapaId: e.etapaId };
+  return r;
+};
+
+/** O que moverEtapaPix precisa do Funis (src/funis/funis.ts). */
+export interface FunisParaPix {
+  tagDoSistema(etapa: 'agendada', unidade?: string | null): Promise<{ funil: { id: string }; tag: { id: string; nome: string } } | undefined>;
+  mover(conversaId: string, funilId: string, etapaId: string | null, por: { nome: string; id?: string | null }): Promise<{ mudou: boolean }>;
+  etapas(funilId: string): Promise<Array<{ id: string; nome: string }>>;
+}
+
+/**
+ * Ao pagar: põe o negócio na etapa e devolve o nome REAL dela (o aviso "negócio foi para …").
+ * "Agendado da unidade da conversa": acha pela unidade ("Agendado Norte" para a Norte, "Agendado Sumaré" para a
+ * Sumaré; sem etapa da unidade, o "Agendado" geral).
+ */
+export async function moverEtapaPix(funis: FunisParaPix, c: Conversa, alvo: AlvoEtapaPix, por: string): Promise<string | null> {
+  if (alvo.tipo === 'agendado_unidade') {
+    const t = await funis.tagDoSistema('agendada', c.unidade || null);
+    if (!t) return null;
+    await funis.mover(c.id, t.funil.id, t.tag.id, { nome: por });
+    return t.tag.nome;
+  }
+  const etapa = (await funis.etapas(alvo.funilId)).find((e) => e.id === alvo.etapaId);
+  if (!etapa) return null;
+  await funis.mover(c.id, alvo.funilId, alvo.etapaId, { nome: por });
+  return etapa.nome;
+}
 
 export class ArmazemPixMemoria implements ArmazemPix {
   private readonly configs = new Map<string, ConfigPix>();
@@ -392,8 +433,8 @@ export interface OpcoesPix {
   nomeUnidade?: (unidade: string) => string;
   /** Valor do negócio (lead), para sugerir. */
   valorNegocio?: (c: Conversa) => Promise<number | null>;
-  /** Move o negócio de etapa (Funis.mover). Devolve o nome da etapa quando mudou. */
-  moverEtapa?: (conversaId: string, funilId: string, etapaId: string, por: string) => Promise<string | null>;
+  /** Move o negócio para a etapa (moverEtapaPix com o Funis). Devolve o nome da etapa em que o negócio ficou. */
+  moverEtapa?: (c: Conversa, alvo: AlvoEtapaPix, por: string) => Promise<string | null>;
   leitor?: LeitorComprovante;
   /** A IA está ligada (sem IA não lê comprovante). */
   iaLigada?: () => boolean;
@@ -598,7 +639,8 @@ export class ServicoPix {
     const cfg = await this.config();
     if (cfg.etapaAoPagar && this.o.moverEtapa) {
       try {
-        const nome = await this.o.moverEtapa(pago.conversaId, cfg.etapaAoPagar.funilId, cfg.etapaAoPagar.etapaId, quem.nome);
+        const conversa = await this.o.repo.buscarConversa(pago.conversaId);
+        const nome = conversa ? await this.o.moverEtapa(conversa, cfg.etapaAoPagar, quem.nome) : null;
         if (nome) return (await this.o.armazem.mudar(this.o.empresaId, id, ['pago'], { etapaAoPagar: nome })) ?? pago;
       } catch (e) {
         this.o.log?.('Pix pago, mas não deu para mudar a etapa', String(e));
