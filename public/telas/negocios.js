@@ -216,8 +216,9 @@
     const c = ui().estado?.detalhe?.conversa;
     const menu = h('div', 'ng-menu'); menu.setAttribute('role', 'menu');
     const cab = h('header'); cab.append(h('b', '', n.nome), h('small', '', `Mover · ${n.funil.nome}`)); menu.append(cab);
+    const temDaUnidade = !!c && etapas.some((e) => e.chaveSistema === 'agendada' && e.unidade && e.unidade === c.unidade); /* sem unidade: mostra todas */
     for (const e of etapas) {
-      if (e.chaveSistema === 'agendada' && e.unidade && c && e.unidade !== c.unidade && e.id !== n.etapa?.id) continue;
+      if (temDaUnidade && e.chaveSistema === 'agendada' && e.unidade && e.unidade !== c.unidade && e.id !== n.etapa?.id) continue;
       const b = h('button', 'ng-et'); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(e.id === n.etapa?.id));
       b.style.setProperty('--ng', e.cor); b.append(h('i'), h('span', '', e.nome));
       b.addEventListener('click', () => { fechar(); if (e.id !== n.etapa?.id) mover(n, { etapaId: e.id }, `${n.nome} foi para “${e.nome}” ✓`); });

@@ -126,9 +126,11 @@
     const f = (funis || []).find((x) => x.id === atual.funilId); if (!f) return;
     const menu = h('div', 'enc-menu'); menu.setAttribute('role', 'menu');
     menu.append(h('h4', '', f.sistema ? 'Mudar etapa' : `Mudar etapa · ${f.nome}`));
+    /* "Agendado <unidade>": só a da unidade da conversa. Conversa sem unidade (ou de unidade sem etapa própria):
+       mostra todas, senão nenhuma aparece (dono 30/11: "o agendado Sumaré e Norte não aparece"). */
+    const temDaUnidade = (f.etapas || []).some((x) => x.chaveSistema === 'agendada' && x.unidade && x.unidade === c.unidade);
     for (const x of f.etapas || []) {
-      /* "Agendado <unidade>": só a da unidade da conversa */
-      if (x.chaveSistema === 'agendada' && x.unidade && x.unidade !== c.unidade && x.id !== atual.id) continue;
+      if (temDaUnidade && x.chaveSistema === 'agendada' && x.unidade && x.unidade !== c.unidade && x.id !== atual.id) continue;
       const b = h('button'); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(x.id === atual.id));
       b.style.setProperty('--enc', x.cor); b.append(h('i'), h('span', '', x.nome));
       b.addEventListener('click', () => { fechar(); if (x.id !== atual.id) mover(c, f, x); });
