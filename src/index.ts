@@ -175,6 +175,7 @@ import { Radar } from './radar/radar.js';
 import { ArmazemRadarMemoria, ArmazemRadarPostgres } from './radar/armazem.js';
 import { juizClaude } from './radar/juiz.js';
 import { registrarRadar } from './radar/rotas.js';
+import { ListaConversasPostgres } from './conversa/lista-filtrada.js'; /* filtros-servidor */
 import { ArmazemRodizioMemoria, ArmazemRodizioPostgres, Rodizio } from './rodizio/rodizio.js'; // automacao-vendas
 import { registrarRodizio } from './rodizio/rotas.js'; // automacao-vendas
 import { ArmazemDisputaMemoria, ArmazemDisputaPostgres, Disputa } from './disputa/disputa.js'; // disputa
@@ -1211,6 +1212,10 @@ const app = criarServidor({
     },
   },
   origens: (ids) => rastreio.selos(ids),
+  /* filtros-servidor: filtros e contagens da lista de Conversas no banco */
+  ...(pool ? { listaConversas: new ListaConversasPostgres(pool) } : {}),
+  radarIds: async () => (await radar.listar()).map((x) => x.conversaId),
+  selosTodos: () => rastreio.selos(),
   finalizadas: (ids) => armazemNps.ultimasFinalizacoes(ids),
   tiposCliente: (conversas) => perfisCliente.tiposDe(conversas) /* tipo-cliente */,
   fotos: new Fotos(repo, (canalId) => numeros.find((n) => n.canalId === canalId)?.canal, undefined, log),

@@ -1793,6 +1793,8 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     // Resumo do sino em qualquer resposta que o traga (lista de conversas, atualizações): /telas/notificacoes.js escuta.
     const sino = r.headers.get('x-notificacoes');
     if (sino) { try { dispatchEvent(new CustomEvent('sintonia:notificacoes', { detail: JSON.parse(sino) })); } catch {} }
+    /* filtros-servidor: números dos chips e do painel, contados no banco (public/telas/lista-servidor.js) */
+    { const ct = r.headers.get('x-sintonia-contagens'); if (ct && window.SintoniaListaServidor?.contagensChegaram) { try { window.SintoniaListaServidor.contagensChegaram(JSON.parse(decodeURIComponent(ct))); } catch {} } }
     const j = await r.json().catch(() => ({}));
     /* perdas-saude: mover para uma etapa de perda pede o motivo (public/telas/perdas.js) e manda de novo com ele */
     if ((r.status === 409 || r.status === 400) && j.codigo === 'motivo_perda' && opcoes.body && window.SintoniaPerda) {
@@ -1873,7 +1875,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   }
   addEventListener('sintonia:fotos', () => { try { redesenharFotos(); } catch {} });
   addEventListener('sintonia:radar', () => { if (estado.conversas) desenharLista(); }); /* radar: lista muda quando o radar muda */
-  addEventListener('sintonia:lista', () => { if (!estado.conversasDoServidor || !window.SintoniaListaServidor) return; estado.conversas = window.SintoniaListaServidor.juntar(); desenharLista(); }); /* robustez: chegou página mais antiga ou achado da busca */
+  addEventListener('sintonia:lista', () => { if (!estado.conversasDoServidor || !window.SintoniaListaServidor) return; estado.conversas = window.SintoniaListaServidor.juntar(); desenharLista(); if (window.SintoniaPainel?.aberto('filtros')) desenharPainelFiltros(); /* filtros-servidor: números e "Mostrar N" chegaram */ }); /* robustez: chegou página mais antiga ou achado da busca */
   const avatares = new Map();
   const avatarDaLista = (c) => { let a = avatares.get(c.id); if (!a || (semFoto.has(c.id) && a.querySelector('img'))) { a = avatar(c); avatares.set(c.id, a); } return a; };
   /* contato-nome: um só formato de telefone (public/telas/fone.js); nome que é só número/símbolos mostra o telefone formatado. */
@@ -1958,7 +1960,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   // lista
   $('busca').addEventListener('input', (e) => { estado.busca = e.target.value.toLowerCase(); desenharLista(); });
   $('filtros').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b || !b.dataset.f) return; estado.filtro = b.dataset.f; document.querySelectorAll('#filtros .chip').forEach((c) => c.setAttribute('aria-pressed', String(c === b))); desenharLista(); });
-  const filtradas = () => estado.conversas.filter((c) => {
+  const filtradas = () => (window.SintoniaListaServidor?.verificar?.(), estado.conversas).filter((c) => { /* filtros-servidor: filtro mudou = pede ao servidor */
     if (estado.filtro === 'esperando' && !naoLida(c)) return false;
     if (estado.filtro === 'ia' && c.modo !== 'ia') return false;
     /* radar: o Radar mostra só as conversas colocadas no radar (public/telas/radar.js);
@@ -2000,7 +2002,8 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   /* radar: número vermelho do chip = conversas no seu radar que dispararam e você ainda não viu (some no zero). */
   function contarRadar() {
     const b = $('radar-num'); if (!b) return;
-    const n = window.SintoniaTelas?.radar?.alertas(estado.conversas.filter((c) => !estado.unidadeFiltro || chaveUnidade(c) === estado.unidadeFiltro)) || 0;
+    const rs = window.SintoniaListaServidor?.contagensBase?.()?.radar; /* filtros-servidor: as do radar em todas as conversas (com a unidade de cada) */
+    const n = window.SintoniaTelas?.radar?.alertas(rs ? Object.keys(rs).filter((id) => !estado.unidadeFiltro || rs[id] === estado.unidadeFiltro).map((id) => ({ id })) : estado.conversas.filter((c) => !estado.unidadeFiltro || chaveUnidade(c) === estado.unidadeFiltro)) || 0;
     b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n);
     b.parentElement.setAttribute('aria-label', n ? `Radar: ${n} ${n === 1 ? 'aviso novo' : 'avisos novos'}` : 'Radar: conversas que você está vigiando');
   }
@@ -2133,30 +2136,34 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     /* dono 29/11 (modelo 2): lista com caixinhas — uma opção por linha, caixinha (ou bolinha, quando é uma só), contagem à direita */
     const base = estado.conversas.filter((c) => !window.SintoniaConversaExtra || window.SintoniaConversaExtra.passa(c));
     const conta = (f) => base.filter(f).length;
+    /* filtros-servidor: os números do painel vêm contados no banco (todas as conversas); sem eles, conta o que tem */
+    const sv = window.SintoniaListaServidor?.contagens?.();
+    const nSv = (k, f) => (sv ? (k ?? 0) : conta(f)); const nBase = sv ? sv.base : base.length;
+    const so = window.SintoniaListaServidor?.contagens?.(true)?.origens; /* os de origem só vêm com o painel aberto */
     /* origens-canais: `sub` = linha de descrição embaixo (número da loja, @ do Instagram, página, conta) */
     const linha = (rotulo, ligado, fn, { extra = null, n = null, unica = false, sub = '' } = {}) => el('button', { class: 'linha-filtro' + (unica ? ' unica' : ''), type: 'button', role: unica ? 'radio' : 'checkbox', 'aria-checked': String(ligado), onclick: mudar(fn) },
       el('span', { class: 'caixa-f', 'aria-hidden': 'true' }), ...(extra ? [extra] : []), sub ? el('span', { class: 'rot-f' }, el('span', { class: 'rot-f-nome', text: rotulo }), el('small', { class: 'sub-f', text: sub })) : el('span', { class: 'rot-f', text: rotulo }), ...(n === null ? [] : [el('span', { class: 'n-f', text: String(n) })]));
     const ponto = (cor) => { const i = el('i', { class: 'ponto-f' }); i.style.background = cor; return i; };
     const grupo = (id, titulo, ...filhos) => el('section', { class: 'grupo-filtro', 'data-grupo': id }, el('h4', { text: titulo }), el('div', { class: 'grupo lista-f' }, ...filhos));
     const partes = [grupo('quem', 'Quem atende',
-      linha('Todas', !estado.quem, () => { estado.quem = ''; }, { n: base.length, unica: true }),
-      linha('Minhas', estado.quem === 'minhas', () => { estado.quem = estado.quem === 'minhas' ? '' : 'minhas'; }, { n: conta((c) => c.responsavelId === estado.eu?.id), unica: true }),
-      linha('Sem atendente', estado.quem === 'sem', () => { estado.quem = estado.quem === 'sem' ? '' : 'sem'; }, { n: conta((c) => !c.responsavelId), unica: true }))];
+      linha('Todas', !estado.quem, () => { estado.quem = ''; }, { n: nBase, unica: true }),
+      linha('Minhas', estado.quem === 'minhas', () => { estado.quem = estado.quem === 'minhas' ? '' : 'minhas'; }, { n: nSv(sv?.minhas, (c) => c.responsavelId === estado.eu?.id), unica: true }),
+      linha('Sem atendente', estado.quem === 'sem', () => { estado.quem = estado.quem === 'sem' ? '' : 'sem'; }, { n: nSv(sv?.semAtendente, (c) => !c.responsavelId), unica: true }))];
     const corEt = (id) => window.SintoniaEtapaConversa?.corEtapa?.(id) || '#94a3b8';
-    partes.push(grupo('etapa', 'Etapa do CRM', ...ETAPAS.map(([id, nome]) => linha(nome, estado.etapasFiltro.has(id), () => { estado.etapasFiltro.has(id) ? estado.etapasFiltro.delete(id) : estado.etapasFiltro.add(id); }, { extra: ponto(corEt(id)), n: conta((c) => c.etapa === id) }))));
+    partes.push(grupo('etapa', 'Etapa do CRM', ...ETAPAS.map(([id, nome]) => linha(nome, estado.etapasFiltro.has(id), () => { estado.etapasFiltro.has(id) ? estado.etapasFiltro.delete(id) : estado.etapasFiltro.add(id); }, { extra: ponto(corEt(id)), n: nSv(sv?.etapas?.[id], (c) => c.etapa === id) }))));
     /* unidade-cliente: "Sem unidade" (conversa que a cliente ainda não escolheu a unidade) vem primeiro */
-    const unidades = [...new Set(estado.conversas.map(chaveUnidade))].filter((u) => u !== 'sem_unidade').sort((a, b) => (a === 'sem_unidade' ? -1 : b === 'sem_unidade' ? 1 : UNIDADES.findIndex((u) => u.id === a) - UNIDADES.findIndex((u) => u.id === b))); /* unidades: na ordem do cadastro */
-    if (unidades.length > 1) partes.push(grupo('unidade', 'Unidade', linha('Todas', !estado.unidadeFiltro, () => { estado.unidadeFiltro = ''; }, { unica: true, n: base.length }),
-      ...unidades.map((u) => linha(u === 'sem_unidade' ? 'Sem unidade' : (UNIDADE[u] || u), estado.unidadeFiltro === u, () => { estado.unidadeFiltro = estado.unidadeFiltro === u ? '' : u; }, { unica: true, n: conta((c) => chaveUnidade(c) === u) }))));
+    const unidades = [...new Set(sv ? Object.keys(sv.unidades || {}) : estado.conversas.map(chaveUnidade))].filter((u) => u !== 'sem_unidade').sort((a, b) => (a === 'sem_unidade' ? -1 : b === 'sem_unidade' ? 1 : UNIDADES.findIndex((u) => u.id === a) - UNIDADES.findIndex((u) => u.id === b))); /* unidades: na ordem do cadastro */
+    if (unidades.length > 1) partes.push(grupo('unidade', 'Unidade', linha('Todas', !estado.unidadeFiltro, () => { estado.unidadeFiltro = ''; }, { unica: true, n: nBase }),
+      ...unidades.map((u) => linha(u === 'sem_unidade' ? 'Sem unidade' : (UNIDADE[u] || u), estado.unidadeFiltro === u, () => { estado.unidadeFiltro = estado.unidadeFiltro === u ? '' : u; }, { unica: true, n: nSv(sv?.unidades?.[u], (c) => chaveUnidade(c) === u) }))));
     if (estado.tags.length) partes.push(grupo('etiqueta', 'Etiqueta',
-      ...estado.tags.map((t) => linha(t.nome, estado.tagFiltro === t.id, () => { estado.tagFiltro = estado.tagFiltro === t.id ? null : t.id; }, { unica: true, extra: ponto(t.cor), n: conta((c) => (c.tags || []).some((x) => x.id === t.id)) }))));
+      ...estado.tags.map((t) => linha(t.nome, estado.tagFiltro === t.id, () => { estado.tagFiltro = estado.tagFiltro === t.id ? null : t.id; }, { unica: true, extra: ponto(t.cor), n: nSv(sv?.tags?.[t.id], (c) => (c.tags || []).some((x) => x.id === t.id)) }))));
     const ra = window.SintoniaRastreio;
     if (ra?.opcoesFiltro) {
       const atual = ra.filtro();
       partes.push(grupo('origem', 'Origem', ...ra.opcoesFiltro().map((o) => linha(o.nome.trim(), atual === o.valor, () => { ra.definirFiltro(atual === o.valor ? '' : o.valor); },
-        { unica: true, sub: o.descricao || '', extra: o.icone ? ra.iconeEl({ icone: o.icone }) : o.valor ? ponto('#94a3b8') : null, n: o.valor ? conta((c) => ra.passa(c.id, c.origem, o.valor)) : base.length }))));
+        { unica: true, sub: o.descricao || '', extra: o.icone ? ra.iconeEl({ icone: o.icone }) : o.valor ? ponto('#94a3b8') : null, n: o.valor ? (so ? (so[o.valor] || 0) : conta((c) => ra.passa(c.id, c.origem, o.valor))) : nBase }))));
     }
-    const n = filtradas().length;
+    const n = window.SintoniaListaServidor?.total?.() ?? filtradas().length; /* filtros-servidor: todas as que passam, não só as carregadas */
     partes.push(el('div', { class: 'rodape-filtros' },
       el('button', { type: 'button', class: 'limpar', text: 'Limpar filtros', disabled: filtrosLigados() ? null : '', onclick: limparFiltros }),
       el('button', { type: 'button', class: 'botao mostrar', text: n === 1 ? 'Mostrar 1 conversa' : `Mostrar ${n} conversas`, onclick: () => window.SintoniaPainel.fechar() })));
@@ -2168,7 +2175,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
       aoFechar: () => { corpoFiltros = null; $('bt-filtros').setAttribute('aria-expanded', 'false'); } });
     $('bt-filtros').setAttribute('aria-expanded', 'true');
     if (foco) setTimeout(() => { const g = corpoFiltros?.querySelector(`[data-grupo="${foco}"]`); g?.scrollIntoView({ block: 'start' }); g?.querySelector('button')?.focus({ preventScroll: true }); }, 260);
-    await window.SintoniaRastreio?.carregarSelos?.(true); desenharPainelFiltros();
+    await Promise.all([window.SintoniaRastreio?.carregarSelos?.(true), window.SintoniaListaServidor?.contagensPainel?.()]); desenharPainelFiltros(); /* filtros-servidor: números de origem */
   }
   $('bt-filtros').addEventListener('click', (e) => { e.stopPropagation(); abrirFiltros(); });
   document.querySelectorAll('dialog [data-fechar]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
@@ -3163,9 +3170,10 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   addEventListener('pagehide', guardarLista);
   let pedidoLista = null;
   async function atualizar() {
-    try { const p = pedidoLista || api('/api/conversas'); pedidoLista = null; const l = await p; estado.conversas = window.SintoniaListaServidor ? window.SintoniaListaServidor.juntar(l) : l; } catch { return; } /* robustez: junta as páginas mais antigas e os achados da busca */
+    try { const p = pedidoLista || api('/api/conversas?contagens=' + (window.SintoniaPainel?.aberto?.('filtros') ? 2 : 1)); /* filtros-servidor: com os números (e os de origem com o painel aberto) */ pedidoLista = null; const l = await p; estado.conversas = window.SintoniaListaServidor ? window.SintoniaListaServidor.juntar(l) : l; } catch { return; } /* robustez: junta as páginas mais antigas e os achados da busca */
     if (!estado.conversasDoServidor) { estado.conversasDoServidor = true; setTimeout(guardarLista, 1500); }
-    const n = estado.conversas.filter((c) => naoLida(c) && !c.arquivada).length; /* conversa-extra: arquivadas não contam no número do menu */
+    const n = window.SintoniaListaServidor?.contagensBase?.()?.naoLidas ?? estado.conversas.filter((c) => naoLida(c) && !c.arquivada).length; /* conversa-extra: arquivadas não contam no número do menu */ /* filtros-servidor: contado no banco (todas, não só as carregadas) */
+    window.SintoniaListaServidor?.atualizarFiltro?.(); /* filtros-servidor: a página filtrada também (mensagem nova aparece com o filtro ligado) */
     $('contador').hidden = !n; $('contador').textContent = String(n);
     $('lt-qtd').hidden = !n; $('lt-qtd').textContent = String(n);
     $('qtd-nao-lidas').textContent = n ? String(n) : '';
@@ -3856,7 +3864,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
   (async () => {
     /* fluidez: tudo o que a abertura precisa sai junto (antes: um pedido esperava o outro) */
-    pedidoLista = api('/api/conversas'); pedidoLista.catch(() => {});
+    pedidoLista = api('/api/conversas?contagens=1'); pedidoLista.catch(() => {}); /* filtros-servidor */
     const pSituacao = api('/api/situacao').catch(() => ({}));
     const pFotos = window.SintoniaFotos.carregar();
     const pUnidades = carregarUnidades(); /* unidades */
