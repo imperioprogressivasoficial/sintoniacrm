@@ -12,7 +12,7 @@ import { ArmazemEspelhoMemoria, ArmazemEspelhoPostgres, definirEspelho, EspelhoA
 import { Agente } from './ai/agente.js';
 /* ia-completa: a IA faz tudo (CRM, remarcar/cancelar, ouvir/ver), com travas de segurança e a tela de estado */
 import { ArmazemTarefasIaMemoria, ArmazemTarefasIaPostgres, montarCrmIa } from './ai/crm-ia.js';
-import { GuardaCusto, semSeparador } from './ai/guarda.js';
+import { GuardaCusto, limparMarkdown, semSeparador } from './ai/guarda.js';
 import { registrarEstadoIa } from './ai/estado-ia.js';
 import { PercepcaoIa } from './app/percepcao.js';
 import { VozKokoro } from './ai/voz.js';
@@ -29,7 +29,7 @@ import { revisarRascunho } from './ai/copiloto.js';
 import { carregarBaseDa } from './ai/prompt.js';
 import { Sintonia, unidadeDeEntrada, type NumeroConectado } from './app/sintonia.js';
 import { reclassificarUnidadesPostgres } from './conversa/reclassificar-unidade.js'; /* unidade-cliente */
-import { ArmazemJeitoMemoria, ArmazemJeitoPostgres, carregarJeitoDa, JeitoDeAtender, pausaDigitandoDo, tabelasDaSemente, type JeitoVigente } from './ai/jeito-atender.js';
+import { ArmazemJeitoMemoria, ArmazemJeitoPostgres, carregarJeitoDa, JeitoDeAtender, pausaDigitandoDo, sanitizadorDoJeito, tabelasDaSemente, type JeitoVigente } from './ai/jeito-atender.js';
 import { CanalEvolution } from './channels/evolution.js';
 import { EvolutionAdmin } from './channels/evolution-admin.js';
 import { ArmazemSaudeMemoria, ArmazemSaudePostgres, SaudeWhatsApp } from './channels/whatsapp-saude.js';
@@ -51,6 +51,7 @@ import { registrarGrupos } from './grupos/rotas.js';
 /* comentarios: aba Comentários (Instagram e Facebook) */
 import { ArmazemComentariosMemoria, ArmazemComentariosPostgres } from './comentarios/armazem.js';
 import { Comentarios } from './comentarios/comentarios.js';
+import { decidirComClaude } from './comentarios/ia-comentarios.js';
 import { registrarComentarios } from './comentarios/rotas.js';
 import { podeVer as podeVerComentario } from './auth/acesso.js';
 import pg from 'pg';
@@ -156,7 +157,7 @@ import { registrarSaude } from './saude/rotas.js';
 import type { BloqueioConta } from './auth/limite-login.js';
 import type { Usuario } from './auth/contas.js';
 import { ArmazemPlanosMemoria, ArmazemPlanosPostgres } from './planos/armazem.js';
-import { anotadorDe, comPorteiro, medirCliente, porteiroDe, type Anotar, type PorteiroCliente } from './planos/medidor.js';
+import { anotadorDe, comContexto, comPorteiro, medirCliente, porteiroDe, type Anotar, type PorteiroCliente } from './planos/medidor.js';
 import { Planos } from './planos/porteiro.js';
 import { contatoDoAmbiente, registrarPublico } from './publico/publico.js'; /* sem-pagamento */
 import { Followup } from './followup/followup.js';
@@ -972,7 +973,8 @@ const grupos = new Grupos({
 });
 
 /* comentarios (dono 29/11, teste): comentários do Instagram e da Página do Facebook na aba Comentários.
- * Desligada até a gestão ligar (Mais › Atendimento › Comentários das redes). A Serena só sugere a resposta. */
+ * Desligada até a gestão ligar (Mais › Atendimento › Comentários das redes). A Serena sugere a resposta; com
+ * "IA responde comentários" ligado (comentarios-ia), responde sozinha com as regras da empresa. */
 const comentarios = new Comentarios({
   empresaId: cfg.SINTONIA_EMPRESA_ID,
   armazem: pool ? new ArmazemComentariosPostgres(pool) : new ArmazemComentariosMemoria(),
@@ -999,6 +1001,18 @@ const comentarios = new Comentarios({
     // pergunta-bonita: resposta de comentário é uma só: o "---" vira linha em branco.
     return semSeparador(resp.content.filter((x): x is Anthropic.Beta.Messages.BetaTextBlock => x.type === 'text').map((x) => x.text).join('\n').trim());
   },
+  /* comentarios-ia: a IA respondendo sozinha. Usa o jeito de atender e a base; o uso entra no plano (porteiro) e na
+   * guarda de custo por pessoa (a chave "comentario:<rede>:<autor>" faz o papel da conversa). */
+  ia: {
+    ativa: () => iaLigada && portao.iaAtiva() && !chaveSerena.pausada(),
+    conhecimento: () => base.texto(),
+    decidir: async (p, chave) => {
+      const [jeito, c] = await Promise.all([jeitoAtender.atual(), empresa.configIa()]);
+      return comContexto({ conversaId: chave, origem: 'comentarios' }, () => decidirComClaude(claude, cfg.SINTONIA_MODELO, { ...p, jeito, nome: c.assinatura.texto || 'Serena' }));
+    },
+    limpar: (t) => sanitizadorDoJeito(jeitoAtender.ultimo())(limparMarkdown(semSeparador(t))),
+    custo: (chave) => guardaCusto.situacao(chave),
+  },
   conversas: {
     temCanal: (canalId) => numeros.some((n) => n.canalId === canalId),
     importar: (m) => sintonia.importarHistorico(m),
@@ -1008,6 +1022,9 @@ const comentarios = new Comentarios({
   },
   log,
 });
+
+/* comentarios-ia: a cada 15 s, responde os comentários cuja espera ("atraso humano") já passou. */
+setInterval(() => void comentarios.processarIa().catch((e) => log('Comentários: falha na volta da IA', String(e))), 15_000).unref();
 
 const trabalhador = new Trabalhador({ fila, processar: (m) => sintonia.receber(m), paralelo: cfg.SINTONIA_PARALELO, log });
 

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
+import { normalizarRegras, REGRAS_IA_PADRAO, type RegrasIa } from './ia-comentarios.js';
 import type { RedeComentario, TipoComentario } from './meta-comentarios.js';
 
 /**
@@ -34,12 +35,21 @@ export interface Comentario {
   respondidoPor: string | null;
   privadoEm: Date | null;
   privadoConversaId: string | null;
+  /** comentarios-ia: o que a IA fez (agendada | respondendo | respondida | equipe | cancelada). */
+  iaEstado: EstadoIa | null;
+  iaMotivo: string | null;
+  iaSugestao: string | null;
+  iaAgendadaPara: Date | null;
+  iaRespondidoEm: Date | null;
 }
 
-export type NovoComentario = Omit<Comentario, 'id' | 'oculto' | 'apagado' | 'curtido' | 'lidoEm' | 'respondidoEm' | 'respondidoPor' | 'privadoEm' | 'privadoConversaId'> &
+export type EstadoIa = 'agendada' | 'respondendo' | 'respondida' | 'equipe' | 'cancelada';
+const CAMPOS_IA = ['iaEstado', 'iaMotivo', 'iaSugestao', 'iaAgendadaPara', 'iaRespondidoEm'] as const;
+
+export type NovoComentario = Omit<Comentario, 'id' | 'oculto' | 'apagado' | 'curtido' | 'lidoEm' | 'respondidoEm' | 'respondidoPor' | 'privadoEm' | 'privadoConversaId' | (typeof CAMPOS_IA)[number]> &
   Partial<Pick<Comentario, 'oculto' | 'lidoEm' | 'respondidoEm' | 'respondidoPor'>>;
 
-export type MudancaComentario = Partial<Pick<Comentario, 'texto' | 'oculto' | 'apagado' | 'curtido' | 'lidoEm' | 'respondidoEm' | 'respondidoPor' | 'privadoEm' | 'privadoConversaId' | 'anuncio'>>;
+export type MudancaComentario = Partial<Pick<Comentario, 'texto' | 'oculto' | 'apagado' | 'curtido' | 'lidoEm' | 'respondidoEm' | 'respondidoPor' | 'privadoEm' | 'privadoConversaId' | 'anuncio' | (typeof CAMPOS_IA)[number]>>;
 
 export interface PostComentado {
   empresaId: string;
@@ -59,13 +69,27 @@ export interface ConfigComentarios {
   instagram: boolean;
   facebook: boolean;
   avisar: boolean;
-  /** Reservado para depois: por enquanto a Serena só sugere. */
+  /** comentarios-ia: false = a Serena só sugere (a equipe envia); true = a IA responde sozinha, com as regras abaixo. */
   iaResponde: boolean;
+  /** Regras da IA quando responde sozinha. */
+  ia: RegrasIa;
   atualizadoEm?: Date | null;
   atualizadoPor?: string | null;
 }
 
-export const CONFIG_PADRAO: ConfigComentarios = { ligado: false, instagram: true, facebook: true, avisar: true, iaResponde: false };
+export const CONFIG_PADRAO: ConfigComentarios = { ligado: false, instagram: true, facebook: true, avisar: true, iaResponde: false, ia: REGRAS_IA_PADRAO };
+
+/** Filtro para os limites da IA: respostas dela no post (ou da pessoa) desde um instante. */
+export interface FiltroRespostasIa {
+  rede: RedeComentario;
+  postId?: string;
+  autorId?: string;
+  desde: Date;
+}
+
+/** Comentário "respondendo" há mais que isso (o servidor caiu no meio): sai da fila e vai para a equipe. */
+export const IA_PRESA_MS = 15 * 60_000;
+export const MOTIVO_PRESA = 'A IA parou no meio da resposta (o servidor reiniciou). Confira na rede antes de responder.';
 
 export interface ArmazemComentarios {
   config(empresaId: string): Promise<ConfigComentarios>;
@@ -81,6 +105,13 @@ export interface ArmazemComentarios {
   listar(empresaId: string, limite: number): Promise<Comentario[]>;
   atualizar(id: string, m: MudancaComentario): Promise<Comentario | undefined>;
   marcarLidos(empresaId: string, ids: string[], em: Date): Promise<number>;
+  /**
+   * comentarios-ia: pega (e marca como "respondendo", de uma vez só, para não responder duas vezes) os comentários com a
+   * resposta da IA vencida. Os que ficaram presos em "respondendo" vão para a equipe.
+   */
+  pegarIaVencidos(empresaId: string, agora: Date, limite: number): Promise<Comentario[]>;
+  /** Quantos comentários a IA respondeu (no post, ou da pessoa) desde `desde`. */
+  contarRespostasIa(empresaId: string, f: FiltroRespostasIa): Promise<number>;
 }
 
 const copia = (c: Comentario): Comentario => ({ ...c });
@@ -111,7 +142,8 @@ export class ArmazemComentariosMemoria implements ArmazemComentarios {
   async guardar(c: NovoComentario) {
     const ja = this.lista.find((x) => x.empresaId === c.empresaId && x.rede === c.rede && x.comentarioId === c.comentarioId);
     if (ja) return { comentario: copia(ja), novo: false };
-    const novo: Comentario = { oculto: false, apagado: false, curtido: false, lidoEm: null, respondidoEm: null, respondidoPor: null, privadoEm: null, privadoConversaId: null, ...c, id: randomUUID() };
+    const novo: Comentario = { oculto: false, apagado: false, curtido: false, lidoEm: null, respondidoEm: null, respondidoPor: null, privadoEm: null, privadoConversaId: null,
+      iaEstado: null, iaMotivo: null, iaSugestao: null, iaAgendadaPara: null, iaRespondidoEm: null, ...c, id: randomUUID() };
     this.lista.push(novo);
     return { comentario: copia(novo), novo: true };
   }
@@ -137,43 +169,66 @@ export class ArmazemComentariosMemoria implements ArmazemComentarios {
     for (const c of this.lista) if (c.empresaId === empresaId && ids.includes(c.id) && !c.lidoEm) { c.lidoEm = em; n++; }
     return n;
   }
+  async pegarIaVencidos(empresaId: string, agora: Date, limite: number) {
+    for (const c of this.lista) {
+      if (c.empresaId === empresaId && c.iaEstado === 'respondendo' && c.iaAgendadaPara && c.iaAgendadaPara.getTime() < agora.getTime() - IA_PRESA_MS) {
+        c.iaEstado = 'equipe';
+        c.iaMotivo = MOTIVO_PRESA;
+      }
+    }
+    const vencidos = this.lista
+      .filter((c) => c.empresaId === empresaId && c.iaEstado === 'agendada' && c.iaAgendadaPara && c.iaAgendadaPara.getTime() <= agora.getTime())
+      .sort((a, b) => a.iaAgendadaPara!.getTime() - b.iaAgendadaPara!.getTime())
+      .slice(0, limite);
+    for (const c of vencidos) c.iaEstado = 'respondendo';
+    return vencidos.map(copia);
+  }
+  async contarRespostasIa(empresaId: string, f: FiltroRespostasIa) {
+    return this.lista.filter((c) => c.empresaId === empresaId && c.rede === f.rede && c.iaRespondidoEm && c.iaRespondidoEm.getTime() >= f.desde.getTime() &&
+      (f.postId === undefined || c.postId === f.postId) && (f.autorId === undefined || c.autorId === f.autorId)).length;
+  }
 }
 
 // ---------------------------------------------------------------- Postgres
 
 const T = 'sintonia.comentarios';
-const COLUNAS = 'id, empresa_id, rede, conta_id, unidade, comentario_id, post_id, pai_id, tipo, autor_id, autor_nome, autor_usuario, da_loja, autor_equipe, texto, em, anuncio, oculto, apagado, curtido, lido_em, respondido_em, respondido_por, privado_em, privado_conversa_id';
+const COLUNAS = 'id, empresa_id, rede, conta_id, unidade, comentario_id, post_id, pai_id, tipo, autor_id, autor_nome, autor_usuario, da_loja, autor_equipe, texto, em, anuncio, oculto, apagado, curtido, lido_em, respondido_em, respondido_por, privado_em, privado_conversa_id, ia_estado, ia_motivo, ia_sugestao, ia_agendada_para, ia_respondido_em';
 
 interface Linha {
   id: string; empresa_id: string; rede: RedeComentario; conta_id: string; unidade: string; comentario_id: string; post_id: string; pai_id: string | null; tipo: TipoComentario;
   autor_id: string | null; autor_nome: string | null; autor_usuario: string | null; da_loja: boolean; autor_equipe: string | null; texto: string; em: Date; anuncio: boolean;
   oculto: boolean; apagado: boolean; curtido: boolean; lido_em: Date | null; respondido_em: Date | null; respondido_por: string | null; privado_em: Date | null; privado_conversa_id: string | null;
+  ia_estado: EstadoIa | null; ia_motivo: string | null; ia_sugestao: string | null; ia_agendada_para: Date | null; ia_respondido_em: Date | null;
 }
 const daLinha = (r: Linha): Comentario => ({
   id: r.id, empresaId: r.empresa_id, rede: r.rede, contaId: r.conta_id, unidade: r.unidade, comentarioId: r.comentario_id, postId: r.post_id, paiId: r.pai_id, tipo: r.tipo,
   autorId: r.autor_id, autorNome: r.autor_nome, autorUsuario: r.autor_usuario, daLoja: r.da_loja, autorEquipe: r.autor_equipe, texto: r.texto, em: r.em, anuncio: r.anuncio,
   oculto: r.oculto, apagado: r.apagado, curtido: r.curtido, lidoEm: r.lido_em, respondidoEm: r.respondido_em, respondidoPor: r.respondido_por, privadoEm: r.privado_em, privadoConversaId: r.privado_conversa_id,
+  iaEstado: r.ia_estado, iaMotivo: r.ia_motivo, iaSugestao: r.ia_sugestao, iaAgendadaPara: r.ia_agendada_para, iaRespondidoEm: r.ia_respondido_em,
 });
 const MUDAVEIS: Record<keyof MudancaComentario, string> = {
   texto: 'texto', oculto: 'oculto', apagado: 'apagado', curtido: 'curtido', lidoEm: 'lido_em', respondidoEm: 'respondido_em', respondidoPor: 'respondido_por', privadoEm: 'privado_em', privadoConversaId: 'privado_conversa_id', anuncio: 'anuncio',
+  iaEstado: 'ia_estado', iaMotivo: 'ia_motivo', iaSugestao: 'ia_sugestao', iaAgendadaPara: 'ia_agendada_para', iaRespondidoEm: 'ia_respondido_em',
 };
 
 export class ArmazemComentariosPostgres implements ArmazemComentarios {
   constructor(private readonly pool: pg.Pool) {}
 
   async config(empresaId: string): Promise<ConfigComentarios> {
-    const { rows } = await this.pool.query<{ ligado: boolean; instagram: boolean; facebook: boolean; avisar: boolean; ia_responde: boolean; atualizado_em: Date; atualizado_por: string | null }>(
+    const { rows } = await this.pool.query<{ ligado: boolean; instagram: boolean; facebook: boolean; avisar: boolean; ia_responde: boolean; ia_regras: unknown; atualizado_em: Date; atualizado_por: string | null }>(
       'select * from sintonia.comentarios_config where empresa_id = $1', [empresaId]);
     const r = rows[0];
-    return r ? { ligado: r.ligado, instagram: r.instagram, facebook: r.facebook, avisar: r.avisar, iaResponde: r.ia_responde, atualizadoEm: r.atualizado_em, atualizadoPor: r.atualizado_por } : { ...CONFIG_PADRAO };
+    return r
+      ? { ligado: r.ligado, instagram: r.instagram, facebook: r.facebook, avisar: r.avisar, iaResponde: r.ia_responde, ia: normalizarRegras(r.ia_regras), atualizadoEm: r.atualizado_em, atualizadoPor: r.atualizado_por }
+      : { ...CONFIG_PADRAO, ia: structuredClone(REGRAS_IA_PADRAO) };
   }
   async salvarConfig(empresaId: string, c: ConfigComentarios, por: string) {
     await this.pool.query(
-      `insert into sintonia.comentarios_config (empresa_id, ligado, instagram, facebook, avisar, ia_responde, atualizado_em, atualizado_por)
-       values ($1, $2, $3, $4, $5, $6, now(), $7)
+      `insert into sintonia.comentarios_config (empresa_id, ligado, instagram, facebook, avisar, ia_responde, ia_regras, atualizado_em, atualizado_por)
+       values ($1, $2, $3, $4, $5, $6, $7, now(), $8)
        on conflict (empresa_id) do update set ligado = excluded.ligado, instagram = excluded.instagram, facebook = excluded.facebook,
-         avisar = excluded.avisar, ia_responde = excluded.ia_responde, atualizado_em = now(), atualizado_por = excluded.atualizado_por`,
-      [empresaId, c.ligado, c.instagram, c.facebook, c.avisar, c.iaResponde, por]);
+         avisar = excluded.avisar, ia_responde = excluded.ia_responde, ia_regras = excluded.ia_regras, atualizado_em = now(), atualizado_por = excluded.atualizado_por`,
+      [empresaId, c.ligado, c.instagram, c.facebook, c.avisar, c.iaResponde, JSON.stringify(c.ia ?? REGRAS_IA_PADRAO), por]);
   }
   async guardarPost(p: Partial<PostComentado> & Pick<PostComentado, 'empresaId' | 'rede' | 'postId' | 'contaId'>) {
     await this.pool.query(
@@ -228,5 +283,26 @@ export class ArmazemComentariosPostgres implements ArmazemComentarios {
     if (!ids.length) return 0;
     const r = await this.pool.query(`update ${T} set lido_em = $3 where empresa_id = $1 and id = any($2::uuid[]) and lido_em is null`, [empresaId, ids, em]);
     return r.rowCount ?? 0;
+  }
+  async pegarIaVencidos(empresaId: string, agora: Date, limite: number) {
+    await this.pool.query(
+      `update ${T} set ia_estado = 'equipe', ia_motivo = $3 where empresa_id = $1 and ia_estado = 'respondendo' and ia_agendada_para < $2`,
+      [empresaId, new Date(agora.getTime() - IA_PRESA_MS), MOTIVO_PRESA]);
+    // "for update skip locked": dois servidores (ou duas voltas do relógio) nunca pegam o mesmo comentário.
+    const { rows } = await this.pool.query<Linha>(
+      `with pegos as (
+         update ${T} set ia_estado = 'respondendo' where id in (
+           select id from ${T} where empresa_id = $1 and ia_estado = 'agendada' and ia_agendada_para <= $2
+           order by ia_agendada_para, criado_em limit $3 for update skip locked)
+         returning ${COLUNAS}, criado_em)
+       select ${COLUNAS} from pegos order by ia_agendada_para, criado_em`,
+      [empresaId, agora, limite]);
+    return rows.map(daLinha);
+  }
+  async contarRespostasIa(empresaId: string, f: FiltroRespostasIa) {
+    const { rows } = await this.pool.query<{ n: string }>(
+      `select count(*) as n from ${T} where empresa_id = $1 and rede = $2 and ia_respondido_em >= $3 and ($4::text is null or post_id = $4) and ($5::text is null or autor_id = $5)`,
+      [empresaId, f.rede, f.desde, f.postId ?? null, f.autorId ?? null]);
+    return Number(rows[0]?.n ?? 0);
   }
 }

@@ -1,7 +1,8 @@
 /* comentarios (dono 29/11, teste): aba "Comentários" ao lado de Conversas, Grupos e Equipe.
  * Comentários do Instagram e da Página do Facebook: por comentário (mais recentes) ou por post, filtro por rede,
  * "sem resposta", "não lidos" e busca. Em cada um: responder em público, no privado (vira conversa em Conversas),
- * ocultar/mostrar, curtir (Facebook), marcar como lido e a sugestão da Serena (ela não responde sozinha).
+ * ocultar/mostrar, curtir (Facebook), marcar como lido e a sugestão da Serena. comentarios-ia: a gestão escolhe
+ * "Só sugerir" ou "Responder sozinha" (com regras) na configuração; o cartão mostra o que a IA fez.
  * Registra window.SintoniaTelas.comentarios = { desenhar(caixa, ui), configurar(), ligada() }. Servidor: src/comentarios.
  * Desligada até a gestão ligar (Mais › Atendimento › Comentários das redes). Texto do servidor entra sempre por textContent. */
 window.SintoniaTelas = window.SintoniaTelas || {};
@@ -108,6 +109,40 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   .cm-janela details ol { margin: 8px 0 0; padding-left: 20px; color: var(--sub); }
   .cm-janela details code { font-size: 12px; background: color-mix(in srgb, var(--texto) 8%, transparent); padding: 1px 5px; border-radius: 6px; overflow-wrap: anywhere; }
   .cm-janela .cm-rodape { display: flex; justify-content: flex-end; gap: 8px; }
+  /* comentarios-ia: IA responde comentários (modo e regras) */
+  .cm-ia { display: grid; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--painel); }
+  .cm-ia-cab { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .cm-ia-cab .cm-op-t { flex: 1; min-width: 180px; display: grid; gap: 2px; font-size: 14.5px; font-weight: 600; }
+  .cm-ia-cab .cm-op-t small { font-size: 12.5px; font-weight: 400; color: var(--sub); line-height: 16px; }
+  .cm-ia .cm-modo button[aria-pressed="true"] { background: var(--fundo); }
+  .cm-ia-regras { display: grid; gap: 6px; }
+  .cm-ia-regras[hidden] { display: none; }
+  .cm-ia-linha[hidden], .cm-ia-dias[hidden] { display: none; }
+  .cm-ia-regras .cm-opcao { background: var(--fundo); padding: 8px 10px; }
+  html[data-tema="escuro"] .cm-ia-regras .cm-opcao { background: color-mix(in srgb, var(--texto) 5%, transparent); }
+  .cm-ia-grupo { display: grid; gap: 8px; padding: 8px 10px; border-radius: 14px; background: var(--fundo); font-size: 13.5px; }
+  html[data-tema="escuro"] .cm-ia-grupo { background: color-mix(in srgb, var(--texto) 5%, transparent); }
+  .cm-ia-grupo > b { font-size: 14px; font-weight: 600; }
+  .cm-ia-grupo input[type="checkbox"] { width: 20px; height: 20px; accent-color: #106ebe; flex: none; margin: 0; }
+  .cm-ia-grupo small { font-size: 12.5px; color: var(--sub); line-height: 16px; }
+  .cm-ia-linha { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--sub); }
+  .cm-ia-linha span { color: var(--texto); }
+  .cm-ia-linha .cm-ia-rot { flex: 1 1 120px; min-width: 0; line-height: 18px; }
+  .cm-ia-linha { flex-wrap: nowrap; }
+  .cm-ia-grupo > .cm-ia-linha:has(input[type="time"]) { flex-wrap: wrap; }
+  .cm-ia-linha label { display: inline-flex; gap: 6px; align-items: center; }
+  .cm-ia input[type="number"], .cm-ia input[type="time"] { height: 32px; border-radius: 10px; border: 1px solid var(--linha); background: var(--painel); color: var(--texto); font: inherit; font-size: 14px; padding: 0 8px; box-sizing: border-box; }
+  .cm-ia input[type="number"] { width: 64px; }
+  .cm-ia input:focus, .cm-ia textarea:focus { outline: 2px solid color-mix(in srgb, #3aa0ff 60%, transparent); border-color: transparent; }
+  .cm-ia textarea { width: 100%; box-sizing: border-box; min-height: 56px; resize: vertical; border-radius: 10px; border: 1px solid var(--linha); background: var(--painel); color: var(--texto); font: inherit; font-size: 14px; padding: 8px 10px; }
+  .cm-ia-dias { display: flex; gap: 4px; flex-wrap: wrap; }
+  .cm-ia-dias .cm-chip { height: 28px; min-width: 40px; justify-content: center; padding: 0 8px; }
+  .cm-ia-aviso { font-size: 12.5px; line-height: 16px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #106ebe 10%, transparent); color: var(--texto); }
+  .cm-ia-status { font-size: 12.5px; line-height: 17px; color: var(--sub); display: flex; gap: 6px; align-items: flex-start; flex-wrap: wrap; padding: 7px 10px; border-radius: 10px; background: color-mix(in srgb, #0ffcbe 10%, transparent); }
+  .cm-ia-status svg { width: 15px; height: 15px; flex: none; margin-top: 1px; color: #106ebe; }
+  html[data-tema="escuro"] .cm-ia-status svg { color: #0ffcbe; }
+  .cm-ia-status.equipe { background: color-mix(in srgb, #106ebe 9%, transparent); }
+  .cm-ia-status > span { flex: 1; min-width: 160px; }
   @media (min-width: 761px) { .cm .lista-topo > .tl-topo { display: none; } }
   @media (max-width: 760px) {
     #v-comentarios > .painel { background: transparent; }
@@ -362,6 +397,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       if (c.privadoConversaId) { const a = el('a', { href: '#', text: 'Abrir conversa' }); a.addEventListener('click', (e) => { e.preventDefault(); window.Sintonia?.ui?.abrir?.(c.privadoConversaId); }); status.push(a); }
     } else if (c.respondido) status.push(el('span', { class: 'cm-selo ok', text: c.respondidoPor ? `Respondido · ${c.respondidoPor}` : 'Respondido' }));
     if (status.length) card.append(el('div', { class: 'cm-status' }, ...status));
+    const linhaIa = statusIa(c);
 
     const compor = el('div', { class: 'cm-compor', hidden: '' });
     const acoes = el('div', { class: 'cm-acoes' });
@@ -372,6 +408,11 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       if (c.podeCurtir) acoes.append(acao(IC.curtir, c.curtido ? 'Curtido' : 'Curtir', (b) => fazer(b, `/api/comentarios/${c.id}/curtir`, { valor: !c.curtido }), { ligado: c.curtido }));
     }
     acoes.append(acao(IC.lido, c.lido ? 'Não lido' : 'Lido', (b) => fazer(b, '/api/comentarios/lidos', { ids: [c.id], lido: !c.lido }), { titulo: c.lido ? 'Marcar como não lido' : 'Marcar como lido' }));
+    if (linhaIa) {
+      card.append(linhaIa);
+      const usar = linhaIa.querySelector('.cm-link');
+      if (usar) usar.addEventListener('click', () => abrirCompor(c, compor, 'publico', c.ia.sugestao));
+    }
     card.append(acoes, compor);
     // O que estava sendo escrito continua aberto depois de atualizar a lista.
     const aberto = s.abertos.get(c.id);
@@ -437,6 +478,23 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     if (b) b.disabled = false;
   }
 
+  /** "A Serena…" → "a Serena…"; "IA…" fica como está. */
+  const minuscula = (t) => (/^[A-ZÀ-Ú][a-zà-ú]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
+  /** comentarios-ia: o que a IA fez com o comentário (agendada, deixou para a equipe, respondeu). */
+  function statusIa(c) {
+    const ia = c.ia;
+    if (!ia || ia.estado === 'cancelada' || ia.estado === 'respondida') return null;
+    if (ia.estado === 'agendada' || ia.estado === 'respondendo') {
+      const min = ia.quando ? Math.max(0, Math.ceil((new Date(ia.quando).getTime() - Date.now()) / 60000)) : 0;
+      return el('div', { class: 'cm-ia-status', role: 'status' }, svg(IC.serena),
+        el('span', { text: ia.estado === 'respondendo' || min <= 0 ? 'A IA está respondendo…' : `A IA responde em ${min} min (responda antes, se quiser).` }));
+    }
+    if (c.respondido) return null;
+    const linha = el('div', { class: 'cm-ia-status equipe' }, svg(IC.serena), el('span', { text: `A IA deixou para a equipe: ${minuscula((ia.motivo || 'sem motivo').replace(/\.$/, ''))}.` }));
+    if (ia.sugestao) linha.append(el('button', { class: 'cm-link', type: 'button', text: 'Usar sugestão' }));
+    return linha;
+  }
+
   // ---------------------------------------------------------------- configuração (gestão)
 
   async function configurar() {
@@ -451,7 +509,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const ig = opcao('instagram', 'Instagram', 'Comentários e menções da conta ligada em Conexões › Instagram Direct.', { logo: logo('instagram') });
     const fb = opcao('facebook', 'Facebook', 'Comentários nas publicações e anúncios da Página ligada em Conexões › Facebook Messenger.', { logo: logo('facebook') });
     const avisar = opcao('avisar', 'Avisar no sino', 'Um aviso quando chega comentário novo (cada pessoa pode desligar nas notificações).');
-    const ia = opcao('iaResponde', 'IA responde comentários', 'Em breve. Por enquanto a Serena só sugere a resposta e alguém da equipe envia.', { desligado: true });
+    const ia = blocoIa(c, opcao);
     const base = location.origin;
     const ajuda = el('details', {}, el('summary', { text: 'Como ligar na Meta (passo a passo)' }),
       el('ol', {},
@@ -467,7 +525,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     salvar.addEventListener('click', async () => {
       salvar.disabled = true;
       try {
-        const r = await api('/api/comentarios/config', { method: 'PUT', body: JSON.stringify({ ligado: ligado.inp.checked, instagram: ig.inp.checked, facebook: fb.inp.checked, avisar: avisar.inp.checked }) });
+        const r = await api('/api/comentarios/config', { method: 'PUT', body: JSON.stringify({ ligado: ligado.inp.checked, instagram: ig.inp.checked, facebook: fb.inp.checked, avisar: avisar.inp.checked, ...ia.valor() }) });
         toast(r.buscando ? 'Aba ligada. Buscando os comentários recentes…' : 'Configuração salva.');
         fechar();
         s.ass = ''; await resumo(); window.SintoniaAbasConversas?.refazer?.();
@@ -481,6 +539,84 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       ligado, ig, fb, avisar, ia, ajuda, el('div', { class: 'cm-rodape' }, cancelar, salvar)));
     document.body.append(fundo);
     salvar.focus();
+  }
+
+  /** comentarios-ia: modo (Só sugerir / Responder sozinha) e as regras. Devolve o elemento com .valor(). */
+  function blocoIa(c, opcao) {
+    const r = c.ia || {};
+    const h = r.horario || {};
+    let sozinha = Boolean(c.iaResponde);
+    const reg = { ...c, ...r }; /* opcao() lê c[chave] */
+    const publico = opcao('publico', 'Responder em público', 'A resposta fica embaixo do comentário, para todos verem.');
+    const privado = opcao('privado', 'Chamar no Direct/Messenger', 'Manda uma mensagem para quem comentou e a conversa aparece em Conversas. A Meta deixa uma por comentário, até 7 dias depois dele.');
+    const anuncios = opcao('anuncios', 'Responder comentários de anúncios', 'Desligado, os comentários de anúncios ficam para a equipe.');
+    const negativos = opcao('negativosParaEquipe', 'Reclamação fica para a equipe', 'Comentário negativo ou reclamação não é respondido: a equipe recebe com a sugestão pronta.');
+    for (const [o, k] of [[publico, 'publico'], [privado, 'privado'], [anuncios, 'anuncios'], [negativos, 'negativosParaEquipe']]) o.inp.checked = Boolean(reg[k]);
+    const num = (v, min, max, passo = 1) => { const i = el('input', { type: 'number', min: String(min), max: String(max), step: String(passo), inputmode: 'decimal' }); i.value = String(v); return i; };
+    // Horário
+    const hor = el('input', { type: 'checkbox', 'aria-label': 'Responder só em um horário' }); hor.checked = Boolean(h.ligado);
+    const ini = el('input', { type: 'time', 'aria-label': 'Começa às' }); ini.value = h.inicio || '08:00';
+    const fim = el('input', { type: 'time', 'aria-label': 'Termina às' }); fim.value = h.fim || '20:00';
+    const dias = new Set(Array.isArray(h.dias) ? h.dias : [1, 2, 3, 4, 5, 6]);
+    const caixaDias = el('div', { class: 'cm-ia-dias', role: 'group', 'aria-label': 'Dias da semana' });
+    ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].forEach((nome, d) => {
+      const b = el('button', { class: 'cm-chip', type: 'button', 'aria-pressed': String(dias.has(d)), text: nome });
+      b.addEventListener('click', () => { if (dias.has(d)) dias.delete(d); else dias.add(d); b.setAttribute('aria-pressed', String(dias.has(d))); });
+      caixaDias.append(b);
+    });
+    const linhaHor = el('div', { class: 'cm-ia-linha' }, el('label', {}, document.createTextNode('das'), ini), el('label', {}, document.createTextNode('às'), fim));
+    const mostrarHor = () => { linhaHor.hidden = !hor.checked; caixaDias.hidden = !hor.checked; };
+    hor.addEventListener('change', mostrarHor); mostrarHor();
+    const grupoHor = el('div', { class: 'cm-ia-grupo' },
+      el('label', { class: 'cm-ia-linha', style: 'justify-content:space-between;cursor:pointer' }, el('b', { text: 'Responder só em um horário' }), hor),
+      el('small', { text: 'Fora do horário o comentário fica para a equipe. Hora de Brasília.' }), linhaHor, caixaDias);
+    // Limites e espera
+    const porPost = num(r.limitePorPostHora ?? 10, 0, 200);
+    const porPessoa = num(r.limitePorPessoaDia ?? 2, 0, 50);
+    const grupoLim = el('div', { class: 'cm-ia-grupo' }, el('b', { text: 'Limites' }),
+      el('div', { class: 'cm-ia-linha' }, porPost, el('span', { class: 'cm-ia-rot', text: 'respostas por post, a cada hora' })),
+      el('div', { class: 'cm-ia-linha' }, porPessoa, el('span', { class: 'cm-ia-rot', text: 'respostas para a mesma pessoa, por dia' })),
+      el('small', { text: 'Passou do limite, o comentário fica para a equipe. 0 = sem limite.' }));
+    const minAt = num(+((r.atrasoMinSeg ?? 60) / 60).toFixed(1), 0, 30, 0.5);
+    const maxAt = num(+((r.atrasoMaxSeg ?? 180) / 60).toFixed(1), 0, 30, 0.5);
+    const grupoAt = el('div', { class: 'cm-ia-grupo' }, el('b', { text: 'Espera antes de responder' }),
+      el('div', { class: 'cm-ia-linha' }, el('span', { text: 'de' }), minAt, el('span', { text: 'a' }), maxAt, el('span', { text: 'minutos' })),
+      el('small', { text: 'Parece gente respondendo. Se alguém da equipe responder antes, a IA não responde.' }));
+    const palavras = el('textarea', { placeholder: 'Ex.: reembolso, Procon, processo', maxlength: '3000', 'aria-label': 'Palavras que a IA nunca responde' });
+    palavras.value = (r.palavras || []).join(', ');
+    const grupoPal = el('div', { class: 'cm-ia-grupo' }, el('b', { text: 'Palavras que a IA nunca responde' }), palavras,
+      el('small', { text: 'Separe por vírgula. Comentário com uma delas fica para a equipe.' }));
+    const regras = el('div', { class: 'cm-ia-regras' }, publico, privado, anuncios, negativos, grupoHor, grupoLim, grupoAt, grupoPal,
+      el('div', { class: 'cm-ia-aviso', text: 'A IA usa o Jeito de atender e a Base de conhecimento. Não inventa preço: sem certeza, só sugere e deixa para a equipe. As respostas aparecem como "IA da Sintonia".' }));
+    const modo = el('div', { class: 'cm-modo', role: 'group', 'aria-label': 'O que a IA faz' });
+    const bts = [['sugerir', 'Só sugerir'], ['sozinha', 'Responder sozinha']].map(([m, rot]) => {
+      const b = el('button', { type: 'button', text: rot });
+      b.addEventListener('click', () => { sozinha = m === 'sozinha'; pintar(); });
+      modo.append(b); return [m, b];
+    });
+    const sub = el('small', {});
+    const pintar = () => {
+      for (const [m, b] of bts) b.setAttribute('aria-pressed', String((m === 'sozinha') === sozinha));
+      regras.hidden = !sozinha;
+      sub.textContent = sozinha ? 'A IA responde sozinha, com as regras abaixo.' : 'A Serena sugere a resposta e alguém da equipe envia.';
+    };
+    pintar();
+    const filhos = [el('div', { class: 'cm-ia-cab' }, el('span', { class: 'cm-op-t' }, document.createTextNode('IA responde comentários'), sub), modo)];
+    if (c.iaDisponivel === false) filhos.push(el('div', { class: 'cm-ia-aviso', text: 'A Serena está desligada ou pausada: ligue a IA em Mais › Conexões para ela responder.' }));
+    const caixa = el('div', { class: 'cm-ia' }, ...filhos, regras);
+    const seg = (i) => Math.round(Math.min(30, Math.max(0, Number(String(i.value).replace(',', '.')) || 0)) * 60);
+    const int = (i, max) => Math.min(max, Math.max(0, Math.round(Number(i.value) || 0)));
+    caixa.valor = () => ({
+      iaResponde: sozinha,
+      ia: {
+        publico: publico.inp.checked, privado: privado.inp.checked, anuncios: anuncios.inp.checked, negativosParaEquipe: negativos.inp.checked,
+        horario: { ligado: hor.checked, inicio: ini.value || '08:00', fim: fim.value || '20:00', dias: [...dias].sort() },
+        limitePorPostHora: int(porPost, 200), limitePorPessoaDia: int(porPessoa, 50),
+        atrasoMinSeg: seg(minAt), atrasoMaxSeg: seg(maxAt),
+        palavras: [...new Set(palavras.value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean))].slice(0, 60).map((x) => x.slice(0, 60)),
+      },
+    });
+    return caixa;
   }
 
   // ---------------------------------------------------------------- atualização

@@ -1,17 +1,20 @@
 import { randomUUID } from 'node:crypto';
+import { precosConhecidosDe, precosInventados, reais } from '../ai/guarda.js';
 import { identificadorSocial } from '../channels/meta-social.js';
 import type { MensagemRecebida } from '../channels/tipos.js';
 import type { Conversa } from '../domain.js';
 import type { Origem } from '../rastreio/armazem.js';
 import type { Repositorio } from '../store/repositorio.js';
-import type { ArmazemComentarios, Comentario, ConfigComentarios, PostComentado } from './armazem.js';
+import type { ArmazemComentarios, Comentario, ConfigComentarios, EstadoIa, PostComentado } from './armazem.js';
+import { atrasoMs, dentroDoHorario, NOME_IA, palavraProibida, type DecisaoIa, type PedidoDecisao } from './ia-comentarios.js';
 import { GraphComentarios, legendaCurta, lerWebhookComentarios, PRAZO_PRIVADO_MS, type ComentarioLido, type ContaComentarios, type RedeComentario } from './meta-comentarios.js';
 
 /**
  * comentarios (dono 29/11, teste): a aba "Comentários" (ao lado de Conversas, Grupos e Equipe).
  * Recebe os comentários do Instagram e da Página do Facebook (webhook e "Buscar comentários recentes"), e faz
  * as ações da equipe: responder em público, responder no privado (vira conversa em Conversas), ocultar, curtir, lido.
- * A Serena só SUGERE a resposta nesta fase ("IA responde comentários" fica guardado, desligado).
+ * IA: no modo "só sugerir" a Serena sugere e a equipe envia; no modo "responder sozinha" (comentarios-ia, dono 30/11)
+ * a IA responde em público e/ou no Direct/Messenger, com as regras da empresa (src/comentarios/ia-comentarios.ts).
  * "Lido" é da loja (vale para todos), como uma caixa de entrada compartilhada.
  */
 
@@ -24,6 +27,25 @@ export interface ContaParaComentarios extends ContaComentarios {
 export interface QuemAge {
   id?: string;
   nome: string;
+  /** A própria IA (a mensagem do privado entra como da IA, não da equipe). */
+  ia?: boolean;
+}
+
+/** A IA respondendo sozinha. */
+export const IA_QUEM: QuemAge = { nome: NOME_IA, ia: true };
+
+/** O que a IA precisa para responder sozinha (index.ts monta com o Claude, o jeito de atender e a base). */
+export interface IaResponde {
+  /** A IA da empresa está ligada e não pausada agora? */
+  ativa(): boolean;
+  /** Base de conhecimento (texto): vai para a IA e serve para conferir preço. */
+  conhecimento(): Promise<string>;
+  /** Pede a decisão e o texto. `chave` = de quem é o uso (limite de custo por pessoa). */
+  decidir(p: PedidoDecisao, chave: string): Promise<DecisaoIa>;
+  /** Limpa o texto antes de enviar (emojis do jeito de atender, sem markdown). */
+  limpar?(texto: string): string;
+  /** Guarda de custo da IA (src/ai/guarda.ts): "estourou" = não chama a IA para esta pessoa hoje. */
+  custo?(chave: string): 'ok' | 'perto' | 'estourou';
 }
 
 export interface DependenciasComentarios {
@@ -38,6 +60,10 @@ export interface DependenciasComentarios {
   avisar?: (a: { titulo: string; texto: string; unidade: string }) => Promise<unknown>;
   /** A Serena sugere uma resposta curta para o comentário. Ausente = IA desligada. */
   sugerir?: (p: { rede: RedeComentario; autor: string; texto: string; legenda?: string; anuncio: boolean; respostaPrivada: boolean }) => Promise<string>;
+  /** comentarios-ia: a IA respondendo sozinha. Ausente = só sugere, mesmo com o modo ligado. */
+  ia?: IaResponde;
+  /** Sorteio do atraso humano (testes). */
+  sorteio?: () => number;
   /** Resposta no privado vira conversa (Direct/Messenger) em Conversas. */
   conversas?: {
     /** A conta da rede está entre os números da Sintonia (as mensagens dela entram em Conversas)? */
@@ -87,6 +113,8 @@ export interface ComentarioTela {
   podeCurtir: boolean;
   respostas: Array<{ id: string; texto: string; em: Date; quem: string }>;
   emRespostaA: string | null;
+  /** comentarios-ia: o que a IA fez (null = nada). `sugestao` só quando deixou para a equipe. */
+  ia: { estado: EstadoIa; motivo: string | null; sugestao: string | null; quando: Date | null } | null;
 }
 
 export interface FiltroLista {
@@ -116,12 +144,19 @@ export class Comentarios {
   /** Grava a configuração. Ao ligar, traz os comentários recentes por trás. */
   async salvarConfig(c: ConfigComentarios, por: string): Promise<{ buscando: boolean }> {
     const antes = await this.config();
-    await this.d.armazem.salvarConfig(this.d.empresaId, { ...c, iaResponde: false /* ainda não: só sugere */ }, por);
+    await this.d.armazem.salvarConfig(this.d.empresaId, c, por);
+    // Desligou o "responder sozinha" (ou a aba): o que estava esperando a vez volta para a equipe.
+    if (antes.iaResponde && (!c.iaResponde || !c.ligado)) await this.cancelarAgendadas('A IA foi desligada antes de responder.');
     if (c.ligado && !antes.ligado) {
       this.buscarPorTras();
       return { buscando: true };
     }
     return { buscando: false };
+  }
+
+  /** A IA pode responder sozinha neste servidor (tem a IA ligada em Conexões)? */
+  get iaDisponivel(): boolean {
+    return Boolean(this.d.ia?.ativa());
   }
 
   get emBusca(): boolean {
@@ -253,6 +288,7 @@ export class Comentarios {
         unidade: conta.unidade,
       }).catch((x) => this.log('Comentários: aviso no sino não saiu', String(x)));
     }
+    if (!l.daLoja && modo === 'webhook') await this.agendarIa(comentario, cfg).catch((x) => this.log('Comentários: IA não agendou a resposta', String(x)));
     return true;
   }
 
@@ -308,6 +344,7 @@ export class Comentarios {
         podeOcultar: c.tipo === 'comentario', podeCurtir: c.rede === 'facebook',
         respostas: respostas.map((r) => ({ id: r.id, texto: r.texto, em: r.em, quem: r.autorEquipe ?? 'Pelo app da rede' })),
         emRespostaA: pai ? nomeDoAutor(pai) : null,
+        ia: c.iaEstado ? { estado: c.iaEstado, motivo: c.iaMotivo, sugestao: c.iaEstado === 'equipe' && !respondido ? c.iaSugestao : null, quando: c.iaEstado === 'agendada' ? c.iaAgendadaPara : c.iaRespondidoEm } : null,
       });
     }
     // Publicações: as que têm comentário visível, da mais recente para a mais antiga.
@@ -356,8 +393,13 @@ export class Comentarios {
       empresaId: c.empresaId, rede: c.rede, contaId: c.contaId, unidade: c.unidade, comentarioId: r.id || `sintonia-${randomUUID()}`, postId: c.postId, paiId: c.comentarioId, tipo: 'comentario',
       autorId: c.contaId, autorNome: null, autorUsuario: null, daLoja: true, autorEquipe: quem.nome, texto, em: agora, anuncio: c.anuncio, lidoEm: agora,
     });
-    await this.d.armazem.atualizar(c.id, { respondidoEm: agora, respondidoPor: quem.nome, lidoEm: c.lidoEm ?? agora });
+    await this.d.armazem.atualizar(c.id, { respondidoEm: agora, respondidoPor: quem.nome, lidoEm: c.lidoEm ?? agora, ...this.iaCancelada(c, quem) });
     return this.umaTela(c.id, ve);
+  }
+
+  /** A equipe respondeu antes da IA: a resposta agendada não sai mais. */
+  private iaCancelada(c: Comentario, quem: QuemAge): Partial<Pick<Comentario, 'iaEstado' | 'iaMotivo'>> {
+    return !quem.ia && (c.iaEstado === 'agendada' || c.iaEstado === 'equipe') ? { iaEstado: 'cancelada', iaMotivo: `${quem.nome} respondeu antes da IA.` } : {};
   }
 
   /**
@@ -376,7 +418,7 @@ export class Comentarios {
 
     const r = await this.graph(conta).responderPrivado(c.comentarioId, texto);
     const agora = this.agora();
-    await this.d.armazem.atualizar(c.id, { privadoEm: agora, respondidoEm: c.respondidoEm ?? agora, respondidoPor: c.respondidoPor ?? quem.nome, lidoEm: c.lidoEm ?? agora });
+    await this.d.armazem.atualizar(c.id, { privadoEm: agora, respondidoEm: c.respondidoEm ?? agora, respondidoPor: c.respondidoPor ?? quem.nome, lidoEm: c.lidoEm ?? agora, ...this.iaCancelada(c, quem) });
     let conversaId: string | null = null;
     try {
       conversaId = await this.abrirConversa(c, conta, r, texto, quem, agora);
@@ -404,14 +446,14 @@ export class Comentarios {
     const conversa = doCanal(await cv.repo.listarConversas({ empresaId: this.d.empresaId, telefone }));
     if (!conversa) return null;
     // A resposta privada, como mensagem de quem respondeu (o eco do Direct/Messenger não entra de novo).
-    await cv.repo.adicionarMensagem({ conversaId: conversa.id, autor: 'equipe', autorNome: quem.nome, texto, em: agora, ...(r.messageId ? { idExterno: r.messageId } : {}) });
+    await cv.repo.adicionarMensagem({ conversaId: conversa.id, autor: quem.ia ? 'ia' : 'equipe', ...(quem.ia ? {} : { autorNome: quem.nome }), texto, em: agora, ...(r.messageId ? { idExterno: r.messageId } : {}) });
     if (r.messageId) await cv.repo.registrarEnviadoPorNos(r.messageId);
     await cv.comConversa(conversa.id, async (x) => {
-      if (!x.ultimaMensagemEquipe || x.ultimaMensagemEquipe.getTime() < agora.getTime()) x.ultimaMensagemEquipe = agora;
+      if (!quem.ia && (!x.ultimaMensagemEquipe || x.ultimaMensagemEquipe.getTime() < agora.getTime())) x.ultimaMensagemEquipe = agora;
       x.atualizadaEm = agora;
       await cv.repo.salvarConversa(x);
     });
-    if (!antes) await cv.repo.registrarEvento({ tipo: 'conversa_nova', conversaId: conversa.id, unidade: conversa.unidade, em: agora, dados: { origem: 'comentario', rede: c.rede } });
+    if (!antes) await cv.repo.registrarEvento({ tipo: 'conversa_nova', conversaId: conversa.id, unidade: conversa.unidade, em: agora, dados: { origem: 'comentario', rede: c.rede, ...(quem.ia ? { ia: true } : {}) } });
     if (cv.gravarOrigem) {
       const o: Origem = c.anuncio
         ? { canal: 'anuncio_meta', fonte: c.rede, origemPor: 'automatico', em: c.em, detalhe: 'Comentário no anúncio', primeiraMensagem: c.texto.slice(0, 500), canalConversa: conta.canalId,
@@ -460,6 +502,151 @@ export class Comentarios {
     const t = (await this.d.sugerir({ rede: c.rede, autor: nomeDoAutor(c), texto: c.texto, ...(post?.legenda ? { legenda: post.legenda } : {}), anuncio: c.anuncio, respostaPrivada: privado })).trim();
     if (!t) throw new ErroComentario('A Serena não conseguiu sugerir agora. Tente de novo.', 422);
     return t.slice(0, 2000);
+  }
+
+  // ---------------------------------------------------------------- IA responde (comentarios-ia)
+
+  /** A IA pode responder este comentário sozinha? Devolve o motivo quando não (vai para a equipe). */
+  private motivoSemIa(c: Comentario, cfg: ConfigComentarios, agora: Date): string | null {
+    const r = cfg.ia;
+    if (c.tipo !== 'comentario') return 'Menção: a IA não responde menções. Responda pela equipe.';
+    if (c.anuncio && !r.anuncios) return 'Comentário em anúncio: a IA está configurada para não responder anúncios.';
+    if (c.oculto) return 'Comentário oculto.';
+    if (!c.texto.trim() || /^\[(foto|vídeo)\]$/.test(c.texto.trim())) return 'Comentário sem texto (foto ou vídeo).';
+    const p = palavraProibida(r, c.texto);
+    if (p) return `Tem a palavra "${p}", que a IA nunca responde.`;
+    if (!dentroDoHorario(r, agora)) return 'Chegou fora do horário em que a IA responde.';
+    return null;
+  }
+
+  /** Comentário novo (webhook): no modo "responder sozinha", agenda a resposta com o atraso humano. */
+  private async agendarIa(c: Comentario, cfg: ConfigComentarios): Promise<void> {
+    if (!cfg.iaResponde || !this.d.ia) return;
+    const agora = this.agora();
+    const motivo = this.motivoSemIa(c, cfg, agora);
+    if (motivo) {
+      await this.d.armazem.atualizar(c.id, { iaEstado: 'equipe', iaMotivo: motivo });
+      return;
+    }
+    const quando = new Date(agora.getTime() + atrasoMs(cfg.ia, this.d.sorteio));
+    await this.d.armazem.atualizar(c.id, { iaEstado: 'agendada', iaMotivo: null, iaAgendadaPara: quando });
+  }
+
+  /** Desligaram a IA: o que esperava a vez volta para a equipe. */
+  private async cancelarAgendadas(motivo: string): Promise<void> {
+    for (const c of await this.d.armazem.listar(this.d.empresaId, LIMITE_LISTA)) {
+      if (c.iaEstado === 'agendada') await this.d.armazem.atualizar(c.id, { iaEstado: 'cancelada', iaMotivo: motivo });
+    }
+  }
+
+  private emProcesso: Promise<number> | undefined;
+
+  /**
+   * Responde os comentários com a vez vencida (o relógio do index.ts chama a cada 15 s). Volta quantos foram tratados.
+   * Uma volta por vez (a próxima espera a anterior terminar).
+   */
+  processarIa(limite = 10): Promise<number> {
+    if (this.emProcesso) return this.emProcesso;
+    this.emProcesso = (async () => {
+      const lote = await this.d.armazem.pegarIaVencidos(this.d.empresaId, this.agora(), limite);
+      for (const c of lote) {
+        await this.responderComIa(c).catch(async (e) => {
+          this.log('Comentários: a IA não respondeu', String(e));
+          await this.d.armazem.atualizar(c.id, { iaEstado: 'equipe', iaMotivo: `Não deu para a IA responder agora: ${String((e as Error).message ?? e).slice(0, 200)}` }).catch(() => undefined);
+        });
+      }
+      return lote.length;
+    })().finally(() => (this.emProcesso = undefined));
+    return this.emProcesso;
+  }
+
+  /** A vez do comentário chegou: confere tudo de novo, pergunta à IA, aplica as travas e envia. */
+  private async responderComIa(inicial: Comentario): Promise<void> {
+    const marcar = (estado: EstadoIa, motivo: string | null, sugestao?: string | null) =>
+      this.d.armazem.atualizar(inicial.id, { iaEstado: estado, iaMotivo: motivo, ...(sugestao !== undefined ? { iaSugestao: sugestao } : {}) });
+    const cfg = await this.config();
+    const ia = this.d.ia;
+    if (!cfg.ligado || !cfg.iaResponde || !cfg[inicial.rede] || !ia) return void (await marcar('cancelada', 'A IA foi desligada antes de responder.'));
+    const c = (await this.d.armazem.buscar(inicial.id)) ?? inicial;
+    if (c.apagado) return void (await marcar('cancelada', 'O comentário foi apagado na rede.'));
+    if (c.respondidoEm || c.privadoEm) return void (await marcar('cancelada', `${c.respondidoPor ?? 'A equipe'} respondeu antes da IA.`));
+    const agora = this.agora();
+    const motivo = this.motivoSemIa(c, cfg, agora);
+    if (motivo) return void (await marcar('equipe', motivo));
+    if (!ia.ativa()) return void (await marcar('equipe', 'A Serena está desligada ou pausada: a IA não respondeu.'));
+    const conta = this.d.conta(c.rede);
+    if (!conta || conta.contaId !== c.contaId) return void (await marcar('equipe', `A conta do ${NOME_REDE[c.rede]} não está ligada em Conexões.`));
+
+    // Limites (a IA não "conversa" sem fim nos comentários nem enche um post de respostas).
+    const r = cfg.ia;
+    if (r.limitePorPostHora > 0) {
+      const n = await this.d.armazem.contarRespostasIa(this.d.empresaId, { rede: c.rede, postId: c.postId, desde: new Date(agora.getTime() - 3600_000) });
+      if (n >= r.limitePorPostHora) return void (await marcar('equipe', `Limite da IA: ${r.limitePorPostHora} ${r.limitePorPostHora === 1 ? 'resposta' : 'respostas'} por post a cada hora.`));
+    }
+    if (r.limitePorPessoaDia > 0 && c.autorId) {
+      const n = await this.d.armazem.contarRespostasIa(this.d.empresaId, { rede: c.rede, autorId: c.autorId, desde: new Date(agora.getTime() - 24 * 3600_000) });
+      if (n >= r.limitePorPessoaDia) return void (await marcar('equipe', `Limite da IA: ${r.limitePorPessoaDia} ${r.limitePorPessoaDia === 1 ? 'resposta' : 'respostas'} por pessoa por dia.`));
+    }
+    const chave = `comentario:${c.rede}:${c.autorId ?? c.comentarioId}`;
+    if (ia.custo?.(chave) === 'estourou') return void (await marcar('equipe', 'Limite de uso da IA para esta pessoa hoje (guarda de custo).'));
+
+    // O que dá para fazer agora: privado só dentro dos 7 dias, uma vez, e com o Direct/Messenger em Conversas.
+    const podePrivado = r.privado && !c.privadoEm && agora.getTime() - c.em.getTime() < PRAZO_PRIVADO_MS && Boolean(this.d.conversas?.temCanal(conta.canalId));
+    const vaiPublico = r.publico;
+    if (!vaiPublico && !podePrivado) return void (await marcar('equipe', r.privado ? 'A resposta no privado não está disponível (prazo de 7 dias da Meta ou Direct/Messenger fora de Conexões).' : 'Nenhum jeito de responder está ligado.'));
+
+    const [post] = await this.d.armazem.posts(this.d.empresaId, [{ rede: c.rede, postId: c.postId }]);
+    const conhecimento = (await ia.conhecimento().catch(() => '')).slice(0, 8000);
+    let d: DecisaoIa;
+    try {
+      d = await ia.decidir({ rede: c.rede, autor: nomeDoAutor(c), texto: c.texto, ...(post?.legenda ? { legenda: post.legenda } : {}), anuncio: c.anuncio, publico: vaiPublico, privado: podePrivado, conhecimento }, chave);
+    } catch (e) {
+      return void (await marcar('equipe', `A IA não respondeu: ${String((e as Error).message ?? e).slice(0, 200)}`));
+    }
+    const limpar = (t: string) => (ia.limpar ? ia.limpar(t) : t).trim().slice(0, 2000);
+    const publico = vaiPublico ? limpar(d.publico ?? '') : '';
+    const privado = podePrivado ? limpar(d.privado ?? '') : '';
+    const sugestao = publico || privado || null;
+    const negativo = d.sentimento === 'negativo' || d.sentimento === 'reclamacao';
+    if (negativo && r.negativosParaEquipe) return void (await marcar('equipe', `Comentário ${d.sentimento === 'reclamacao' ? 'de reclamação' : 'negativo'}.`, sugestao));
+    if (!d.responder) return void (await marcar('equipe', `Ficou em dúvida${d.motivo?.trim() ? ` (${d.motivo.trim().replace(/\.$/, '').slice(0, 200)})` : ''}.`, sugestao));
+    if ((vaiPublico && !publico && !podePrivado) || (!publico && !privado)) return void (await marcar('equipe', 'A IA não escreveu a resposta.', sugestao));
+    // Preço: todo valor tem de estar na base. Valor de fora = só sugere.
+    const conhecidos = precosConhecidosDe([conhecimento]);
+    const inventados = precosInventados(`${publico}\n${privado}`, conhecidos);
+    if (inventados.length) return void (await marcar('equipe', `A IA citou ${inventados.map(reais).join(', ')}, que não está na base de conhecimento.`, sugestao));
+    // A resposta não pode trazer palavra proibida (ex.: a IA repetiu a palavra do comentário).
+    const proibida = palavraProibida(r, `${publico} ${privado}`);
+    if (proibida) return void (await marcar('equipe', `A resposta da IA tinha a palavra "${proibida}".`, sugestao));
+
+    const sempre = () => true;
+    let enviouPrivado = false;
+    if (privado) {
+      try {
+        await this.responderPrivado(c.id, privado, IA_QUEM, sempre);
+        enviouPrivado = true;
+      } catch (e) {
+        this.log('Comentários: a IA não conseguiu mandar no privado', String(e));
+        if (!publico) return void (await marcar('equipe', `A Meta não aceitou a mensagem no privado: ${String((e as Error).message ?? e).slice(0, 200)}`, sugestao));
+      }
+    }
+    let enviouPublico = false;
+    if (publico) {
+      try {
+        // Se o privado falhou, a resposta pública não pode prometer a mensagem: só sai se não falar do Direct/Messenger.
+        if (privado && !enviouPrivado && /direct|messenger|inbox|privado|dm\b/i.test(publico)) throw new Error('a resposta pública falava da mensagem no privado, que não saiu');
+        await this.responder(c.id, publico, IA_QUEM, sempre);
+        enviouPublico = true;
+      } catch (e) {
+        this.log('Comentários: a IA não conseguiu responder em público', String(e));
+        if (!enviouPrivado) return void (await marcar('equipe', `Não deu para a IA responder: ${String((e as Error).message ?? e).slice(0, 200)}`, sugestao));
+      }
+    }
+    const feito = this.agora();
+    await this.d.armazem.atualizar(c.id, {
+      iaEstado: 'respondida', iaRespondidoEm: feito, iaSugestao: null,
+      iaMotivo: enviouPrivado && enviouPublico ? 'Respondeu em público e no privado.' : enviouPrivado ? (publico ? 'Respondeu no privado (a resposta pública não saiu).' : 'Respondeu no privado.') : privado ? 'Respondeu em público (a mensagem no privado não saiu).' : 'Respondeu em público.',
+    });
   }
 
   private async umaTela(id: string, ve: (c: Comentario) => boolean): Promise<ComentarioTela | undefined> {

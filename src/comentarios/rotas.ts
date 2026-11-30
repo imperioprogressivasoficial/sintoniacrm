@@ -5,6 +5,7 @@ import { exigir } from '../auth/permissoes.js';
 import type { Conversa } from '../domain.js';
 import type { Comentario } from './armazem.js';
 import { ErroComentario, type Comentarios } from './comentarios.js';
+import { RegrasIa } from './ia-comentarios.js';
 
 /**
  * comentarios: rotas /api/comentarios/... da aba Comentários. Registradas depois de criarServidor (valem o login e o
@@ -32,7 +33,10 @@ const Config = z.object({
   instagram: z.boolean(),
   facebook: z.boolean(),
   avisar: z.boolean(),
+  /** comentarios-ia: false = só sugere; true = responde sozinha. Ausente = mantém. */
   iaResponde: z.boolean().optional(),
+  /** Regras da IA (o que vier substitui; campo ausente = padrão). Ausente = mantém. */
+  ia: RegrasIa.optional(),
 });
 
 export function registrarComentarios(app: FastifyInstance, o: OpcoesRotasComentarios): void {
@@ -67,12 +71,18 @@ export function registrarComentarios(app: FastifyInstance, o: OpcoesRotasComenta
   app.get('/api/comentarios/config', async (req) => {
     exigirGestao(req);
     const c = await s.config();
-    return { ligado: c.ligado, instagram: c.instagram, facebook: c.facebook, avisar: c.avisar, iaResponde: false, atualizadoEm: c.atualizadoEm ?? null, atualizadoPor: c.atualizadoPor ?? null };
+    return { ligado: c.ligado, instagram: c.instagram, facebook: c.facebook, avisar: c.avisar, iaResponde: c.iaResponde, ia: c.ia, iaDisponivel: s.iaDisponivel, atualizadoEm: c.atualizadoEm ?? null, atualizadoPor: c.atualizadoPor ?? null };
   });
   app.put('/api/comentarios/config', async (req) => {
     exigirGestao(req);
-    const b = Config.parse(req.body);
-    const r = await s.salvarConfig({ ligado: b.ligado, instagram: b.instagram, facebook: b.facebook, avisar: b.avisar, iaResponde: false }, req.usuario?.nome ?? 'Equipe');
+    const lido = Config.safeParse(req.body);
+    if (!lido.success) throw new ErroComentario(lido.error.issues[0]?.message && !/^(Invalid|Expected)/.test(lido.error.issues[0].message) ? lido.error.issues[0].message : 'Confira os campos da configuração.');
+    const b = lido.data;
+    const atual = await s.config();
+    const ia = b.ia ?? atual.ia;
+    const iaResponde = b.iaResponde ?? atual.iaResponde;
+    if (iaResponde && !ia.publico && !ia.privado) throw new ErroComentario('Para a IA responder sozinha, ligue "Responder em público" ou "Chamar no Direct/Messenger".');
+    const r = await s.salvarConfig({ ligado: b.ligado, instagram: b.instagram, facebook: b.facebook, avisar: b.avisar, iaResponde, ia }, req.usuario?.nome ?? 'Equipe');
     return { ok: true, ...r };
   });
 
