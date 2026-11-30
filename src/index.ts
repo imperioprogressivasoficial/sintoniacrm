@@ -1409,15 +1409,38 @@ chaveSerena.aoMudar(async (m) => {
 // O construtor de bot usa agentesIa.executarAgente(agenteIaId, conversa, objetivo).
 agentesIa.registrar(app, { tagsDaIa: () => tagsDaIa.nomes(), disputa /* disputa */ });
 
-/* chip-final (dono 30/11, modelo 5): "•• 4471" = final do chip que recebeu, na lista e na conversa. Só o fim do número. */
+/* chip-final (dono 30/11, modelo 5): "•• 4471" = final do chip que recebeu, na lista e na conversa. Só o fim do número.
+   Todos os números em vigor: QR Code (Evolution: o número guardado ou o da instância) e API oficial (o número de exibição
+   na Meta). Guardado 5 min para não consultar a Evolution e a Meta a cada abertura. */
+let finaisCache: { em: number; finais: Record<string, { fim: string; nome: string }> } | null = null;
+async function numeroDoCanal(n: NumeroConectado): Promise<string | null> {
+  if (n.canal.tipo === 'meta') {
+    const conta = conexoes.contaMeta(n.unidade);
+    if (!conta?.token) return null;
+    const r = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(n.canalId)}?fields=display_phone_number`, { headers: { authorization: `Bearer ${conta.token}` }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return null;
+    return String(((await r.json()) as { display_phone_number?: string }).display_phone_number ?? '') || null;
+  }
+  if (n.canal.tipo !== 'evolution') return null;
+  const guardado = await trocaNumero.numeroDe(n.canalId).catch(() => null);
+  if (guardado) return guardado;
+  const url = conexoes.get('evolutionUrl'); const chave = conexoes.get('evolutionApiKey');
+  if (!url || !chave) return null;
+  return (await new EvolutionAdmin(url, chave).info(n.canalId).catch(() => null))?.numero ?? null;
+}
 app.get('/api/canais/finais', async () => {
+  if (finaisCache && Date.now() - finaisCache.em < 5 * 60_000) return { finais: finaisCache.finais };
   const finais: Record<string, { fim: string; nome: string }> = {};
   const salvos = conexoes.numeros();
-  for (const [i, n] of salvos.entries()) {
-    const num = await trocaNumero.numeroDe(n.canalId).catch(() => null);
+  for (const n of numeros) {
+    const num = await numeroDoCanal(n).catch(() => null);
     const dig = String(num ?? '').replace(/\D/g, '');
-    if (dig.length >= 4) finais[n.canalId] = { fim: dig.slice(-4), nome: n.nome?.trim() || `WhatsApp ${i + 1}` };
+    if (dig.length < 4) continue;
+    const i = salvos.findIndex((x) => x.canalId === n.canalId);
+    const nome = (i >= 0 ? salvos[i]!.nome?.trim() || `WhatsApp ${i + 1}` : n.canal.tipo === 'meta' ? `Oficial ${unidadeDe(n.unidade).nomeApp}` : n.canalId);
+    finais[n.canalId] = { fim: dig.slice(-4), nome };
   }
+  finaisCache = { em: Date.now(), finais };
   return { finais };
 });
 // Rotas dos funis e das automações (depois de criarServidor: valem o login e o tratamento de erros de lá).
