@@ -83,13 +83,17 @@
   document.head.append(el('style', { id: 'agf-estilo', text: `
   #d-agendar { width: min(500px, calc(100vw - 24px)); }
   #d-agendar #f-agendar { display: none !important; }
-  /* dono 01/12: ao abrir o Agendar, a cor é o laranja do Trinks (o que falta passa a ser vermelho, para não confundir) */
-  #d-agendar { --agf-cor: #ec5702; }
-  html[data-tema="escuro"] #d-agendar { --agf-cor: #ff8a3d; }
-  #d-agendar .ag-pendente { background: color-mix(in srgb, var(--agf-cor) 9%, transparent); border-color: color-mix(in srgb, var(--agf-cor) 30%, transparent); }
-  #d-agendar .ag-pendente .botao { background: linear-gradient(135deg, #ec5702, #ff8a3d); color: #fff; border-color: transparent; }
-  #d-agendar .agf { padding: 20px 20px 0; display: grid; gap: 14px; min-width: 0; --agf-falta: #c8283a; --agf-falta-fundo: #fdecee; --agf-ok: #0b7a5e; }
-  html[data-tema="escuro"] #d-agendar .agf { --agf-falta: #ff6b7a; --agf-falta-fundo: color-mix(in srgb, #ff6b7a 16%, transparent); --agf-ok: #34d399; }
+  /* dono 01/12: o laranja não agradou (volta o azul até ele escolher um modelo no estilo do Trinks) */
+  #d-agendar { --agf-cor: var(--marca-azul, #106ebe); }
+  html[data-tema="escuro"] #d-agendar { --agf-cor: #3aa0ff; }
+  /* dono 01/12: o aviso "falta conectar o Trinks" bem menor: uma linha só, com o botão pequeno ao lado */
+  #d-agendar .ag-pendente { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 7px 8px 7px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.3; }
+  #d-agendar .ag-pendente[hidden] { display: none; }
+  #d-agendar .ag-pendente ul, #d-agendar .ag-pendente p { display: none; }
+  #d-agendar .ag-pendente b { flex: 1; min-width: 0; font-weight: 600; }
+  #d-agendar .ag-pendente .botao { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 30px; height: 30px; padding: 0 12px; font-size: 12.5px; line-height: 1; border-radius: 999px; }
+  #d-agendar .agf { padding: 20px 20px 0; display: grid; gap: 14px; min-width: 0; --agf-falta: #c2410c; --agf-falta-fundo: #fff1e8; --agf-ok: #0b7a5e; }
+  html[data-tema="escuro"] #d-agendar .agf { --agf-falta: #fb923c; --agf-falta-fundo: color-mix(in srgb, #fb923c 16%, transparent); --agf-ok: #34d399; }
   .agf h2 { margin: 0; font-size: 21px; font-weight: 700; }
   .agf-topo { display: flex; align-items: center; gap: 6px; min-height: 44px; }
   .agf-topo h2 { flex: 1; min-width: 0; }
@@ -122,7 +126,7 @@
   /* interruptor */
   .agf-chave { flex: none; width: 48px; height: 30px; border-radius: 999px; background: var(--linha); position: relative; }
   .agf-chave::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s ease; }
-  .agf-linha[aria-checked="true"] .agf-chave { background: linear-gradient(135deg, #ec5702, #ff8a3d); }
+  .agf-linha[aria-checked="true"] .agf-chave { background: linear-gradient(135deg, #106ebe, #3aa0ff); }
   .agf-linha[aria-checked="true"] .agf-chave::after { transform: translateX(18px); }
   .agf-falta-txt { margin: -4px 0 0; text-align: center; font-size: 13px; color: var(--sub); }
   .agf-falta-txt b { color: var(--agf-falta); font-weight: 600; }
@@ -132,7 +136,7 @@
   .agf .rodape .botao { flex: 1; min-height: 46px; box-sizing: border-box; display: inline-grid; place-items: center; padding-left: 12px; padding-right: 12px; white-space: nowrap; }
   .agf .rodape .botao.leve { flex: .6; }
   .agf .rodape .botao:only-child { flex: 1; }
-  .agf .rodape .agf-ok { background: linear-gradient(135deg, #ec5702, #ff8a3d); color: #fff !important; }
+  .agf .rodape .agf-ok { background: linear-gradient(135deg, #106ebe, #3aa0ff); color: #fff !important; }
   .agf .rodape .agf-ok:disabled { opacity: .45; cursor: default; }
   /* cartão da IA */
   .agf-ia-cartao { display: grid; gap: 7px; padding: 13px 14px; border-radius: 18px; background: linear-gradient(135deg, #eef6ff, #e9fff8); border: 1px solid #bfe1ff; }
@@ -182,7 +186,7 @@
   .agf-dia { all: unset; box-sizing: border-box; cursor: pointer; display: grid; place-items: center; min-height: 52px; padding: 4px 0; border-radius: 12px; border: 1px solid var(--linha); background: var(--entrada); color: var(--texto); text-align: center; }
   .agf-dia small { font-size: 11px; color: var(--sub); line-height: 1.2; }
   .agf-dia b { font-size: 16px; font-weight: 600; line-height: 1.2; }
-  .agf-dia[aria-pressed="true"], .agf-hora[aria-pressed="true"], .agf-com[aria-pressed="true"] { background: linear-gradient(135deg, #ec5702, #ff8a3d); border-color: transparent; color: #fff; }
+  .agf-dia[aria-pressed="true"], .agf-hora[aria-pressed="true"], .agf-com[aria-pressed="true"] { background: linear-gradient(135deg, #106ebe, #3aa0ff); border-color: transparent; color: #fff; }
   .agf-dia[aria-pressed="true"] small { color: rgba(255,255,255,.85); }
   .agf-outra { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--sub); }
   .agf-outra svg { width: 18px; height: 18px; flex: none; }

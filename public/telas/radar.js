@@ -40,8 +40,11 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   /* Botão do topo da conversa. */
   #topo-radar.rd-ligado { color: var(--marca-azul, #106ebe); }
   /* dono 01/12: o radar do topo com a cor da marca em degradê (azul → menta), como a logo do Trinks ao lado */
-  #topo-radar > svg { stroke: url(#rd-grad); }
-  #topo-radar > svg [fill="currentColor"] { fill: url(#rd-grad); }
+  /* dono 01/12: "coloque mais degradê": o radar vira uma bolinha cheia em degradê azul → menta, com o desenho em branco */
+  #topo-radar > svg { box-sizing: border-box; width: 28px; height: 28px; padding: 4px; border-radius: 50%; stroke: #fff; stroke-width: 2.1;
+    background: linear-gradient(135deg, #106ebe 0%, #2a9fd8 50%, #0fd8a6 100%); box-shadow: 0 2px 8px rgba(16,110,190,.28); }
+  #topo-radar > svg [fill="currentColor"] { fill: #fff; }
+  #topo-radar > svg circle[opacity] { opacity: .75; }
   html[data-tema="escuro"] #topo-radar.rd-ligado { color: #0ffcbe; }
 
   /* Faixa na conversa aberta. */
