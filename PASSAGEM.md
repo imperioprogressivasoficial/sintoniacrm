@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 (branch claude/agendar-fluxo, NÃO publicada): Agendar com calendário do mês sempre aberto (sem pílulas), ordem Serviço → Dia e hora → Profissional (só as livres no horário + "Qualquer uma"), tela "Agendando no Trinks…" → ✓ "Agendado!" (resposta do /agendar ganhou `confirmacaoEnviada`). Falta: ok do dono e juntar na producao.
+
 - 01/12 20:20 UTC: no ar 8cbe140. Reorganização anota horário combinado (IA devolve horario/combinado_em → evento agendamento_mensagem retroativo, ou _repetido se já contado em 24 h); cartão do Agendado/Confirmação mostra a data (Funis.o.horarios = horariosDasConversas). Rodada "dono:2026-12-01-datas" roda 1 min após subir.
 
 - 01/12 20:12 UTC: no ar c2cf0b8. Preço = tabela fixa: migração 815 limpou do agente do estúdio "Nunca dar preço sem perguntar o comprimento" / "resultado garantido" / padrão "depende do comprimento"; executor e Agente mandam a tabela e trocam "depende do comprimento" pela frase da tabela fixa (semPrecoPorComprimento). Próxima migração livre: 816.

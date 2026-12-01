@@ -86,7 +86,7 @@ describe('Botão "Agendar" do CRM', () => {
       payload: { unidade: 'norte', servicoId: 1, profissionalId: 7, data: '2026-11-07', hora: '14:00', nomeCliente: 'Marina Souza', atendente: 'Carla' },
     });
     expect(r.statusCode).toBe(200);
-    expect(r.json()).toMatchObject({ ok: true, agendamentoId: 999, valor: 290 });
+    expect(r.json()).toMatchObject({ ok: true, agendamentoId: 999, valor: 290, confirmacaoEnviada: true });
     expect(criados[0]).toMatchObject({ clienteId: 55, servicoId: 1, profissionalId: 7, data: '2026-11-07', hora: '14:00', valor: 290 });
     expect(criados[0]!.observacoes).toContain('Carla pelo CRM');
 
@@ -100,6 +100,20 @@ describe('Botão "Agendar" do CRM', () => {
     const painel = (await app.inject({ url: '/api/painel' })).json();
     expect(painel.agendamentosEquipe).toBe(1);
     expect(painel.porAtendente.Carla).toMatchObject({ agendamentos: 1, respostas: 1 });
+  });
+
+  it('sem a confirmação ligada, avisa a tela que nada foi enviado no WhatsApp (agendar-fluxo)', async () => {
+    const { app, repo, sintonia, enviados } = montar();
+    const c = await conversaCom(repo, sintonia);
+    const antes = enviados.length;
+    const r = await app.inject({
+      method: 'POST',
+      url: `/api/conversas/${c.id}/agendar`,
+      payload: { unidade: 'norte', servicoId: 1, profissionalId: 7, data: '2026-11-07', hora: '14:00', nomeCliente: 'Marina Souza', atendente: 'Carla', enviarConfirmacao: false },
+    });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ ok: true, confirmacaoEnviada: false });
+    expect(enviados.length).toBe(antes);
   });
 
   it('horário que acabou de ser ocupado devolve 409 com mensagem clara', async () => {
