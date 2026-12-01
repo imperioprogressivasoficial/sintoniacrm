@@ -798,6 +798,36 @@ async function recontarConfirmadosDeHoje(): Promise<void> {
   await rotinas.marcar(nome, { contados: n });
   log(`Agendamentos confirmados de hoje recontados: ${n} a mais`);
 }
+/* dono 01/12 ("quem mandou a IA fazer isso?"): a reorganização das 17:17 (Bahia) tirou algumas clientes de Finalizado /
+   Agendado / Perdido para Em atendimento; 1 min depois o "não respondeu" pôs em Follow up e programou o follow-up de venda.
+   Uma vez só: quem não escreveu depois volta, em silêncio, para a etapa de antes, e o follow-up de venda pendente é cancelado. */
+async function desfazerReorganizacaoDe01(): Promise<void> {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'desfazer-reorganizacao-2026-12-01';
+  if (await rotinas.feita(nome)) return;
+  const ini = new Date('2026-12-01T20:10:00Z');
+  const fim = new Date('2026-12-01T20:30:00Z');
+  const volta = new Set(['agendada', 'confirmacao', 'compareceu', 'perdida']);
+  const evs = (await repo.eventosEntre(ini, fim)).filter((e) => e.tipo === 'etapa_reorganizada' && e.conversaId && volta.has(String(e.dados?.de)) && (e.dados?.para === 'em_conversa' || e.dados?.para === 'sem_resposta'));
+  let voltaram = 0;
+  let cancelados = 0;
+  for (const e of evs) {
+    const de = String(e.dados!.de) as import('./domain.js').Etapa;
+    const r = await sintonia.comConversa(e.conversaId!, async (c) => {
+      if ((c.ultimaMensagemCliente?.getTime() ?? 0) > e.em.getTime()) return 0; // ela escreveu depois: segue o fluxo normal
+      const mudou = await funis.moverNoSistema(c, de, { motivo: 'correcao_reorganizacao', por: 'Sintonia (correção)', unidade: c.unidade, silencio: { dados: { pela: 'regra', regra: 'correcao_reorganizacao' } } });
+      if (mudou) await repo.salvarConversa(c);
+      return mudou ? 1 : 0;
+    }).catch(() => 0);
+    voltaram += r ?? 0;
+    cancelados += await armazemFollowup.cancelar(e.conversaId!, { tipo: 'cadencia', situacoes: ['sem_resposta', 'preco_sem_agendar', 'orcamento'] }, 'correção da reorganização (não devia ter saído de Finalizado/Agendado)').catch(() => 0);
+    await repo.cancelarTarefas(e.conversaId!, ['followup_1h', 'followup_1d', 'followup_3d'] as never).catch(() => undefined);
+  }
+  log('Correção da reorganização de 01/12', { olhadas: evs.length, voltaram, followupsCancelados: cancelados });
+  await rotinas.marcar(nome, { olhadas: evs.length, voltaram, cancelados });
+}
+setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
 /* confirmacao-presenca: a mensagem padrão "Podemos confirmar sua presença?" da equipe → etapa Confirmação (em silêncio);
    a resposta da cliente marca Confirmada (e finaliza em silêncio) ou leva para Reagendar */

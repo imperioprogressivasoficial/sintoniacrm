@@ -332,6 +332,9 @@ export interface FonteReorganizar {
   sinais(empresaId: string, conversaIds: string[], movidasDesde: Date): Promise<Map<string, Sinais>>;
 }
 
+/** dono 01/12: etapas de onde a leitura da IA nunca devolve para Em atendimento / Follow up. */
+const SEM_VOLTA = new Set<Etapa>(['agendada', 'confirmacao', 'compareceu', 'perdida']);
+
 /** confirmacao-presenca: para onde a reorganização pode tirar quem está em Confirmação. */
 const SAI_DA_CONFIRMACAO = new Set<Etapa>(['reagendar', 'compareceu', 'perdida']);
 const TIPOS_AGENDA = new Set(['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_mensagem_repetido', 'presenca_pedida', 'confirmacao']);
@@ -579,6 +582,12 @@ export class Reorganizar {
           }
           if (soAnotar) {
             if (resp.etapa === 'agendada') await this.anotarHorario(r, c, s, resp, resp.unidade && unidades.some((u) => u.id === resp.unidade) ? resp.unidade : undefined, msgs, agora).catch(() => undefined);
+            continue;
+          }
+          // dono 01/12 (Flavia: estava em Finalizado e foi para Em atendimento, aí o "não respondeu" mandou follow-up):
+          // quem já está em Agendado, Confirmação, Finalizado ou Perdido não volta para Em atendimento/Follow up pela leitura.
+          if ((resp.etapa === 'em_conversa' || resp.etapa === 'sem_resposta') && SEM_VOLTA.has(c.etapa)) {
+            r.ficaram.semCerteza++;
             continue;
           }
           const unidade = resp.etapa === 'agendada' && resp.unidade && unidades.some((u) => u.id === resp.unidade) ? resp.unidade : undefined;

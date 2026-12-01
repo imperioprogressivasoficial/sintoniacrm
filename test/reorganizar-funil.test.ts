@@ -307,4 +307,16 @@ describe.each(ambientes)('reorganizar o pipeline com a IA ($nome)', (amb) => {
     await r.rodarUmaVez('d2');
     expect((await m.repo.eventosEntre(new Date(0), new Date(8.64e15))).filter((e) => e.conversaId === c.id && e.tipo.startsWith('agendamento_mensagem'))).toHaveLength(1);
   });
+
+  it('dono 01/12: quem está em Finalizado/Agendado/Perdido não volta para Em atendimento pela leitura da IA', async () => {
+    const { m, r, forcar, fala } = await montar(new IaFalsa());
+    const c = await m.conversa('norte', 'Flavia');
+    await fala(c, 'Estou perto já');
+    await fala(c, 'Bom dia, estamos te aguardando!', true);
+    await forcar(c, 'compareceu');
+    m.avancar(120);
+    const resumo = (await r.rodarUmaVez('flavia'))!;
+    expect((await m.buscar(c.id)).etapa).toBe('compareceu');
+    expect(resumo.ficaram.semCerteza).toBeGreaterThanOrEqual(1);
+  });
 });
