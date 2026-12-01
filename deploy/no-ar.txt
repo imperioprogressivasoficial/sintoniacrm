@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 21:05 UTC (na Bahia -3h)
-commit: eb1390a
-pacote sha256: 3c92ce29f0f2aa6b4ca6cd93e9c571e07f356c0a26621c073c989a7dfc44c187
+data: 2026-12-01 21:20 UTC (na Bahia -3h)
+commit: 41e05c6
+pacote sha256: 53e1294f0f5597a2e51e816872cbfae4f9c564dfd786c98540108ec96ebb6521
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-eb1390a.b64); pode apagar depois.
-observação: em cima do 4ec3b22. Entra: Agendar em conversa sem unidade procura a cliente em todas as unidades (buscarNasUnidades), lupa e Cadastrar cliente nova sempre visíveis.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-41e05c6.b64); pode apagar depois.
+observação: em cima do eb1390a. Entra: criativo do anúncio na conversa (public/telas/anuncio-na-conversa.js) e rotina única que desativa a usuária Laís.
