@@ -2060,7 +2060,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
          embaixo, na mesma linha, a fotinho de quem atende e o horário; a bolinha de não lidas por último.
          Sem tempo de espera, a linha foto + horário fica no topo. */
       let ladoTopo = null; let ladoHora;
-      if (tsSelo) { const h = tsSelo.hora(c, tsHora); const ch = tsSelo.chegou(c, tsHora); if (ch) { ladoTopo = h; ladoHora = ch; } else ladoHora = h; }
+      if (tsSelo) { const h = tsSelo.hora(c, tsHora); const ch = tsSelo.chegou(c, tsHora); if (ch) { ladoHora = ch; /* dono 30/11 (modelo 2): o cronômetro vai para o anel na foto (tsSelo.anel, abaixo) */ } else ladoHora = h; }
       else {
         ladoHora = el('span', { class: 'hora' + (nova ? ' nova' : ''), text: tsHora });
         if (estado.filtro === 'aguardando' && esperando(c)) l2.append(el('em', { class: 'motivo-radar', text: esperaTxt(c) }));
@@ -2082,6 +2082,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
           l2, lado)));
       window.SintoniaEtapaConversa?.item?.(c, linha); /* etapa-na-conversa: barra da cor da etapa + nome da etapa na prévia */
       window.SintoniaTipoCliente?.item?.(c, linha); /* tipo-cliente: ícone antes do nome (nova, da casa, fiel, sumida) */
+      tsSelo?.anel?.(c, linha); /* espera: anel na foto + cronômetro embaixo dela (modelo 2, dono 30/11) */
       window.SintoniaNotaLead?.item?.(c, linha); /* nota-lead: chama (quente), chama vazada (morno) ou floco (frio) no cantinho da foto */
       window.SintoniaUnidadeConversa?.item?.(c, linha); /* unidade-cliente: selo "Sem unidade" na prévia */
       window.SintoniaDisputa?.item?.(c, linha); /* disputa: "Puxe 0:45" / "IA até agendar" */

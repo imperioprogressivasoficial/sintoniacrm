@@ -28,8 +28,8 @@
   function fim(c) {
     carregar();
     const i = info(c); if (!i) return null;
-    const s = document.createElement('span'); s.className = 'chip-fim'; s.textContent = '•• ' + i.fim;
-    s.title = `Chegou pelo chip ${i.nome} (final ${i.fim})`; s.setAttribute('aria-label', s.title);
+    const s = document.createElement('span'); s.className = 'chip-fim'; s.textContent = i.fim;
+    s.title = `Chegou pelo chip ${i.nome} (${i.fim})`; s.setAttribute('aria-label', s.title);
     return s;
   }
   function topo(c) {
@@ -37,8 +37,8 @@
     document.querySelectorAll('.chat-topo .chip-fim-topo').forEach((x) => x.remove());
     const i = info(c); if (!i) return;
     const ancora = document.querySelector('.chat-topo .enc-sel') || document.getElementById('c-nome'); if (!ancora) return;
-    const s = document.createElement('span'); s.className = 'chip-fim-topo'; s.textContent = '· •• ' + i.fim;
-    s.title = `Chegou pelo chip ${i.nome} (final ${i.fim})`; s.setAttribute('aria-label', s.title);
+    const s = document.createElement('span'); s.className = 'chip-fim-topo'; s.textContent = '· ' + i.fim;
+    s.title = `Chegou pelo chip ${i.nome} (${i.fim})`; s.setAttribute('aria-label', s.title);
     ancora.after(s);
   }
   carregar();

@@ -1436,12 +1436,13 @@ app.get('/api/canais/finais', async () => {
     const num = await numeroDoCanal(n).catch(() => null);
     const dig = String(num ?? '').replace(/\D/g, '');
     if (dig.length < 4) continue;
+    /* dono 01/12: os chips terminam igual (…4595): mostra os 4 dígitos do MEIO (71 99975-4595 → 9975). */
+    const local = dig.length >= 10 ? dig.slice(-9) : '';
+    const meio = local.length === 9 ? local.slice(1, 5) : dig.slice(-4);
     const i = salvos.findIndex((x) => x.canalId === n.canalId);
     const nome = (i >= 0 ? salvos[i]!.nome?.trim() || `WhatsApp ${i + 1}` : n.canal.tipo === 'meta' ? `Oficial ${unidadeDe(n.unidade).nomeApp}` : n.canalId);
-    finais[n.canalId] = { fim: dig.slice(-4), nome };
+    finais[n.canalId] = { fim: meio, nome };
   }
-  // chip-final: para conferir no log quais chips têm o final (só os 4 últimos dígitos) e quais ficaram sem.
-  log('Finais dos chips', numeros.map((n) => `${n.canalId} (${n.canal.tipo}): ${finais[n.canalId]?.fim ?? 'sem número'}`).join(' | '));
   finaisCache = { em: Date.now(), finais };
   return { finais };
 });

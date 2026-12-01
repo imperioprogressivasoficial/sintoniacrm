@@ -33,6 +33,21 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   /* O destaque antigo (linha inteira vermelha + selo vermelho forte) sai: o selo novo já mostra a espera. */
   #itens .item.esp-item, #itens .item.esp-item.esp-item-1 { box-shadow: none; background: none; }
   #itens .esp-tempo { display: none; }
+  /* dono 30/11 (modelo 2 "Anel na foto"): esperando resposta = anel em volta da foto da cliente, na cor da espera,
+     com o cronômetro pequeno embaixo da foto. A coluna da direita fica só com quem atende, horário e número. */
+  #itens .avatar.ts-anel { --ts-anel: #106ebe; }
+  #itens .item > .avatar.ts-anel, #itens .item > .avatar.ts-anel:has(> img) { box-shadow: 0 0 0 2px var(--fundo, #fff), 0 0 0 4.5px var(--ts-anel) !important; }
+  #itens .avatar.ts-anel.amarelo { --ts-anel: #e08a00; }
+  #itens .avatar.ts-anel.vermelho { --ts-anel: #d93025; }
+  html[data-tema="escuro"] #itens .avatar.ts-anel { --ts-anel: #3aa0ff; }
+  html[data-tema="escuro"] #itens .avatar.ts-anel.amarelo { --ts-anel: #ffb02e; }
+  html[data-tema="escuro"] #itens .avatar.ts-anel.vermelho { --ts-anel: #ff5a50; }
+  #itens .avatar.ts-anel { position: relative; overflow: visible; }
+  #itens .avatar .ts-anel-t { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); z-index: 2; margin: 0; padding: 1px 5px 2px;
+    border-radius: 999px; background: var(--ts-anel); color: #fff; font: 700 9.5px/1.15 var(--fonte, system-ui); font-variant-numeric: tabular-nums;
+    white-space: nowrap; box-shadow: 0 0 0 1.5px var(--fundo, #fff); pointer-events: none; }
+  #itens .avatar .ts-anel-t svg { display: none; }
+  @media (max-width: 760px) { #itens .avatar .ts-anel-t { font-size: 10px; } }
   `;
   if (!document.getElementById('ts-css')) document.head.append(Object.assign(document.createElement('style'), { id: 'ts-css', textContent: CSS }));
 
@@ -111,6 +126,22 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     return s;
   }
 
+  /** Anel na foto (modelo 2): liga/desliga o anel e o cronômetro embaixo da foto da linha. A foto é reaproveitada entre
+   *  os desenhos da lista, então sempre limpa antes. */
+  function anel(c, linha) {
+    const av = linha && linha.querySelector(':scope > .avatar'); if (!av) return;
+    av.querySelector(':scope > .ts-anel-t')?.remove();
+    av.classList.remove('ts-anel', 'neutro', 'amarelo', 'vermelho');
+    if (finalizada(c) || !esperando(c)) return;
+    const seg = (Date.now() - ms(c.ultimaMensagemCliente)) / 1000;
+    const lim = limites(c); const k = cor(seg, lim);
+    av.classList.add('ts-anel', k);
+    const t = selo('espera ts-anel-t ' + k, '', cronometro(seg), `Esperando resposta há ${cronometro(seg)}. Chegou às ${hm(c.ultimaMensagemCliente)}${lim ? ` · prazo de ${lim.prazo} min` : ''}`);
+    t.dataset.desde = String(ms(c.ultimaMensagemCliente));
+    if (lim) { t.dataset.amarelo = String(lim.amarelo); t.dataset.vermelho = String(lim.vermelho); }
+    av.append(t); ligar();
+  }
+
   let relogio = null;
   function ligar() { if (!relogio) relogio = setInterval(tique, 1000); }
   function tique() {
@@ -123,9 +154,12 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       const t = cronometro(seg); const alvo = s.lastChild;
       if (alvo.textContent !== t) alvo.textContent = t;
       const c = cor(seg, s.dataset.amarelo ? { amarelo: Number(s.dataset.amarelo), vermelho: Number(s.dataset.vermelho) } : null);
-      if (!s.classList.contains(c)) { s.classList.remove('neutro', 'amarelo', 'vermelho'); s.classList.add(c); }
+      if (!s.classList.contains(c)) {
+        s.classList.remove('neutro', 'amarelo', 'vermelho'); s.classList.add(c);
+        if (s.classList.contains('ts-anel-t')) { const av = s.parentElement; av?.classList.remove('neutro', 'amarelo', 'vermelho'); av?.classList.add(c); }
+      }
     }
   }
 
-  window.SintoniaTelas.esperaSelo = { hora, chegou, cronometro };
+  window.SintoniaTelas.esperaSelo = { hora, chegou, cronometro, anel };
 })();

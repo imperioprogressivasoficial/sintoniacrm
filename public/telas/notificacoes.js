@@ -405,7 +405,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     // A conversa já está aberta na tela: não precisa de aviso.
     const fora = novas.filter((n) => !(n.conversaId && ui.estado.aberta === n.conversaId && !document.hidden));
     if (!fora.length) return;
-    if (!est.aberto) mostrarToast(fora[0]);
+    /* dono 01/12: "essas notificações do topo não quero mais, remova" — o aviso fica no sino (número e lista) e no som. */
+    void mostrarToast;
     // Mensagem da cliente já tem o som próprio (/telas/alertas.js): sem toque em dobro.
     const soMensagens = fora.every((n) => n.tipo === 'mensagem' || n.tipo === 'nova_cliente') && est.prefs?.mensagens?.som !== false && window.SintoniaTelas.alertas;
     if (fora.some((n) => n.tipo === 'espera')) window.SintoniaTelas.alertas?.atualizar();
