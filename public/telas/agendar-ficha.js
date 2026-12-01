@@ -178,6 +178,8 @@
   /* cartão da IA (fica logo abaixo da faixa) */
   .agf-ia-cartao { display: grid; gap: 7px; padding: 13px 14px; border-radius: 18px; background: linear-gradient(135deg, #eef6ff, #e9fff8); border: 1px solid #bfe1ff; }
   html[data-tema="escuro"] .agf-ia-cartao { background: linear-gradient(135deg, color-mix(in srgb, #106ebe 22%, transparent), color-mix(in srgb, #0ffcbe 10%, transparent)); border-color: color-mix(in srgb, #3aa0ff 40%, transparent); }
+  .agf-ia-t { display: flex; align-items: center; gap: 8px; }
+  .agf-ia-foto { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none; box-shadow: 0 0 0 2px var(--painel, #fff), 0 0 0 3.5px #0fd8a6; }
   .agf-ia-t { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--agf-ok); }
   .agf-cita { margin: 0; font-size: 13px; color: var(--sub); border-left: 3px solid #0ffcbe; padding-left: 9px; font-style: italic; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .agf-dados { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; font-size: 14.5px; line-height: 1.35; }
@@ -617,7 +619,8 @@
     const linhaDados = el('div', { class: 'agf-dados' });
     itens.forEach((x, i) => { if (i) linhaDados.append(el('span', { class: 'agf-pt', text: '·', 'aria-hidden': 'true' })); linhaDados.append(x); });
     return el('section', { class: 'agf-ia-cartao', 'aria-label': 'O que a IA entendeu da conversa' },
-      el('div', { class: 'agf-ia-t', text: '✦ A IA entendeu da conversa' }),
+      /* dono 01/12: a foto da Serena e "O que a Serena entendeu" no lugar de "A IA entendeu da conversa" */
+      el('div', { class: 'agf-ia-t' }, ...(window.SintoniaSerenaFoto ? [el('img', { class: 'agf-ia-foto', src: window.SintoniaSerenaFoto, alt: '', width: '26', height: '26', decoding: 'async' })] : [el('span', { text: '✦' })]), el('span', { text: 'O que a Serena entendeu' })),
       s.trecho ? el('p', { class: 'agf-cita', text: `“${s.trecho}”` }) : null,
       linhaDados,
       nota ? el('div', { class: `agf-ia-nota${sit === 'ocupado' ? ' agf-ocupado' : ''}`, text: nota }) : null,
