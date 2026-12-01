@@ -1678,6 +1678,19 @@ if (producao && pool)
         .catch((e) => log('Reorganização do funil: falhou', String((e as Error)?.message ?? e).slice(0, 200))),
     60_000,
   ).unref();
+/* dono 01/12 ("reorganizar automático todo dia: sim"): uma rodada por dia, às 6h da Bahia (antes de abrir), em silêncio.
+   Uma vez só por dia (chave no banco), mesmo com reinício. Mesmas regras: quem a equipe moveu à mão nas últimas 12 h fica. */
+if (producao && pool) {
+  const reorganizarDoDia = () => {
+    const agora = new Date();
+    const horaBahia = (agora.getUTCHours() + 21) % 24;
+    if (horaBahia < 6) return;
+    const dia = new Date(agora.getTime() - 3 * 3600_000).toISOString().slice(0, 10);
+    if (dia <= '2026-12-01') return; // hoje já rodou a pedido do dono: o primeiro dia automático é amanhã
+    void reorganizar.rodarUmaVez(`diaria:${dia}`, 'Sistema (todo dia às 6h)').catch((e) => log('Reorganização do dia: falhou', String((e as Error)?.message ?? e).slice(0, 200)));
+  };
+  setInterval(reorganizarDoDia, 10 * 60_000).unref();
+}
 /* importar-trinks: Clientes › Do Trinks. Lê a base toda de clientes do Trinks e preenche a ficha do contato, em silêncio
    (sem conversa, sem mensagem, sem automação). Em produção a primeira roda sozinha uma vez; "Manter sincronizado" puxa de madrugada. */
 const unidadesTrinks = () =>

@@ -132,6 +132,9 @@ export function ultimasDaCliente(ms: Mensagem[]): string {
  * conhecimento, dos produtos do lead e os que a loja (IA ou equipe) já disse nesta conversa.
  * Devolve a correção para mandar de volta à IA, ou null se está tudo certo.
  */
+/** dono 01/12: preços que as regras fixas permitem citar (corte a partir de R$ 100). */
+const PRECOS_DAS_REGRAS = 'Corte a partir de R$ 100';
+
 export function conferirPrecos(texto: string, sessao: SessaoFerramentas, referencias: Array<string | null | undefined>, mensagens: Mensagem[]): string | null {
   if (!precosDoTexto(texto).length) return null;
   const conhecidos = precosConhecidosDe([...referencias, ...mensagens.filter((m) => m.autor === 'ia' || m.autor === 'equipe').map((m) => m.texto)]);
@@ -262,7 +265,7 @@ export class Agente {
         .join('\n')
         .trim();
       // Preço que não veio do sistema: devolve para a IA corrigir (uma vez); se insistir, a equipe assume.
-      const correcao = texto ? conferirPrecos(texto, sessao, [base, produtos], p.mensagens) : null;
+      const correcao = texto ? conferirPrecos(texto, sessao, [base, produtos, PRECOS_DAS_REGRAS], p.mensagens) : null;
       if (correcao) {
         if (correcoes++ === 0 && passo + 1 < maxPassos) {
           messages.push({ role: 'assistant', content: resp.content });
