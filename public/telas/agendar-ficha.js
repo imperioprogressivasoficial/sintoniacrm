@@ -19,6 +19,13 @@
  *   serviços em cartões, profissionais em bolinhas, dias em faixa e horários em pílulas por turno. Rodapé com o resumo
  *   ("Qua 3/12 · 19:00 / Serviço · R$") e o botão. O laranja é só do Trinks: Avec, AppBarber e sem sistema ficam no azul.
  *
+ * agendar-fluxo (dono 01/12): "Deixe apenas a agenda" — o dia se escolhe num calendário do mês sempre à vista (‹ ›,
+ *   dias passados apagados, hoje e o escolhido destacados; pontinho nos dias que já se sabe que têm horário livre, sem
+ *   chamada nova). A profissional vem por ÚLTIMO ("aí mostra se está disponível ou não"): Serviço → Dia e hora →
+ *   Profissional → Confirmar. Os horários do dia são de qualquer profissional (união); no passo Profissional só aparecem
+ *   as livres naquele dia e horário, mais "Qualquer uma". Ao tocar em Agendar: logo do Trinks animado ("Agendando no
+ *   Trinks…") e depois o ✓ "Agendado!" (com "Confirmação enviada no WhatsApp" quando foi), que fecha sozinho.
+ *
  * Usa a mesma <dialog id="d-agendar"> (no celular, folha de baixo; no computador, diálogo): o formulário antigo fica
  * escondido e este manda o mesmo POST /api/conversas/:id/agendar (com paraOutra quando é outra pessoa).
  * Texto do servidor entra sempre por textContent.
@@ -35,7 +42,7 @@
   const MAX = 5;       // itens visíveis nas listas
   const MAX_BOLAS = 7; // profissionais em bolinhas (mais a "Qualquer uma")
   const MIN_BUSCA = 3; // letras para filtrar
-  const DIAS = 14;     // botões de dia (2 semanas)
+  const FECHA_EM = 1500; // ms: o "Agendado!" fecha sozinho
 
   // ---------------------------------------------------------------- utilidades
   function el(tag, a = {}, ...filhos) {
@@ -239,30 +246,16 @@
   .agf-nota { font-size: 13px; color: var(--sub); line-height: 1.4; }
   .agf-estado { display: grid; gap: 10px; justify-items: start; padding: 14px; border-radius: 14px; border: 1px dashed var(--linha); font-size: 14px; color: var(--sub); }
   .agf-estado.agf-mal { border-style: solid; border-color: color-mix(in srgb, var(--agf-falta) 45%, transparent); background: var(--agf-falta-fundo); color: var(--texto); }
-  /* dias em faixa */
-  .agf-dias { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 calc(-1 * var(--agf-pad)); padding: 2px var(--agf-pad) 4px; scroll-padding: 0 var(--agf-pad); }
-  .agf-dias::-webkit-scrollbar { display: none; }
-  .agf-dia { all: unset; box-sizing: border-box; cursor: pointer; flex: none; width: 54px; display: grid; place-items: center; min-height: 56px; padding: 5px 0; border-radius: 14px; border: 1px solid var(--linha); background: var(--entrada); color: var(--texto); text-align: center; scroll-snap-align: start; position: relative; }
-  .agf-dia small { font-size: 11px; color: var(--sub); line-height: 1.2; }
-  .agf-dia b { font-size: 17px; font-weight: 700; line-height: 1.2; }
-  .agf-dia svg { width: 20px; height: 20px; color: var(--agf-cor); }
-  .agf-dias { position: relative; }
-  #d-agendar .agf-dias .agf-data-oculta { position: absolute; right: 0; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; border: 0; padding: 0; }
-  #d-agendar .agf-dias input:not(.agf-data-oculta) { flex: none; min-height: 56px; border-radius: 14px; }
-  .agf-dia .agf-ia-dia { position: absolute; top: -7px; right: -3px; padding: 0 4px; border-radius: 999px; background: var(--agf-fundo); font-size: 10px; line-height: 15px; }
   .agf-ia-passo { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin-bottom: -4px; font-size: 13px; }
   .agf-ia-passo .agf-mini { min-height: 32px; margin-left: 6px; }
   .agf-ia-ja { color: var(--texto); }
-  .agf-dia[aria-pressed="true"], .agf-hora[aria-pressed="true"], .agf-com[aria-pressed="true"] { background: var(--agf-forte); border-color: var(--agf-forte); color: #fff; }
-  .agf-dia[aria-pressed="true"] small, .agf-dia[aria-pressed="true"] svg { color: rgba(255,255,255,.88); }
+  .agf-hora[aria-pressed="true"] { background: var(--agf-forte); border-color: var(--agf-forte); color: #fff; }
   html[data-tema="escuro"] #d-agendar .agf input[type=date] { color-scheme: dark; }
   .agf-turno { font-size: 12px; font-weight: 700; color: var(--sub); text-transform: uppercase; letter-spacing: .04em; margin: 2px 0 -6px; }
   .agf-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
-  .agf-hora, .agf-com { all: unset; box-sizing: border-box; cursor: pointer; display: grid; place-items: center; min-height: 44px; padding: 0 8px; border-radius: 999px; border: 1.5px solid var(--linha); background: var(--entrada); color: var(--texto); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; position: relative; }
+  .agf-hora { all: unset; box-sizing: border-box; cursor: pointer; display: grid; place-items: center; min-height: 44px; padding: 0 8px; border-radius: 999px; border: 1.5px solid var(--linha); background: var(--entrada); color: var(--texto); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; position: relative; }
   .agf-hora.agf-pedida:not([aria-pressed="true"]) { border-color: var(--agf-ok); }
   .agf-hora .agf-ia { position: absolute; top: -8px; right: 6px; padding: 0 5px; border-radius: 999px; background: var(--agf-fundo); line-height: 15px; font-size: 10px; }
-  .agf-com { min-height: 40px; font-size: 13.5px; font-weight: 500; padding: 0 12px; }
-  .agf-com-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--sub); }
   .agf-quem { display: grid; gap: 10px; }
   .agf-quem .agf-opcao { min-height: 60px; }
   .agf-quem .agf-opcao span { display: grid; gap: 1px; }
@@ -272,8 +265,8 @@
   .agf-campos label { min-width: 0; font-size: 13px; font-weight: 600; }
   .agf-campos label.agf-largo { grid-column: 1 / -1; }
   .agf-campos input { width: 100%; min-width: 0; box-sizing: border-box; font-weight: 400; }
-  .agf-dia:focus-visible, .agf-hora:focus-visible, .agf-com:focus-visible, .agf-opcao:focus-visible, .agf-mini:focus-visible { outline: 2px solid var(--agf-cor); outline-offset: 1px; }
-  @media (hover: hover) { .agf-dia:hover, .agf-hora:hover, .agf-com:hover, .agf-cartao:hover { border-color: var(--agf-cor); } }
+  .agf-hora:focus-visible, .agf-opcao:focus-visible, .agf-mini:focus-visible { outline: 2px solid var(--agf-cor); outline-offset: 1px; }
+  @media (hover: hover) { .agf-hora:hover, .agf-cartao:hover { border-color: var(--agf-cor); } }
   @media (max-width: 760px) {
     #d-agendar { width: 100vw; }
     #d-agendar .agf { --agf-pad: 16px; gap: 12px; }
@@ -322,24 +315,74 @@
   .agf-eela svg { width: 16px; height: 16px; }
   .agf-eela:focus-visible, .agf-link:focus-visible { outline: 2px solid var(--agf-cor); outline-offset: 2px; }
   /* dono 01/12: "Não é nenhuma — cadastrar" ficava escondido: vira botão */
-  .agf-cal { margin-top: 10px; padding: 12px; border-radius: 16px; border: 1px solid var(--linha, #e6e9ef); background: var(--painel, #fff); }
-  .agf-cal-topo { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 15px; }
-  .agf-cal-nav { all: unset; cursor: pointer; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; font-size: 22px; font-weight: 700; color: var(--agf-cor); }
+  /* agendar-fluxo (dono 01/12: "Deixe apenas a agenda"): o calendário do mês é o único jeito de escolher o dia */
+  .agf-cal { padding: 10px 10px 12px; border-radius: 18px; border: 1px solid var(--linha); background: var(--entrada); }
+  .agf-cal-topo { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+  .agf-cal-topo b { font-size: 15.5px; font-weight: 700; }
+  .agf-cal-nav { all: unset; box-sizing: border-box; cursor: pointer; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--agf-cor); }
+  .agf-cal-nav svg { width: 22px; height: 22px; }
   .agf-cal-nav[disabled] { opacity: .3; cursor: default; }
-  .agf-cal-grade { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+  @media (hover: hover) { .agf-cal-nav:not([disabled]):hover { background: color-mix(in srgb, var(--agf-cor) 10%, transparent); } }
+  .agf-cal-grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center; }
   .agf-cal-grade small { font-size: 11.5px; font-weight: 700; color: var(--sub); padding: 2px 0 4px; }
-  .agf-cal-dia { all: unset; cursor: pointer; height: 40px; display: grid; place-items: center; border-radius: 12px; font-size: 15px; font-weight: 600; color: var(--texto); }
-  .agf-cal-dia.hoje { box-shadow: inset 0 0 0 1.5px var(--agf-cor); }
-  .agf-cal-dia.sel { background: var(--agf-cor); color: #fff; }
-  .agf-cal-dia[disabled] { opacity: .3; cursor: default; }
-  .agf-bola-disp { display: block; font-size: 11px; font-weight: 700; color: #0b7a52; margin-top: 1px; } html[data-tema="escuro"] .agf-bola-disp { color: #5ef0b8; }
+  .agf-cal-dia { all: unset; box-sizing: border-box; cursor: pointer; position: relative; height: 44px; display: grid; place-items: center; border-radius: 12px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--texto); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  @media (hover: hover) { .agf-cal-dia:not([disabled]):not(.sel):hover { background: color-mix(in srgb, var(--agf-cor) 10%, transparent); } }
+  .agf-cal-dia.hoje { color: var(--agf-cor); box-shadow: inset 0 0 0 1.5px var(--agf-cor); }
+  .agf-cal-dia.sel { background: var(--agf-forte); color: #fff; box-shadow: none; }
+  .agf-cal-dia[disabled] { opacity: .32; cursor: default; font-weight: 500; }
+  .agf-cal-dia:focus-visible, .agf-cal-nav:focus-visible { outline: 2px solid var(--agf-cor); outline-offset: 1px; }
+  .agf-cal-dia.livre::after { content: ""; position: absolute; bottom: 5px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--agf-ok); }
+  .agf-cal-dia.sel.livre::after { background: #fff; }
+  .agf-cal-dia.lotado:not(.sel) { color: var(--sub); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--sub) 60%, transparent); }
+  .agf-cal-dia .agf-ia { position: absolute; top: -2px; right: 1px; font-size: 10px; line-height: 14px; }
+  .agf-cal-dia.sel .agf-ia { color: #fff; }
+  .agf-cal-leg { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 4px 0; font-size: 11.5px; color: var(--sub); }
+  .agf-cal-leg span { display: inline-flex; align-items: center; gap: 5px; }
+  .agf-cal-leg i { width: 6px; height: 6px; border-radius: 50%; background: var(--agf-ok); }
+  .agf-dia-esc { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 2px 0 -4px; font-size: 14.5px; font-weight: 700; }
+  .agf-dia-esc small { font-size: 12px; font-weight: 600; color: var(--sub); }
+  .agf-bola > span.agf-bola-qq { white-space: normal; line-height: 1.2; }
+  .agf-bola-livre { display: block; font-size: 11px; font-weight: 700; color: var(--agf-ok); margin-top: 1px; }
+  /* agendar-fluxo: "Agendando no Trinks…" (logo animado só enquanto agenda) → ✓ "Agendado!" (uma vez) */
+  .agf-envio { display: grid; justify-items: center; align-content: center; gap: 14px; min-height: 380px; padding: 36px 8px 28px; text-align: center; }
+  .agf-envio-logo { position: relative; width: 96px; height: 96px; display: grid; place-items: center; border-radius: 28px; background: #fff; box-shadow: 0 8px 28px color-mix(in srgb, var(--agf-forte) 28%, transparent); color: var(--agf-forte); }
+  html[data-tema="escuro"] .agf-envio-logo { box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+  .agf-envio-logo > svg, .agf-envio-logo > span > svg { width: 64px; height: 64px; }
+  .agf-envio-logo > span { display: grid; }
+  .agf-envio-logo::before { content: ""; position: absolute; inset: -12px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--agf-cor) 22%, transparent); border-top-color: var(--agf-cor); }
+  .agf-envio.agf-indo .agf-envio-logo > svg, .agf-envio.agf-indo .agf-envio-logo > span { animation: agf-flor 1.6s cubic-bezier(.6,0,.3,1) infinite; }
+  .agf-envio.agf-indo .agf-envio-logo { animation: agf-pulsa 1.6s ease-in-out infinite; }
+  .agf-envio.agf-indo .agf-envio-logo::before { animation: agf-gira 1s linear infinite; }
+  @keyframes agf-flor { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(45deg) scale(.86); } 100% { transform: rotate(90deg) scale(1); } }
+  @keyframes agf-pulsa { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+  @keyframes agf-gira { to { transform: rotate(360deg); } }
+  .agf-envio h2 { margin: 6px 0 0; font-size: 21px; font-weight: 700; color: var(--texto); }
+  .agf-envio p { margin: 0; font-size: 14px; color: var(--sub); line-height: 1.4; overflow-wrap: anywhere; }
+  .agf-envio-resumo { display: grid; gap: 2px; padding: 10px 16px; border-radius: 14px; background: var(--entrada); border: 1px solid var(--linha); font-size: 13.5px; color: var(--sub); max-width: 100%; box-sizing: border-box; }
+  .agf-envio-resumo b { font-size: 15px; color: var(--texto); }
+  .agf-ok-grande { width: 104px; height: 104px; color: var(--agf-ok); }
+  .agf-ok-grande circle { fill: color-mix(in srgb, var(--agf-ok) 13%, transparent); stroke: currentColor; stroke-width: 3; stroke-dasharray: 302; stroke-dashoffset: 0; transform: rotate(-90deg); transform-origin: 50% 50%; animation: agf-roda .5s ease-out both; }
+  .agf-ok-grande path { fill: none; stroke: currentColor; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 62; stroke-dashoffset: 0; animation: agf-risca .35s .4s ease-out both; }
+  .agf-envio.agf-feito-ok .agf-ok-grande { animation: agf-surge .45s cubic-bezier(.2,1.4,.4,1) both; }
+  @keyframes agf-roda { from { stroke-dashoffset: 302; } }
+  @keyframes agf-risca { from { stroke-dashoffset: 62; } }
+  @keyframes agf-surge { from { transform: scale(.6); opacity: 0; } }
+  .agf-envio-zap { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: #0b7a3e; background: color-mix(in srgb, #25d366 14%, transparent); }
+  html[data-tema="escuro"] .agf-envio-zap { color: #5ee39a; }
+  .agf-envio-zap svg { width: 18px; height: 18px; flex: none; }
+  .agf-envio .botao { margin-top: 6px; min-height: 46px; padding: 0 30px; border-radius: 999px; font-weight: 700; }
   .agf-link.agf-link-nova { justify-self: stretch; justify-content: center; min-height: 44px; margin-top: 6px; padding: 0 14px; border-radius: 999px; color: #fff; background: var(--agf-cor); font-size: 14px; }
   .agf-link { all: unset; box-sizing: border-box; cursor: pointer; justify-self: start; min-height: 36px; display: inline-flex; align-items: center; font-size: 13.5px; font-weight: 700; color: var(--agf-cor); }
   .agf-link:hover { text-decoration: underline; }
   .agf-campo-fixo { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
   .agf-campo-fixo span { font-weight: 400; font-size: 15px; color: var(--sub); padding: 9px 0 2px; }
   @media (max-width: 760px) { .agf-cand { flex-wrap: wrap; align-items: flex-start; } .agf-cand-txt { flex-basis: calc(100% - 52px); } .agf-cand .agf-eela { margin-left: 50px; min-height: 38px; } }
-  @media (prefers-reduced-motion: reduce) { .agf-chave::after { transition: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .agf-chave::after { transition: none; }
+    .agf-envio .agf-envio-logo, .agf-envio .agf-envio-logo > svg, .agf-envio .agf-envio-logo > span, .agf-envio .agf-envio-logo::before,
+    .agf-envio .agf-ok-grande, .agf-ok-grande circle, .agf-ok-grande path { animation: none !important; }
+    .agf-envio-logo::before { border-color: color-mix(in srgb, var(--agf-cor) 35%, transparent); }
+  }
   ` }));
 
   // ---------------------------------------------------------------- estado
@@ -356,7 +399,10 @@
       servicoId: '', profId: '', data: hoje(), hora: '', horaProfId: null, horaProf: '',
       horas: { chave: '', estado: '', lista: [], erro: '' }, confirmar: true, podeEnviar: true, enviando: false, erro: '',
       sug: null, sugPedida: false, sugRefeita: false, sugListaFaltou: false, ia: new Set(), mexeu: new Set(), desejo: { servicoId: null, servicoNome: '', hora: '', horaIa: false },
-      marcados: null, limite: null, termo: '', focar: null, verTodasCom: false, trilha: [],
+      marcados: null, limite: null, termo: '', focar: null, trilha: [],
+      /* agendar-fluxo: mês à vista no calendário; dias já consultados (unidade|serviço|dia → nº de horários livres, só o
+         que já veio, sem chamada nova); profissional que saiu porque não está livre no horário novo; tela de envio */
+      calMes: null, diasVistos: new Map(), profSaiu: '', fase: '', envio: null,
       /* agendar-cliente: busca automática (esta conversa), busca manual e a cliente escolhida (esta conversa / outra pessoa) */
       cli: { chave: '', estado: '', res: null, erro: '' }, busca: { termo: '', estado: '', res: null, erro: '', chave: '', api: false },
       escolha: null, outraEscolha: null, nova: { nasc: '', email: '' },
@@ -466,49 +512,40 @@
   }
 
   // ---------------------------------------------------------------- horários livres
-  const chaveHoras = () => [st.unidade, st.servicoId, st.data, st.profId].join('|');
+  /* agendar-fluxo (dono 01/12): a profissional vem DEPOIS do horário, então os horários do dia são sempre os de
+     QUALQUER profissional (união; sem profissionalId) — trocar a profissional não busca de novo. */
+  const chaveHoras = () => [st.unidade, st.servicoId, st.data].join('|');
   async function carregarHoras(forcar) {
-    if (!st.servicoId || !st.data || !agendaPronta()) { st.horas = { chave: '', estado: '', lista: [], erro: '' }; return; }
+    if (!st.servicoId || !st.data || !agendaPronta()) { st.horas = { chave: '', estado: '', lista: [], erro: '' }; carregarDisp(); return; }
     const chave = chaveHoras();
     if (!forcar && st.horas.chave === chave && st.horas.estado !== 'erro') return;
     st.horas = { chave, estado: 'carregando', lista: [], erro: '' };
+    carregarDisp();
     desenhar();
     try {
       const q = new URLSearchParams({ unidade: st.unidade, data: st.data, servicoId: String(st.servicoId) });
-      if (st.profId) q.set('profissionalId', String(st.profId));
       const { j: l } = await pedir('/api/agenda/horarios?' + q);
       if (st.horas.chave !== chave) return;
       st.horas = { chave, estado: 'ok', lista: Array.isArray(l) ? l : [], erro: '' };
+      st.diasVistos.set(chave, porHora().size); // pontinho no calendário (só o que já veio)
     } catch (x) {
       if (st.horas.chave !== chave) return;
       st.horas = { chave, estado: 'erro', lista: [], erro: fraseErro(x, 'os horários') };
     }
-    // a hora escolhida ainda está livre? (com a profissional escolhida)
-    if (st.hora && !opcoesDaHora(st.hora).some((o) => o.profissionalId === st.horaProfId)) { const o = opcoesDaHora(st.hora)[0]; if (o) { st.horaProfId = o.profissionalId; st.horaProf = o.profissional || ''; } else limparHora(); }
+    carregarDisp();
+    // a hora escolhida ainda está livre? (com a profissional escolhida, se ela ainda estiver livre)
+    if (st.hora) { if (opcoesDaHora(st.hora).length) escolherHora(st.hora); else limparHora(); }
     aplicarDesejoHora();
     desenhar();
   }
-  /* dono 01/12 ("só quem estiver com horário disponível; tem que avisar quem tem"): os horários do dia de TODAS as
-     profissionais (sem filtrar pela escolhida), para a tela da profissional mostrar só quem tem horário. */
+  /* dono 01/12 ("só quem estiver com horário disponível; tem que avisar quem tem"): quantos horários cada profissional
+     tem no dia. Agora sai dos próprios horários do dia (já vêm de todas as profissionais), sem outra chamada. */
   st.disp = { chave: '', estado: '', porProf: new Map(), erro: '' };
-  async function carregarDisp() {
-    if (!st.disp) st.disp = { chave: '', estado: '', porProf: new Map(), erro: '' };
-    if (!st.servicoId || !st.data || !agendaPronta()) { st.disp = { chave: '', estado: '', porProf: new Map(), erro: '' }; return; }
-    const chave = [st.unidade, st.servicoId, st.data].join('|');
-    if (st.disp.chave === chave && st.disp.estado !== 'erro') return;
-    st.disp = { chave, estado: 'carregando', porProf: new Map(), erro: '' };
-    try {
-      const q = new URLSearchParams({ unidade: st.unidade, data: st.data, servicoId: String(st.servicoId) });
-      const { j: l } = await pedir('/api/agenda/horarios?' + q);
-      if (st.disp.chave !== chave) return;
-      const m = new Map();
-      for (const p of Array.isArray(l) ? l : []) if (p?.horarios?.length) m.set(String(p.profissionalId), p.horarios.length);
-      st.disp = { chave, estado: 'ok', porProf: m, erro: '' };
-    } catch (x) {
-      if (st.disp.chave !== chave) return;
-      st.disp = { chave, estado: 'erro', porProf: new Map(), erro: fraseErro(x, 'os horários') };
-    }
-    if (st.pagina === 'prof') desenhar();
+  function carregarDisp() {
+    const h = st.horas || { chave: '', estado: '', lista: [], erro: '' };
+    const m = new Map();
+    for (const p of h.lista || []) if (p?.horarios?.length) m.set(String(p.profissionalId), p.horarios.length);
+    st.disp = { chave: h.chave, estado: h.estado, porProf: m, erro: h.erro || '' };
   }
   /** hora → [{ profissionalId, profissional }] */
   function porHora() {
@@ -522,9 +559,12 @@
   }
   const opcoesDaHora = (h) => porHora().get(h) || [];
   function limparHora() { st.hora = ''; st.horaProfId = null; st.horaProf = ''; }
+  const mesmoId = (a, b) => a != null && b != null && String(a) === String(b);
+  /** Escolhe a hora. Com uma profissional escolhida que não está livre nessa hora, volta para "Qualquer uma" (e avisa). */
   function escolherHora(h, op) {
     const ops = opcoesDaHora(h); if (!ops.length) return;
-    const o = op || ops.find((x) => x.profissionalId === st.horaProfId) || ops[0];
+    if (st.profId && !ops.some((x) => mesmoId(x.profissionalId, st.profId))) { st.profSaiu = profAtual()?.nome || st.horaProf || 'A profissional escolhida'; st.profId = ''; }
+    const o = op || (st.profId ? ops.find((x) => mesmoId(x.profissionalId, st.profId)) : null) || ops.find((x) => mesmoId(x.profissionalId, st.horaProfId)) || ops[0];
     st.hora = h; st.horaProfId = o.profissionalId; st.horaProf = o.profissional || '';
   }
 
@@ -610,7 +650,7 @@
   // ---------------------------------------------------------------- trocas
   function trocarUnidade(id, pelaPessoa = true) {
     if (id === st.unidade) return;
-    st.unidade = id; st.servicoId = ''; st.profId = ''; limparHora();
+    st.unidade = id; st.servicoId = ''; st.profId = ''; st.profSaiu = ''; limparHora();
     st.horas = { chave: '', estado: '', lista: [], erro: '' };
     st.ia.delete('servico'); st.ia.delete('hora'); st.ia.delete('unidade');
     if (pelaPessoa) st.mexeu.add('unidade');
@@ -621,10 +661,16 @@
     void buscarCliente(true);
   }
   // ---------------------------------------------------------------- navegação: ficha ⇄ passo a passo (agendar-trinks)
-  /** Os passos do Trinks (modelo 3). "Confirmar" é a própria ficha. */
-  const PASSOS = [['servico', 'Serviço'], ['prof', 'Profissional'], ['diahora', 'Dia e hora'], ['ficha', 'Confirmar']];
+  /** Os passos do Trinks (modelo 3). "Confirmar" é a própria ficha. agendar-fluxo (dono 01/12): a profissional por
+   *  último, "porque aí mostra se está disponível ou não". */
+  const PASSOS = [['servico', 'Serviço'], ['diahora', 'Dia e hora'], ['prof', 'Profissional'], ['ficha', 'Confirmar']];
   const FOCO_DA = { servico: 'agf-l-servico', prof: 'agf-l-prof', diahora: 'agf-l-hora', unidade: 'agf-l-unidade', cliente: 'agf-l-cliente' };
-  function ir(pagina, focar) { st.pagina = pagina; st.termo = ''; st.erro = ''; st.focar = focar || null; st.verTodasCom = false; if (pagina === 'ficha') st.trilha = []; desenhar(); form.scrollTop = 0; dlg.scrollTop = 0; }
+  function ir(pagina, focar) {
+    st.pagina = pagina; st.termo = ''; st.erro = ''; st.focar = focar || null;
+    if (pagina === 'ficha') st.trilha = [];
+    if (pagina === 'diahora') st.calMes = null; // o calendário abre no mês do dia escolhido
+    desenhar(); form.scrollTop = 0; dlg.scrollTop = 0;
+  }
   const voltar = (foco) => ir('ficha', foco);
   /** Da ficha para uma escolha: o "‹" volta para a ficha. */
   function abrirPasso(p, focar) { st.trilha = []; ir(p, focar); }
@@ -775,6 +821,21 @@
   }
 
   // ---------------------------------------------------------------- desenho: ficha (modelo 5)
+  /** Nome da profissional pelo id (catálogo; senão o nome que veio nos horários). */
+  function nomeProf(id) {
+    const p = cat().profs.lista.find((x) => mesmoId(x.id, id));
+    if (p) return p.nome;
+    for (const h of st.horas.lista) if (mesmoId(h.profissionalId, id)) return h.profissional || '';
+    return '';
+  }
+  /** agendar-fluxo: a linha "Profissional" da ficha: quem é e se está livre no horário escolhido. */
+  function linhaProf(pronto) {
+    if (!pronto) return { v: 'Aparece depois de conectar', espera: true };
+    const escolhida = st.profId ? nomeProf(st.profId) || st.horaProf || 'Profissional escolhida' : '';
+    if (!st.hora) return { v: escolhida || 'Qualquer uma', d: 'Escolha o dia e o horário antes para ver quem está livre', espera: !escolhida };
+    if (st.profId) return { v: escolhida, d: `Livre às ${st.hora} ✓` };
+    return { v: 'Qualquer uma', d: [st.horaProf ? `Fica com ${st.horaProf}, livre às ${st.hora}` : '', st.profSaiu ? `${st.profSaiu} não está livre nesse horário` : ''].filter(Boolean).join(' · ') };
+  }
   function desenharFicha() {
     const pronto = agendaPronta();
     const c = cat();
@@ -792,11 +853,13 @@
     let lHora;
     if (!pronto) lHora = { v: 'Aparece depois de conectar', espera: true };
     else if (!st.servicoId) lHora = { v: 'Escolha o serviço antes', falta: true };
-    else if (st.hora) lHora = { v: st.hora, d: st.horaProf ? `com ${st.horaProf}` : '' };
+    else if (st.hora) lHora = { v: st.hora };
     else if (st.horas.estado === 'carregando') lHora = { v: 'Buscando horários livres…', espera: true };
     else if (st.horas.estado === 'erro') lHora = { v: 'Não carregou — toque para tentar de novo', d: st.horas.erro, falta: true };
     else if (st.horas.estado === 'ok' && !porHora().size) lHora = { v: 'Sem horário livre nesse dia', d: 'Toque para trocar o dia', falta: true };
     else lHora = { v: 'Escolher horário', falta: true };
+    // Profissional (agendar-fluxo: por último; diz se está livre no horário escolhido)
+    const lProf = linhaProf(pronto);
     const lCli = linhaCliente();
     const falta = faltando();
     const permitido = st.podeEnviar;
@@ -819,9 +882,9 @@
         linha({ id: 'agf-l-cliente', ic: IC.cliente, k: st.outra ? 'Outra pessoa' : 'Cliente', ...lCli, s: 'trocar', falta: !clienteOk() && !lCli.espera, onclick: () => abrirPasso('cliente') }),
         nUni > 1 || !st.unidade ? linha({ id: 'agf-l-unidade', ic: IC.unidade, k: 'Unidade', v: nomeUnidade(st.unidade) || 'Escolher unidade', falta: !st.unidade, ia: st.ia.has('unidade'), onclick: () => abrirPasso('unidade') }) : null,
         linha({ id: 'agf-l-servico', ic: IC.servico, k: 'Serviço', ...lServ, ia: st.ia.has('servico') && Boolean(sv), desligada: !pronto, onclick: () => { if (c.servicos.estado === 'erro') { void carregarLista('servicos', true); } abrirPasso('servico', 'busca'); } }),
-        linha({ id: 'agf-l-prof', ic: IC.prof, k: 'Profissional', v: profAtual()?.nome || 'Qualquer uma', desligada: !pronto, onclick: () => { if (c.profs.estado === 'erro') void carregarLista('profs', true); abrirPasso('prof'); } }),
         linha({ id: 'agf-l-dia', ic: IC.dia, k: 'Dia', v: st.data ? diaLongo(st.data) : 'Escolher dia', falta: !st.data, ia: st.ia.has('data'), desligada: !pronto, onclick: () => abrirPasso('diahora') }),
-        linha({ id: 'agf-l-hora', ic: IC.hora, k: 'Horário', ...lHora, ia: st.ia.has('hora') && Boolean(st.hora), desligada: !pronto, onclick: () => { if (!st.servicoId) return abrirPasso('servico', 'busca'); if (st.horas.estado === 'erro') void carregarHoras(true); abrirPasso('diahora'); } })),
+        linha({ id: 'agf-l-hora', ic: IC.hora, k: 'Horário', ...lHora, ia: st.ia.has('hora') && Boolean(st.hora), desligada: !pronto, onclick: () => { if (!st.servicoId) return abrirPasso('servico', 'busca'); if (st.horas.estado === 'erro') void carregarHoras(true); abrirPasso('diahora'); } }),
+        linha({ id: 'agf-l-prof', ic: IC.prof, k: 'Profissional', ...lProf, desligada: !pronto, onclick: () => { if (c.profs.estado === 'erro') void carregarLista('profs', true); if (!st.servicoId) return abrirPasso('servico', 'busca'); abrirPasso(st.hora ? 'prof' : 'diahora'); } })),
       el('div', { class: 'agf-ficha' }, chave),
       st.erro ? el('div', { class: 'agf-erro', role: 'alert', text: st.erro }) : null,
       el('div', { class: 'rodape' },
@@ -891,7 +954,7 @@
       Number(s.precoHoje) > 0 ? el('span', { class: 'agf-preco', text: reais(s.precoHoje) }) : null);
   }
   function paginaServico() {
-    const depois = () => seguir(horaFalta() ? 'prof' : 'ficha', 'agf-l-servico');
+    const depois = () => seguir(horaFalta() ? 'diahora' : 'ficha', 'agf-l-servico');
     paginaLista({
       titulo: 'Escolha o serviço', passo: 'servico', classe: 'agf-cartoes', tipo: 'servico', tipoUsados: 'servicos', c: cat().servicos, oque: 'serviços', placeholder: 'Buscar serviço',
       vazio: 'Nenhum serviço disponível nesta unidade.', valor: st.servicoId,
@@ -904,38 +967,44 @@
         if (String(s.id) !== String(st.servicoId)) { st.servicoId = String(s.id); const h = st.hora; limparHora(); if (h) { st.desejo.hora = h; st.desejo.horaIa = st.ia.has('hora'); } }
         lembrar('servico', s.nome);
         void carregarHoras();
-        depois(); // falta horário: segue para a profissional; senão volta para a ficha
+        depois(); // falta horário: segue para dia e hora; senão volta para a ficha
       },
     });
   }
   const iniciais = (nome) => { const p = String(nome || '').trim().split(/\s+/).filter(Boolean); return ((p[0]?.[0] || '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase() || '?'; };
   function paginaProf() {
-    void carregarDisp();
-    const d = st.disp || { estado: '', porProf: new Map() };
-    const comDisp = d.estado === 'ok';
-    // Com os horários do dia: só quem tem horário (a escolhida aparece sempre), quem tem mais primeiro.
-    const todas = cat().profs.lista;
-    const lista = comDisp ? todas.filter((x) => d.porProf.has(String(x.id)) || String(x.id) === String(st.profId)).sort((a, b) => (d.porProf.get(String(b.id)) || 0) - (d.porProf.get(String(a.id)) || 0)) : todas;
-    const semHorario = comDisp ? todas.length - lista.length : 0;
-    const qtd = (p) => (comDisp && p.id !== '' ? d.porProf.get(String(p.id)) || 0 : null);
-    const curto = (n) => { const pn = primeiroNome(n); const p = String(n).trim().split(/\s+/); return lista.filter((x) => primeiroNome(x.nome) === pn).length > 1 && p.length > 1 ? `${pn} ${p[p.length - 1][0]}.` : pn; };
-    const depois = () => seguir(horaFalta() ? 'diahora' : 'ficha', 'agf-l-prof');
+    const cab = [cabecalho('Escolha a profissional', true), passos('prof')];
+    /* agendar-fluxo (dono 01/12): a profissional vem por último. Sem horário ainda, não tem como dizer quem está livre. */
+    if (!st.hora) {
+      por(cab,
+        el('div', { class: 'agf-estado' }, el('span', { text: st.servicoId ? 'Escolha o dia e o horário antes. Aí aparecem só as profissionais livres nesse horário.' : 'Escolha o serviço, o dia e o horário antes. Aí aparecem só as profissionais livres.' }),
+          el('button', { type: 'button', class: 'agf-mini', text: st.servicoId ? 'Escolher dia e horário' : 'Escolher serviço', onclick: () => (st.servicoId ? seguir('diahora') : seguir('servico', 'busca')) })),
+        rodapePasso(false, () => {}));
+      return;
+    }
+    // Só as livres no dia + horário escolhidos (os horários do dia já vêm de todas as profissionais).
+    const livres = opcoesDaHora(st.hora).map((o) => ({ id: String(o.profissionalId), nome: nomeProf(o.profissionalId) || o.profissional || 'Profissional' }));
+    const ocupadas = cat().profs.lista.filter((p) => !livres.some((x) => mesmoId(x.id, p.id))).length;
+    const curto = (n) => { const pn = primeiroNome(n); const p = String(n).trim().split(/\s+/); return livres.filter((x) => primeiroNome(x.nome) === pn).length > 1 && p.length > 1 ? `${pn} ${p[p.length - 1][0]}.` : pn; };
+    const quando = `${diaCurto(st.data)} às ${st.hora}`;
+    const c = { estado: st.horas.estado, lista: livres, erro: st.horas.erro, em: Date.now() };
     paginaLista({
-      titulo: 'Escolha a profissional', passo: 'prof', classe: 'agf-bolas', tipo: 'prof', tipoUsados: 'profissionais', c: { ...cat().profs, lista }, oque: 'as profissionais', placeholder: 'Buscar profissional',
-      vazio: comDisp ? `Ninguém com horário livre em ${diaLongo(st.data).toLowerCase()} para este serviço. Escolha outro dia em "Dia e hora".` : 'Nenhuma profissional com agenda nesta unidade. Fica “Qualquer uma”.', valor: st.profId, qualquer: 'Qualquer uma', max: MAX_BOLAS,
-      item: (p, sel) => el('button', { type: 'button', class: 'agf-bola', 'aria-selected': String(sel), 'aria-label': p.id === '' ? 'Qualquer uma' : `${p.nome}${qtd(p) != null ? ` · ${qtd(p)} horários livres` : ''}`, title: p.id === '' ? 'Qualquer uma' : p.nome },
-        p.id === '' ? el('i', { html: IC.grupo }) : el('i', { text: iniciais(p.nome) }), el('span', { text: p.id === '' ? 'Qualquer' : curto(p.nome) }),
-        qtd(p) != null ? el('small', { class: 'agf-bola-disp', text: qtd(p) ? `${qtd(p)} horário${qtd(p) > 1 ? 's' : ''}` : 'sem horário' }) : null),
-      recarregar: () => void carregarLista('profs', true),
-      rodape: el('div', {}, d.estado === 'carregando' ? el('div', { class: 'agf-nota', 'aria-live': 'polite', text: 'Vendo quem tem horário livre…' }) : null,
-        comDisp && semHorario ? el('div', { class: 'agf-nota', text: `${semHorario} profissional${semHorario > 1 ? 'is' : ''} sem horário livre em ${diaLongo(st.data).toLowerCase()} não aparece${semHorario > 1 ? 'm' : ''} aqui.` }) : null,
-        rodapePasso(true, depois)),
+      titulo: 'Escolha a profissional', passo: 'prof', classe: 'agf-bolas', tipo: 'prof', tipoUsados: 'profissionais', c, oque: 'quem está livre', placeholder: 'Buscar profissional',
+      vazio: `Ninguém livre ${quando}. Volte e escolha outro horário.`, valor: st.profId, qualquer: 'Qualquer uma', max: MAX_BOLAS,
+      item: (p, sel) => el('button', { type: 'button', class: 'agf-bola', 'aria-selected': String(sel), 'aria-label': p.id === '' ? `Qualquer uma (${livres.length} livre${livres.length > 1 ? 's' : ''} ${quando})` : `${p.nome}, livre ${quando}`, title: p.id === '' ? 'Qualquer uma' : p.nome },
+        p.id === '' ? el('i', { html: IC.grupo }) : el('i', { text: iniciais(p.nome) }), el('span', { class: p.id === '' ? 'agf-bola-qq' : null, text: p.id === '' ? 'Qualquer uma' : curto(p.nome) }),
+        el('small', { class: 'agf-bola-livre', text: p.id === '' ? `${livres.length} livre${livres.length > 1 ? 's' : ''}` : 'livre ✓' })),
+      recarregar: () => void carregarHoras(true),
+      rodape: el('div', {},
+        st.profSaiu ? el('div', { class: 'agf-nota', text: `${st.profSaiu} não está livre ${quando}.` }) : null,
+        !st.profId && st.horaProf ? el('div', { class: 'agf-nota', text: `Com “Qualquer uma”, o horário fica com ${st.horaProf}.` }) : null,
+        ocupadas ? el('div', { class: 'agf-nota', text: `${ocupadas} ${ocupadas > 1 ? 'profissionais' : 'profissional'} sem horário livre ${quando} não aparece${ocupadas > 1 ? 'm' : ''} aqui.` }) : null,
+        rodapePasso(true, () => seguir('ficha', 'agf-l-prof'))),
       escolher: (p) => {
-        const novo = p ? String(p.id) : '';
-        if (p) lembrar('prof', p.nome);
-        if (novo !== st.profId) { st.profId = novo; const h = st.hora; limparHora(); if (h) { st.desejo.hora = h; st.desejo.horaIa = st.ia.has('hora'); } }
-        void carregarHoras();
-        depois(); // falta horário: segue para dia e hora; senão volta para a ficha
+        st.profSaiu = '';
+        if (p) { lembrar('prof', p.nome); st.profId = String(p.id); } else st.profId = '';
+        escolherHora(st.hora); // "Qualquer uma": fica com uma livre nesse horário
+        seguir('ficha', 'agf-l-prof');
       },
     });
   }
@@ -945,88 +1014,89 @@
       onclick: () => { st.ia.delete('unidade'); trocarUnidade(u.id); voltar('agf-l-unidade'); },
     }, el('span', { text: u.nome })))));
   }
-  /** Dia e hora juntos, como no Trinks: dias em faixa e horários em pílulas (Manhã / Tarde / Noite). */
-  /** dono 01/12: calendário do mês (‹ mês ›), dias passados apagados; tocar no dia escolhe e fecha. */
+  /** agendar-fluxo (dono 01/12: "Deixe apenas a agenda"): o calendário do mês, sempre à vista, é o único seletor de dia.
+   *  ‹ › trocam o mês; dias passados apagados; hoje com contorno; o escolhido cheio. Pontinho = dia que já se sabe que
+   *  tem horário livre (dias já consultados nesta folha; nenhuma chamada nova); riscado = já se sabe que não tem. */
   function calendario(escolherDia) {
-    const [a, m] = (st.calMes || hoje().slice(0, 7)).split('-').map(Number);
+    const mesVisto = st.calMes || (st.data || hoje()).slice(0, 7);
+    const [a, m] = mesVisto.split('-').map(Number);
     const primeiro = new Date(a, m - 1, 1, 12);
     const diasNoMes = new Date(a, m, 0, 12).getDate();
     const mudar = (n) => { const d = new Date(a, m - 1 + n, 1, 12); st.calMes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; desenhar(); };
-    const mesAtual = hoje().slice(0, 7);
     const titulo = maiuscula(primeiro.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }));
+    const visto = (v) => st.diasVistos.get([st.unidade, st.servicoId, v].join('|'));
+    let temLivre = false, temLotado = false;
     const cels = [];
-    for (let i = 0; i < primeiro.getDay(); i++) cels.push(el('span'));
+    for (let i = 0; i < primeiro.getDay(); i++) cels.push(el('span', { 'aria-hidden': 'true' }));
     for (let d = 1; d <= diasNoMes; d++) {
       const v = `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
       const passado = v < hoje();
-      cels.push(el('button', { type: 'button', class: `agf-cal-dia${v === st.data ? ' sel' : ''}${v === hoje() ? ' hoje' : ''}`, disabled: passado ? true : null, 'aria-pressed': String(v === st.data), 'aria-label': diaLongo(v),
-        text: String(d), onclick: () => { st.calAberto = false; escolherDia(v); } }));
+      const n = passado ? undefined : visto(v);
+      if (n > 0) temLivre = true; else if (n === 0) temLotado = true;
+      const rotulo = [diaLongo(v), v === hoje() ? 'hoje' : '', n > 0 ? 'tem horário livre' : n === 0 ? 'sem horário livre' : ''].filter(Boolean).join(', ');
+      cels.push(el('button', {
+        type: 'button', class: `agf-cal-dia${v === st.data ? ' sel' : ''}${v === hoje() ? ' hoje' : ''}${n > 0 ? ' livre' : n === 0 ? ' lotado' : ''}`, id: `agf-cal-${v}`, 'data-dia': v,
+        disabled: passado ? true : null, 'aria-pressed': String(v === st.data), 'aria-current': v === hoje() ? 'date' : null, 'aria-label': rotulo, text: String(d), onclick: () => escolherDia(v),
+      }, v === st.data && st.ia.has('data') ? el('span', { class: 'agf-ia', text: '✦', 'aria-hidden': 'true' }) : null));
     }
-    return el('div', { class: 'agf-cal', role: 'group', 'aria-label': 'Calendário' },
+    const grade = el('div', { class: 'agf-cal-grade' }, ...['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((x) => el('small', { text: x, 'aria-hidden': 'true' })), ...cels);
+    // teclado: setas andam pelos dias do mês à vista
+    grade.addEventListener('keydown', (e) => {
+      const passo = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]; if (!passo) return;
+      const atual = e.target.closest?.('.agf-cal-dia'); if (!atual) return;
+      const d = meioDia(atual.dataset.dia); d.setDate(d.getDate() + passo);
+      const alvo = $(`agf-cal-${iso(d)}`);
+      if (alvo && !alvo.disabled) { e.preventDefault(); alvo.focus(); }
+    });
+    return el('div', { class: 'agf-cal', role: 'group', 'aria-label': `Calendário, ${titulo}` },
       el('div', { class: 'agf-cal-topo' },
-        el('button', { type: 'button', class: 'agf-cal-nav', 'aria-label': 'Mês anterior', text: '‹', disabled: st.calMes <= mesAtual ? true : null, onclick: () => mudar(-1) }),
-        el('b', { text: titulo }),
-        el('button', { type: 'button', class: 'agf-cal-nav', 'aria-label': 'Próximo mês', text: '›', onclick: () => mudar(1) })),
-      el('div', { class: 'agf-cal-grade' }, ...['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((x) => el('small', { text: x })), ...cels));
+        el('button', { type: 'button', class: 'agf-cal-nav', id: 'agf-cal-ant', 'aria-label': 'Mês anterior', disabled: mesVisto <= hoje().slice(0, 7) ? true : null, onclick: () => mudar(-1) }, el('span', { html: IC.voltar, style: 'display:grid' })),
+        el('b', { text: titulo, 'aria-live': 'polite' }),
+        el('button', { type: 'button', class: 'agf-cal-nav', id: 'agf-cal-prox', 'aria-label': 'Próximo mês', onclick: () => mudar(1) }, el('span', { html: IC.seta, style: 'display:grid' }))),
+      grade,
+      temLivre || temLotado ? el('div', { class: 'agf-cal-leg' }, temLivre ? el('span', {}, el('i'), 'Tem horário livre') : null, temLotado ? el('span', { text: 'Riscado: sem horário livre' }) : null) : null);
   }
   function paginaDiaHora() {
     const sv = servicoAtual();
     const partes = [cabecalho('Escolha dia e horário', true), passos('diahora')];
     if (sv) {
-      const extra = [duracao(sv.duracaoMin), profAtual()?.nome ? `com ${profAtual().nome}` : 'Qualquer profissional'].filter(Boolean).join(' · ');
+      const extra = duracao(sv.duracaoMin);
       const card = cartaoServico(sv, true, extra);
       card.classList.add('agf-escolhido'); card.removeAttribute('aria-selected'); card.id = 'agf-dh-servico';
-      card.setAttribute('aria-label', `${sv.nome}, ${extra}. Toque para trocar o serviço`);
+      card.setAttribute('aria-label', `${sv.nome}${extra ? `, ${extra}` : ''}. Toque para trocar o serviço`);
       card.addEventListener('click', () => seguir('servico', 'busca'));
       partes.push(card);
     }
-    // dias
-    const base = new Date();
-    const dias = Array.from({ length: DIAS }, (_, i) => { const d = new Date(base); d.setDate(d.getDate() + i); return iso(d); });
     const escolherDia = (v) => {
       if (!v || v < hoje()) return;
       st.mexeu.add('data'); st.ia.delete('data');
       if (v !== st.data) { st.data = v; const h = st.hora; limparHora(); if (h) { st.desejo.hora = h; st.desejo.horaIa = st.ia.has('hora'); } }
+      st.calMes = v.slice(0, 7);
       desenhar(); void carregarHoras();
     };
-    const fora = Boolean(st.data) && !dias.includes(st.data);
-    const outra = el('input', { type: 'date', id: 'agf-outra-data', class: 'agf-data-oculta', min: hoje(), value: fora ? st.data : '', tabindex: '-1', 'aria-label': 'Outra data' });
-    outra.addEventListener('change', () => escolherDia(outra.value));
-    const mes = maiuscula(meioDia(st.data || hoje()).toLocaleDateString('pt-BR', { month: 'long' }));
-    partes.push(el('div', { class: 'agf-turno', text: mes }),
-      el('div', { class: 'agf-dias', role: 'group', 'aria-label': 'Dias' }, ...dias.map((v, i) => {
-        const d = meioDia(v);
-        return el('button', { type: 'button', class: 'agf-dia', id: `agf-dia-${v}`, 'aria-pressed': String(v === st.data), 'aria-label': d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }), onclick: () => escolherDia(v) },
-          el('small', { text: i === 0 ? 'hoje' : DSEM[d.getDay()] }), el('b', { text: String(d.getDate()) }),
-          v === st.data && st.ia.has('data') ? el('span', { class: 'agf-ia agf-ia-dia', text: '✦' }) : null);
-      }), el('button', { type: 'button', class: 'agf-dia', id: 'agf-dia-outra', 'aria-pressed': String(fora), 'aria-label': fora ? `Outra data: ${diaLongo(st.data)}. Toque para trocar` : 'Escolher outra data',
-        onclick: () => { st.calAberto = !st.calAberto; if (st.calAberto) st.calMes = (st.data || hoje()).slice(0, 7); desenhar(); } },
-      fora ? el('small', { text: DSEM[meioDia(st.data).getDay()] }) : el('span', { html: IC.dia, style: 'display:grid' }),
-      fora ? el('b', { text: String(meioDia(st.data).getDate()) }) : el('small', { text: 'outra' })), outra));
-    // dono 01/12 ("quando aperto em outra não aparece"): calendário do mês dentro da tela (no iPhone o seletor do sistema não abria).
-    if (st.calAberto) partes.push(calendario(escolherDia));
+    partes.push(calendario(escolherDia));
     // o que a IA entendeu sobre o horário
     const s = st.sug;
     const sit = situacaoPedida();
     if (s?.hora && String(s.hora).padStart(5, '0') >= '06:00' && !st.outra && sit && sit !== 'sem-servico') { // dono 01/12: "01:00" lido errado não aparece
       if (sit === 'outro-dia') {
         partes.push(el('div', { class: 'agf-ia-nota agf-ia-passo' }, el('span', { class: 'agf-ia', text: '✦ IA' }), el('span', { text: ` Ela pediu ${s.hora} em ${diaCurto(s.data)}.` }),
-          s.data >= hoje() ? el('button', { type: 'button', class: 'agf-mini', text: 'Ver esse dia', onclick: () => { st.data = s.data; limparHora(); st.ia.add('data'); st.mexeu.delete('hora'); st.desejo.hora = s.hora; st.desejo.horaIa = true; desenhar(); void carregarHoras(); } }) : null));
+          s.data >= hoje() ? el('button', { type: 'button', class: 'agf-mini', text: 'Ver esse dia', onclick: () => { st.data = s.data; st.calMes = null; limparHora(); st.ia.add('data'); st.mexeu.delete('hora'); st.desejo.hora = s.hora; st.desejo.horaIa = true; desenhar(); void carregarHoras(); } }) : null));
       } else {
         partes.push(el('div', { class: `agf-ia-nota agf-ia-passo${sit === 'ocupado' ? ' agf-ocupado' : ''}` }, el('span', { class: 'agf-ia', text: '✦ IA' }), el('span', { text: ` Ela pediu ${s.hora}` }),
           sit === 'livre' ? el('span', { class: 'agf-livre', text: ' · livre ✓' }) : sit === 'ocupado' ? el('span', { text: ' · ocupado nesse dia. Escolha outro horário.' }) : el('i', { text: ' · conferindo…' })));
       }
     }
-    // horários
-    let ocupa = null;
+    // horários do dia escolhido: de qualquer profissional (a profissional vem no próximo passo)
+    const m = sv && st.horas.estado === 'ok' ? porHora() : null;
+    if (st.data) partes.push(el('div', { class: 'agf-dia-esc', id: 'agf-dia-esc' }, el('span', { text: diaLongo(st.data) }), m ? el('small', { text: m.size ? `${m.size} horário${m.size > 1 ? 's' : ''} livre${m.size > 1 ? 's' : ''}` : '' }) : null));
     if (!sv) partes.push(el('div', { class: 'agf-estado' }, el('span', { text: 'Escolha o serviço para ver os horários livres.' }), el('button', { type: 'button', class: 'agf-mini', text: 'Escolher serviço', onclick: () => seguir('servico', 'busca') })));
     else if (st.horas.estado === 'carregando' || !st.horas.estado) partes.push(el('div', { class: 'agf-estado', 'aria-live': 'polite', text: 'Buscando horários livres…' }));
     else if (st.horas.estado === 'erro') partes.push(el('div', { class: 'agf-estado agf-mal', role: 'alert' }, el('span', { text: st.horas.erro }), el('button', { type: 'button', class: 'agf-mini', text: 'Tentar de novo', onclick: () => void carregarHoras(true) })));
     else {
-      const m = porHora();
       const horas = [...m.keys()].sort();
       const pedida = s?.hora && !st.outra && (!s.data || s.data === st.data) ? s.hora : '';
-      if (!horas.length) partes.push(el('div', { class: 'agf-estado', text: 'Sem horário livre nesse dia. Escolha outro dia acima.' }));
+      if (!horas.length) partes.push(el('div', { class: 'agf-estado', text: 'Sem horário livre nesse dia. Escolha outro dia no calendário.' }));
       const turnos = [['Manhã', (h) => h < '12:00'], ['Tarde', (h) => h >= '12:00' && h < '18:00'], ['Noite', (h) => h >= '18:00']];
       for (const [nome, cabe] of turnos) {
         const hs = horas.filter(cabe); if (!hs.length) continue;
@@ -1035,29 +1105,13 @@
           onclick: () => {
             st.mexeu.add('hora'); st.ia.delete('hora'); st.desejo.hora = '';
             escolherHora(h);
-            // mais de uma profissional livre nessa hora e "Qualquer uma": mostra com quem (dá para trocar), senão volta
-            if (!st.profId && opcoesDaHora(h).filter((x) => x.profissional).length > 1) { desenhar(); $('agf-com')?.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); }
-            else voltar('agf-l-hora');
+            seguir('prof'); // agendar-fluxo: depois do horário, quem está livre nele
           },
         }, h, h === pedida ? el('span', { class: 'agf-ia', text: '✦', 'aria-hidden': 'true' }) : null))));
-        if (st.hora && hs.includes(st.hora)) {
-          const ops = opcoesDaHora(st.hora).filter((x) => x.profissional);
-          if (ops.length > 1 && !st.profId) {
-            ocupa = true;
-            const ord = ops.slice().sort((a, b) => (b.profissionalId === st.horaProfId) - (a.profissionalId === st.horaProfId));
-            const vis = st.verTodasCom || ord.length <= MAX ? ord : ord.slice(0, MAX - 1);
-            partes.push(el('div', { class: 'agf-com-linha', id: 'agf-com' }, el('span', { text: `Às ${st.hora}, com:` }),
-              ...vis.map((o) => el('button', { type: 'button', class: 'agf-com', 'aria-pressed': String(o.profissionalId === st.horaProfId), text: o.profissional, onclick: () => { escolherHora(st.hora, o); voltar('agf-l-hora'); } })),
-              vis.length < ord.length ? el('button', { type: 'button', class: 'agf-mini', text: `mais ${ord.length - vis.length}`, onclick: () => { st.verTodasCom = true; desenhar(); } }) : null));
-          }
-        }
       }
     }
-    partes.push(rodapePasso(Boolean(st.hora), () => voltar('agf-l-hora'), ocupa && st.hora && st.horaProf ? `Usar com ${primeiroNome(st.horaProf)}` : 'Continuar'));
+    partes.push(rodapePasso(Boolean(st.hora), () => seguir('prof')));
     por(...partes);
-    // o dia escolhido fica à vista na faixa
-    const dia = $(`agf-dia-${st.data}`) || (fora ? $('agf-dia-outra') : null);
-    if (dia) { const faixa = dia.parentElement; const x = dia.offsetLeft - faixa.offsetLeft - 16; if (x > faixa.scrollLeft + faixa.clientWidth - dia.offsetWidth - 32 || x < faixa.scrollLeft) faixa.scrollLeft = Math.max(0, x); }
   }
   // ---------------------------------------------------------------- agendar-cliente: quem é a cliente
   /* dono 01/12: "não consigo buscar cliente pelo número e ele não busca sozinho". Ao abrir, a Sintonia procura pelo
@@ -1337,11 +1391,49 @@
     pintarBusca();
   }
 
+  // ---------------------------------------------------------------- agendar-fluxo: tela de envio
+  /** "Agendando no Trinks…" com o logo do Trinks animado (só enquanto agenda) → ✓ "Agendado!" (anima uma vez). */
+  function desenharEnvio() {
+    const sis = sistemaDaUnidade();
+    const sv = servicoAtual();
+    const quem = st.outra ? (st.outraEscolha?.tipo === 'existente' ? st.outraEscolha.nome : st.outraDados.nome).trim() || 'Outra pessoa' : (st.escolha?.tipo === 'existente' ? st.escolha.nome : '') || st.nome.trim() || nomeConversa();
+    const resumoEnvio = el('div', { class: 'agf-envio-resumo' },
+      el('b', { text: st.data && st.hora ? `${diaResumo(st.data)} às ${st.hora}` : '' }),
+      el('span', { text: [sv?.nome, st.horaProf ? `com ${st.horaProf}` : ''].filter(Boolean).join(' · ') }),
+      el('span', { text: [quem, nomeUnidade(st.unidade)].filter(Boolean).join(' · ') }));
+    if (st.fase === 'agendando') {
+      por(el('div', { class: 'agf-envio agf-indo', role: 'status', 'aria-live': 'polite', 'aria-busy': 'true' },
+        el('div', { class: 'agf-envio-logo', 'aria-hidden': 'true' }, logo(sis.tipo, 64) || el('span', { html: IC.dia })),
+        el('h2', { id: 'agf-titulo', tabindex: '-1', text: `Agendando ${sis.nome ? noSistema(sis.nome) : 'no sistema de agenda'}…` }),
+        el('p', { text: 'Só um instante. Não feche esta tela.' }),
+        resumoEnvio));
+      $('agf-titulo')?.focus({ preventScroll: true });
+      return;
+    }
+    const r = st.envio || {};
+    por(el('div', { class: 'agf-envio agf-feito-ok', role: 'status', 'aria-live': 'polite' },
+      el('span', { style: 'display:grid', html: '<svg class="agf-ok-grande" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="48"/><path d="M32 54l14 14 27-30"/></svg>' }),
+      el('h2', { id: 'agf-titulo', tabindex: '-1', text: 'Agendado!' }),
+      resumoEnvio,
+      r.confirmacaoEnviada ? el('div', { class: 'agf-envio-zap' }, logo('whatsapp', 18) || el('span', { html: IC.zap, style: 'display:grid' }), el('span', { text: 'Confirmação enviada no WhatsApp' })) : null,
+      el('button', { type: 'button', class: 'botao agf-ok', id: 'agf-fechar', text: 'Fechar', onclick: () => dlg.close() })));
+    $('agf-fechar')?.focus({ preventScroll: true });
+  }
+  let tFechar = 0;
+  const esperar = (ms) => new Promise((ok) => setTimeout(ok, Math.max(0, ms)));
+
   function desenhar() {
     if (!dlg.open && st.id == null) return;
     const ativo = document.activeElement;
     const focoId = ativo && form.contains(ativo) ? ativo.id : '';
     dlg.dataset.marca = sistemaDaUnidade().tipo === 'trinks' ? 'trinks' : 'sintonia'; // laranja só no Trinks
+    /* agendar-fluxo: "Agendando no Trinks…" / "Agendado!" — desenha uma vez só por fase (outro desenhar() no meio,
+       ex.: uma lista que chegou atrasada, não reinicia a animação) */
+    if (st.fase) {
+      if (form.dataset.fase !== st.fase) { form.dataset.fase = st.fase; desenharEnvio(); dlg.setAttribute('aria-labelledby', 'agf-titulo'); }
+      return;
+    }
+    form.dataset.fase = '';
     const p = st.pagina;
     if (p === 'servico') paginaServico();
     else if (p === 'prof') paginaProf();
@@ -1390,15 +1482,30 @@
       corpo.paraOutra = p;
     }
     const id = st.id;
-    st.enviando = true; st.erro = ''; desenhar();
+    /* agendar-fluxo (dono 01/12): ao tocar em Agendar, a tela "Agendando no Trinks…" com o logo animado; deu certo: ✓
+       "Agendado!" (+ "Confirmação enviada no WhatsApp" quando o servidor diz que mandou) e fecha sozinho; erro: volta
+       para o resumo com a mensagem. */
+    st.enviando = true; st.erro = ''; st.fase = 'agendando'; desenhar();
+    const t0 = Date.now();
+    const aberta = () => dlg.open && st.id === id;
     try {
-      await u.post(`/api/conversas/${encodeURIComponent(id)}/agendar`, corpo);
+      const r = await u.post(`/api/conversas/${encodeURIComponent(id)}/agendar`, corpo);
       const quando = `${diaCurto(st.data)} às ${st.hora}`;
+      const aviso = `Agendado ✓ ${quando}${st.outra ? ` para ${primeiroNome(corpo.nomeCliente)}` : ''}`;
       window.SintoniaTelas?.agendaTopo?.esquecer?.(id);
-      dlg.close();
-      u.toast(`Agendado ✓ ${quando}${st.outra ? ` para ${primeiroNome(corpo.nomeCliente)}` : ''}`);
-      await u.atualizar?.();
+      const depois = () => { u.toast(aviso); void u.atualizar?.(); };
+      if (!aberta()) { depois(); return; } // fecharam a folha no meio: só o aviso
+      await esperar(700 - (Date.now() - t0)); // o logo aparece pelo menos um instante (não pisca)
+      if (!aberta()) { depois(); return; }
+      st.enviando = false; st.fase = 'ok';
+      st.envio = { confirmacaoEnviada: r?.confirmacaoEnviada === true, depois };
+      desenhar();
+      clearTimeout(tFechar);
+      tFechar = setTimeout(() => { if (aberta() && st.fase === 'ok') dlg.close(); }, FECHA_EM);
     } catch (x) {
+      st.fase = '';
+      if (!aberta()) { st.enviando = false; u.toast(x.message || 'Não deu para agendar agora.'); return; }
+      await esperar(400 - (Date.now() - t0));
       if (x.codigo === 'cliente_existe' || x.codigo === 'cliente_desconhecida') {
         /* agendar-cliente: já existe cadastro com este telefone (ou o escolhido sumiu): volta para conferir quem é */
         st.erro = x.message || 'Confira quem é a cliente antes de agendar.';
@@ -1411,12 +1518,20 @@
       if (x.status === 409) { limparHora(); void carregarHoras(true); }
     } finally {
       st.enviando = false;
-      if (dlg.open) desenhar();
+      if (dlg.open && !st.fase && st.pagina === 'ficha') { desenhar(); form.querySelector('.agf-erro')?.scrollIntoView?.({ block: 'nearest' }); }
     }
   });
-  // Esc num passo volta um passo (até a ficha); não fecha a folha.
-  dlg.addEventListener('cancel', (e) => { if (dlg.open && st.pagina !== 'ficha' && st.id) { e.preventDefault(); atras(); } });
-  dlg.addEventListener('close', () => { st.id = null; });
+  // Esc num passo volta um passo (até a ficha); não fecha a folha. Enquanto agenda, não fecha.
+  dlg.addEventListener('cancel', (e) => {
+    if (st.fase === 'agendando') { e.preventDefault(); return; }
+    if (dlg.open && st.pagina !== 'ficha' && st.id && !st.fase) { e.preventDefault(); atras(); }
+  });
+  dlg.addEventListener('close', () => {
+    clearTimeout(tFechar);
+    const depois = st.fase === 'ok' ? st.envio?.depois : null;
+    st.id = null; st.fase = ''; st.envio = null;
+    depois?.(); // "Agendado ✓ …" e a lista atualizada, depois que a folha fecha
+  });
 
   // ---------------------------------------------------------------- abrir
   function abrir(op = {}) {

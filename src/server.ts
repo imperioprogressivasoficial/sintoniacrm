@@ -1180,7 +1180,9 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
           : textoConfirmacao(conversa.nome ?? b.nomeCliente, r);
       if (b.enviarConfirmacao) await d.sintonia.equipeEnviou(conversa.id, confirmacao, atendente, req.usuario);
       await d.aoAgendarPeloCrm?.(conversa.id).catch(() => undefined); // dono 01/12: agendou = atendimento finalizado e lido
-      return { ok: true, agendamentoId: r.agendamento.trinksId, valor: r.valor, confirmacao };
+      /* agendar-fluxo: `confirmacaoEnviada` diz à tela se a confirmação foi mesmo pelo WhatsApp (o "Agendado!" só mostra
+         "Confirmação enviada no WhatsApp" quando foi); `confirmacao` é o texto, que volta sempre. */
+      return { ok: true, agendamentoId: r.agendamento.trinksId, valor: r.valor, confirmacao, confirmacaoEnviada: b.enviarConfirmacao };
     } catch (e) {
       if (e instanceof ErroAgendamento) {
         return reply.code(e.codigo === 'horario_ocupado' || e.codigo === 'cliente_existe' ? 409 : 400).send({ erro: e.message, codigo: e.codigo });
