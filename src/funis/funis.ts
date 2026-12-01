@@ -758,12 +758,13 @@ const COR_SISTEMA: Record<Etapa, string> = {
   em_conversa: '#12A594',
   interessada: '#D4A017',
   agendada: '#3E63DD',
+  confirmacao: '#05A2C2', // confirmacao-presenca: entre o azul do Agendado e o verde do Finalizado
   compareceu: '#30A46C',
   manutencao: '#8E4EC6',
   perdida: '#8B8D98',
 };
 /** funil-atendimento: ordem de cada etapa do sistema ao ser criada (as da empresa podem ficar entre elas). */
-const ORDEM_SISTEMA: Partial<Record<Etapa, number>> = { entrada: -1, em_conversa: 1, reagendar: 2, sem_resposta: 3, agendada: 4, compareceu: 20, perdida: 21 };
+const ORDEM_SISTEMA: Partial<Record<Etapa, number>> = { entrada: -1, em_conversa: 1, reagendar: 2, sem_resposta: 3, agendada: 4, confirmacao: 15, compareceu: 20, perdida: 21 };
 /** funil-atendimento: nomes e ordem das etapas "Agendado" da Império (pedido do dono); as outras empresas usam "Agendado <unidade>". */
 const AGENDADOS_IMPERIO: Readonly<Record<string, string>> = { sumare: 'Agendado Sumaré', norte: 'Agendado Norte' };
 
@@ -1363,7 +1364,7 @@ export class Funis implements DelegadoEtapas {
         em: agora,
         dados: { de, para: c.etapa, motivo: motivo ?? (automatico ? 'automacao' : 'manual'), por: por.nome, porId: por.id ?? null, ...(silencio ? { ...silencio.dados, unidade: etapa.unidade ?? null } : {}) },
       });
-      if (c.etapa === 'agendada' || c.etapa === 'compareceu' || c.etapa === 'perdida') await this.o.repo.cancelarTarefas(c.id, [...FOLLOWUPS]);
+      if (c.etapa === 'agendada' || c.etapa === 'confirmacao' || c.etapa === 'compareceu' || c.etapa === 'perdida') await this.o.repo.cancelarTarefas(c.id, [...FOLLOWUPS]);
     }
     if (!r.mudou) return { mudou: false, de: r.de };
     if (silencio) {

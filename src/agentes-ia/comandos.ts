@@ -228,14 +228,14 @@ Se o pedido pedir algo fora disso (apagar, enviar mensagem, mudar preço), devol
     if (f.unidade) lista = lista.filter((c) => c.unidade === f.unidade);
     if (f.etapas.length) lista = lista.filter((c) => expandirEtapas(f.etapas).includes(c.etapa)); // etapa-entrada
     if (f.modo) lista = lista.filter((c) => c.modo === f.modo);
-    if (f.naoAgendou) lista = lista.filter((c) => c.etapa !== 'agendada' && c.etapa !== 'compareceu');
+    if (f.naoAgendou) lista = lista.filter((c) => c.etapa !== 'agendada' && c.etapa !== 'confirmacao' && c.etapa !== 'compareceu');
     const motivo = new Map<string, string[]>();
     const add = (id: string, m: string) => motivo.set(id, [...(motivo.get(id) ?? []), m]);
     if (f.sumiuDias) {
       const limite = agora.getTime() - f.sumiuDias * DIA;
       lista = lista.filter((c) => {
         const t = c.ultimaMensagemCliente?.getTime();
-        if (!t || t > limite || c.etapa === 'perdida' || c.etapa === 'agendada' || c.etapa === 'compareceu') return false;
+        if (!t || t > limite || c.etapa === 'perdida' || c.etapa === 'agendada' || c.etapa === 'confirmacao' || c.etapa === 'compareceu') return false;
         add(c.id, `sem escrever há ${Math.floor((agora.getTime() - t) / DIA)} dia(s)`);
         return true;
       });

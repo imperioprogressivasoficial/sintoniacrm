@@ -879,7 +879,7 @@ export class Automacoes {
       // trinks-presenca: marcado direto no sistema de agenda (src/funis/presenca-agenda.ts). Mesma chave do "agendou".
       quando = 'sistema';
       chave = `agendou:${String(d.trinksId ?? d.inicio ?? e.em.toISOString())}`;
-    } else if (e.tipo === 'confirmacao' && d.status === 'confirmado') {
+    } else if (e.tipo === 'confirmacao' && d.status === 'confirmado' && d.silencio !== true) { /* confirmacao-presenca: confirmada em silêncio não dispara */
       quando = 'confirmou';
       chave = `confirmou:${String(d.agendamento ?? e.em.toISOString())}`;
     }

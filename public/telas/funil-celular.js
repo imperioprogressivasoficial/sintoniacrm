@@ -260,7 +260,7 @@
   /** Etapas que contam como "em andamento" (o funil do sistema para no Agendada; os outros, todas menos a última). */
   function abertas(ctx) {
     const cols = colunas(ctx);
-    if (sistema(ctx)) return cols.filter((c) => ['entrada', 'novo_lead', 'em_conversa', 'interessada', 'agendada'].includes(c.etapa.chaveSistema)); // etapa-entrada
+    if (sistema(ctx)) return cols.filter((c) => ['entrada', 'novo_lead', 'em_conversa', 'interessada', 'agendada', 'confirmacao'].includes(c.etapa.chaveSistema)); // etapa-entrada
     return cols.length > 1 ? cols.slice(0, -1) : cols;
   }
   /** Etapa de ganho: Compareceu no funil do sistema; nos outros, a última coluna. */
@@ -273,7 +273,7 @@
   /** Etapas do caminho (a "Perdida" fica fora da barrinha). */
   const caminho = (ctx) => colunas(ctx).filter((c) => !ehPerdida(c));
   function colAgendada(ctx) {
-    if (sistema(ctx)) return colunas(ctx).filter((c) => c.etapa.chaveSistema === 'agendada');
+    if (sistema(ctx)) return colunas(ctx).filter((c) => c.etapa.chaveSistema === 'agendada' || c.etapa.chaveSistema === 'confirmacao'); /* confirmacao-presenca */
     return colunas(ctx).filter((c) => /agend/i.test(c.etapa.nome));
   }
   const visiveis = (ctx, col) => col.cartoes.filter(ctx.passa);

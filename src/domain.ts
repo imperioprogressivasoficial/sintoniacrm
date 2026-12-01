@@ -34,6 +34,12 @@ export const ETAPAS = [
   'interessada',
   /** "Agendado": no funil do sistema há uma etapa por unidade que agenda ("Agendado Sumaré", "Agendado Norte"). */
   'agendada',
+  /**
+   * confirmacao-presenca (dono 01/12): "Confirmação": a equipe mandou a mensagem padrão "Podemos confirmar sua presença?"
+   * (um dia antes) e espera a cliente responder. Vale como "tem horário marcado" (ETAPAS_COM_HORARIO). Entre Agendado e
+   * Finalizado.
+   */
+  'confirmacao',
   /** "Finalizado": passou o horário do atendimento (o pós-venda começa aqui; chave estável 'compareceu'). */
   'compareceu',
   /** funil-atendimento: etapa antiga (vale como "Finalizado"). */
@@ -50,6 +56,7 @@ export const NOME_ETAPA: Record<Etapa, string> = {
   sem_resposta: 'Follow up', // dono 01/12: "mude a etapa sem resposta para follow up"
   interessada: 'Interessada',
   agendada: 'Agendado',
+  confirmacao: 'Confirmação',
   compareceu: 'Finalizado',
   manutencao: 'Manutenção',
   perdida: 'Perdido',
@@ -60,7 +67,13 @@ export const NOME_ETAPA: Record<Etapa, string> = {
  * manutencao) são antigas: continuam válidas no banco e no histórico, mas valem como a etapa equivalente abaixo
  * e não aparecem mais como coluna.
  */
-export const ETAPAS_DO_FUNIL: readonly Etapa[] = ['entrada', 'em_conversa', 'reagendar', 'sem_resposta', 'agendada', 'compareceu', 'perdida'];
+export const ETAPAS_DO_FUNIL: readonly Etapa[] = ['entrada', 'em_conversa', 'reagendar', 'sem_resposta', 'agendada', 'confirmacao', 'compareceu', 'perdida'];
+/**
+ * confirmacao-presenca: etapas em que a cliente tem horário marcado pela frente (Agendado e Confirmação, que é
+ * "agendada esperando a cliente confirmar a presença"). Onde o sistema pergunta "já agendou?", vale qualquer uma.
+ */
+export const ETAPAS_COM_HORARIO: readonly Etapa[] = ['agendada', 'confirmacao'];
+export const temHorario = (e: string): boolean => e === 'agendada' || e === 'confirmacao';
 export const ETAPAS_ANTIGAS: readonly Etapa[] = ['novo_lead', 'interessada', 'manutencao'];
 const EQUIVALENTE: Partial<Record<Etapa, Etapa>> = { novo_lead: 'entrada', interessada: 'em_conversa', manutencao: 'compareceu' };
 /** funil-atendimento: a etapa do funil em que a conversa aparece (as antigas viram a equivalente). */

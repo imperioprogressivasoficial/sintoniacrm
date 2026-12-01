@@ -201,7 +201,7 @@ export function temperaturaPorRegra(p: PedidoRegra): ResultadoRegra | undefined 
   if (!daCliente.length) return undefined;
   const etapa = p.conversa.etapa;
   // Já agendou (ou já foi atendida): a urgência acabou; a coluna Agendado já diz tudo. Sem ícone.
-  if (etapa === 'agendada' || etapa === 'compareceu' || etapa === 'manutencao') return undefined;
+  if (etapa === 'agendada' || etapa === 'confirmacao' || etapa === 'compareceu' || etapa === 'manutencao') return undefined; // confirmacao-presenca: Confirmação é agendada (sem ícone)
   const { cfg } = p;
   const hoje = diaNum(p.agora);
   const ultimaCliente = daCliente.at(-1)!;

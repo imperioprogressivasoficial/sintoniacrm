@@ -1,4 +1,4 @@
-import type { Conversa } from '../domain.js';
+import { temHorario, type Conversa } from '../domain.js';
 import type { Repositorio, Tarefa } from '../store/repositorio.js';
 import { bahia, DIA, MIN, partesBahia } from '../util/tempo.js';
 import type { Funis } from './funis.js';
@@ -77,12 +77,16 @@ const suave = (s: string) =>
 const limpar = (s: string) => suave(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** A mensagem tem o texto-gatilho no começo de uma linha ou de uma frase ("Ana, agendamento confirmado!"). */
-export function temGatilho(texto: string, gatilho: string): boolean {
-  const g = limpar(gatilho).trim();
+/**
+ * A mensagem tem o texto-gatilho no começo de uma linha ou de uma frase ("Ana, agendamento confirmado!").
+ * confirmacao-presenca: `onde: 'contem'` = em qualquer lugar (inteiro, sem cortar palavra).
+ */
+export function temGatilho(texto: string, gatilho: string, onde: 'inicio' | 'contem' = 'inicio'): boolean {
+  const g = limpar(gatilho).replace(/[?!.,;:]+$/g, '').trim();
   if (g.length < 3) return false;
   const padrao = escapar(g).replace(/\s+/g, '\\s+');
-  return new RegExp(`(?:^|[\\n.!?:,;])[^a-z0-9\\n]*${padrao}(?![a-z0-9])`).test(limpar(texto));
+  const antes = onde === 'contem' ? '(?<![a-z0-9])' : '(?:^|[\\n.!?:,;])[^a-z0-9\\n]*';
+  return new RegExp(`${antes}${padrao}(?![a-z0-9])`).test(limpar(texto));
 }
 
 const MESES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -120,7 +124,27 @@ function acharData(t: string, agora: Date): AgendamentoReconhecido['data'] {
     if (d) return d;
   }
   const porNome = new RegExp(`(?<![\\d])(\\d{1,2})\\s*(?:de\\s+)?(${RE_MES})(?:\\s+de\\s+(\\d{4}))?\\b`).exec(t);
-  return porNome ? nome(porNome) : undefined;
+  if (porNome) {
+    const d = nome(porNome);
+    if (d) return d;
+  }
+  return relativa(t, agora);
+}
+
+const DIAS_SEMANA = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
+/** confirmacao-presenca: sem data escrita: "hoje", "amanhã", "depois de amanhã" ou o dia da semana (o próximo). */
+function relativa(t: string, agora: Date): AgendamentoReconhecido['data'] {
+  const hoje = partesBahia(agora);
+  const mais = (n: number) => {
+    const p = partesBahia(new Date(bahia(hoje.ano, hoje.mes, hoje.dia, 12).getTime() + n * DIA));
+    return { ano: p.ano, mes: p.mes, dia: p.dia };
+  };
+  if (/\bdepois\s+de\s+amanha\b/.test(t)) return mais(2);
+  if (/\bamanha\b/.test(t)) return mais(1);
+  if (/\bhoje\b/.test(t)) return mais(0);
+  const ds = new RegExp(`\\b(${DIAS_SEMANA.join('|')})(?:\\s*-?\\s*feira)?\\b`).exec(t);
+  if (ds) return mais((DIAS_SEMANA.indexOf(ds[1]!) - hoje.diaSemana + 7) % 7 || 7);
+  return undefined;
 }
 
 function acharHora(t: string): AgendamentoReconhecido['hora'] {
@@ -169,6 +193,11 @@ function acharCampo(textoSuave: string, rotulos: string): string | undefined {
  */
 export function reconhecerAgendamento(texto: string, o: { gatilho: string; unidades: UnidadeParaReconhecer[]; agora: Date }): AgendamentoReconhecido | null {
   if (!texto || !temGatilho(texto, o.gatilho)) return null;
+  return lerHorario(texto, o);
+}
+
+/** Data, hora, unidade, serviço e profissional escritos na mensagem (nada é inventado). */
+export function lerHorario(texto: string, o: { unidades: UnidadeParaReconhecer[]; agora: Date }): AgendamentoReconhecido {
   const t = limpar(texto);
   const r: AgendamentoReconhecido = {};
   const data = acharData(t, o.agora);
@@ -253,6 +282,17 @@ export class AgendamentoMensagem {
     }
   }
 
+  /** confirmacao-presenca: esta mensagem da equipe vai mover a conversa (para o "loja respondeu" não mover antes)? Só consulta. */
+  async vaiMover(c: Conversa, m: { texto: string; em: Date }): Promise<boolean> {
+    if (c.empresaId !== this.o.empresaId || !m.texto || c.etapa === 'confirmacao') return false;
+    const cfg = await this.o.config();
+    if (!cfg.ligado) return false;
+    const agora = this.agora();
+    const r = reconhecerAgendamento(m.texto, { gatilho: cfg.gatilho || GATILHO_PADRAO, unidades: this.o.unidades(), agora });
+    if (!r || /@g\.us$|-/.test(c.telefone) || c.telefone.replace(/\D/g, '').length > 15) return false;
+    return m.em.getTime() >= agora.getTime() - ATRASADA_MIN * MIN && !foraDoPrazo(r, agora);
+  }
+
   private async tratar(c: Conversa, m: { texto: string; em: Date; atendente?: string; atendenteId?: string }): Promise<ResultadoAgendamentoMensagem> {
     if (c.empresaId !== this.o.empresaId || !m.texto) return 'nao_e';
     const cfg = await this.o.config();
@@ -269,7 +309,8 @@ export class AgendamentoMensagem {
     const unidade = r.unidade ?? c.unidade;
     const silencio = !cfg.dispararAutomacoes;
     const etapaAntes = c.etapa;
-    const mudou = await this.o.funis.moverNoSistema(c, 'agendada', {
+    // confirmacao-presenca: em "Confirmação" (já agendada, esperando a cliente confirmar) a confirmação repetida não volta para Agendado.
+    const mudou = c.etapa !== 'confirmacao' && await this.o.funis.moverNoSistema(c, 'agendada', {
       motivo: MOTIVO_AGENDAMENTO_MENSAGEM,
       por: POR,
       unidade,
@@ -316,7 +357,7 @@ export class AgendamentoMensagem {
     if (m.atendenteId) dados.atendenteId = m.atendenteId;
     // dono 01/12: já estava em Agendado (o agendamento já foi contado, ex.: pelo Agendar da Sintonia ou outra confirmação):
     // registra como repetido, para não contar duas vezes nos relatórios nem mandar outro evento para a Meta.
-    await this.o.repo.registrarEvento({ tipo: etapaAntes === 'agendada' ? 'agendamento_mensagem_repetido' : 'agendamento_mensagem', conversaId: c.id, unidade: c.unidade, em: agora, dados });
+    await this.o.repo.registrarEvento({ tipo: temHorario(etapaAntes) ? 'agendamento_mensagem_repetido' : 'agendamento_mensagem', conversaId: c.id, unidade: c.unidade, em: agora, dados });
     return mudou ? 'movida' : 'igual';
   }
 }

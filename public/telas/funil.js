@@ -595,7 +595,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   }
 
   // ---------- números do topo e filtro de pessoas ----------
-  const FECHADAS = new Set(['agendada', 'compareceu', 'manutencao', 'perdida']);
+  const FECHADAS = new Set(['agendada', 'confirmacao', 'compareceu', 'manutencao', 'perdida']);
   const parada = (c) => c.desde && Date.now() - new Date(c.desde).getTime() > 3 * DIA;
   const passaDona = (c) => !s.dona || (s.dona === 'sem' ? !c.dona : !!c.dona && c.dona.id === s.dona);
   function colunasAbertas() {

@@ -200,7 +200,7 @@ export class Relatorios {
       if (e.tipo === 'agendamento_ia' || (e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem')) agendaram.add(e.conversaId!);
       if (e.tipo === 'etapa_mudou') {
         const para = str(e.dados?.para);
-        if (para === 'agendada' || para === 'compareceu' || para === 'manutencao') agendaram.add(e.conversaId!);
+        if (para === 'agendada' || para === 'confirmacao' || para === 'compareceu' || para === 'manutencao') agendaram.add(e.conversaId!);
         if (para === 'compareceu' || para === 'manutencao') compareceram.add(e.conversaId!);
       }
     }
@@ -208,8 +208,8 @@ export class Relatorios {
     for (const id of coorte) {
       const c = conversas.get(id);
       if (!c) continue;
-      if (['em_conversa', 'reagendar', 'sem_resposta', 'interessada', 'agendada', 'compareceu', 'manutencao'].includes(c.etapa)) respondidas.add(id);
-      if (c.etapa === 'agendada' || c.etapa === 'compareceu' || c.etapa === 'manutencao') agendaram.add(id);
+      if (['em_conversa', 'reagendar', 'sem_resposta', 'interessada', 'agendada', 'confirmacao', 'compareceu', 'manutencao'].includes(c.etapa)) respondidas.add(id);
+      if (c.etapa === 'agendada' || c.etapa === 'confirmacao' || c.etapa === 'compareceu' || c.etapa === 'manutencao') agendaram.add(id);
       if (c.etapa === 'compareceu' || c.etapa === 'manutencao') compareceram.add(id);
       if (c.etapa === 'perdida') perdidasCoorte++;
     }

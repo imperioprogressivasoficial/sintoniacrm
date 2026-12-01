@@ -1,4 +1,4 @@
-import { etapaDoFunil, type Etapa } from '../domain.js';
+import { etapaDoFunil, temHorario, type Etapa } from '../domain.js';
 
 /**
  * Funil automático. A etapa muda por eventos; os momentos que valem dinheiro (Agendado, Finalizado) vêm de fatos
@@ -42,7 +42,7 @@ export const REGRAS_MOTOR_PADRAO: RegrasMotor = { voltouEscrever: true, lojaResp
 export const ETAPAS_DA_IA: readonly Etapa[] = ['em_conversa', 'reagendar', 'perdida'];
 
 /** Etapas que só mudam por fato da agenda; a IA não tira a cliente delas (só para "Reagendar", quando ela não vai). */
-const PROTEGIDAS: readonly Etapa[] = ['agendada', 'compareceu'];
+const PROTEGIDAS: readonly Etapa[] = ['agendada', 'confirmacao', 'compareceu']; // confirmacao-presenca
 
 export function proximaEtapa(etapaAtual: Etapa, evento: EventoFunil, r: RegrasMotor = REGRAS_MOTOR_PADRAO): Etapa {
   const atual = etapaDoFunil(etapaAtual);
@@ -69,7 +69,7 @@ export function proximaEtapa(etapaAtual: Etapa, evento: EventoFunil, r: RegrasMo
     case 'agendamento_remarcado':
       return r.agendou ? 'agendada' : ficar;
     case 'agendamento_cancelado':
-      if (atual !== 'agendada') return ficar;
+      if (!temHorario(atual)) return ficar; // confirmacao-presenca: Confirmação também tem horário
       return r.remarcar ? 'reagendar' : 'em_conversa';
     case 'pediu_remarcar':
       if (!r.remarcar || atual === 'perdida' || atual === 'compareceu' || atual === 'reagendar') return ficar;

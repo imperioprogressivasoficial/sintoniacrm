@@ -87,7 +87,7 @@ describe.each(ambientes)('funil de atendimento ($nome)', (amb) => {
   it('o funil tem as etapas novas, uma "Agendado" por unidade que agenda (Sumaré e Norte na Império)', async () => {
     const { como, gente, sistema, funis } = await montarFunis(amb, { unidadesQueAgendam: UNIDADES });
     const etapas = ((await como(gente.carla, 'GET', '/api/funis')).json() as Array<{ id: string; etapas: EtapaJson[] }>).find((f) => f.id === sistema.id)!.etapas;
-    expect(etapas.map((e) => e.nome)).toEqual(['Novo lead', 'Em atendimento', 'Reagendar', 'Follow up', 'Agendado Sumaré', 'Agendado Norte', 'Finalizado', 'Perdido']);
+    expect(etapas.map((e) => e.nome)).toEqual(['Novo lead', 'Em atendimento', 'Reagendar', 'Follow up', 'Agendado Sumaré', 'Agendado Norte', 'Confirmação', 'Finalizado', 'Perdido']);
     expect(etapas.filter((e) => e.chaveSistema === 'agendada').map((e) => e.unidade)).toEqual(['sumare', 'norte']);
     // Idempotente.
     expect(await funis.conferirAgendados()).toBe(0);
@@ -344,7 +344,7 @@ describe.skipIf(!temPostgres)('migração 779 (postgres)', () => {
     // Tela: nomes novos, etapas antigas escondidas (no banco com "(antiga)"), Reagendar e Sem resposta criadas (a 779 sozinha; a 805 renomeia para Follow up).
     m.reiniciar();
     const etapas = await m.funis.etapas(sistema);
-    expect(etapas.map((e) => e.nome)).toEqual(['Novo lead', 'Em atendimento', 'Reagendar', 'Sem resposta', 'Agendado', 'Finalizado', 'Perdido']);
+    expect(etapas.map((e) => e.nome)).toEqual(['Novo lead', 'Em atendimento', 'Reagendar', 'Sem resposta', 'Agendado', 'Confirmação', 'Finalizado', 'Perdido']);
     const guardadas = (await pool.query(`select nome from sintonia.tags where funil_id = $1 and chave_sistema in ('novo_lead','interessada','manutencao') order by ordem`, [sistema])).rows.map((r) => r.nome);
     expect(guardadas).toEqual(['Novo lead (antiga)', 'Interessada (antiga)', 'Manutenção (antiga)']);
     // Cada cartão está na etapa da conversa.

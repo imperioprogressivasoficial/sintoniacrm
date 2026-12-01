@@ -25,6 +25,8 @@
     voltou: I('<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4h4"/><path d="m9 12 2 2 4-4"/>'),
     /* agendamento-padrao: balão de mensagem com o "certo" */
     confirmada: I('<path d="M4 5h16v11H8l-4 4Z"/><path d="m9 10.5 2 2 4-4"/>'),
+    /* confirmacao-presenca: pessoa com o ponto de interrogação */
+    presenca: I('<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16.5 8.5a2.2 2.2 0 1 1 3 2c-.6.3-1 .8-1 1.5"/><path d="M18.5 15h.01"/>'),
   };
   const CSS = `
   .fr { display: grid; gap: 14px; }
@@ -63,7 +65,8 @@
   .fr-opcao input { margin: 2px 0 0; width: 18px; height: 18px; accent-color: #106ebe; }
   .fr-opcao b { font-size: 14px; font-weight: 600; color: var(--texto); }
   .fr-opcao small { grid-column: 2; color: var(--sub); font-size: 12.5px; line-height: 1.35; }
-  .fr-tempo input.fr-gatilho { width: 240px; max-width: 100%; }
+  .fr-tempo input.fr-gatilho { width: 280px; max-width: 100%; }
+  .fr-resposta { grid-column: 2 / 4; margin: 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #05A2C2 10%, transparent); font-size: 13px; line-height: 1.4; color: var(--texto); }
   .fr-aviso { padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #3aa0ff 12%, transparent); font-size: 13.5px; line-height: 1.4; }
   @media (prefers-reduced-motion: reduce) { .fr-chave, .fr-chave::after { transition: none; } }
   `;
@@ -150,14 +153,23 @@
       tagFalta.addEventListener('change', () => salvar({ faltouAgenda: { tag: tagFalta.value.trim() } }));
       /* agendamento-padrao: a mensagem padrão de "Agendamento confirmado" da equipe move para Agendado (em silêncio). */
       const am = r.agendamentoMensagem || { gatilho: 'Agendamento confirmado', finalizar: true, dispararAutomacoes: false };
-      const gatilho = el('input', { type: 'text', class: 'fr-gatilho', maxlength: '60', 'aria-label': 'Começo da mensagem de agendamento confirmado' });
-      gatilho.value = am.gatilho; gatilho.disabled = !dados.podeEditar;
-      gatilho.addEventListener('change', () => { const v = gatilho.value.trim(); if (v.length < 3) { ui.toast('Escreva pelo menos 3 letras.'); gatilho.value = am.gatilho; return; } salvar({ agendamentoMensagem: { gatilho: v } }); });
-      const opcao = (campo, titulo, dica) => {
-        const i = el('input', { type: 'checkbox' }); i.checked = Boolean(am[campo]); i.disabled = !dados.podeEditar;
-        i.addEventListener('change', () => salvar({ agendamentoMensagem: { [campo]: i.checked } }));
+      /* confirmacao-presenca: a mensagem padrão "Podemos confirmar sua presença?" leva para Confirmação (em silêncio). */
+      const cp = r.confirmacaoPresenca || { gatilho: 'Podemos confirmar sua presença', finalizarAoConfirmar: true, dispararAutomacoes: false };
+      const campoGatilho = (regra, atual, rotulo) => {
+        const i = el('input', { type: 'text', class: 'fr-gatilho', maxlength: '80', 'aria-label': rotulo });
+        i.value = atual.gatilho; i.disabled = !dados.podeEditar;
+        i.addEventListener('change', () => { const v = i.value.trim(); if (v.length < 3) { ui.toast('Escreva pelo menos 3 letras.'); i.value = atual.gatilho; return; } salvar({ [regra]: { gatilho: v } }); });
+        return i;
+      };
+      const gatilho = campoGatilho('agendamentoMensagem', am, 'Começo da mensagem de agendamento confirmado');
+      const gatilhoPresenca = campoGatilho('confirmacaoPresenca', cp, 'Texto da mensagem de confirmação de presença');
+      const opcaoDe = (regra, atual) => (campo, titulo, dica) => {
+        const i = el('input', { type: 'checkbox' }); i.checked = Boolean(atual[campo]); i.disabled = !dados.podeEditar;
+        i.addEventListener('change', () => salvar({ [regra]: { [campo]: i.checked } }));
         return el('label', { class: 'fr-opcao' }, i, el('b', { text: titulo }), el('small', { text: dica }));
       };
+      const opcao = opcaoDe('agendamentoMensagem', am);
+      const opcaoPresenca = opcaoDe('confirmacaoPresenca', cp);
 
       corpo.replaceChildren(el('div', { class: 'fr' },
         el('p', { class: 'fr-intro', text: 'O sistema e a IA movem o lead sozinhos pelo funil Atendimento. Desligue o que não quiser e mude os tempos quando precisar.' }),
@@ -182,6 +194,14 @@
             opcao('finalizar', 'Finalizar o atendimento ao confirmar', 'A conversa fica finalizada e lida (sai de "esperando"). Se a cliente escrever de novo, ela volta como sempre.'),
             opcao('dispararAutomacoes', 'Disparar as automações de Agendado', 'Desligado: move em silêncio, sem rodar automações. A confirmação e o lembrete automáticos não saem por aqui.')),
           para('agendada'),
+        ] }),
+        cartao({ icone: IC.presenca, titulo: 'Mensagem de confirmação de presença', texto: 'Alguém da equipe pediu para a cliente confirmar a presença (a mensagem padrão do dia anterior): a Sintonia lê a data, a hora e a unidade e move sozinha. Nada é enviado para a cliente.', regra: 'confirmacaoPresenca', extra: [
+          el('div', { class: 'fr-tempo' }, el('span', { text: 'A mensagem tem o texto' }), gatilhoPresenca),
+          para('confirmacao'),
+          el('p', { class: 'fr-resposta', text: 'Se ela responder "sim", "confirmo" ou 👍, o horário fica Confirmada. Se disser que não vai conseguir, vai para Reagendar. Sem resposta, fica em Confirmação até o horário passar.' }),
+          el('div', { class: 'fr-opcoes' },
+            opcaoPresenca('finalizarAoConfirmar', 'Finalizar o atendimento quando ela confirmar', 'A conversa fica finalizada e lida. Se ela escrever de novo, volta como sempre.'),
+            opcaoPresenca('dispararAutomacoes', 'Disparar as automações das etapas', 'Desligado: move em silêncio, sem rodar automações.')),
         ] }),
         cartao({ icone: IC.remarcar, titulo: 'Pediu para remarcar', texto: 'A cliente disse que não vai conseguir ir, pediu para remarcar na confirmação, cancelou ou faltou.', regra: 'remarcar', extra: [
           el('div', { class: 'fr-tempo' }, el('span', { text: 'Também quando marcam a tag' }), nomeTag),

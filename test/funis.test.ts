@@ -15,8 +15,8 @@ describe.each(ambientes)('Funil do sistema "Atendimento" ($nome)', (amb) => {
     expect(lista).toHaveLength(1);
     expect(lista[0]).toMatchObject({ id: sistema.id, nome: 'Atendimento', sistema: true });
     // funil-atendimento (dono 28/11): Novo lead, Em atendimento, Reagendar, Sem resposta, Agendado, Finalizado, Perdido.
-    expect(lista[0]!.etapas.map((e) => e.chaveSistema)).toEqual(['entrada', 'em_conversa', 'reagendar', 'sem_resposta', 'agendada', 'compareceu', 'perdida']);
-    expect(lista[0]!.etapas.map((e) => e.nome)).toEqual(['Novo lead', 'Em atendimento', 'Reagendar', 'Follow up', 'Agendado', 'Finalizado', 'Perdido']);
+    expect(lista[0]!.etapas.map((e) => e.chaveSistema)).toEqual(['entrada', 'em_conversa', 'reagendar', 'sem_resposta', 'agendada', 'confirmacao', 'compareceu', 'perdida']);
+    expect(lista[0]!.etapas.map((e) => e.nome)).toEqual(['Novo lead', 'Em atendimento', 'Reagendar', 'Follow up', 'Agendado', 'Confirmação', 'Finalizado', 'Perdido']);
     // garantirSistema é idempotente.
     await funis.garantirSistema();
     expect(((await como(gente.admin, 'GET', '/api/funis')).json() as FunilJson[]).length).toBe(1);

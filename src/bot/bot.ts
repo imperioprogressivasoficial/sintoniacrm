@@ -1264,7 +1264,7 @@ export class Bots {
     if (esp?.tipo !== 'agente') return false;
     const no = e.grafo.nos.find((n) => n.id === esp.no);
     if (no?.tipo !== 'agente_ia') return false;
-    if (no.saida.tipo === 'agendou') return c.etapa === 'agendada' || c.etapa === 'compareceu';
+    if (no.saida.tipo === 'agendou') return c.etapa === 'agendada' || c.etapa === 'confirmacao' || c.etapa === 'compareceu';
     if (no.saida.tipo === 'mensagens') {
       const desde = new Date(esp.desde).getTime();
       const msgs = await this.o.repo.mensagens(c.id, 200);

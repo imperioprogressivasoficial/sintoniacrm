@@ -271,6 +271,39 @@ export class Followup {
     });
   }
 
+  /**
+   * confirmacao-presenca: a equipe mandou a mensagem padrão "Podemos confirmar sua presença?" (src/funis/confirmacao-presenca.ts).
+   * Guarda o horário como "Aguardando" (topo: "Agenda ter., 02/12, 12:30 · Aguardando"), reaproveitando a confirmação do
+   * mesmo horário se já existir; os follow-ups de venda param. NADA é programado nem enviado (a pergunta já foi feita pela
+   * equipe; `perguntadoEm` fica vazio para a confirmação automática não ler a resposta e responder sozinha).
+   * Devolve a chave do agendamento (null sem horário).
+   */
+  async pediuPresencaPelaMensagem(conversaId: string, a: { inicio?: Date; unidade: string }): Promise<string | null> {
+    this.fila = this.fila
+      .then(() => this.o.armazem.cancelar(conversaId, { tipo: 'cadencia', situacoes: DE_VENDA }, 'confirmação de presença').then(() => undefined))
+      .catch((x) => this.log('Falha no follow-up (confirmação de presença)', String(x)));
+    if (!a.inicio || a.inicio.getTime() <= this.agora().getTime() - HORA) return null;
+    const mesmo = (await this.o.armazem.confirmacoesDa(conversaId)).find((x) => Math.abs(x.inicio.getTime() - a.inicio!.getTime()) < MIN);
+    if (mesmo) return mesmo.agendamento;
+    const agendamento = `pres:${conversaId}:${a.inicio.toISOString()}`;
+    await this.o.armazem.salvarConfirmacao(this.o.empresaId, { agendamento, conversaId, unidade: a.unidade, inicio: a.inicio, servico: null, profissional: null });
+    return agendamento;
+  }
+
+  /**
+   * confirmacao-presenca: a cliente respondeu a confirmação de presença mandada pela equipe. Marca o horário mais próximo
+   * (ainda não passado há mais de 2 h) como confirmado ou "remarcar". Nada é enviado. Devolve o que marcou.
+   */
+  async presencaRespondida(conversaId: string, status: 'confirmado' | 'remarcar', resposta: string): Promise<Confirmacao | null> {
+    const agora = this.agora();
+    const conf = (await this.o.armazem.confirmacoesDa(conversaId))
+      .filter((x) => x.inicio.getTime() > agora.getTime() - 2 * HORA && x.status !== 'remarcar')
+      .sort((a, b) => a.inicio.getTime() - b.inicio.getTime())[0];
+    if (!conf) return null;
+    await this.o.armazem.marcarConfirmacao(this.o.empresaId, conf.agendamento, { status, respondidoEm: agora, resposta: resposta.slice(0, 200) });
+    return { ...conf, status, respondidoEm: agora, resposta: resposta.slice(0, 200) };
+  }
+
   private async comecarSemResposta(conversaId: string, em: Date): Promise<void> {
     const pendentes = (await this.o.armazem.envios(conversaId)).filter((x) => x.tipo === 'cadencia' && x.estado === 'pendente');
     // Uma cadência específica (preço, orçamento, falta) em andamento vale mais que a genérica.
@@ -286,7 +319,7 @@ export class Followup {
     if (await this.o.armazem.pausado(conversaId)) return false;
     const c = await this.o.repo.buscarConversa(conversaId);
     if (!c || c.empresaId !== this.o.empresaId) return false;
-    if (DE_VENDA.includes(situacao) && situacao !== 'faltou' && (c.etapa === 'agendada' || c.etapa === 'compareceu' || c.etapa === 'perdida')) return false;
+    if (DE_VENDA.includes(situacao) && situacao !== 'faltou' && (c.etapa === 'agendada' || c.etapa === 'confirmacao' || c.etapa === 'compareceu' || c.etapa === 'perdida')) return false;
     if (situacao !== 'pos_atendimento' && c.modo === 'humano' && cfg.pararQuandoEquipeAssume) return false;
     // followup-minutos: nada em grupo; "não respondeu" e "pediu preço" não começam com um horário marcado pela frente.
     if (ehGrupo(c)) return false;
@@ -367,7 +400,7 @@ export class Followup {
     const param = cfg.cadencias.filter((x) => x.pararSeResponder).map((x) => x.id as string);
     if (param.length) await this.o.armazem.cancelar(c.id, { tipo: 'cadencia', situacoes: param }, 'a cliente respondeu');
     const leu = await this.lerConfirmacao(c, m.texto, cfg);
-    if (!leu && PEDIU_PRECO.test(m.texto) && c.etapa !== 'agendada' && c.etapa !== 'compareceu') await this.comecar(c.id, 'preco_sem_agendar', this.agora());
+    if (!leu && PEDIU_PRECO.test(m.texto) && c.etapa !== 'agendada' && c.etapa !== 'confirmacao' && c.etapa !== 'compareceu') await this.comecar(c.id, 'preco_sem_agendar', this.agora());
   }
 
   private async lerConfirmacao(c: Conversa, texto: string, cfg: ConfigFollowup): Promise<boolean> {
@@ -543,7 +576,7 @@ export class Followup {
       }
       // followup-minutos: "não respondeu" só sai quando a ÚLTIMA mensagem é da loja (IA ou equipe).
       if (situacao === 'sem_resposta' && (!ultLoja || ultCliente > ultLoja)) return { estado: 'cancelado', detalhe: ultLoja ? 'a cliente respondeu' : 'a loja ainda não respondeu' };
-      if (DE_VENDA.includes(situacao) && situacao !== 'faltou' && (c.etapa === 'agendada' || c.etapa === 'compareceu' || c.etapa === 'perdida')) return { estado: 'cancelado', detalhe: 'agendou' };
+      if (DE_VENDA.includes(situacao) && situacao !== 'faltou' && (c.etapa === 'agendada' || c.etapa === 'confirmacao' || c.etapa === 'compareceu' || c.etapa === 'perdida')) return { estado: 'cancelado', detalhe: 'agendou' };
       // followup-minutos: toque de minutos só com a conversa quente (a última mensagem da loja é de hoje).
       if (curto && (!ultLoja || !mesmoDia(new Date(ultLoja), agoraC))) return { estado: 'pular', detalhe: 'a conversa esfriou (toque de minutos só no mesmo dia)' };
       const v = this.variaveis(c, { servico: typeof e.dados.servico === 'string' ? e.dados.servico : null });

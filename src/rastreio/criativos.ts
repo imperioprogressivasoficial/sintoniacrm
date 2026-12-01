@@ -310,7 +310,7 @@ export interface FonteCriativos {
   carregar(inicio: Date, fim: Date, escopo: EscopoVisao): Promise<LeadCriativo[]>;
 }
 
-const ETAPAS_AGENDOU = ['agendada', 'compareceu', 'manutencao'];
+const ETAPAS_AGENDOU = ['agendada', 'confirmacao', 'compareceu', 'manutencao'];
 const ETAPAS_VENDEU = ['compareceu', 'manutencao'];
 const TIPOS_AGENDAMENTO = ['agendamento_ia', 'agendamento_equipe'];
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
