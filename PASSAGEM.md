@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 (0d7f499 no ar): menu Clientes com Matriz RFV, Sem voltar e Aniversariantes (claude/clientes-menu). Todas as frentes do dia publicadas. Pendências do dono: conectar dataset/contas de anúncios; escolher IA e horário do Reorganizar diário; mandar exemplo real de "Agendamento confirmado".
+
 - 01/12 (2a1b172 no ar): rastreio-agendado (808: Schedule/OrderCreated na CAPI, webhook lead.agendou, Central de Criativos) e origem-temperatura (807: origem padrão Estabelecimento, temperatura por regra, rodada inicial). Falta o dono conectar dataset "Pixel - Agendamento" e contas de anúncios. A juntar: clientes-menu.
 
 - 01/12 (2f5e7e5 no ar): notificações simples + som (claude/notificacoes-simples). A juntar: rastreio-agendado (808), origem-temperatura (807); rodando: clientes-menu (809).

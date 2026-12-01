@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 17:21 UTC (na Bahia -3h)
-commit: 2a1b172
-pacote sha256: e9dc5b47ffeacd73e7cb6bfd8ec1ac7cdbc2110b77b9b4fa900f403192f531cf
+data: 2026-12-01 17:36 UTC (na Bahia -3h)
+commit: 0d7f499
+pacote sha256: 973381b2d9086c6126377b89ead8d9a881659293dadc5b593e5749d804135196
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-2a1b172.b64); pode apagar depois.
-observação: em cima do 2f5e7e5. Entra: evento Agendado para a Meta + Central de Criativos (808) e origem/temperatura automáticas (807).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-0d7f499.b64); pode apagar depois.
+observação: em cima do 2a1b172. Entra: menu Clientes em grupo (Matriz RFV, Sem voltar, Aniversariantes).
