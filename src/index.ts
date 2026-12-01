@@ -191,6 +191,8 @@ import { ArmazemDisputaMemoria, ArmazemDisputaPostgres, Disputa } from './disput
 import { registrarDisputa } from './disputa/rotas.js'; // disputa
 import { ArmazemConversaUnicaMemoria, ArmazemConversaUnicaPostgres, ConversaUnica } from './conversa-unica/conversa-unica.js'; // conversa-unica
 import { registrarConversaUnica } from './conversa-unica/rotas.js'; // conversa-unica
+import { FonteHistoricoMemoria, FonteHistoricoPostgres, HistoricoConversa } from './historico-conversa/historico.js'; // historico-conversa
+import { registrarHistoricoConversa } from './historico-conversa/rotas.js'; // historico-conversa
 import { veTudo as veTudoAcesso } from './auth/acesso.js'; // disputa
 import { disponiveis as disponiveisPresenca } from './presenca/presenca.js'; // disputa
 import { registrarResgate } from './resgate/resgate.js';
@@ -558,7 +560,8 @@ const presencaAgenda = new PresencaAgenda({
 });
 tags.aoMarcar((c, tag) => regrasFunil.aoMarcarTag(c, tag));
 /* perdas-saude: cada ida para uma etapa de perda fica registrada (com o motivo pedido na tela) */
-const perdas = new Perdas({ armazem: pool ? new ArmazemPerdasPostgres(pool) : new ArmazemPerdasMemoria(repo), funis, empresaId: cfg.SINTONIA_EMPRESA_ID, log });
+const armazemPerdas = pool ? new ArmazemPerdasPostgres(pool) : new ArmazemPerdasMemoria(repo); // historico-conversa: lido também pelo histórico da conversa
+const perdas = new Perdas({ armazem: armazemPerdas, funis, empresaId: cfg.SINTONIA_EMPRESA_ID, log });
 /* empresa-conta: o Comercial (e Desempenho, Análises, Plano, Criativos) lê os preços de Empresa › Produtos e serviços.
    ia-completa: criados aqui (antes eram mais abaixo) porque a IA também lê produtos e liga produto ao lead. */
 const armazemCadastro = pool ? new ArmazemCadastroPostgres(pool) : new ArmazemCadastroMemoria(async () => (await empresa.dados()).nome);
@@ -1996,6 +1999,18 @@ registrarNps(app, { nps, repo, automacoes });
 registrarRadar(app, { radar, repo, iaLigada: () => iaLigada });
 registrarRodizio(app, { rodizio }); // automacao-vendas
 registrarConversaUnica(app, { conversaUnica, repo }); /* conversa-unica: Mais › Conversa única, Responder por, Juntar e Separar */
+/* historico-conversa: linhas "Movida para…", ligações e troca de responsável no meio da conversa (Configurações › Atendimento) */
+registrarHistoricoConversa(app, {
+  historico: new HistoricoConversa({
+    fonte: pool ? new FonteHistoricoPostgres(pool) : new FonteHistoricoMemoria({ repo, chamadas: armazemChamadas, perdas: armazemPerdas }),
+    empresaId: cfg.SINTONIA_EMPRESA_ID,
+    etapas: () => armazemTags.listar(cfg.SINTONIA_EMPRESA_ID),
+    funis: () => funis.listar(),
+    log,
+  }),
+  repo,
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+});
 /* disputa: config, placar, conversas esperando puxar e "Entrar mesmo assim" */
 registrarDisputa(app, {
   disputa,
