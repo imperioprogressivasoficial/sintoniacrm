@@ -13,6 +13,12 @@
  * - Unidade sem sistema de agenda (Avec/AppBarber sem chave, "nenhum"): a caixa "Agenda pronta — falta só conectar…".
  * - Ela já tem horário futuro: uma faixa "Já tem horário … · Reagendar" (a folha Reagendar de telas/agenda-topo.js).
  *
+ * agendar-trinks (dono 01/12): estilo Trinks juntando os modelos 1, 3 e 5 — faixa laranja no topo com a logo do Trinks
+ *   ("Agendar" e "cliente · unidade"), o cartão da IA logo abaixo, a ficha com o selo "no Trinks" (o que falta em
+ *   vermelho) e, ao tocar numa linha, o passo a passo do Trinks (Serviço → Profissional → Dia e hora → Confirmar) com
+ *   serviços em cartões, profissionais em bolinhas, dias em faixa e horários em pílulas por turno. Rodapé com o resumo
+ *   ("Qua 3/12 · 19:00 / Serviço · R$") e o botão. O laranja é só do Trinks: Avec, AppBarber e sem sistema ficam no azul.
+ *
  * Usa a mesma <dialog id="d-agendar"> (no celular, folha de baixo; no computador, diálogo): o formulário antigo fica
  * escondido e este manda o mesmo POST /api/conversas/:id/agendar (com paraOutra quando é outra pessoa).
  * Texto do servidor entra sempre por textContent.
@@ -27,6 +33,7 @@
   const ui = () => window.Sintonia?.ui;
 
   const MAX = 5;       // itens visíveis nas listas
+  const MAX_BOLAS = 7; // profissionais em bolinhas (mais a "Qualquer uma")
   const MIN_BUSCA = 3; // letras para filtrar
   const DIAS = 14;     // botões de dia (2 semanas)
 
@@ -60,6 +67,7 @@
     x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
     trocar: svg('<path d="M4 9h13l-3.5-3.5M20 15H7l3.5 3.5"/>'),
     ok: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+    grupo: svg('<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.8" cy="9.3" r="2.5"/><path d="M16.6 14.3c2.2.2 3.6 1.8 4 4.4"/>'),
   };
   const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
   const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -83,66 +91,95 @@
   document.head.append(el('style', { id: 'agf-estilo', text: `
   #d-agendar { width: min(500px, calc(100vw - 24px)); }
   #d-agendar #f-agendar { display: none !important; }
-  /* dono 01/12: o laranja não agradou (volta o azul até ele escolher um modelo no estilo do Trinks) */
-  #d-agendar { --agf-cor: var(--marca-azul, #106ebe); }
-  html[data-tema="escuro"] #d-agendar { --agf-cor: #3aa0ff; }
+  /* agendar-trinks (dono 01/12): junta os modelos 1 (faixa laranja), 3 (passo a passo) e 5 (ficha) do estilo Trinks.
+     O laranja é só do Trinks; Avec, AppBarber e unidade sem sistema ficam no azul da Sintonia. */
+  #d-agendar { --agf-g1: #106ebe; --agf-g2: #3aa0ff; --agf-forte: #106ebe; --agf-cor: #106ebe; }
+  html[data-tema="escuro"] #d-agendar { --agf-cor: var(--marca-menta, #0ffcbe); }
+  #d-agendar[data-marca="trinks"] { --agf-g1: #ec5702; --agf-g2: #ff7a2f; --agf-forte: #ec5702; --agf-cor: #ec5702; }
+  html[data-tema="escuro"] #d-agendar[data-marca="trinks"] { --agf-cor: #ff8a3d; }
   /* dono 01/12: o aviso "falta conectar o Trinks" bem menor: uma linha só, com o botão pequeno ao lado */
-  #d-agendar .ag-pendente { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 7px 8px 7px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.3; }
+  #d-agendar .ag-pendente { display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 8px 7px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.3; background: color-mix(in srgb, var(--agf-cor) 9%, transparent); border-color: color-mix(in srgb, var(--agf-cor) 28%, transparent); }
   #d-agendar .ag-pendente[hidden] { display: none; }
   #d-agendar .ag-pendente ul, #d-agendar .ag-pendente p { display: none; }
   #d-agendar .ag-pendente b { flex: 1; min-width: 0; font-weight: 600; }
-  #d-agendar .ag-pendente .botao { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 30px; height: 30px; padding: 0 12px; font-size: 12.5px; line-height: 1; border-radius: 999px; }
-  #d-agendar .agf { padding: 20px 20px 0; display: grid; gap: 14px; min-width: 0; --agf-falta: #c2410c; --agf-falta-fundo: #fff1e8; --agf-ok: #0b7a5e; }
-  html[data-tema="escuro"] #d-agendar .agf { --agf-falta: #fb923c; --agf-falta-fundo: color-mix(in srgb, #fb923c 16%, transparent); --agf-ok: #34d399; }
-  .agf h2 { margin: 0; font-size: 21px; font-weight: 700; }
-  .agf-topo { display: flex; align-items: center; gap: 6px; min-height: 44px; }
-  .agf-topo h2 { flex: 1; min-width: 0; }
-  .agf-voltar { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 2px; margin-left: -6px; border-radius: 10px; color: var(--agf-cor); font-size: 15px; font-weight: 600; }
-  .agf-voltar svg { width: 22px; height: 22px; }
-  html[data-tema="escuro"] .agf-voltar { color: var(--marca-menta, #0ffcbe); }
+  #d-agendar .ag-pendente .botao { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 30px; height: 30px; padding: 0 12px; font-size: 12.5px; line-height: 1; border-radius: 999px; background: var(--agf-forte); border-color: transparent; color: #fff; }
+  #d-agendar .agf { --agf-pad: 20px; padding: 0 var(--agf-pad); display: grid; gap: 14px; min-width: 0; --agf-falta: #c8283a; --agf-falta-fundo: #fdecee; --agf-ok: #0b7a5e; --agf-cinza: #e9edf3; --agf-fundo: var(--fundo); }
+  html[data-tema="escuro"] #d-agendar .agf { --agf-falta: #ff6b7a; --agf-falta-fundo: color-mix(in srgb, #ff6b7a 15%, transparent); --agf-ok: #34d399; --agf-cinza: rgba(255,255,255,.09); --agf-fundo: #0a2440; }
+  .agf h2[tabindex] { outline: none; }
+  #d-agendar.fz-folha-pega::before { margin: 6px auto -11px; top: 6px; background: rgba(255,255,255,.6); }
+  /* modelo 1: faixa no topo */
+  .agf-cab { display: flex; align-items: center; gap: 12px; margin: 0 calc(-1 * var(--agf-pad)); padding: 16px 10px 16px var(--agf-pad); min-height: 76px; box-sizing: border-box; background: linear-gradient(120deg, var(--agf-g1), var(--agf-g2)); color: #fff; }
+  .agf-cab-logo { flex: none; width: 42px; height: 42px; border-radius: 12px; background: #fff; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.12); color: var(--agf-forte); }
+  .agf-cab-logo svg { width: 30px; height: 30px; }
+  .agf-cab-logo .agf-cab-ic svg { width: 24px; height: 24px; }
+  .agf-cab-txt { flex: 1; min-width: 0; display: grid; gap: 1px; }
+  .agf-cab h2 { margin: 0; font-size: 21px; font-weight: 700; color: #fff; line-height: 1.2; overflow-wrap: anywhere; }
+  .agf-cab-sub { font-size: 13px; color: rgba(255,255,255,.9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .agf-cab-bt { all: unset; box-sizing: border-box; cursor: pointer; flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: #fff; }
+  .agf-cab-bt svg { width: 22px; height: 22px; }
+  .agf-cab-bt:hover { background: rgba(255,255,255,.14); }
+  .agf-cab-bt:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+  .agf-cab-bt.agf-cab-voltar { margin-left: -12px; margin-right: -6px; }
+  .agf-cab-bt.agf-cab-voltar svg { width: 26px; height: 26px; }
+  /* modelo 3: barrinha de progresso */
+  .agf-passos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: -2px; }
+  .agf-passo { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 6px; padding: 4px 0 2px; font-size: 11.5px; color: var(--sub); text-align: center; }
+  .agf-passo::before { content: ""; height: 4px; border-radius: 9px; background: var(--agf-cinza); }
+  .agf-passo.agf-feito::before, .agf-passo[aria-current="step"]::before { background: var(--agf-forte); }
+  .agf-passo[aria-current="step"] { color: var(--agf-cor); font-weight: 700; }
+  .agf-passo:focus-visible { outline: 2px solid var(--agf-cor); outline-offset: 2px; border-radius: 6px; }
+  .agf-sec { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: -6px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--sub); }
+  /* modelo 5: selo "no Trinks" */
+  .agf-selo { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 5px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--agf-cor); background: color-mix(in srgb, var(--agf-cor) 11%, transparent); }
+  .agf-selo svg { width: 18px; height: 18px; }
   /* ficha */
   .agf-ficha { border: 1px solid var(--linha); border-radius: 18px; overflow: hidden; background: var(--entrada); }
   .agf-linha { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px 8px 14px; color: var(--texto); }
   .agf-linha + .agf-linha { border-top: 1px solid var(--linha); }
-  .agf-linha:hover, .agf-linha:focus-visible { background: color-mix(in srgb, var(--agf-cor) 7%, transparent); }
+  .agf-linha:focus-visible { background: color-mix(in srgb, var(--agf-cor) 7%, transparent); }
+  @media (hover: hover) { .agf-linha:hover { background: color-mix(in srgb, var(--agf-cor) 7%, transparent); } }
   .agf-linha:focus-visible { outline: 2px solid var(--agf-cor); outline-offset: -2px; }
   .agf-linha[aria-disabled="true"] { cursor: default; opacity: .55; }
   .agf-linha[aria-disabled="true"]:hover { background: none; }
-  .agf-ic { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: var(--agf-cor); background: color-mix(in srgb, var(--agf-cor) 11%, transparent); }
+  .agf-ic { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: var(--agf-cor); background: color-mix(in srgb, var(--agf-cor) 12%, transparent); }
   .agf-ic svg { width: 18px; height: 18px; }
-  html[data-tema="escuro"] .agf-ic { color: var(--marca-menta, #0ffcbe); background: color-mix(in srgb, var(--marca-menta, #0ffcbe) 11%, transparent); }
   .agf-txt { flex: 1; min-width: 0; display: grid; gap: 1px; }
   .agf-k { font-size: 12px; color: var(--sub); display: flex; align-items: center; gap: 5px; }
-  .agf-k .agf-ia { color: var(--agf-ok); font-weight: 700; font-size: 11px; }
+  .agf-ia { color: var(--agf-ok); font-weight: 700; font-size: 11px; white-space: nowrap; }
   .agf-v { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; line-height: 1.3; }
   .agf-d { font-size: 12.5px; color: var(--sub); overflow-wrap: anywhere; }
   .agf-s { flex: none; display: inline-flex; align-items: center; gap: 2px; color: var(--sub); font-size: 13.5px; }
   .agf-s svg { width: 18px; height: 18px; }
   .agf-s b { font-weight: 600; color: var(--agf-cor); }
-  html[data-tema="escuro"] .agf-s b { color: var(--marca-menta, #0ffcbe); }
+  /* o que falta: vermelho (não o laranja do Trinks) */
   .agf-linha.agf-falta .agf-v { color: var(--agf-falta); }
   .agf-linha.agf-falta .agf-ic { color: var(--agf-falta); background: var(--agf-falta-fundo); }
+  .agf-linha.agf-falta .agf-k::after { content: "falta"; margin-left: 2px; padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 16px; color: var(--agf-falta); background: var(--agf-falta-fundo); }
   .agf-linha.agf-espera .agf-v { color: var(--sub); font-weight: 500; }
   /* interruptor */
   .agf-chave { flex: none; width: 48px; height: 30px; border-radius: 999px; background: var(--linha); position: relative; }
   .agf-chave::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s ease; }
-  .agf-linha[aria-checked="true"] .agf-chave { background: linear-gradient(135deg, #106ebe, #3aa0ff); }
+  .agf-linha[aria-checked="true"] .agf-chave { background: linear-gradient(135deg, var(--agf-g1), var(--agf-g2)); }
   .agf-linha[aria-checked="true"] .agf-chave::after { transform: translateX(18px); }
-  .agf-falta-txt { margin: -4px 0 0; text-align: center; font-size: 13px; color: var(--sub); }
-  .agf-falta-txt b { color: var(--agf-falta); font-weight: 600; }
   .agf-erro { color: #dc2626; font-size: 13.5px; text-align: center; }
   html[data-tema="escuro"] .agf-erro { color: #f87171; }
-  .agf .rodape { display: flex; gap: 10px; padding: 12px 0 18px; border-top: 1px solid var(--linha); }
-  .agf .rodape .botao { flex: 1; min-height: 46px; box-sizing: border-box; display: inline-grid; place-items: center; padding-left: 12px; padding-right: 12px; white-space: nowrap; }
-  .agf .rodape .botao.leve { flex: .6; }
-  .agf .rodape .botao:only-child { flex: 1; }
-  .agf .rodape .agf-ok { background: linear-gradient(135deg, #106ebe, #3aa0ff); color: #fff !important; }
+  /* rodapé: resumo + botão (modelo 1) */
+  .agf .rodape { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 12px; margin: 0 calc(-1 * var(--agf-pad)); padding: 12px var(--agf-pad) 18px; border-top: 1px solid var(--linha); background: var(--fundo); }
+  html[data-tema="escuro"] .agf .rodape { background: #0a2440; }
+  .agf-resumo { flex: 1; min-width: 0; display: grid; gap: 1px; font-size: 12.5px; color: var(--sub); line-height: 1.35; }
+  .agf-resumo b { font-size: 14.5px; font-weight: 700; color: var(--texto); }
+  .agf-resumo b, .agf-resumo span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .agf-resumo.agf-resumo-falta b { color: var(--agf-falta); white-space: normal; }
+  .agf .rodape .botao { flex: none; min-height: 48px; box-sizing: border-box; display: inline-grid; place-items: center; padding: 0 26px; border-radius: 999px; white-space: nowrap; font-weight: 700; font-size: 15.5px; }
+  .agf .rodape .botao.leve, .agf .rodape .botao:only-child { flex: 1; }
+  .agf > :last-child:not(.rodape) { margin-bottom: 20px; }
+  .agf .rodape .agf-ok { background: linear-gradient(120deg, var(--agf-g1), var(--agf-g2)); border-color: transparent; color: #fff !important; }
   .agf .rodape .agf-ok:disabled { opacity: .45; cursor: default; }
-  /* cartão da IA */
+  /* cartão da IA (fica logo abaixo da faixa) */
   .agf-ia-cartao { display: grid; gap: 7px; padding: 13px 14px; border-radius: 18px; background: linear-gradient(135deg, #eef6ff, #e9fff8); border: 1px solid #bfe1ff; }
   html[data-tema="escuro"] .agf-ia-cartao { background: linear-gradient(135deg, color-mix(in srgb, #106ebe 22%, transparent), color-mix(in srgb, #0ffcbe 10%, transparent)); border-color: color-mix(in srgb, #3aa0ff 40%, transparent); }
   .agf-ia-t { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--agf-ok); }
-  .agf-cita { margin: 0; font-size: 13px; color: var(--sub); border-left: 3px solid #0ffcbe; padding-left: 9px; font-style: italic; overflow-wrap: anywhere; }
+  .agf-cita { margin: 0; font-size: 13px; color: var(--sub); border-left: 3px solid #0ffcbe; padding-left: 9px; font-style: italic; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .agf-dados { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; font-size: 14.5px; line-height: 1.35; }
   .agf-dados b { font-weight: 600; overflow-wrap: anywhere; }
   .agf-dados .agf-pt { color: var(--sub); }
@@ -151,51 +188,78 @@
   .agf-dados i { font-style: normal; font-weight: 500; color: var(--sub); }
   .agf-ia-nota { font-size: 12.5px; color: var(--sub); }
   .agf-ia-nota.agf-ocupado { color: var(--agf-falta); font-weight: 600; }
-  .agf-cita { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .agf h2[tabindex] { outline: none; }
   /* faixas */
   .agf-ja { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--linha); background: var(--entrada); font-size: 13.5px; }
   .agf-ja .agf-txt b { font-weight: 600; font-size: 14px; }
   .agf-ja .agf-txt span { color: var(--sub); font-size: 12.5px; }
-  .agf-mini { all: unset; box-sizing: border-box; cursor: pointer; flex: none; min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 700; color: var(--agf-cor); background: color-mix(in srgb, var(--agf-cor) 10%, transparent); display: inline-grid; place-items: center; }
-  html[data-tema="escuro"] .agf-mini { color: var(--marca-menta, #0ffcbe); background: color-mix(in srgb, var(--marca-menta, #0ffcbe) 10%, transparent); }
-  .agf .ag-pendente { margin: 0; }
-  .agf-aviso { display: grid; gap: 2px; padding: 10px 12px; border-radius: 14px; font-size: 13px; color: var(--sub); background: var(--agf-falta-fundo); border: 1px solid color-mix(in srgb, var(--agf-falta) 35%, transparent); }
-  .agf-aviso b { color: var(--agf-falta); font-size: 13.5px; font-weight: 600; }
+  .agf-mini { all: unset; box-sizing: border-box; cursor: pointer; flex: none; min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 700; color: var(--agf-cor); background: color-mix(in srgb, var(--agf-cor) 11%, transparent); display: inline-grid; place-items: center; }
+  /* limite do sistema de agenda: âmbar (aviso), diferente do laranja do Trinks e do vermelho do que falta */
+  .agf-aviso { display: grid; gap: 2px; padding: 10px 12px; border-radius: 14px; font-size: 13px; color: var(--sub); background: #fff8e6; border: 1px solid #f5d27a; }
+  .agf-aviso b { color: #8a5a00; font-size: 13.5px; font-weight: 600; }
+  html[data-tema="escuro"] .agf-aviso { background: color-mix(in srgb, #fbbf24 12%, transparent); border-color: color-mix(in srgb, #fbbf24 38%, transparent); }
+  html[data-tema="escuro"] .agf-aviso b { color: #fcd34d; }
   .agf-guardada { font-size: 12px; }
   /* páginas de escolha */
-  .agf-busca { display: flex; align-items: center; gap: 8px; min-height: 46px; box-sizing: border-box; padding: 0 6px 0 12px; border-radius: 12px; border: 1px solid var(--linha); background: var(--entrada); color: var(--sub); }
+  .agf-busca { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 46px; box-sizing: border-box; padding: 0 6px 0 12px; border-radius: 12px; border: 1px solid var(--linha); background: var(--entrada); color: var(--sub); }
   .agf-busca:focus-within { border-color: var(--agf-cor); }
   .agf-busca svg { width: 18px; height: 18px; flex: none; }
-  #d-agendar .agf-busca input { all: unset; flex: 1; min-width: 0; min-height: 42px; font-size: 15px; color: var(--texto); }
+  #d-agendar .agf-busca input { all: unset; flex: 1; width: 0; min-width: 0; min-height: 42px; font-size: 15px; color: var(--texto); }
   .agf-busca input::-webkit-search-cancel-button { display: none; }
   .agf-lista { display: grid; border: 1px solid var(--linha); border-radius: 14px; overflow: hidden; background: var(--entrada); }
   .agf-opcao { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 6px 14px; color: var(--texto); font-size: 15px; }
   .agf-opcao + .agf-opcao { border-top: 1px solid var(--linha); }
   .agf-opcao span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .agf-opcao small { flex: none; color: var(--sub); font-size: 12.5px; text-align: right; }
-  .agf-opcao mark { background: color-mix(in srgb, var(--marca-menta, #0ffcbe) 45%, transparent); color: inherit; border-radius: 3px; }
+  .agf mark { background: color-mix(in srgb, var(--agf-cor) 25%, transparent); color: inherit; border-radius: 3px; }
   .agf-opcao[aria-selected="true"] { font-weight: 600; background: color-mix(in srgb, var(--agf-cor) 10%, transparent); }
   .agf-opcao[aria-selected="true"]::after { content: "✓"; color: var(--agf-cor); font-weight: 700; }
-  html[data-tema="escuro"] .agf-opcao[aria-selected="true"]::after { color: var(--marca-menta, #0ffcbe); }
   .agf-opcao:hover, .agf-opcao:focus-visible { background: color-mix(in srgb, var(--agf-cor) 7%, transparent); }
+  /* serviços em cartões com preço e duração (modelo 3) */
+  .agf-cartoes { display: grid; gap: 8px; }
+  .agf-cartao { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--linha); background: var(--entrada); color: var(--texto); }
+  .agf-cartao-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .agf-cartao-txt b { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; line-height: 1.3; }
+  .agf-cartao-txt small { font-size: 12.5px; color: var(--sub); display: flex; flex-wrap: wrap; gap: 0 6px; }
+  .agf-preco { flex: none; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .agf-cartao[aria-selected="true"], .agf-cartao.agf-escolhido { border: 2px solid var(--agf-forte); padding: 9px 13px; background: color-mix(in srgb, var(--agf-forte) 7%, var(--entrada)); }
+  html[data-tema="escuro"] .agf-cartao[aria-selected="true"], html[data-tema="escuro"] .agf-cartao.agf-escolhido { border-color: var(--agf-cor); background: color-mix(in srgb, var(--agf-cor) 12%, transparent); }
+  .agf-cartao:focus-visible { outline: 2px solid var(--agf-cor); outline-offset: 2px; }
+  /* profissionais em bolinhas */
+  .agf-bolas { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 12px 6px; }
+  .agf-bola { all: unset; box-sizing: border-box; cursor: pointer; display: grid; justify-items: center; gap: 6px; padding: 6px 2px; border-radius: 14px; font-size: 12.5px; color: var(--sub); text-align: center; min-width: 0; }
+  .agf-bola > i { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 16px; color: var(--sub); background: var(--agf-cinza); }
+  .agf-bola > i svg { width: 24px; height: 24px; }
+  .agf-bola > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agf-bola[aria-selected="true"] { color: var(--agf-cor); font-weight: 700; }
+  .agf-bola[aria-selected="true"] > i { color: var(--agf-cor); background: color-mix(in srgb, var(--agf-cor) 15%, transparent); box-shadow: 0 0 0 2.5px var(--agf-fundo), 0 0 0 4.5px var(--agf-cor); }
+  .agf-bola:focus-visible { outline: 2px solid var(--agf-cor); outline-offset: 1px; }
+  @media (hover: hover) { .agf-bola:hover > i { box-shadow: 0 0 0 2px var(--agf-cor); } .agf-bola[aria-selected="true"]:hover > i { box-shadow: 0 0 0 2.5px var(--agf-fundo), 0 0 0 4.5px var(--agf-cor); } }
   .agf-nota { font-size: 13px; color: var(--sub); line-height: 1.4; }
   .agf-estado { display: grid; gap: 10px; justify-items: start; padding: 14px; border-radius: 14px; border: 1px dashed var(--linha); font-size: 14px; color: var(--sub); }
   .agf-estado.agf-mal { border-style: solid; border-color: color-mix(in srgb, var(--agf-falta) 45%, transparent); background: var(--agf-falta-fundo); color: var(--texto); }
-  .agf-dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-  .agf-dia { all: unset; box-sizing: border-box; cursor: pointer; display: grid; place-items: center; min-height: 52px; padding: 4px 0; border-radius: 12px; border: 1px solid var(--linha); background: var(--entrada); color: var(--texto); text-align: center; }
+  /* dias em faixa */
+  .agf-dias { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 calc(-1 * var(--agf-pad)); padding: 2px var(--agf-pad) 4px; scroll-padding: 0 var(--agf-pad); }
+  .agf-dias::-webkit-scrollbar { display: none; }
+  .agf-dia { all: unset; box-sizing: border-box; cursor: pointer; flex: none; width: 54px; display: grid; place-items: center; min-height: 56px; padding: 5px 0; border-radius: 14px; border: 1px solid var(--linha); background: var(--entrada); color: var(--texto); text-align: center; scroll-snap-align: start; position: relative; }
   .agf-dia small { font-size: 11px; color: var(--sub); line-height: 1.2; }
-  .agf-dia b { font-size: 16px; font-weight: 600; line-height: 1.2; }
-  .agf-dia[aria-pressed="true"], .agf-hora[aria-pressed="true"], .agf-com[aria-pressed="true"] { background: linear-gradient(135deg, #106ebe, #3aa0ff); border-color: transparent; color: #fff; }
-  .agf-dia[aria-pressed="true"] small { color: rgba(255,255,255,.85); }
-  .agf-outra { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--sub); }
-  .agf-outra svg { width: 18px; height: 18px; flex: none; }
-  #d-agendar .agf-outra input { flex: 1; min-width: 0; min-height: 44px; }
+  .agf-dia b { font-size: 17px; font-weight: 700; line-height: 1.2; }
+  .agf-dia svg { width: 20px; height: 20px; color: var(--agf-cor); }
+  .agf-dias { position: relative; }
+  #d-agendar .agf-dias .agf-data-oculta { position: absolute; right: 0; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+  #d-agendar .agf-dias input:not(.agf-data-oculta) { flex: none; min-height: 56px; border-radius: 14px; }
+  .agf-dia .agf-ia-dia { position: absolute; top: -7px; right: -3px; padding: 0 4px; border-radius: 999px; background: var(--agf-fundo); font-size: 10px; line-height: 15px; }
+  .agf-ia-passo { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin-bottom: -4px; font-size: 13px; }
+  .agf-ia-passo .agf-mini { min-height: 32px; margin-left: 6px; }
+  .agf-ia-ja { color: var(--texto); }
+  .agf-dia[aria-pressed="true"], .agf-hora[aria-pressed="true"], .agf-com[aria-pressed="true"] { background: var(--agf-forte); border-color: var(--agf-forte); color: #fff; }
+  .agf-dia[aria-pressed="true"] small, .agf-dia[aria-pressed="true"] svg { color: rgba(255,255,255,.88); }
   html[data-tema="escuro"] #d-agendar .agf input[type=date] { color-scheme: dark; }
-  .agf-turno { font-size: 12px; font-weight: 700; color: var(--sub); text-transform: uppercase; letter-spacing: .04em; margin-top: 2px; }
-  .agf-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 7px; }
-  .agf-hora, .agf-com { all: unset; box-sizing: border-box; cursor: pointer; display: grid; place-items: center; min-height: 46px; padding: 0 8px; border-radius: 12px; border: 1px solid var(--linha); background: var(--entrada); color: var(--texto); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .agf-com { min-height: 40px; font-size: 13.5px; font-weight: 500; padding: 0 12px; border-radius: 999px; }
+  .agf-turno { font-size: 12px; font-weight: 700; color: var(--sub); text-transform: uppercase; letter-spacing: .04em; margin: 2px 0 -6px; }
+  .agf-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+  .agf-hora, .agf-com { all: unset; box-sizing: border-box; cursor: pointer; display: grid; place-items: center; min-height: 44px; padding: 0 8px; border-radius: 999px; border: 1.5px solid var(--linha); background: var(--entrada); color: var(--texto); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; position: relative; }
+  .agf-hora.agf-pedida:not([aria-pressed="true"]) { border-color: var(--agf-ok); }
+  .agf-hora .agf-ia { position: absolute; top: -8px; right: 6px; padding: 0 5px; border-radius: 999px; background: var(--agf-fundo); line-height: 15px; font-size: 10px; }
+  .agf-com { min-height: 40px; font-size: 13.5px; font-weight: 500; padding: 0 12px; }
   .agf-com-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--sub); }
   .agf-quem { display: grid; gap: 10px; }
   .agf-quem .agf-opcao { min-height: 60px; }
@@ -207,16 +271,21 @@
   .agf-campos label.agf-largo { grid-column: 1 / -1; }
   .agf-campos input { width: 100%; min-width: 0; box-sizing: border-box; font-weight: 400; }
   .agf-dia:focus-visible, .agf-hora:focus-visible, .agf-com:focus-visible, .agf-opcao:focus-visible, .agf-mini:focus-visible { outline: 2px solid var(--agf-cor); outline-offset: 1px; }
-  @media (hover: hover) { .agf-dia:hover, .agf-hora:hover, .agf-com:hover { border-color: var(--agf-cor); } }
+  @media (hover: hover) { .agf-dia:hover, .agf-hora:hover, .agf-com:hover, .agf-cartao:hover { border-color: var(--agf-cor); } }
   @media (max-width: 760px) {
     #d-agendar { width: 100vw; }
-    #d-agendar .agf { padding: 16px 16px 0; gap: 12px; }
-    #d-agendar .agf .rodape { margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+    #d-agendar .agf { --agf-pad: 16px; gap: 12px; }
+    #d-agendar .agf .rodape { margin: 0 -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--fundo); }
+    html[data-tema="escuro"] #d-agendar .agf .rodape { background: #0a2440; }
+    #d-agendar .agf .rodape .botao { flex: none; }
+    #d-agendar .agf .rodape .botao.leve, #d-agendar .agf .rodape .botao:only-child { flex: 1; }
     #d-agendar .agf-busca input, #d-agendar .agf input { font-size: 16px; } /* 16 px: o iPhone não dá zoom no campo */
-    .agf-dias { gap: 4px; }
-    .agf-grade { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .agf-grade { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+    .agf-hora { font-size: 14.5px; padding: 0 4px; }
+    .agf-bolas { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .agf-campos { grid-template-columns: 1fr; }
     .agf-linha { min-height: 54px; }
+    .agf-cab { min-height: 70px; padding-top: 14px; padding-bottom: 14px; }
   }
   @media (prefers-reduced-motion: reduce) { .agf-chave::after { transition: none; } }
   ` }));
@@ -235,7 +304,7 @@
       servicoId: '', profId: '', data: hoje(), hora: '', horaProfId: null, horaProf: '',
       horas: { chave: '', estado: '', lista: [], erro: '' }, confirmar: true, podeEnviar: true, enviando: false, erro: '',
       sug: null, sugPedida: false, sugRefeita: false, sugListaFaltou: false, ia: new Set(), mexeu: new Set(), desejo: { servicoId: null, servicoNome: '', hora: '', horaIa: false },
-      marcados: null, limite: null, termo: '', focar: null, verTodasCom: false,
+      marcados: null, limite: null, termo: '', focar: null, verTodasCom: false, trilha: [],
     });
   }
   zerar();
@@ -323,13 +392,13 @@
     return lista.slice().sort((a, b) => pos(a.nome) - pos(b.nome) || (u.get(semAcento(b.nome)) || 0) - (u.get(semAcento(a.nome)) || 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
   }
   const temHistorico = (tipo, tipoUsados) => (usados.get(st.unidade)?.[tipoUsados]?.size || 0) + recentes(tipo).length > 0;
-  function filtrar(lista, tipo, tipoUsados) {
+  function filtrar(lista, tipo, tipoUsados, max = MAX) {
     const q = semAcento(st.termo);
-    if (q.length < MIN_BUSCA) return { lista: ordenar(lista, tipo, tipoUsados).slice(0, MAX), total: lista.length, achados: lista.length, buscou: false };
+    if (q.length < MIN_BUSCA) return { lista: ordenar(lista, tipo, tipoUsados).slice(0, max), total: lista.length, achados: lista.length, buscou: false };
     const partes = q.split(' ').filter(Boolean);
     const achados = lista.filter((i) => { const n = semAcento(i.nome); return partes.every((p) => n.includes(p)); });
     const comeca = (i) => (semAcento(i.nome).split(' ').some((w) => w.startsWith(partes[0])) ? 0 : 1);
-    return { lista: ordenar(achados, tipo, tipoUsados).sort((a, b) => comeca(a) - comeca(b)).slice(0, MAX), total: lista.length, achados: achados.length, buscou: true };
+    return { lista: ordenar(achados, tipo, tipoUsados).sort((a, b) => comeca(a) - comeca(b)).slice(0, max), total: lista.length, achados: achados.length, buscou: true };
   }
   function realce(nome) {
     const q = semAcento(st.termo);
@@ -470,8 +539,31 @@
     if (pelaPessoa) st.mexeu.add('unidade');
     carregarCatalogo();
   }
-  function ir(pagina, focar) { st.pagina = pagina; st.termo = ''; st.erro = ''; st.focar = focar || null; st.verTodasCom = false; desenhar(); form.scrollTop = 0; dlg.scrollTop = 0; }
+  // ---------------------------------------------------------------- navegação: ficha ⇄ passo a passo (agendar-trinks)
+  /** Os passos do Trinks (modelo 3). "Confirmar" é a própria ficha. */
+  const PASSOS = [['servico', 'Serviço'], ['prof', 'Profissional'], ['diahora', 'Dia e hora'], ['ficha', 'Confirmar']];
+  const FOCO_DA = { servico: 'agf-l-servico', prof: 'agf-l-prof', diahora: 'agf-l-hora', unidade: 'agf-l-unidade', cliente: 'agf-l-cliente' };
+  function ir(pagina, focar) { st.pagina = pagina; st.termo = ''; st.erro = ''; st.focar = focar || null; st.verTodasCom = false; if (pagina === 'ficha') st.trilha = []; desenhar(); form.scrollTop = 0; dlg.scrollTop = 0; }
   const voltar = (foco) => ir('ficha', foco);
+  /** Da ficha para uma escolha: o "‹" volta para a ficha. */
+  function abrirPasso(p, focar) { st.trilha = []; ir(p, focar); }
+  /** Para o próximo passo: o "‹" volta para este. */
+  function seguir(p, focar) { if (p === 'ficha') { voltar(focar); return; } if (st.pagina !== p) st.trilha.push(st.pagina); ir(p, focar); }
+  function atras() { const p = st.trilha.pop(); if (p && p !== 'ficha') ir(p, p === 'servico' ? 'busca' : null); else voltar(FOCO_DA[st.pagina]); }
+  /** Ainda não tem horário (nem um pedido que vai voltar sozinho quando os horários chegarem). */
+  const horaFalta = () => !st.hora && !st.desejo.hora;
+
+  // ---------------------------------------------------------------- marca do sistema de agenda (laranja só no Trinks)
+  function sistemaDaUnidade() {
+    if (!st.unidade) return { tipo: '', nome: '' };
+    const { u } = infoAgenda();
+    if (!u) return { tipo: 'trinks', nome: 'Trinks' }; // sem a lista nova: as unidades antigas agendam pelo Trinks
+    if (u.sistema === 'nenhum') return { tipo: 'nenhum', nome: '' };
+    const tipo = u.sistema || 'trinks';
+    return { tipo, nome: u.sistemaNome || ({ trinks: 'Trinks', avec: 'Avec', appbarber: 'AppBarber' })[tipo] || '' };
+  }
+  const logo = (tipo, tamanho) => (tipo && window.SintoniaLogos?.tem?.(tipo) ? window.SintoniaLogos.el(tipo, { tamanho }) : null);
+  const noSistema = (nome) => (nome === 'Avec' ? 'na ' : 'no ') + nome;
 
   // ---------------------------------------------------------------- desenho: ficha
   function linha({ id, ic, k, v, d, s, falta, espera, ia, onclick, desligada, extra }) {
@@ -513,14 +605,19 @@
     if (sv && st.ia.has('servico') && Number(sv.precoHoje) > 0) itens.push(el('b', { text: reais(sv.precoHoje) }));
     const nota = sit === 'ocupado' ? `As ${s.hora} estão ocupadas nesse dia. Escolha outro horário na ficha.`
       : sit === 'sem-servico' ? 'Escolha o serviço para conferir se o horário está livre.'
-      : sit === 'outro-dia' ? '' : 'Já está na ficha abaixo. Confira e confirme.';
+      : sit === 'outro-dia' ? '' : 'Já está na ficha abaixo. Confira e agende.';
+    // agendar-trinks: ela já tem horário marcado? a IA diz se o pedido é esse mesmo ou se é para remarcar
+    const ja = !st.outra && st.marcados?.horarios?.length ? st.marcados.horarios[0] : null;
+    const notaJa = !ja ? '' : s.data === ja.data && (!s.hora || s.hora === ja.hora) ? `É o horário que ela já tem marcado (${diaCurto(ja.data)} às ${ja.hora}).`
+      : `Ela já tem ${diaCurto(ja.data)} às ${ja.hora}. Se o pedido é para trocar esse, use “Reagendar” abaixo.`;
     const linhaDados = el('div', { class: 'agf-dados' });
     itens.forEach((x, i) => { if (i) linhaDados.append(el('span', { class: 'agf-pt', text: '·', 'aria-hidden': 'true' })); linhaDados.append(x); });
     return el('section', { class: 'agf-ia-cartao', 'aria-label': 'O que a IA entendeu da conversa' },
       el('div', { class: 'agf-ia-t', text: '✦ A IA entendeu da conversa' }),
       s.trecho ? el('p', { class: 'agf-cita', text: `“${s.trecho}”` }) : null,
       linhaDados,
-      nota ? el('div', { class: `agf-ia-nota${sit === 'ocupado' ? ' agf-ocupado' : ''}`, text: nota }) : null);
+      nota ? el('div', { class: `agf-ia-nota${sit === 'ocupado' ? ' agf-ocupado' : ''}`, text: nota }) : null,
+      notaJa ? el('div', { class: 'agf-ia-nota agf-ia-ja', text: notaJa }) : null);
   }
   function faixaJaTem() {
     const m = st.marcados; if (!m || !m.horarios?.length || st.outra) return null;
@@ -542,9 +639,43 @@
       el('b', { text: sis ? `Agenda pronta — falta só conectar ${art} ${sis}` : 'Agenda pronta — falta só escolher o sistema de agenda' }),
       el('ul', {}, ...falta.map((f) => el('li', { text: f }))),
       el('p', { text: gestor ? `Preencha em Conexões › Agenda. Assim que salvar, o Agendar e a IA já marcam horário direto ${sis ? (art === 'a' ? 'na ' : 'no ') + sis : 'no sistema escolhido'}.` : 'Peça para a administração preencher em Conexões › Agenda.' }),
-      gestor ? el('a', { class: 'botao', href: '/conexoes#agenda', text: 'Abrir Conexões' }) : null);
+      gestor ? el('a', { class: 'botao', href: '/conexoes#agenda', text: 'Conectar', title: 'Abrir Conexões › Agenda' }) : null);
   }
 
+  // ---------------------------------------------------------------- faixa do topo, passos e rodapé (agendar-trinks)
+  /** Modelo 1: faixa no topo com a logo do sistema num quadradinho branco, o título e "cliente · unidade". */
+  function cabecalho(titulo, comVoltar) {
+    const sis = sistemaDaUnidade();
+    const quem = st.outra ? (st.outraDados.nome.trim() || 'Outra pessoa') : (st.nome.trim() || nomeConversa());
+    const sub = [quem, nomeUnidade(st.unidade)].filter(Boolean).join(' · ');
+    return el('header', { class: 'agf-cab' },
+      comVoltar ? el('button', { type: 'button', class: 'agf-cab-bt agf-cab-voltar', 'aria-label': st.trilha.length ? 'Voltar' : 'Voltar para a ficha', onclick: () => atras() }, el('span', { html: IC.voltar, style: 'display:grid' })) : null,
+      comVoltar ? null : el('span', { class: 'agf-cab-logo', title: sis.nome || null }, logo(sis.tipo, 30) || el('span', { class: 'agf-cab-ic', html: IC.dia, style: 'display:grid' })),
+      el('div', { class: 'agf-cab-txt' }, el('h2', { id: 'agf-titulo', tabindex: '-1', text: titulo }), sub ? el('span', { class: 'agf-cab-sub', text: sub }) : null),
+      el('button', { type: 'button', class: 'agf-cab-bt', 'aria-label': 'Fechar', onclick: () => dlg.close() }, el('span', { html: IC.x, style: 'display:grid' })));
+  }
+  /** Modelo 3: barrinha laranja Serviço → Profissional → Dia e hora → Confirmar (cada nome leva ao passo). */
+  function passos(atual) {
+    const i = PASSOS.findIndex(([p]) => p === atual);
+    return el('nav', { class: 'agf-passos', 'aria-label': 'Passos do agendamento' }, ...PASSOS.map(([p, nome], j) => el('button', {
+      type: 'button', class: `agf-passo${j < i ? ' agf-feito' : ''}`, 'aria-current': j === i ? 'step' : null, text: nome,
+      onclick: () => { if (j !== i) seguir(p, p === 'servico' ? 'busca' : FOCO_DA[atual]); },
+    })));
+  }
+  const diaResumo = (v) => { const d = meioDia(v); return `${maiuscula(DSEM[d.getDay()])} ${d.getDate()}/${d.getMonth() + 1}`; };
+  /** "Qua 3/12 · 19:00" / "Progressiva Essencial · R$ 159,90" — ou o que falta, em vermelho. */
+  function resumo(faltaTxt) {
+    const sv = servicoAtual();
+    const l1 = st.data ? diaResumo(st.data) + (st.hora ? ` · ${st.hora}` : '') : '';
+    const l2 = sv ? [sv.nome, Number(sv.precoHoje) > 0 ? reais(sv.precoHoje) : ''].filter(Boolean).join(' · ') : '';
+    if (faltaTxt) return el('div', { class: 'agf-resumo agf-resumo-falta', id: 'agf-resumo' }, el('b', { text: faltaTxt }), l2 ? el('span', { text: l2 }) : null);
+    return el('div', { class: 'agf-resumo', id: 'agf-resumo' }, l1 ? el('b', { text: l1 }) : null, l2 ? el('span', { text: l2 }) : null);
+  }
+  function rodapePasso(pode, acao, texto = 'Continuar') {
+    return el('div', { class: 'rodape' }, resumo(), el('button', { type: 'button', class: 'botao agf-ok', id: 'agf-continuar', disabled: pode ? null : true, text: texto, onclick: acao }));
+  }
+
+  // ---------------------------------------------------------------- desenho: ficha (modelo 5)
   function desenharFicha() {
     const pronto = agendaPronta();
     const c = cat();
@@ -555,7 +686,7 @@
     if (!pronto) lServ = { v: 'Aparece depois de conectar', espera: true };
     else if (c.servicos.estado === 'carregando' || (!c.servicos.estado && st.unidade)) lServ = { v: 'Buscando serviços…', espera: true };
     else if (c.servicos.estado === 'erro') lServ = { v: 'Não carregou — toque para tentar de novo', d: c.servicos.erro, falta: true };
-    else if (sv) lServ = { v: sv.nome, d: [duracao(sv.duracaoMin), reais(sv.precoHoje), c.servicos.guardadaEm ? `lista de ${hhmmDe(c.servicos.guardadaEm)}` : ''].filter(Boolean).join(' · ') };
+    else if (sv) lServ = { v: [sv.nome, Number(sv.precoHoje) > 0 ? reais(sv.precoHoje) : ''].filter(Boolean).join(' · '), d: [duracao(sv.duracaoMin), c.servicos.guardadaEm ? `lista de ${hhmmDe(c.servicos.guardadaEm)}` : ''].filter(Boolean).join(' · ') };
     else if (!c.servicos.lista.length) lServ = { v: 'Nenhum serviço disponível nesta unidade', falta: true };
     else lServ = { v: 'Escolher serviço', falta: true };
     // Horário
@@ -570,149 +701,203 @@
     const nomeCli = st.outra ? (st.outraDados.nome.trim() || 'Nome da outra pessoa') : (st.nome.trim() || 'Nome da cliente');
     const falta = faltando();
     const permitido = st.podeEnviar;
+    const sis = sistemaDaUnidade();
     const chave = el('button', { type: 'button', class: 'agf-linha', role: 'switch', 'aria-checked': String(st.confirmar && permitido), 'aria-disabled': permitido ? null : 'true', id: 'agf-confirmar',
       onclick: permitido ? () => { st.confirmar = !st.confirmar; desenhar(); $('agf-confirmar')?.focus({ preventScroll: true }); } : null },
     el('span', { class: 'agf-ic', html: IC.zap }),
-    el('span', { class: 'agf-txt' }, el('span', { class: 'agf-v', text: 'Mandar confirmação' }), el('span', { class: 'agf-d', text: permitido ? `no WhatsApp da ${nomeConversa()}${st.outra ? ' (com o horário da outra pessoa)' : ''}` : 'Você não tem permissão para responder clientes' })),
+    el('span', { class: 'agf-txt' }, el('span', { class: 'agf-v', text: 'Mandar confirmação no WhatsApp' }), el('span', { class: 'agf-d', text: permitido ? `para a ${nomeConversa()}${st.outra ? ' (com o horário da outra pessoa)' : ''}` : 'Você não tem permissão para responder clientes' })),
     el('span', { class: 'agf-chave', 'aria-hidden': 'true' }));
 
     por(
-      el('h2', { id: 'agf-titulo', tabindex: '-1', text: st.outra ? 'Agendar para outra pessoa' : 'Agendar' }),
+      cabecalho(st.outra ? 'Agendar para outra pessoa' : 'Agendar'),
       pronto ? null : caixaPendente(),
+      pronto ? cartaoIa() : null,
       pronto ? faixaLimite() : null,
       faixaJaTem(),
-      pronto ? cartaoIa() : null,
+      el('div', { class: 'agf-sec' }, el('span', { text: 'Agendamento' }),
+        sis.nome ? el('span', { class: 'agf-selo', title: `O horário é marcado direto ${noSistema(sis.nome)}` }, logo(sis.tipo, 18), el('span', { text: noSistema(sis.nome) })) : null),
       el('div', { class: 'agf-ficha' },
-        linha({ id: 'agf-l-cliente', ic: IC.cliente, k: st.outra ? 'Outra pessoa' : 'Cliente', v: nomeCli, d: st.outra ? `Marca no cadastro dela · conversa da ${nomeConversa()}` : '', s: 'trocar', falta: !clienteOk(), onclick: () => ir('cliente') }),
-        nUni > 1 || !st.unidade ? linha({ id: 'agf-l-unidade', ic: IC.unidade, k: 'Unidade', v: nomeUnidade(st.unidade) || 'Escolher unidade', falta: !st.unidade, ia: st.ia.has('unidade'), onclick: () => ir('unidade') }) : null,
-        linha({ id: 'agf-l-servico', ic: IC.servico, k: 'Serviço', ...lServ, ia: st.ia.has('servico') && Boolean(sv), desligada: !pronto, onclick: () => { if (c.servicos.estado === 'erro') { void carregarLista('servicos', true); } ir('servico', 'busca'); } }),
-        linha({ id: 'agf-l-prof', ic: IC.prof, k: 'Profissional', v: profAtual()?.nome || 'Qualquer uma', desligada: !pronto, onclick: () => { if (c.profs.estado === 'erro') void carregarLista('profs', true); ir('prof', 'busca'); } }),
-        linha({ id: 'agf-l-dia', ic: IC.dia, k: 'Dia', v: st.data ? diaLongo(st.data) : 'Escolher dia', falta: !st.data, ia: st.ia.has('data'), desligada: !pronto, onclick: () => ir('dia') }),
-        linha({ id: 'agf-l-hora', ic: IC.hora, k: 'Horário', ...lHora, ia: st.ia.has('hora') && Boolean(st.hora), desligada: !pronto, onclick: () => { if (!st.servicoId) return ir('servico', 'busca'); if (st.horas.estado === 'erro') void carregarHoras(true); ir('hora'); } })),
+        linha({ id: 'agf-l-cliente', ic: IC.cliente, k: st.outra ? 'Outra pessoa' : 'Cliente', v: nomeCli, d: st.outra ? `Marca no cadastro dela · conversa da ${nomeConversa()}` : '', s: 'trocar', falta: !clienteOk(), onclick: () => abrirPasso('cliente') }),
+        nUni > 1 || !st.unidade ? linha({ id: 'agf-l-unidade', ic: IC.unidade, k: 'Unidade', v: nomeUnidade(st.unidade) || 'Escolher unidade', falta: !st.unidade, ia: st.ia.has('unidade'), onclick: () => abrirPasso('unidade') }) : null,
+        linha({ id: 'agf-l-servico', ic: IC.servico, k: 'Serviço', ...lServ, ia: st.ia.has('servico') && Boolean(sv), desligada: !pronto, onclick: () => { if (c.servicos.estado === 'erro') { void carregarLista('servicos', true); } abrirPasso('servico', 'busca'); } }),
+        linha({ id: 'agf-l-prof', ic: IC.prof, k: 'Profissional', v: profAtual()?.nome || 'Qualquer uma', desligada: !pronto, onclick: () => { if (c.profs.estado === 'erro') void carregarLista('profs', true); abrirPasso('prof'); } }),
+        linha({ id: 'agf-l-dia', ic: IC.dia, k: 'Dia', v: st.data ? diaLongo(st.data) : 'Escolher dia', falta: !st.data, ia: st.ia.has('data'), desligada: !pronto, onclick: () => abrirPasso('diahora') }),
+        linha({ id: 'agf-l-hora', ic: IC.hora, k: 'Horário', ...lHora, ia: st.ia.has('hora') && Boolean(st.hora), desligada: !pronto, onclick: () => { if (!st.servicoId) return abrirPasso('servico', 'busca'); if (st.horas.estado === 'erro') void carregarHoras(true); abrirPasso('diahora'); } })),
       el('div', { class: 'agf-ficha' }, chave),
       st.erro ? el('div', { class: 'agf-erro', role: 'alert', text: st.erro }) : null,
-      pronto && falta.length ? el('p', { class: 'agf-falta-txt' }, 'Falta: ', el('b', { text: juntar(falta) })) : null,
       el('div', { class: 'rodape' },
-        el('button', { type: 'button', class: 'botao leve', text: 'Fechar', onclick: () => dlg.close() }),
-        pronto ? el('button', { type: 'submit', class: 'botao agf-ok', id: 'agf-ok', value: 'ok', disabled: falta.length || st.enviando ? true : null, text: st.enviando ? 'Agendando…' : st.hora && st.data ? `Confirmar ${ddmm(st.data)} · ${horaCurta(st.hora)}` : 'Confirmar' }) : null));
+        pronto ? resumo(falta.length ? `Falta: ${juntar(falta)}` : '') : null,
+        pronto ? el('button', { type: 'submit', class: 'botao agf-ok', id: 'agf-ok', value: 'ok', disabled: falta.length || st.enviando ? true : null, text: st.enviando ? 'Agendando…' : 'Agendar' })
+          : el('button', { type: 'button', class: 'botao leve', text: 'Fechar', onclick: () => dlg.close() })));
   }
 
-  // ---------------------------------------------------------------- desenho: páginas de escolha
-  function topo(titulo) {
-    return el('div', { class: 'agf-topo' }, el('button', { type: 'button', class: 'agf-voltar', 'aria-label': 'Voltar para a ficha', onclick: () => voltar() }, el('span', { html: IC.voltar, style: 'display:grid' }), el('span', { text: 'Ficha' })), el('h2', { id: 'agf-titulo', tabindex: '-1', text: titulo }));
-  }
+  // ---------------------------------------------------------------- desenho: passo a passo (modelo 3)
   function estadoLista(c, oque, recarregar) {
     if (c.estado === 'carregando' || !c.estado) return el('div', { class: 'agf-estado', 'aria-live': 'polite', text: `Buscando ${oque}…` });
     if (c.estado === 'erro') return el('div', { class: 'agf-estado agf-mal', role: 'alert' }, el('span', { text: c.erro }), el('button', { type: 'button', class: 'agf-mini', text: 'Tentar de novo', onclick: recarregar }));
     return null;
   }
-  function paginaLista({ titulo, tipo, tipoUsados, c, oque, placeholder, vazio, valor, qualquer, detalhe, escolher, recarregar }) {
+  /** Lista com busca (a partir de 3 letras), os mais marcados primeiro e só `max` à vista; `item` desenha cada opção. */
+  function paginaLista({ titulo, passo, classe, tipo, tipoUsados, c, oque, placeholder, vazio, valor, qualquer, max = MAX, item, escolher, recarregar, rodape }) {
+    const cab = [cabecalho(titulo, true), passos(passo)];
     const espera = estadoLista(c, oque, recarregar);
-    if (espera) { por(topo(titulo), espera); return; }
+    if (espera) { por(cab, espera, rodape); return; }
     const campo = el('input', { type: 'search', id: 'agf-busca', placeholder, 'aria-label': placeholder, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', value: st.termo });
-    const lista = el('div', { class: 'agf-lista', role: 'listbox', 'aria-label': titulo });
+    const lista = el('div', { class: classe, role: 'listbox', 'aria-label': titulo, id: 'agf-opcoes' });
     const nota = el('div', { class: 'agf-nota', 'aria-live': 'polite' });
     function desenharLista() {
-      const f = filtrar(c.lista, tipo, tipoUsados);
+      const f = filtrar(c.lista, tipo, tipoUsados, max);
       const ops = [];
       if (qualquer && !f.buscou) ops.push({ id: '', nome: qualquer });
-      // o escolhido aparece sempre (mesmo fora dos 5)
+      // o escolhido aparece sempre (mesmo fora dos que cabem)
       const atual = c.lista.find((x) => String(x.id) === String(valor));
-      if (atual && !f.buscou && !f.lista.includes(atual)) f.lista.unshift(atual), f.lista.length > MAX && f.lista.pop();
+      if (atual && !f.buscou && !f.lista.includes(atual)) { f.lista.unshift(atual); if (f.lista.length > max) f.lista.pop(); }
       ops.push(...f.lista);
       lista.hidden = !ops.length;
-      lista.replaceChildren(...ops.map((it) => el('button', {
-        type: 'button', class: 'agf-opcao', role: 'option', 'aria-selected': String(String(it.id) === String(valor ?? '')),
-        onclick: () => escolher(it.id === '' ? null : it),
-        onkeydown: (e) => {
-          if (e.key === 'ArrowDown') { e.preventDefault(); e.currentTarget.nextElementSibling?.focus(); }
-          if (e.key === 'ArrowUp') { e.preventDefault(); (e.currentTarget.previousElementSibling || campo).focus(); }
-        },
-      }, el('span', {}, ...(it.id === '' ? [it.nome] : realce(it.nome))), it.id !== '' && detalhe ? el('small', { text: detalhe(it) }) : null)));
+      lista.replaceChildren(...ops.map((it) => {
+        const b = item(it, String(it.id) === String(valor ?? ''));
+        b.setAttribute('role', 'option');
+        b.classList.add('agf-escolha');
+        b.addEventListener('click', () => escolher(it.id === '' ? null : it));
+        b.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); b.nextElementSibling?.focus(); }
+          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); (b.previousElementSibling || (campo.isConnected ? campo : null))?.focus(); }
+        });
+        return b;
+      }));
       let t = '';
       if (!f.total) t = vazio;
       else if (f.buscou && !f.achados) t = `Nada com “${st.termo.trim()}”. Tente outra palavra.`;
-      else if (f.buscou && f.achados > MAX) t = `Mais ${f.achados - MAX} — continue digitando.`;
-      else if (!f.buscou && f.total > MAX) t = semAcento(st.termo).length ? `Digite ${MIN_BUSCA} letras para buscar entre os ${f.total}.` : `${temHistorico(tipo, tipoUsados) ? 'Os mais marcados aqui' : 'Os primeiros em ordem alfabética'}. Busque para ver os outros ${f.total - MAX}.`;
+      else if (f.buscou && f.achados > max) t = `Mais ${f.achados - max} — continue digitando.`;
+      else if (!f.buscou && f.total > max) t = semAcento(st.termo).length ? `Digite ${MIN_BUSCA} letras para buscar entre os ${f.total}.` : `${temHistorico(tipo, tipoUsados) ? 'Os mais marcados aqui' : 'Os primeiros em ordem alfabética'}. Busque para ver os outros ${f.total - max}.`;
       nota.textContent = t; nota.hidden = !t;
     }
     campo.addEventListener('input', () => { st.termo = campo.value; desenharLista(); });
     campo.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); const p = filtrar(c.lista, tipo, tipoUsados).lista[0]; if (p && semAcento(st.termo).length >= MIN_BUSCA) escolher(p); }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); lista.querySelector('.agf-opcao')?.focus(); }
+      if (e.key === 'Enter') { e.preventDefault(); const p = filtrar(c.lista, tipo, tipoUsados, max).lista[0]; if (p && semAcento(st.termo).length >= MIN_BUSCA) escolher(p); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); lista.querySelector('.agf-escolha')?.focus(); }
     });
-    por(topo(titulo),
-      c.lista.length > MAX ? el('label', { class: 'agf-busca' }, el('span', { html: IC.lupa, style: 'display:grid' }), campo) : null,
-      lista, nota, notaGuardada(c));
+    por(cab,
+      c.lista.length > max ? el('label', { class: 'agf-busca' }, el('span', { html: IC.lupa, style: 'display:grid' }), campo) : null,
+      lista, nota, notaGuardada(c), rodape);
     desenharLista();
   }
 
+  /** Serviço em cartão: nome, duração e preço (o escolhido com borda laranja). */
+  function cartaoServico(s, escolhido, extra) {
+    return el('button', { type: 'button', class: 'agf-cartao', 'aria-selected': String(escolhido) },
+      el('span', { class: 'agf-cartao-txt' }, el('b', {}, ...realce(s.nome)),
+        el('small', {}, extra ? el('span', { text: extra }) : duracao(s.duracaoMin) ? el('span', { text: duracao(s.duracaoMin) }) : null,
+          escolhido && st.ia.has('servico') ? el('span', { class: 'agf-ia', text: '✦ IA', title: 'A IA tirou da conversa' }) : null)),
+      Number(s.precoHoje) > 0 ? el('span', { class: 'agf-preco', text: reais(s.precoHoje) }) : null);
+  }
   function paginaServico() {
+    const depois = () => seguir(horaFalta() ? 'prof' : 'ficha', 'agf-l-servico');
     paginaLista({
-      titulo: 'Serviço', tipo: 'servico', tipoUsados: 'servicos', c: cat().servicos, oque: 'serviços', placeholder: 'Buscar serviço',
+      titulo: 'Escolha o serviço', passo: 'servico', classe: 'agf-cartoes', tipo: 'servico', tipoUsados: 'servicos', c: cat().servicos, oque: 'serviços', placeholder: 'Buscar serviço',
       vazio: 'Nenhum serviço disponível nesta unidade.', valor: st.servicoId,
-      detalhe: (s) => [duracao(s.duracaoMin), reais(s.precoHoje)].filter(Boolean).join(' · '),
+      item: (s, sel) => cartaoServico(s, sel),
       recarregar: () => void carregarLista('servicos', true),
+      rodape: rodapePasso(Boolean(st.servicoId), depois),
       escolher: (s) => {
         if (!s) return;
         st.mexeu.add('servico'); st.ia.delete('servico');
         if (String(s.id) !== String(st.servicoId)) { st.servicoId = String(s.id); const h = st.hora; limparHora(); if (h) { st.desejo.hora = h; st.desejo.horaIa = st.ia.has('hora'); } }
         lembrar('servico', s.nome);
-        voltar('agf-l-servico');
         void carregarHoras();
+        depois(); // falta horário: segue para a profissional; senão volta para a ficha
       },
     });
   }
+  const iniciais = (nome) => { const p = String(nome || '').trim().split(/\s+/).filter(Boolean); return ((p[0]?.[0] || '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase() || '?'; };
   function paginaProf() {
+    const lista = cat().profs.lista;
+    const curto = (n) => { const pn = primeiroNome(n); const p = String(n).trim().split(/\s+/); return lista.filter((x) => primeiroNome(x.nome) === pn).length > 1 && p.length > 1 ? `${pn} ${p[p.length - 1][0]}.` : pn; };
+    const depois = () => seguir(horaFalta() ? 'diahora' : 'ficha', 'agf-l-prof');
     paginaLista({
-      titulo: 'Profissional', tipo: 'prof', tipoUsados: 'profissionais', c: cat().profs, oque: 'as profissionais', placeholder: 'Buscar profissional',
-      vazio: 'Nenhuma profissional com agenda nesta unidade. Fica “Qualquer uma”.', valor: st.profId, qualquer: 'Qualquer uma',
+      titulo: 'Escolha a profissional', passo: 'prof', classe: 'agf-bolas', tipo: 'prof', tipoUsados: 'profissionais', c: cat().profs, oque: 'as profissionais', placeholder: 'Buscar profissional',
+      vazio: 'Nenhuma profissional com agenda nesta unidade. Fica “Qualquer uma”.', valor: st.profId, qualquer: 'Qualquer uma', max: MAX_BOLAS,
+      item: (p, sel) => el('button', { type: 'button', class: 'agf-bola', 'aria-selected': String(sel), 'aria-label': p.id === '' ? 'Qualquer uma' : p.nome, title: p.id === '' ? 'Qualquer uma' : p.nome },
+        p.id === '' ? el('i', { html: IC.grupo }) : el('i', { text: iniciais(p.nome) }), el('span', { text: p.id === '' ? 'Qualquer' : curto(p.nome) })),
       recarregar: () => void carregarLista('profs', true),
+      rodape: rodapePasso(true, depois),
       escolher: (p) => {
         const novo = p ? String(p.id) : '';
         if (p) lembrar('prof', p.nome);
         if (novo !== st.profId) { st.profId = novo; const h = st.hora; limparHora(); if (h) { st.desejo.hora = h; st.desejo.horaIa = st.ia.has('hora'); } }
-        voltar('agf-l-prof');
         void carregarHoras();
+        depois(); // falta horário: segue para dia e hora; senão volta para a ficha
       },
     });
   }
   function paginaUnidade() {
-    por(topo('Unidade'), el('div', { class: 'agf-lista', role: 'listbox', 'aria-label': 'Unidade' }, ...unidades().map((u) => el('button', {
+    por(cabecalho('Unidade', true), el('div', { class: 'agf-lista', role: 'listbox', 'aria-label': 'Unidade' }, ...unidades().map((u) => el('button', {
       type: 'button', class: 'agf-opcao', role: 'option', 'aria-selected': String(u.id === st.unidade),
       onclick: () => { st.ia.delete('unidade'); trocarUnidade(u.id); voltar('agf-l-unidade'); },
     }, el('span', { text: u.nome })))));
   }
-  function paginaDia() {
+  /** Dia e hora juntos, como no Trinks: dias em faixa e horários em pílulas (Manhã / Tarde / Noite). */
+  function paginaDiaHora() {
+    const sv = servicoAtual();
+    const partes = [cabecalho('Escolha dia e horário', true), passos('diahora')];
+    if (sv) {
+      const extra = [duracao(sv.duracaoMin), profAtual()?.nome ? `com ${profAtual().nome}` : 'Qualquer profissional'].filter(Boolean).join(' · ');
+      const card = cartaoServico(sv, true, extra);
+      card.classList.add('agf-escolhido'); card.removeAttribute('aria-selected'); card.id = 'agf-dh-servico';
+      card.setAttribute('aria-label', `${sv.nome}, ${extra}. Toque para trocar o serviço`);
+      card.addEventListener('click', () => seguir('servico', 'busca'));
+      partes.push(card);
+    }
+    // dias
     const base = new Date();
     const dias = Array.from({ length: DIAS }, (_, i) => { const d = new Date(base); d.setDate(d.getDate() + i); return iso(d); });
-    const escolher = (v) => { if (!v) return; st.mexeu.add('data'); st.ia.delete('data'); if (v !== st.data) { st.data = v; const h = st.hora; limparHora(); if (h) { st.desejo.hora = h; st.desejo.horaIa = st.ia.has('hora'); } } voltar('agf-l-dia'); void carregarHoras(); };
-    const outra = el('input', { type: 'date', id: 'agf-outra-data', min: hoje(), value: st.data && !dias.includes(st.data) ? st.data : '', 'aria-label': 'Outra data' });
-    outra.addEventListener('change', () => escolher(outra.value));
-    por(topo('Dia'),
-      el('div', { class: 'agf-dias', role: 'group', 'aria-label': 'Próximos dias' }, ...dias.map((v, i) => {
+    const escolherDia = (v) => {
+      if (!v || v < hoje()) return;
+      st.mexeu.add('data'); st.ia.delete('data');
+      if (v !== st.data) { st.data = v; const h = st.hora; limparHora(); if (h) { st.desejo.hora = h; st.desejo.horaIa = st.ia.has('hora'); } }
+      desenhar(); void carregarHoras();
+    };
+    const fora = Boolean(st.data) && !dias.includes(st.data);
+    const outra = el('input', { type: 'date', id: 'agf-outra-data', class: 'agf-data-oculta', min: hoje(), value: fora ? st.data : '', tabindex: '-1', 'aria-label': 'Outra data' });
+    outra.addEventListener('change', () => escolherDia(outra.value));
+    const mes = maiuscula(meioDia(st.data || hoje()).toLocaleDateString('pt-BR', { month: 'long' }));
+    partes.push(el('div', { class: 'agf-turno', text: mes }),
+      el('div', { class: 'agf-dias', role: 'group', 'aria-label': 'Dias' }, ...dias.map((v, i) => {
         const d = meioDia(v);
-        return el('button', { type: 'button', class: 'agf-dia', 'aria-pressed': String(v === st.data), 'aria-label': d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }), onclick: () => escolher(v) },
-          el('small', { text: i === 0 ? 'hoje' : i === 1 ? 'amanhã' : DSEM[d.getDay()] }), el('b', { text: String(d.getDate()) }));
-      })),
-      el('label', { class: 'agf-outra' }, el('span', { html: IC.dia, style: 'display:grid' }), el('span', { text: 'Outra data' }), outra));
-  }
-  function paginaHora() {
-    const cab = el('div', { class: 'agf-ja' }, el('span', { class: 'agf-ic', html: IC.dia }),
-      el('span', { class: 'agf-txt' }, el('b', { text: diaLongo(st.data) }), el('span', { text: [servicoAtual()?.nome, profAtual()?.nome ? `com ${profAtual().nome}` : 'qualquer profissional'].filter(Boolean).join(' · ') })),
-      el('button', { type: 'button', class: 'agf-mini', text: 'Trocar dia', onclick: () => ir('dia') }));
-    const partes = [topo('Horário'), cab];
-    if (st.horas.estado === 'carregando' || !st.horas.estado) partes.push(el('div', { class: 'agf-estado', 'aria-live': 'polite', text: 'Buscando horários livres…' }));
+        return el('button', { type: 'button', class: 'agf-dia', id: `agf-dia-${v}`, 'aria-pressed': String(v === st.data), 'aria-label': d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }), onclick: () => escolherDia(v) },
+          el('small', { text: i === 0 ? 'hoje' : DSEM[d.getDay()] }), el('b', { text: String(d.getDate()) }),
+          v === st.data && st.ia.has('data') ? el('span', { class: 'agf-ia agf-ia-dia', text: '✦' }) : null);
+      }), el('button', { type: 'button', class: 'agf-dia', id: 'agf-dia-outra', 'aria-pressed': String(fora), 'aria-label': fora ? `Outra data: ${diaLongo(st.data)}. Toque para trocar` : 'Escolher outra data',
+        onclick: () => { if (typeof outra.showPicker === 'function') { try { outra.showPicker(); return; } catch { /* segue */ } } outra.classList.remove('agf-data-oculta'); outra.removeAttribute('tabindex'); outra.focus(); } },
+      fora ? el('small', { text: DSEM[meioDia(st.data).getDay()] }) : el('span', { html: IC.dia, style: 'display:grid' }),
+      fora ? el('b', { text: String(meioDia(st.data).getDate()) }) : el('small', { text: 'outra' })), outra));
+    // o que a IA entendeu sobre o horário
+    const s = st.sug;
+    const sit = situacaoPedida();
+    if (s?.hora && !st.outra && sit && sit !== 'sem-servico') {
+      if (sit === 'outro-dia') {
+        partes.push(el('div', { class: 'agf-ia-nota agf-ia-passo' }, el('span', { class: 'agf-ia', text: '✦ IA' }), el('span', { text: ` Ela pediu ${s.hora} em ${diaCurto(s.data)}.` }),
+          s.data >= hoje() ? el('button', { type: 'button', class: 'agf-mini', text: 'Ver esse dia', onclick: () => { st.data = s.data; limparHora(); st.ia.add('data'); st.mexeu.delete('hora'); st.desejo.hora = s.hora; st.desejo.horaIa = true; desenhar(); void carregarHoras(); } }) : null));
+      } else {
+        partes.push(el('div', { class: `agf-ia-nota agf-ia-passo${sit === 'ocupado' ? ' agf-ocupado' : ''}` }, el('span', { class: 'agf-ia', text: '✦ IA' }), el('span', { text: ` Ela pediu ${s.hora}` }),
+          sit === 'livre' ? el('span', { class: 'agf-livre', text: ' · livre ✓' }) : sit === 'ocupado' ? el('span', { text: ' · ocupado nesse dia. Escolha outro horário.' }) : el('i', { text: ' · conferindo…' })));
+      }
+    }
+    // horários
+    let ocupa = null;
+    if (!sv) partes.push(el('div', { class: 'agf-estado' }, el('span', { text: 'Escolha o serviço para ver os horários livres.' }), el('button', { type: 'button', class: 'agf-mini', text: 'Escolher serviço', onclick: () => seguir('servico', 'busca') })));
+    else if (st.horas.estado === 'carregando' || !st.horas.estado) partes.push(el('div', { class: 'agf-estado', 'aria-live': 'polite', text: 'Buscando horários livres…' }));
     else if (st.horas.estado === 'erro') partes.push(el('div', { class: 'agf-estado agf-mal', role: 'alert' }, el('span', { text: st.horas.erro }), el('button', { type: 'button', class: 'agf-mini', text: 'Tentar de novo', onclick: () => void carregarHoras(true) })));
     else {
       const m = porHora();
       const horas = [...m.keys()].sort();
-      if (!horas.length) partes.push(el('div', { class: 'agf-estado', text: 'Sem horário livre nesse dia. Toque em “Trocar dia”.' }));
+      const pedida = s?.hora && !st.outra && (!s.data || s.data === st.data) ? s.hora : '';
+      if (!horas.length) partes.push(el('div', { class: 'agf-estado', text: 'Sem horário livre nesse dia. Escolha outro dia acima.' }));
       const turnos = [['Manhã', (h) => h < '12:00'], ['Tarde', (h) => h >= '12:00' && h < '18:00'], ['Noite', (h) => h >= '18:00']];
       for (const [nome, cabe] of turnos) {
         const hs = horas.filter(cabe); if (!hs.length) continue;
         partes.push(el('div', { class: 'agf-turno', text: nome }), el('div', { class: 'agf-grade', role: 'group', 'aria-label': nome }, ...hs.map((h) => el('button', {
-          type: 'button', class: 'agf-hora', 'aria-pressed': String(h === st.hora), text: h,
+          type: 'button', class: `agf-hora${h === pedida ? ' agf-pedida' : ''}`, id: `agf-h-${h.replace(':', '')}`, 'aria-pressed': String(h === st.hora), 'aria-label': h === pedida ? `${h}, o horário que ela pediu` : h,
           onclick: () => {
             st.mexeu.add('hora'); st.ia.delete('hora'); st.desejo.hora = '';
             escolherHora(h);
@@ -720,21 +905,25 @@
             if (!st.profId && opcoesDaHora(h).filter((x) => x.profissional).length > 1) { desenhar(); $('agf-com')?.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); }
             else voltar('agf-l-hora');
           },
-        }))));
+        }, h, h === pedida ? el('span', { class: 'agf-ia', text: '✦', 'aria-hidden': 'true' }) : null))));
         if (st.hora && hs.includes(st.hora)) {
           const ops = opcoesDaHora(st.hora).filter((x) => x.profissional);
           if (ops.length > 1 && !st.profId) {
+            ocupa = true;
             const ord = ops.slice().sort((a, b) => (b.profissionalId === st.horaProfId) - (a.profissionalId === st.horaProfId));
             const vis = st.verTodasCom || ord.length <= MAX ? ord : ord.slice(0, MAX - 1);
             partes.push(el('div', { class: 'agf-com-linha', id: 'agf-com' }, el('span', { text: `Às ${st.hora}, com:` }),
               ...vis.map((o) => el('button', { type: 'button', class: 'agf-com', 'aria-pressed': String(o.profissionalId === st.horaProfId), text: o.profissional, onclick: () => { escolherHora(st.hora, o); voltar('agf-l-hora'); } })),
               vis.length < ord.length ? el('button', { type: 'button', class: 'agf-mini', text: `mais ${ord.length - vis.length}`, onclick: () => { st.verTodasCom = true; desenhar(); } }) : null));
-            partes.push(el('div', { class: 'rodape' }, el('button', { type: 'button', class: 'botao agf-ok', text: `Usar ${st.hora}${st.horaProf ? ` com ${primeiroNome(st.horaProf)}` : ''}`, onclick: () => voltar('agf-l-hora') })));
           }
         }
       }
     }
+    partes.push(rodapePasso(Boolean(st.hora), () => voltar('agf-l-hora'), ocupa && st.hora && st.horaProf ? `Usar com ${primeiroNome(st.horaProf)}` : 'Continuar'));
     por(...partes);
+    // o dia escolhido fica à vista na faixa
+    const dia = $(`agf-dia-${st.data}`) || (fora ? $('agf-dia-outra') : null);
+    if (dia) { const faixa = dia.parentElement; const x = dia.offsetLeft - faixa.offsetLeft - 16; if (x > faixa.scrollLeft + faixa.clientWidth - dia.offsetWidth - 32 || x < faixa.scrollLeft) faixa.scrollLeft = Math.max(0, x); }
   }
   function paginaCliente() {
     const conv = ui()?.estado?.detalhe?.conversa;
@@ -760,7 +949,7 @@
       i.addEventListener('input', () => { st.nome = i.value; });
       corpo = el('div', { class: 'agf-campos' }, el('label', { class: 'agf-largo' }, 'Nome no cadastro da agenda', i));
     }
-    por(topo('Para quem é?'),
+    por(cabecalho('Para quem é?', true),
       el('div', { class: 'agf-quem' }, el('div', { class: 'agf-lista', role: 'radiogroup', 'aria-label': 'Para quem é o horário' }, ela, outra), corpo,
         st.erro ? el('div', { class: 'agf-erro', role: 'alert', text: st.erro }) : null),
       el('div', { class: 'rodape' }, el('button', { type: 'button', class: 'botao agf-ok', text: 'Pronto', onclick: () => {
@@ -774,17 +963,17 @@
     if (!dlg.open && st.id == null) return;
     const ativo = document.activeElement;
     const focoId = ativo && form.contains(ativo) ? ativo.id : '';
+    dlg.dataset.marca = sistemaDaUnidade().tipo === 'trinks' ? 'trinks' : 'sintonia'; // laranja só no Trinks
     const p = st.pagina;
     if (p === 'servico') paginaServico();
     else if (p === 'prof') paginaProf();
     else if (p === 'unidade') paginaUnidade();
-    else if (p === 'dia') paginaDia();
-    else if (p === 'hora') paginaHora();
+    else if (p === 'diahora') paginaDiaHora();
     else if (p === 'cliente') paginaCliente();
     else desenharFicha();
     dlg.setAttribute('aria-labelledby', 'agf-titulo');
     const alvo = st.focar === 'busca' ? $('agf-busca') : st.focar ? $(st.focar) : focoId ? $(focoId) : null;
-    if (st.focar && !alvo && st.focar === 'busca') { /* lista curta ou ainda carregando: foca a primeira opção */ form.querySelector('.agf-opcao[aria-selected="true"], .agf-opcao')?.focus({ preventScroll: true }); st.focar = null; }
+    if (st.focar && !alvo && st.focar === 'busca') { /* lista curta ou ainda carregando: foca a opção escolhida (ou a primeira) */ form.querySelector('.agf-escolha[aria-selected="true"], .agf-escolha')?.focus({ preventScroll: true }); st.focar = null; }
     else if (alvo) { alvo.focus({ preventScroll: true }); if (st.focar && st.focar !== 'busca') alvo.scrollIntoView?.({ block: 'nearest' }); st.focar = null; }
   }
 
@@ -825,8 +1014,8 @@
       if (dlg.open) desenhar();
     }
   });
-  // Esc numa página de escolha volta para a ficha (não fecha a folha).
-  dlg.addEventListener('cancel', (e) => { if (dlg.open && st.pagina !== 'ficha' && st.id) { e.preventDefault(); voltar(); } });
+  // Esc num passo volta um passo (até a ficha); não fecha a folha.
+  dlg.addEventListener('cancel', (e) => { if (dlg.open && st.pagina !== 'ficha' && st.id) { e.preventDefault(); atras(); } });
   dlg.addEventListener('close', () => { st.id = null; });
 
   // ---------------------------------------------------------------- abrir
