@@ -3868,7 +3868,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   }
 
   // Ferramentas para as telas em arquivos próprios (/telas/*.js): cada uma se registra em window.SintoniaTelas.
-  window.Sintonia.ui = { api, post, el, toast, atualizar, avatar, avatarDaLista, nomeDe, formatarTel, hm, horaLista, quando, mostrar, abrir: (id) => { mostrar('conversas'); abrir(id); }, agendar: async (id) => { mostrar('conversas'); await abrir(id); abrirAgendar(); }, estado, ehGestor: (u) => ehGestor(u), UNIDADE, NOME_ETAPA, ETAPAS, MODO };
+  window.Sintonia.ui = { api, post, el, toast, atualizar, recarregarConversa: () => carregarConversa() /* puxar-atualizar: puxar dentro da conversa */, avatar, avatarDaLista, nomeDe, formatarTel, hm, horaLista, quando, mostrar, abrir: (id) => { mostrar('conversas'); abrir(id); }, agendar: async (id) => { mostrar('conversas'); await abrir(id); abrirAgendar(); }, estado, ehGestor: (u) => ehGestor(u), UNIDADE, NOME_ETAPA, ETAPAS, MODO };
   window.Sintonia.ui.abrirRegistroLigacao = abrirRegistroLigacao; /* ligacoes-modos: depois de ligar, pede o resultado (atendeu, agendou...) */
   /* unidades: lista do cadastro e o nome da empresa para as telas (nada fixo de uma empresa só) */
   Object.assign(window.Sintonia.ui, { unidades: () => UNIDADES, unidadesAtivas, nomeUnidade, carregarUnidades, empresa: { nome: '' } });
