@@ -7,7 +7,11 @@
 (() => {
   const CSS = `
   .chip-fim { display: block; margin-top: 1px; font-size: 10.5px; line-height: 13px; font-weight: 600; letter-spacing: .02em; color: var(--sub); text-align: right; white-space: nowrap; }
-  .chat-topo .chip-fim-topo { margin-left: 6px; font-size: 11.5px; font-weight: 600; color: var(--sub); white-space: nowrap; }
+  /* dono 01/12: no topo ficava numa linha sozinha e grande: agora é um selinho pequeno embaixo da foto da cliente */
+  #c-avatar.chip-tem { position: relative; overflow: visible; }
+  #c-avatar .chip-fim-topo { position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); z-index: 2; padding: 0 4px; border-radius: 999px;
+    background: var(--painel, #fff); color: var(--sub); box-shadow: 0 0 0 1px var(--linha); font: 600 9px/13px var(--fonte, system-ui);
+    font-variant-numeric: tabular-nums; letter-spacing: .02em; white-space: nowrap; pointer-events: none; }
   `;
   const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
   let finais = {}; let carregando = null;
@@ -34,12 +38,12 @@
   }
   function topo(c) {
     carregar();
-    document.querySelectorAll('.chat-topo .chip-fim-topo').forEach((x) => x.remove());
-    const i = info(c); if (!i) return;
-    const ancora = document.querySelector('.chat-topo .enc-sel') || document.getElementById('c-nome'); if (!ancora) return;
-    const s = document.createElement('span'); s.className = 'chip-fim-topo'; s.textContent = '· ' + i.fim;
-    s.title = `Chegou pelo chip ${i.nome} (${i.fim})`; s.setAttribute('aria-label', s.title);
-    ancora.after(s);
+    document.querySelectorAll('.chip-fim-topo').forEach((x) => x.remove());
+    const av = document.getElementById('c-avatar'); av?.classList.remove('chip-tem');
+    const i = info(c); if (!i || !av) return;
+    const s = document.createElement('span'); s.className = 'chip-fim-topo'; s.textContent = i.fim;
+    s.title = `Chegou pelo chip ${i.nome} (${i.fim})`;
+    av.classList.add('chip-tem'); av.append(s);
   }
   carregar();
   window.SintoniaChip = { fim, topo, carregar };
