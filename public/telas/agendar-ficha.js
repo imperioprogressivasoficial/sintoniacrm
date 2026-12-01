@@ -325,7 +325,7 @@
   .agf-link:hover { text-decoration: underline; }
   .agf-campo-fixo { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
   .agf-campo-fixo span { font-weight: 400; font-size: 15px; color: var(--sub); padding: 9px 0 2px; }
-  @media (max-width: 760px) { .agf-cand { flex-wrap: wrap; } .agf-cand .agf-eela { margin-left: 50px; } }
+  @media (max-width: 760px) { .agf-cand { flex-wrap: wrap; align-items: flex-start; } .agf-cand-txt { flex-basis: calc(100% - 52px); } .agf-cand .agf-eela { margin-left: 50px; min-height: 38px; } }
   @media (prefers-reduced-motion: reduce) { .agf-chave::after { transition: none; } }
   ` }));
 
@@ -1138,6 +1138,7 @@
       if (t && !st.outraDados.nome && !st.outraDados.tel) { if (digitos(t) >= 8) st.outraDados.tel = t; else st.outraDados.nome = t; }
       st.focar = st.outraDados.nome ? 'agf-outra-tel' : 'agf-outra-nome';
     } else {
+      if (st.escolha?.tipo === 'existente') st.nome = ui()?.estado?.detalhe?.conversa?.nome || st.nome; // o nome do cadastro escolhido antes não vale
       st.escolha = { tipo: 'nova', conferido, mesmoTel };
       st.focar = 'agf-nome';
     }

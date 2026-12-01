@@ -133,12 +133,12 @@ export async function agendar(
       valor,
       observacoes: `${p.marcas?.length ? `${p.marcas.join(' ')} - ` : ''}Agendado por ${p.origem} (Sintonia)`,
     });
-    espelhoAtivo()?.sujar(p.unidade, p.data); // serena-regras: o espelho relê o dia agora
     // agendar-cliente: a cliente fica na base (próxima busca acha sem gastar cota) e, se é a da conversa, o vínculo.
     await aposAgendar(conversa, p.unidade, tipo, { id: clienteId, nome: criada ? p.nomeCliente.trim() : nomeCadastro, telefone: criada || !p.paraOutraPessoa ? telefone : null }, {
       paraOutra: Boolean(p.paraOutraPessoa),
       por: p.origem,
     });
+    espelhoAtivo()?.sujar(p.unidade, p.data); // serena-regras: o espelho relê o dia agora
     return {
       clienteTrinksId: clienteId,
       valor,
