@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import type { Anexo, Conversa, Etapa, Mensagem, ModoAtendimento, SituacaoAnexo, TipoAnexo, UnidadeId } from '../domain.js';
-import { comArquivadas, digitosBusca, ORDEM_ENTREGA, VALIDADE_DIGITANDO_MS, type Evento, type FiltroConversas, type MidiaPendente, type PedidoBuscaMensagens, type PedidoPagina, type Repositorio, type Tarefa, type TipoEvento } from './repositorio.js';
+import { comArquivadas, digitosBusca, type MarcaEquipe, ORDEM_ENTREGA, VALIDADE_DIGITANDO_MS, type Evento, type FiltroConversas, type MidiaPendente, type PedidoBuscaMensagens, type PedidoPagina, type Repositorio, type Tarefa, type TipoEvento } from './repositorio.js';
 import { nomeEhReal, nomeParaTrocar } from '../contatos/nome.js';
 
 /** Repositório de produção: tudo no Postgres, esquema "sintonia". Mesmo contrato do RepositorioMemoria. */
@@ -30,6 +30,10 @@ export interface LinhaConversa {
   responder_por: { canalId: string; endereco: string } | null;
   juntada_em: string | null;
   sugestao_juntar: { conversaId: string; nome?: string; telefone: string; em: string; recusadaEm?: string } | null;
+  /* contato-equipe */
+  equipe_em: Date | null;
+  equipe_por: string | null;
+  equipe_por_nome: string | null;
   criada_em: Date;
   atualizada_em: Date;
 }
@@ -67,6 +71,8 @@ export function paraConversa(l: LinhaConversa): Conversa {
     ...(l.responder_por ? { responderPor: l.responder_por } : {}),
     ...(l.juntada_em ? { juntadaEm: l.juntada_em } : {}),
     ...(l.sugestao_juntar ? { sugestaoJuntar: sugestaoDa(l.sugestao_juntar) } : {}),
+    /* contato-equipe */
+    ...(l.equipe_em ? { equipeEm: l.equipe_em, ...(l.equipe_por ? { equipePor: l.equipe_por } : {}), ...(l.equipe_por_nome ? { equipePorNome: l.equipe_por_nome } : {}) } : {}),
     criadaEm: l.criada_em,
     atualizadaEm: l.atualizada_em,
   };
@@ -74,7 +80,7 @@ export function paraConversa(l: LinhaConversa): Conversa {
 
 export const COLUNAS_CONVERSA = `id, empresa_id, unidade, canal_id, telefone, nome, modo, etapa, trinks_cliente_id, pausa_ia_ate,
   ultima_mensagem_cliente, ultima_mensagem_equipe, ultima_mensagem_ia, etiquetas, resumo, responsavel_id, responsavel_nome, arquivada_em, arquivada_motivo,
-  canais, responder_por, juntada_em, sugestao_juntar, criada_em, atualizada_em`;
+  canais, responder_por, juntada_em, sugestao_juntar, equipe_em, equipe_por, equipe_por_nome, criada_em, atualizada_em`;
 
 /** Mensagem com os dados da mídia (sem o arquivo). */
 interface LinhaMensagem {
@@ -160,9 +166,10 @@ export class RepositorioPostgres implements Repositorio {
        on conflict (empresa_id, unidade, telefone)
          -- trocar-numero: mensagem nova tira a conversa do arquivo da empresa.
          -- conversa-unica: a conversa juntada em outra continua escondida (serve só de ponte para a principal).
+         -- contato-equipe: a de alguém da equipe continua na aba Equipe.
          do update set nome = coalesce(sintonia.conversas.nome, excluded.nome),
-                       arquivada_em = case when sintonia.conversas.juntada_em is null then null else sintonia.conversas.arquivada_em end,
-                       arquivada_motivo = case when sintonia.conversas.juntada_em is null then null else sintonia.conversas.arquivada_motivo end
+                       arquivada_em = case when sintonia.conversas.juntada_em is null and sintonia.conversas.equipe_em is null then null else sintonia.conversas.arquivada_em end,
+                       arquivada_motivo = case when sintonia.conversas.juntada_em is null and sintonia.conversas.equipe_em is null then null else sintonia.conversas.arquivada_motivo end
        returning ${COLUNAS_CONVERSA}, (xmax = 0) as nova`,
       [randomUUID(), d.empresaId, d.unidade, d.canalId, d.telefone, d.nome ?? null, d.agora],
     );
@@ -183,10 +190,27 @@ export class RepositorioPostgres implements Repositorio {
     if (!validos.length) return 0;
     const r = await this.pool.query(
       `update sintonia.conversas set arquivada_em = $3, arquivada_motivo = case when $3::timestamptz is null then null else $4 end
-        where empresa_id = $1 and id = any($2::uuid[]) and (arquivada_em is null) = ($3::timestamptz is not null) and juntada_em is null`,
+        where empresa_id = $1 and id = any($2::uuid[]) and (arquivada_em is null) = ($3::timestamptz is not null) and juntada_em is null
+          and equipe_em is null /* contato-equipe: só sai da Equipe por "Voltar para Conversas" */`,
       [empresaId, validos, em, motivo ?? 'numero_antigo'],
     );
     return r.rowCount ?? 0;
+  }
+
+  async marcarEquipe(empresaId: string, id: string, marca: MarcaEquipe | null) {
+    if (!UUID.test(id)) return false;
+    const r = marca
+      ? await this.pool.query(
+          `update sintonia.conversas set equipe_em = $3, equipe_por = $4, equipe_por_nome = $5, arquivada_em = $3, arquivada_motivo = 'equipe'
+            where empresa_id = $1 and id = $2 and equipe_em is null and arquivada_em is null and juntada_em is null`,
+          [empresaId, id, marca.em, marca.por ?? null, marca.porNome ?? null],
+        )
+      : await this.pool.query(
+          `update sintonia.conversas set equipe_em = null, equipe_por = null, equipe_por_nome = null, arquivada_em = null, arquivada_motivo = null
+            where empresa_id = $1 and id = $2 and equipe_em is not null and juntada_em is null`,
+          [empresaId, id],
+        );
+    return (r.rowCount ?? 0) > 0;
   }
 
   async conversasSemNome(empresaId: string, limite: number) {
@@ -272,8 +296,9 @@ export class RepositorioPostgres implements Repositorio {
           and ($5::text[] is null or unidade = any($5))
           and ($6::uuid is null or responsavel_id is null or responsavel_id = $6)
           and ($7::boolean or arquivada_em is null)
+          and (not $8::boolean or equipe_em is not null) /* contato-equipe: só as da aba Equipe */
         order by atualizada_em desc, id desc`,
-      [ids ?? null, f.telefone ?? null, f.empresaId ?? null, e.empresaId ?? null, e.unidades ?? null, e.donaOuSemDona ?? null, comArquivadas(f)],
+      [ids ?? null, f.telefone ?? null, f.empresaId ?? null, e.empresaId ?? null, e.unidades ?? null, e.donaOuSemDona ?? null, comArquivadas(f), f.equipe === true],
     );
     return rows.map(paraConversa);
   }
@@ -299,6 +324,7 @@ export class RepositorioPostgres implements Repositorio {
           and ($8::uuid is null or exists (select 1 from sintonia.conversa_tags ct where ct.conversa_id = c.id and ct.tag_id = $8))
           and (c.arquivada_em is not null) = $11::boolean
           and c.juntada_em is null
+          and c.equipe_em is null /* contato-equipe: fica só na aba Equipe */
         order by c.atualizada_em desc, c.id desc
         limit $9`,
       // banco-seguranca: com uma unidade só, o "= $10" deixa o Postgres 16 usar o índice conversas_unidade_recentes (631).

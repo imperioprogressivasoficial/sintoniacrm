@@ -2431,6 +2431,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     const mostrarSug = Boolean(sugestao) && c.modo !== 'humano' && fantasma === undefined; /* balao-fantasma */
     $('sugestao').hidden = !mostrarSug; if (mostrarSug) $('sugestao-txt').textContent = sugestao;
     window.SintoniaConversaUnica?.conversa?.(estado.detalhe); /* conversa-unica: Responder por e "Juntar com…?" */
+    window.SintoniaContatoEquipe?.conversa?.(c); /* contato-equipe: faixa "Contato da equipe" */
     desenharFicha(c);
   }
   function desenharFicha(c) {
@@ -4078,6 +4079,7 @@ addEventListener('load', () => { const b = document.getElementById('tema-cel'); 
 <!-- whatsapp-estavel: faixa "WhatsApp desconectado" em Conversas -->
 <script src="/telas/whatsapp-saude.js" defer></script>
 <script src="/telas/equipe.js" defer></script><!-- equipe: Conversas de equipe (chat interno) -->
+<script src="/telas/contato-equipe.js" defer></script><!-- contato-equipe: Mover para Equipe (contatos da equipe no WhatsApp) -->
 <script src="/telas/produtos-lead.js" defer></script><!-- produtos-lead: produtos e serviços vinculados ao lead (ficha e cartão do Pipeline) -->
 <script src="/telas/conversa-ux.js" defer></script>
 <script src="/telas/papel-parede.js" defer></script><!-- conversa-extra: papel de parede das conversas -->

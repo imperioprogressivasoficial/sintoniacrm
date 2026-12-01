@@ -133,7 +133,9 @@ export class FonteRfvPostgres implements FonteRfv {
                              order by (nullif(k.nome, '') is not null) desc, k.atualizado_em desc limit 1) ct on true
          left join gravado g on g.chave = p.chave
          left join sv on sv.chave = p.chave
-         left join cartao ca on ca.chave = p.chave`,
+         left join cartao ca on ca.chave = p.chave
+        /* contato-equipe: quem é da equipe não é cliente (nem pela base do Trinks) */
+        where not exists (select 1 from sintonia.conversas ce where ce.empresa_id = $4 and ce.equipe_em is not null and ce.telefone_chave = p.chave)`,
       p,
     );
     return rows.map((r) => ({
@@ -173,6 +175,7 @@ export class FonteRfvPostgres implements FonteRfv {
                                order by c.atualizada_em desc, c.id limit 1) u on true
           where k.empresa_id = $1 and k.nascimento is not null and to_char(k.nascimento, 'MM-DD') = any($2::text[])
             and (u.id is not null or ${semConversa})
+            and not exists (select 1 from sintonia.conversas ce where ce.empresa_id = $1 and ce.equipe_em is not null and ce.telefone_chave = k.telefone_chave) /* contato-equipe */
           order by to_char(k.nascimento, 'MM-DD'), coalesce(nullif(k.nome, ''), u.nome) nulls last
           limit 3000`,
         p,

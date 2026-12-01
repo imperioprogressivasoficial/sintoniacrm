@@ -822,6 +822,21 @@ export class Automacoes {
     return n;
   }
 
+  /**
+   * contato-equipe: a conversa foi para a Equipe: todas as execuções ativas dela param (sem descadastrar o telefone:
+   * se voltar para Conversas, ela recebe de novo). Devolve quantas pararam.
+   */
+  async pararDaConversa(c: Conversa, motivo: string): Promise<number> {
+    if (c.empresaId !== this.empresaId) return 0;
+    let n = 0;
+    for (const e of await this.o.armazem.ativasDaConversa(c.id)) {
+      if (e.teste) continue;
+      await this.encerrar(e, 'cancelada', motivo);
+      n++;
+    }
+    return n;
+  }
+
   /** Tag solta marcada. */
   async aoMarcarTag(c: Conversa, tag: Tag): Promise<void> {
     if (c.empresaId !== this.empresaId) return;

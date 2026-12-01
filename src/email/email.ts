@@ -395,6 +395,8 @@ export class EmailMarketing {
     const exigeConversa = naConversa.length > 0;
     const filtros: string[] = [`ct.empresa_id = $1`, `btrim(ct.email) ~* ${add(EMAIL_VALIDO)}`, `not exists (select 1 from sintonia.email_supressoes s where s.empresa_id = $1 and s.email = lower(btrim(ct.email)))`];
     if (exigeConversa) filtros.push('cv.id is not null');
+    // contato-equipe: quem é da equipe (conversa na aba Equipe) não entra no e-mail marketing de clientes.
+    filtros.push('not exists (select 1 from sintonia.conversas ce where ce.empresa_id = $1 and ce.telefone = ct.telefone and ce.equipe_em is not null)');
     if (p.tagsExcluir.length) {
       filtros.push(`not exists (select 1 from sintonia.conversas c2 join sintonia.conversa_tags t2 on t2.conversa_id = c2.id where c2.empresa_id = $1 and c2.telefone = ct.telefone and t2.tag_id = any(${add(p.tagsExcluir)}::uuid[]))`);
     }

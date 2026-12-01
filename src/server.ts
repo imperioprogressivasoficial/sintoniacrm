@@ -34,6 +34,7 @@ import { registrarContatos } from './contatos/rotas.js';
 import type { ArmazemContatos } from './contatos/contatos.js';
 import { registrarConexoes, type OpcoesConexoes } from './conexoes/rotas.js';
 import { registrarArquivadasNumero } from './conversa/arquivadas-numero.js'; /* trocar-numero */
+import { registrarContatoEquipe, type OpcoesContatoEquipe } from './contato-equipe/contato-equipe.js'; /* contato-equipe */
 import { registrarWebhooksSociais, type OpcoesWebhooksSociais } from './conexoes/sociais.js';
 import { registrarRotasMidia } from './web/midias.js';
 import { agendar, agendaDaUnidade, ErroAgendamento, horariosLivres, textoConfirmacao } from './agenda/agendar.js';
@@ -107,6 +108,8 @@ export interface DependenciasServidor {
   whatsappSaude?: SaudeWhatsApp;
   /** Até onde cada pessoa leu cada conversa ("não lida" por atendente). */
   leituras?: Leituras;
+  /** contato-equipe: "Mover para Equipe" (pessoas com telefone e o que parar ao mover). */
+  contatoEquipe?: Pick<OpcoesContatoEquipe, 'pessoas' | 'aoMover'>;
   /** conversa-extra: silenciar e arquivar, por pessoa (src/conversa/pessoal.ts). */
   pessoais?: ConversasPessoais;
   /** Dashboard personalizado de cada pessoa (ordem, blocos e métricas). */
@@ -678,7 +681,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
       /* disputa: "Puxe em 0:45" ou "IA atendendo até agendar" no topo da conversa */
       ...(d.disputa ? { disputa: await d.disputa.estadoDe(conversa).catch(() => null) } : {}),
       mensagens,
-      sugestao: await d.repo.sugestao(id),
+      sugestao: conversa.equipeEm ? null : await d.repo.sugestao(id) /* contato-equipe: a IA não sugere para quem é da equipe */,
       digitando,
       permissoes,
       // API oficial: até quando dá para escrever livremente (depois, só modelo aprovado).
@@ -882,6 +885,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
   // ---------- Fotos, áudios, vídeos e documentos ----------
   /* trocar-numero: Conversas › "Arquivadas do número antigo" (consultar e desarquivar) */
   registrarArquivadasNumero(app, { repo: d.repo, empresaId: d.contatos?.empresaId ?? process.env.SINTONIA_EMPRESA_ID ?? 'imperio', ...(d.protecao?.auditoria ? { auditoria: d.protecao.auditoria } : {}) });
+  registrarContatoEquipe(app, { repo: d.repo, ...(d.leituras ? { leituras: d.leituras } : {}), ...d.contatoEquipe, agora, log }); /* contato-equipe */
   if (d.pessoais) registrarConversasPessoais(app, { pessoais: d.pessoais, visiveis: async (req) => (await d.repo.listarConversas()).filter(visivelPara(req)) }); /* conversa-extra */
   if (d.contatos) registrarContatos(app, { contatos: d.contatos.armazem, empresaId: d.contatos.empresaId, conversaVisivel, renomear: (id, nome) => d.sintonia.renomearCliente(id, nome) });
   registrarRotasMidia(app, { sintonia: d.sintonia, repo: d.repo, midias: d.midias, agora: d.agora, conversaVisivel, quemDe: (req) => req.usuario });
