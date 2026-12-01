@@ -45,15 +45,18 @@
     background: color-mix(in srgb, #106ebe 9%, var(--painel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, #106ebe 25%, transparent); }
   html[data-tema="escuro"] .ce-faixa { background: color-mix(in srgb, #3aa0ff 12%, var(--painel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, #0ffcbe 30%, transparent); }
   .ce-faixa[hidden] { display: none; }
-  .ce-faixa > svg { width: 20px; height: 20px; flex: none; color: #106ebe; }
-  html[data-tema="escuro"] .ce-faixa > svg { color: #0ffcbe; }
-  .ce-faixa span { flex: 1; min-width: 0; }
+  .ce-faixa .ce-ic { flex: none; display: grid; place-items: center; width: 22px; height: 22px; color: #106ebe; }
+  .ce-faixa .ce-ic svg { width: 20px; height: 20px; }
+  html[data-tema="escuro"] .ce-faixa .ce-ic { color: #0ffcbe; }
+  .ce-faixa span { flex: 1; min-width: 0; color: var(--texto); opacity: 1; }
+  @media (max-width: 760px) { .ce-faixa { flex-wrap: wrap; row-gap: 6px; } .ce-faixa span { flex-basis: calc(100% - 40px); } .ce-faixa button { margin-left: 32px; } }
   .ce-faixa b { font-weight: 700; }
   .ce-faixa button { all: unset; cursor: pointer; flex: none; padding: 5px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: #106ebe; background: var(--fundo); box-shadow: inset 0 0 0 1px var(--linha); }
   html[data-tema="escuro"] .ce-faixa button { color: #0ffcbe; }
   .ce-faixa button:focus-visible { outline: 2px solid #3aa0ff; outline-offset: 2px; }
   /* sem "quem atende/IA" nem agendar para quem é da equipe */
-  #v-conversas.ce-eh-equipe #modo, #v-conversas.ce-eh-equipe #topo-agendar, #v-conversas.ce-eh-equipe #sugestao { display: none !important; }
+  #v-conversas.ce-eh-equipe #modo, #v-conversas.ce-eh-equipe #topo-agendar, #v-conversas.ce-eh-equipe #sugestao,
+  #v-conversas.ce-eh-equipe #topo-radar, #v-conversas.ce-eh-equipe #cux-radar, #v-conversas.ce-eh-equipe .enc-linha, #v-conversas.ce-eh-equipe .chat-topo .enc-sel { display: none !important; }
   /* folha de opções da linha */
   dialog.folha.ce-folha .ce-sub { margin: -4px 0 12px; text-align: center; font-size: 14px; color: var(--sub); }
   `;
@@ -129,10 +132,17 @@
     const f = faixa(); if (!f) return;
     if (!eq) { f.hidden = true; st.voltarParaEquipe = false; return; }
     const texto = el('span', {}, el('b', { text: 'Contato da equipe.' }), document.createTextNode(' A IA e as mensagens automáticas não falam com ela. Fica na aba Equipe.'));
-    const partes = [el('i', { html: SVG.equipe, style: 'display:contents' }), texto];
+    const partes = [el('i', { class: 'ce-ic', html: SVG.equipe }), texto];
     if (podeMover()) partes.push(el('button', { type: 'button', text: 'Voltar para Conversas', onclick: () => mover(c, false) }));
     f.replaceChildren(...partes);
     f.hidden = false;
+  }
+
+  /** Gancho do app.html (desenharDono): no topo, "Contato da equipe" no lugar da etapa. */
+  function topo(c) {
+    const sub = document.getElementById('c-sub');
+    if (!c?.equipeEm || !sub || sub.classList.contains('digitando') || sub.textContent) return;
+    sub.textContent = 'Contato da equipe';
   }
 
   /** Abre a conversa (a mesma tela de Conversas); no celular, o voltar leva de novo para a aba Equipe. */
@@ -241,6 +251,6 @@
     addEventListener('sintonia:fotos', () => window.SintoniaTelas?.equipe?.redesenhar?.());
   }
 
-  window.SintoniaContatoEquipe = { acoes, fazer, mover, conversa, secao, abrir, naoLidas: () => st.naoLidas, recarregar: () => carregar(true) };
+  window.SintoniaContatoEquipe = { acoes, fazer, mover, conversa, topo, secao, abrir, naoLidas: () => st.naoLidas, recarregar: () => carregar(true) };
   iniciar();
 })();

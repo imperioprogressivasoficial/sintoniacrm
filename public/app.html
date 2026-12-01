@@ -3249,6 +3249,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     window.SintoniaNotaLead?.topo?.(c); /* nota-lead: "Quente · quer agendar" e a faixa do próximo passo */
     window.SintoniaUnidadeConversa?.topo?.(c); /* unidade-cliente: "Sem unidade ▾" / "Sumaré ▾" no topo (trocar a unidade) */
     window.SintoniaDisputa?.topo?.(d); /* disputa: "Puxe em 0:45" ou "IA atendendo até agendar" */
+    window.SintoniaContatoEquipe?.topo?.(c); /* contato-equipe: "Contato da equipe" no lugar da etapa */
   }
   async function assumirConversa() {
     try { await post(`/api/conversas/${estado.aberta}/assumir`); toast('A conversa agora é sua.'); estado.assinatura = ''; await atualizar(); return true; }

@@ -673,13 +673,14 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     /* velocidade: as fotos e vídeos mais recentes levam a miniatura do WhatsApp (desfocada até a foto chegar) */
     const mensagens = await comMiniaturas(await d.repo.mensagens(id, 200));
     /* tipo-cliente: o mesmo tipo da lista, para o topo e a ficha */
-    const tipoCliente = d.tiposCliente ? ((await d.tiposCliente([conversa]).catch(() => undefined))?.get(id) ?? null) : undefined;
+    const equipe = Boolean(conversa.equipeEm); /* contato-equipe: quem é da equipe não tem tipo de cliente, temperatura nem disputa */
+    const tipoCliente = equipe ? (d.tiposCliente ? null : undefined) : d.tiposCliente ? ((await d.tiposCliente([conversa]).catch(() => undefined))?.get(id) ?? null) : undefined;
     /* nota-lead: "Quente · quer agendar" e a faixa do próximo passo */
-    const notaLead = d.notaLead ? ((await d.notaLead.dasConversas([id]).catch(() => undefined))?.get(id) ?? null) : undefined;
+    const notaLead = equipe ? (d.notaLead ? null : undefined) : d.notaLead ? ((await d.notaLead.dasConversas([id]).catch(() => undefined))?.get(id) ?? null) : undefined;
     return responderComEtag(req, reply, {
       conversa: { ...conversa, tags, ...(tipoCliente !== undefined ? { tipoCliente } : {}), ...(notaLead !== undefined ? { nota: notaLead } : {}) },
       /* disputa: "Puxe em 0:45" ou "IA atendendo até agendar" no topo da conversa */
-      ...(d.disputa ? { disputa: await d.disputa.estadoDe(conversa).catch(() => null) } : {}),
+      ...(d.disputa ? { disputa: equipe ? null : await d.disputa.estadoDe(conversa).catch(() => null) } : {}),
       mensagens,
       sugestao: conversa.equipeEm ? null : await d.repo.sugestao(id) /* contato-equipe: a IA não sugere para quem é da equipe */,
       digitando,
