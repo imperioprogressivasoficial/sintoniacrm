@@ -23,6 +23,8 @@
     faltou: I('<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/><path d="m16 11 4 4M20 11l-4 4"/>'),
     cancelou: I('<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="m10 13 4 4M14 13l-4 4"/>'),
     voltou: I('<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4h4"/><path d="m9 12 2 2 4-4"/>'),
+    /* agendamento-padrao: balão de mensagem com o "certo" */
+    confirmada: I('<path d="M4 5h16v11H8l-4 4Z"/><path d="m9 10.5 2 2 4-4"/>'),
   };
   const CSS = `
   .fr { display: grid; gap: 14px; }
@@ -56,6 +58,12 @@
   .fr-fixa svg { width: 15px; height: 15px; }
   .fr-grupo { margin: 6px 2px 0; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--sub); }
   .fr-rodape { margin: 4px 2px 0; font-size: 12.5px; color: var(--sub); }
+  .fr-opcoes { grid-column: 2 / 4; display: grid; gap: 8px; }
+  .fr-opcao { display: grid; grid-template-columns: 20px 1fr; gap: 2px 8px; align-items: start; cursor: pointer; }
+  .fr-opcao input { margin: 2px 0 0; width: 18px; height: 18px; accent-color: #106ebe; }
+  .fr-opcao b { font-size: 14px; font-weight: 600; color: var(--texto); }
+  .fr-opcao small { grid-column: 2; color: var(--sub); font-size: 12.5px; line-height: 1.35; }
+  .fr-tempo input.fr-gatilho { width: 240px; max-width: 100%; }
   .fr-aviso { padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #3aa0ff 12%, transparent); font-size: 13.5px; line-height: 1.4; }
   @media (prefers-reduced-motion: reduce) { .fr-chave, .fr-chave::after { transition: none; } }
   `;
@@ -140,6 +148,16 @@
       const tagFalta = el('input', { type: 'text', maxlength: '30', placeholder: 'sem tag', 'aria-label': 'Tag de quem faltou' });
       tagFalta.value = fa.tag || ''; tagFalta.disabled = !dados.podeEditar;
       tagFalta.addEventListener('change', () => salvar({ faltouAgenda: { tag: tagFalta.value.trim() } }));
+      /* agendamento-padrao: a mensagem padrão de "Agendamento confirmado" da equipe move para Agendado (em silêncio). */
+      const am = r.agendamentoMensagem || { gatilho: 'Agendamento confirmado', finalizar: true, dispararAutomacoes: false };
+      const gatilho = el('input', { type: 'text', class: 'fr-gatilho', maxlength: '60', 'aria-label': 'Começo da mensagem de agendamento confirmado' });
+      gatilho.value = am.gatilho; gatilho.disabled = !dados.podeEditar;
+      gatilho.addEventListener('change', () => { const v = gatilho.value.trim(); if (v.length < 3) { ui.toast('Escreva pelo menos 3 letras.'); gatilho.value = am.gatilho; return; } salvar({ agendamentoMensagem: { gatilho: v } }); });
+      const opcao = (campo, titulo, dica) => {
+        const i = el('input', { type: 'checkbox' }); i.checked = Boolean(am[campo]); i.disabled = !dados.podeEditar;
+        i.addEventListener('change', () => salvar({ agendamentoMensagem: { [campo]: i.checked } }));
+        return el('label', { class: 'fr-opcao' }, i, el('b', { text: titulo }), el('small', { text: dica }));
+      };
 
       corpo.replaceChildren(el('div', { class: 'fr' },
         el('p', { class: 'fr-intro', text: 'O sistema e a IA movem o lead sozinhos pelo funil Atendimento. Desligue o que não quiser e mude os tempos quando precisar.' }),
@@ -158,6 +176,13 @@
 
         el('h3', { class: 'fr-grupo', text: 'Agenda' }),
         cartao({ icone: IC.agenda, titulo: 'Agendou ou remarcou', texto: 'A IA ou a equipe marcou (ou remarcou) o horário. Vai para o Agendado da unidade do horário.', regra: 'agendou', extra: [para('agendada')] }),
+        cartao({ icone: IC.confirmada, titulo: 'Mensagem de agendamento confirmado', texto: 'Alguém da equipe mandou a mensagem padrão de confirmação (pelo celular ou pela Sintonia): a Sintonia lê a data, a hora e a unidade e move sozinha. Nada é enviado para a cliente.', regra: 'agendamentoMensagem', extra: [
+          el('div', { class: 'fr-tempo' }, el('span', { text: 'A mensagem começa com' }), gatilho),
+          el('div', { class: 'fr-opcoes' },
+            opcao('finalizar', 'Finalizar o atendimento ao confirmar', 'A conversa fica finalizada e lida (sai de "esperando"). Se a cliente escrever de novo, ela volta como sempre.'),
+            opcao('dispararAutomacoes', 'Disparar as automações de Agendado', 'Desligado: move em silêncio, sem rodar automações. A confirmação e o lembrete automáticos não saem por aqui.')),
+          para('agendada'),
+        ] }),
         cartao({ icone: IC.remarcar, titulo: 'Pediu para remarcar', texto: 'A cliente disse que não vai conseguir ir, pediu para remarcar na confirmação, cancelou ou faltou.', regra: 'remarcar', extra: [
           el('div', { class: 'fr-tempo' }, el('span', { text: 'Também quando marcam a tag' }), nomeTag),
           para('reagendar'),

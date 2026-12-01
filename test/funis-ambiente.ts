@@ -46,6 +46,8 @@ interface Base {
   armazens: { tags: ArmazemTags; funis: ArmazemFunis; automacoes: ArmazemAutomacoes; nps: ArmazemNps; perdas: ArmazemPerdas; regras: ArmazemRegrasFunil; negocios: ArmazemNegocios };
   /** funil-atendimento: unidades que agendam (etapas "Agendado <unidade>"). */
   unidadesQueAgendam?: () => Array<{ id: string; nome: string }>;
+  /** agendamento-padrao: gancho da mensagem nova da equipe (o teste liga o serviço). */
+  mensagemEquipe?: NonNullable<import('../src/app/sintonia.js').GanchosSintonia['mensagemEquipe']>;
 }
 
 /** Uma "instância do servidor": Sintonia, funis, automações e a API, sobre o mesmo banco. */
@@ -84,9 +86,10 @@ function instancia(b: Base, agente: AgenteFalso, maxEncadeamento?: number, comNp
   });
   const ganchosBase = ligarFunis({ tags, funis, automacoes });
   if (comNps) nps = new Nps({ empresaId: 'imperio', armazem: armazens.nps, repo: b.repo, sintonia: () => sintonia, automacoes: () => automacoes, agora });
-  const ganchos: typeof ganchosBase = nps
-    ? { ...ganchosBase, mensagemCliente: async (c, m) => { await ganchosBase.mensagemCliente?.(c, m); await nps!.mensagemCliente(c, m); } }
-    : ganchosBase;
+  const ganchos: typeof ganchosBase = {
+    ...(nps ? { ...ganchosBase, mensagemCliente: async (c, m) => { await ganchosBase.mensagemCliente?.(c, m); await nps!.mensagemCliente(c, m); } } : ganchosBase),
+    ...(b.mensagemEquipe ? { mensagemEquipe: b.mensagemEquipe } : {}),
+  };
   sintonia = new Sintonia({
     empresaId: 'imperio',
     repo: b.repo,
@@ -124,7 +127,7 @@ function instancia(b: Base, agente: AgenteFalso, maxEncadeamento?: number, comNp
   return { sintonia, funis, automacoes, tags, app, nps, perdas, regras, negocios };
 }
 
-export async function montarFunis(amb: Ambiente, opcoes: { agente?: AgenteFalso; inicio?: Date; maxEncadeamento?: number; ignorarParadas?: (conversaId: string) => boolean; marcaSilenciosa?: (conversaId: string, tagId: string, desde: Date) => boolean; nps?: boolean; perdas?: boolean; automacoes?: Partial<OpcoesAutomacoes>; unidadesQueAgendam?: () => Array<{ id: string; nome: string }>; negocios?: boolean } = {}) {
+export async function montarFunis(amb: Ambiente, opcoes: { agente?: AgenteFalso; inicio?: Date; maxEncadeamento?: number; ignorarParadas?: (conversaId: string) => boolean; marcaSilenciosa?: (conversaId: string, tagId: string, desde: Date) => boolean; nps?: boolean; perdas?: boolean; automacoes?: Partial<OpcoesAutomacoes>; unidadesQueAgendam?: () => Array<{ id: string; nome: string }>; negocios?: boolean; mensagemEquipe?: Base['mensagemEquipe'] } = {}) {
   const { repo, contas, pool } = await amb.criar();
   const relogio = { t: opcoes.inicio ?? quinta(14) };
   const armazemTags = new ArmazemTagsMemoria(() => repo.listarConversas());
@@ -136,6 +139,7 @@ export async function montarFunis(amb: Ambiente, opcoes: { agente?: AgenteFalso;
     enviados: [],
     armazens: { tags: armazemTags, funis: new ArmazemFunisMemoria(repo, armazemTags), negocios: new ArmazemNegociosMemoria(armazemTags), automacoes: new ArmazemAutomacoesMemoria(armazemTags, opcoes.ignorarParadas, opcoes.marcaSilenciosa /* reorganizar-funil */), nps: new ArmazemNpsMemoria(), perdas: new ArmazemPerdasMemoria(repo), regras: new ArmazemRegrasFunilMemoria() },
     ...(opcoes.unidadesQueAgendam ? { unidadesQueAgendam: opcoes.unidadesQueAgendam } : {}),
+    ...(opcoes.mensagemEquipe ? { mensagemEquipe: opcoes.mensagemEquipe } : {}),
   };
   if (pool) await pool.query('truncate sintonia.funil_regras');
   if (pool && opcoes.negocios) await pool.query('truncate sintonia.negocios_config');

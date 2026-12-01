@@ -238,6 +238,30 @@ export class Followup {
     }
   }
 
+  /**
+   * agendamento-padrao: a equipe mandou a mensagem padrão "Agendamento confirmado" (src/funis/agendamento-mensagem.ts).
+   * Os follow-ups de venda dela param e o horário fica guardado (topo da conversa: "Agenda ter., 15/12, 14:00"; a
+   * cadência "não respondeu" não recomeça com horário marcado). NADA é programado: nem confirmação, nem lembrete, nem
+   * pós-atendimento (o dono ainda não quer mensagem automática por aqui).
+   */
+  agendouPelaMensagem(conversaId: string, a: { inicio?: Date; unidade: string; servico?: string | null; profissional?: string | null }): void {
+    // Na fila dos eventos: roda DEPOIS do "equipe_respondeu" desta mesma mensagem (que pode ter começado um "não
+    // respondeu"); e não espera a fila sob a trava da conversa.
+    this.fila = this.fila.then(() => this.agendouAgora(conversaId, a)).catch((x) => this.log('Falha no follow-up (agendamento confirmado)', String(x)));
+  }
+  private async agendouAgora(conversaId: string, a: { inicio?: Date; unidade: string; servico?: string | null; profissional?: string | null }): Promise<void> {
+    await this.o.armazem.cancelar(conversaId, { tipo: 'cadencia', situacoes: DE_VENDA }, 'agendou (mensagem padrão)');
+    if (!a.inicio || a.inicio.getTime() <= this.agora().getTime()) return;
+    await this.o.armazem.salvarConfirmacao(this.o.empresaId, {
+      agendamento: `msg:${conversaId}:${a.inicio.toISOString()}`,
+      conversaId,
+      unidade: a.unidade,
+      inicio: a.inicio,
+      servico: a.servico ?? null,
+      profissional: a.profissional ?? null,
+    });
+  }
+
   private async comecarSemResposta(conversaId: string, em: Date): Promise<void> {
     const pendentes = (await this.o.armazem.envios(conversaId)).filter((x) => x.tipo === 'cadencia' && x.estado === 'pendente');
     // Uma cadência específica (preço, orçamento, falta) em andamento vale mais que a genérica.

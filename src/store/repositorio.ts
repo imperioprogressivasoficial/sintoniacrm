@@ -70,6 +70,8 @@ export type TipoEvento =
   | 'agendamento_sistema'
   /** varios-negocios: um negócio da conversa foi criado, movido, mudou de valor ou virou o principal (dados.acao: criado, movido, valor, principal, ganho, perdido). Nenhum gatilho lê. */
   | 'negocio'
+  /** agendamento-padrao: a equipe mandou a mensagem padrão "Agendamento confirmado" (dados: data, hora, inicio, duracaoMin, unidade, servico, profissional, silencio, movida, de). Nenhum gatilho lê. */
+  | 'agendamento_mensagem'
   | 'falha';
 
 export interface Evento {
