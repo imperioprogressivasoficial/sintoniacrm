@@ -123,8 +123,8 @@ export async function agendar(
 
   const valor = servico.valorPromocional ?? servico.preco;
   try {
-    const trinksId = await agenda.criarAgendamento(est, {
-      clienteId,
+    const marcar = (id: number) => agenda.criarAgendamento(est, {
+      clienteId: id,
       servicoId: servico.id,
       profissionalId: p.profissionalId,
       data: p.data,
@@ -133,6 +133,18 @@ export async function agendar(
       valor,
       observacoes: `${p.marcas?.length ? `${p.marcas.join(' ')} - ` : ''}Agendado por ${p.origem} (Sintonia)`,
     });
+    let trinksId: Awaited<ReturnType<typeof marcar>>;
+    try {
+      trinksId = await marcar(clienteId);
+    } catch (e1) {
+      // dono 01/12: o sistema de agenda disse que o cadastro não existe NESTA unidade (id guardado de outra unidade ou
+      // antigo): procura de novo pelo telefone aqui; sem achar, cria; e tenta uma vez mais.
+      if (!(e1 instanceof ErroAgenda) || e1.status !== 400 || !/cliente/i.test(e1.message) || criada) throw e1;
+      const achada = await agenda.buscarClientePorTelefone(est, telefone).catch(() => null);
+      if (achada?.id && achada.id !== clienteId) { clienteId = achada.id; nomeCadastro = achada.nome?.trim() || nomeCadastro; }
+      else { clienteId = await agenda.criarCliente(est, p.nomeCliente, telefone, p.extrasCliente); criada = true; }
+      trinksId = await marcar(clienteId);
+    }
     // agendar-cliente: a cliente fica na base (próxima busca acha sem gastar cota) e, se é a da conversa, o vínculo.
     await aposAgendar(conversa, p.unidade, tipo, { id: clienteId, nome: criada ? p.nomeCliente.trim() : nomeCadastro, telefone: criada || !p.paraOutraPessoa ? telefone : null }, {
       paraOutra: Boolean(p.paraOutraPessoa),

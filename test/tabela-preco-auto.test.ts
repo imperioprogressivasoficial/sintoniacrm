@@ -20,7 +20,7 @@ describe('tabela quando perguntam preço', () => {
     await tabelaSePerguntouPreco([msg('cliente', 'Quanto custa?')], crm, a2);
     expect(a2).toHaveLength(1);
     const a3: Array<{ tipo: string }> = [];
-    await tabelaSePerguntouPreco([msg('ia', '', { anexo: { tipo: 'imagem', nomeArquivo: 'Tabela Liso Infinito' } }), msg('cliente', 'qual o preço?')], crm, a3);
+    await tabelaSePerguntouPreco([msg('ia', '', { anexo: { tipo: 'imagem', nomeArquivo: 'Tabela Liso Infinito' } as never }), msg('cliente', 'qual o preço?')], crm, a3);
     expect(a3).toEqual([]);
   });
 });

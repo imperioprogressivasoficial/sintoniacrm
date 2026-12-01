@@ -41,6 +41,7 @@ afterEach(() => {
 /** Sistema de agenda falso: clientes cadastradas, conta consultas e cadastros; pode estar "no limite". */
 class AgendaFalsa {
   clientes: ClienteAgenda[] = [];
+  idsInvalidos = new Set<number>();
   consultas = { telefone: 0, nome: 0 };
   criadas: Array<{ nome: string; telefone: string }> = [];
   agendados: Array<Record<string, unknown>> = [];
@@ -74,6 +75,7 @@ class AgendaFalsa {
       return id;
     },
     criarAgendamento: async (_l, dados) => {
+      if (this.idsInvalidos.has(dados.clienteId)) throw new ErroTrinks(400, '{"Errors":[{"PropertyName":"ClienteEstabelecimentoId","ErrorMessage":"Não encontrado."}]}');
       this.agendados.push(dados);
       return 999;
     },
@@ -302,6 +304,18 @@ describe('agendar-cliente: agendar pela ficha', () => {
     const k = await conhecerCliente(ag.api, (await repo.buscarConversa(c.id))!, quinta(10), { forcar: true });
     expect(k).toMatchObject({ conhecida: true, clienteId: 33, unidade: 'sumare', por: 'telefone' });
     expect(ag.consultas.telefone).toBe(antes);
+  });
+
+  it('dono 01/12: o Trinks diz que o cadastro não existe nesta unidade → procura de novo pelo telefone (ou cria) e agenda', async () => {
+    const { app, ag, base, conversa, pedido } = montar();
+    const c = await conversa();
+    base.semear('imperio', 'norte', 'trinks', { id: 77, nome: 'Esther Souza', telefone: TEL }); // id de outra unidade
+    ag.idsInvalidos.add(77);
+    const r = await app.inject({ method: 'POST', url: `/api/conversas/${c.id}/agendar`, payload: pedido({ cliente: { tipo: 'existente', id: 77 } }) });
+    expect(r.statusCode).toBe(200);
+    expect(ag.agendados).toHaveLength(1);
+    expect(ag.agendados[0]!.clienteId).not.toBe(77);
+    expect(await base.vinculo('imperio', c.id, 'norte', 'trinks')).toMatchObject({ clienteId: ag.agendados[0]!.clienteId });
   });
 
   it('id que a Sintonia não conhece é recusado', async () => {
