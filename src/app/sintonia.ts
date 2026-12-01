@@ -1580,9 +1580,11 @@ export class Sintonia {
         const num = this.numeroDa(c);
         void Promise.resolve(num.canal.enviarPresenca?.(num.canalId, this.destino(c), 'digitando', 12_000)).catch(() => undefined);
       }
+      const reiniciada = (await this.d.repo.mensagens(c.id)).some((m) => m.autor === 'sistema' && m.texto === MARCA_RESET); // dono 01/12: /restart
       const r = await this.d.agente.executar({
         conversa: c,
         mensagens,
+        reiniciada,
         agora,
         modo,
         tagsDisponiveis: await this.tagsParaIa(),
@@ -1881,10 +1883,12 @@ export class Sintonia {
         return;
       }
     }
-    const mensagens = desdeOReset(await this.d.repo.mensagens(c.id)); // dono 28/11: /reset
+    const todas = await this.d.repo.mensagens(c.id);
+    const mensagens = desdeOReset(todas); // dono 28/11: /reset
     const r = await this.d.agente.executar({
       conversa: c,
       mensagens,
+      reiniciada: mensagens.length !== todas.length,
       agora: this.agora(),
       modo: 'responder',
       tipoAtivo: t.tipo,
@@ -2358,7 +2362,7 @@ export const semEmojiDeRosto = sanitizadorDeEmojis(['✅', '💜']);
  * serena-config: é o padrão; a empresa ajusta em Jeito de atender › Avançado (pausaDigitandoDo).
  */
 /** dono 28/11: marca do "/reset" na conversa (aviso de sistema). A IA só lê o que veio depois dela. */
-export const MARCA_RESET = '🔄 Atendimento reiniciado com /reset: a IA começa do zero a partir daqui.';
+export const MARCA_RESET = '🔄 Atendimento reiniciado com /reset: a IA começa do zero a partir daqui.'; // vale também para /restart
 export function desdeOReset<T extends { autor: string; texto: string }>(l: T[]): T[] {
   for (let i = l.length - 1; i >= 0; i--) if (l[i]!.autor === 'sistema' && l[i]!.texto === MARCA_RESET) return l.slice(i + 1);
   return l;

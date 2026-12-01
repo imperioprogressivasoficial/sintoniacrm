@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { conhecerCliente, esquecerCliente, textoClienteConhecida } from '../src/ai/cliente-conhecida.js';
+import { blocoClienteConhecida } from '../src/ai/agente.js';
+import { JeitoAtender as JeitoAtenderEsq, pedeReset } from '../src/ai/jeito-atender.js';
 import { REGRAS_ATENDIMENTO, textoRegrasAtendimento } from '../src/ai/regras-atendimento.js';
 import { carregarBase } from '../src/ai/prompt.js';
 import { secoesDoMarkdown } from '../src/ai/base.js';
@@ -116,5 +118,25 @@ describe('situacoes: a árvore na base e o resumo nas regras', () => {
       expect(r, t).toContain(t);
     }
     expect(textoRegrasAtendimento()).toContain('Fim de conversa');
+  });
+});
+
+describe('dono 01/12: /restart para testes', () => {
+  it('"/restart", "/reiniciar" e "/reset" reiniciam (só os números liberados)', () => {
+    const j = JeitoAtenderEsq.parse({ avancado: { resetNumeros: ['(71) 98812-0000'] } });
+    for (const t of ['/restart', '/RESTART ', '/reiniciar', '/reset']) expect(pedeReset(j, t, TEL)).toBe(true);
+    expect(pedeReset(j, '/restart agora', TEL)).toBe(false);
+    expect(pedeReset(j, '/restart', '5571999990000')).toBe(false);
+  });
+
+  it('depois do /restart a IA não diz "você já está agendada": começa o agendamento do zero', async () => {
+    const agenda = agendaCom([{ data: '2026-12-05', hora: '09:00' }]) as never;
+    const p = { conversa: conversa(), mensagens: [], agora, modo: 'responder' as const };
+    expect(await blocoClienteConhecida(agenda, p, 2000)).toContain('Ela JÁ está agendada');
+    esquecerCliente();
+    const t = await blocoClienteConhecida(agenda, { ...p, reiniciada: true }, 2000);
+    expect(t).not.toContain('JÁ está agendada');
+    expect(t).toContain('próximo horário marcado: nenhum');
+    expect(t).toContain('comece o agendamento do zero');
   });
 });

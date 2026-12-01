@@ -549,7 +549,7 @@ export class JeitoDeAtender {
 
 /** dono 28/11: a mensagem é o comando de teste "/reset" e este número pode usar? */
 export function pedeReset(j: JeitoAtender, texto: string, telefone: string): boolean {
-  if (j.avancado.reset !== 'ligado' || !/^\/reset$/i.test(texto.trim())) return false;
+  if (j.avancado.reset !== 'ligado' || !/^\/(reset|restart|reiniciar)$/i.test(texto.trim())) return false;
   const lista = j.avancado.resetNumeros.map((n) => n.replace(/\D/g, '')).filter(Boolean);
   if (!lista.length) return true;
   const fim = (n: string) => n.slice(-8);

@@ -30,7 +30,11 @@ export async function blocoClienteConhecida(agenda: Agenda, p: PedidoAgente, pra
   const primeira = primeiraResposta(p.mensagens);
   if (p.simulacao) return textoClienteConhecida({ conhecida: false, nome: null, por: null, confirmar: false, unidade: null, clienteId: null, ultimoAtendimento: null, proximoHorario: null }, primeira, dadosNova);
   const k = await conhecerCliente(agenda, p.conversa, p.agora, { prazoMs }).catch(() => null);
-  return k ? textoClienteConhecida(k, primeira, dadosNova) : '';
+  if (!k) return '';
+  // dono 01/12 (/restart para testes): depois de reiniciar, a IA começa o agendamento do zero (sem "você já está agendada").
+  if (!p.reiniciada) return textoClienteConhecida(k, primeira, dadosNova);
+  const t = textoClienteConhecida({ ...k, proximoHorario: null, canceladoRecente: null }, primeira, dadosNova);
+  return t.replace('</cliente_conhecida>', 'Atendimento reiniciado (/restart, teste): comece o agendamento do zero; não fale de horário que ela já tenha marcado.\n</cliente_conhecida>');
 }
 
 type Esforco = 'low' | 'medium' | 'high';
@@ -82,6 +86,8 @@ export interface PedidoAgente {
   continuar?: () => Promise<boolean>;
   /** ia-completa: quem da equipe está disponível agora (src/presenca/cobertura.ts). */
   equipe?: { texto: string; disponiveis: number; responsavelDisponivel: boolean | null };
+  /** dono 01/12: a conversa foi reiniciada com /reset ou /restart (teste): a IA não lembra horário marcado antes. */
+  reiniciada?: boolean;
 }
 
 export interface RespostaAgente {

@@ -187,7 +187,7 @@ export class ExecutorAgentes {
 
     const cliente = this.clienteDe(a);
     const system = await this.systemDe(a, nomes);
-    const memoria = cfg.memoriaCliente && !simulacao ? await this.d.armazem.memoria(this.d.empresaId, p.conversa.telefone).catch(() => []) : [];
+    const memoria = cfg.memoriaCliente && !simulacao && !p.reiniciada ? await this.d.armazem.memoria(this.d.empresaId, p.conversa.telefone).catch(() => []) : [];
     const dadosNova = this.d.jeito ? (await this.d.jeito().catch(() => undefined))?.jeito.agendamento.dadosClienteNova : undefined;
     const quemE = await blocoClienteConhecida(this.d.agenda, p, 6000, dadosNova); // serena-regras (serena-config: dados da cliente nova)
     const messages = this.montarMensagens(a, p, textoMemoria(memoria), simulacao, quemE);
