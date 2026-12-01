@@ -314,7 +314,7 @@ export class ConversaUnica {
       const desc = await this.descrever({ canalId: n.canalId, tipo, endereco: k.endereco, unidade: n.unidade });
       const j = s.janelaDa(c, n.canalId);
       const rotulo = rede === 'whatsapp' ? `WhatsApp${desc ? ` ${desc}` : ''}` : rede === 'instagram' ? `Instagram${desc ? ` ${desc}` : ''}` : rede === 'messenger' ? `Messenger${desc ? ` · ${desc}` : ''}` : rede === 'tiktok' ? 'TikTok' : 'WhatsApp de teste';
-      const detalhe = [tipo === 'meta' ? 'API oficial' : tipo === 'evolution' ? 'Não oficial' : '', n.unidade !== c.unidade ? (this.o.nomeUnidade?.(n.unidade) ?? n.unidade) : ''].filter(Boolean).join(' · ');
+      const detalhe = [tipo === 'meta' ? 'API oficial' : tipo === 'evolution' ? 'QR Code' : '', n.unidade !== c.unidade ? (this.o.nomeUnidade?.(n.unidade) ?? n.unidade) : ''].filter(Boolean).join(' · ');
       opcoes.push({
         canalId: n.canalId, endereco: k.endereco, rede, rotulo, ...(detalhe ? { detalhe } : {}),
         aberta: j.aberta, fechaEm: j.fechaEm, soModelo: !j.aberta && tipo === 'meta',

@@ -277,6 +277,15 @@ describe('Rotas de Conexões', () => {
     r = await app.inject({ method: 'PATCH', url: `/api/conexoes/whatsapp/canais/${novo.id}`, headers: { cookie }, payload: { semGrupos: false } });
     expect(r.json()).toMatchObject({ semGrupos: false, amarrado: true });
     expect(conexoes.numeros().find((n) => n.canalId === novo.id)).not.toHaveProperty('semGrupos');
+    // dono 01/12: etiqueta do chip (4 números); vazio volta para a automática; outra coisa é recusada; mudar o nome não apaga.
+    r = await app.inject({ method: 'PATCH', url: `/api/conexoes/whatsapp/canais/${novo.id}`, headers: { cookie }, payload: { etiqueta: '4595' } });
+    expect(r.json()).toMatchObject({ etiqueta: '4595' });
+    expect(conexoes.numeros().find((n) => n.canalId === novo.id)).toMatchObject({ etiqueta: '4595' });
+    r = await app.inject({ method: 'PATCH', url: `/api/conexoes/whatsapp/canais/${novo.id}`, headers: { cookie }, payload: { nome: 'Primeira experiência' } });
+    expect(r.json()).toMatchObject({ etiqueta: '4595' });
+    expect((await app.inject({ method: 'PATCH', url: `/api/conexoes/whatsapp/canais/${novo.id}`, headers: { cookie }, payload: { etiqueta: '45a' } })).statusCode).toBe(400);
+    r = await app.inject({ method: 'PATCH', url: `/api/conexoes/whatsapp/canais/${novo.id}`, headers: { cookie }, payload: { etiqueta: '' } });
+    expect(conexoes.numeros().find((n) => n.canalId === novo.id)).not.toHaveProperty('etiqueta');
     // Atendente não mexe.
     const carla = await entrar('carla@imperio.com');
     expect((await app.inject({ method: 'PATCH', url: `/api/conexoes/whatsapp/canais/${novo.id}`, headers: { cookie: carla }, payload: { semGrupos: true } })).statusCode).toBe(403);

@@ -108,7 +108,7 @@ describe.each(fabricas)('conversa-unica ($nome)', (f) => {
     expect(lista[0]!.unidade).toBe('norte');
     expect(lista[0]!.canalId).toBe('whats-sumare');
     const linha = (await a.repo.mensagens(lista[0]!.id, 50)).find((m) => m.autor === 'sistema');
-    expect(linha?.texto).toMatch(new RegExp(`^${PREFIXO_TROCA_CANAL}elo número \\(19\\) 99999-0002 \\(Não oficial, .*Sumaré\\)$`));
+    expect(linha?.texto).toMatch(new RegExp(`^${PREFIXO_TROCA_CANAL}elo número \\(19\\) 99999-0002 \\(QR Code, .*Sumaré\\)$`));
     await a.s.equipeEnviou(lista[0]!.id, 'Oi Marina', 'Ana');
     expect(a.evo.enviados.at(-1)).toMatchObject({ canal: 'whats-sumare', telefone: '557188124471' }); // o endereço que ela usou ali
 

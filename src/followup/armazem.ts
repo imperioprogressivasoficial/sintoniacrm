@@ -10,6 +10,8 @@ export interface ArmazemFollowup {
   programar(empresaId: string, e: Omit<EnvioFollowup, 'id' | 'estado' | 'criadoEm'>, agora: Date): Promise<boolean>;
   /** Cancela os pendentes da conversa (de um tipo/situações). Retorna quantos. */
   cancelar(conversaId: string, filtro: { tipo?: EnvioFollowup['tipo']; situacoes?: string[]; exceto?: string[]; dadosAgendamentoDiferente?: string }, motivo: string): Promise<number>;
+  /** dono 01/12: cancela as mensagens de cadência da empresa que venceram até `ate` (as que ficaram esperando a pausa da Serena). */
+  cancelarVencidas(empresaId: string, ate: Date, motivo: string): Promise<number>;
   /** Pega os vencidos (e os presos em "enviando" com a reserva vencida), marcando como "enviando". */
   reivindicar(empresaId: string, agora: Date, limite: number, reservaMs: number): Promise<EnvioFollowup[]>;
   concluir(id: string, estado: EstadoEnvio, detalhe: string | null, em: Date): Promise<void>;
@@ -61,6 +63,16 @@ export class ArmazemFollowupMemoria implements ArmazemFollowup {
       if (f.situacoes && !f.situacoes.includes(x.situacao)) continue;
       if (f.exceto && f.exceto.includes(x.situacao)) continue;
       if (f.dadosAgendamentoDiferente !== undefined && x.dados.agendamento === f.dadosAgendamentoDiferente) continue;
+      x.estado = 'cancelado';
+      x.detalhe = motivo;
+      n++;
+    }
+    return n;
+  }
+  async cancelarVencidas(empresaId: string, ate: Date, motivo: string) {
+    let n = 0;
+    for (const x of this.lista) {
+      if (x.empresaId !== empresaId || x.estado !== 'pendente' || x.tipo !== 'cadencia' || x.quando > ate) continue;
       x.estado = 'cancelado';
       x.detalhe = motivo;
       n++;
@@ -208,6 +220,13 @@ export class ArmazemFollowupPostgres implements ArmazemFollowup {
     if (f.exceto) w.push(`not (situacao = any(${add(f.exceto)}::text[]))`);
     if (f.dadosAgendamentoDiferente !== undefined) w.push(`coalesce(dados->>'agendamento', '') <> ${add(f.dadosAgendamentoDiferente)}`);
     const r = await this.pool.query(`update sintonia.followup_envios set estado = 'cancelado', detalhe = $2 where ${w.join(' and ')}`, params);
+    return r.rowCount ?? 0;
+  }
+  async cancelarVencidas(empresaId: string, ate: Date, motivo: string) {
+    const r = await this.pool.query(
+      `update sintonia.followup_envios set estado = 'cancelado', detalhe = $3 where empresa_id = $1 and estado = 'pendente' and tipo = 'cadencia' and quando <= $2`,
+      [empresaId, ate, motivo],
+    );
     return r.rowCount ?? 0;
   }
   async reivindicar(empresaId: string, agora: Date, limite: number, reservaMs: number) {

@@ -758,7 +758,7 @@ export class Sintonia {
     if (tipo === 'instagram') return `${PREFIXO_TROCA_CANAL}elo Instagram${desc ? ` ${desc}` : ''}`;
     if (tipo === 'messenger') return `${PREFIXO_TROCA_CANAL}elo Messenger${desc ? ` (${desc})` : ''}`;
     if (tipo === 'tiktok') return `${PREFIXO_TROCA_CANAL}elo TikTok${desc ? ` ${desc}` : ''}`;
-    const jeito = tipo === 'meta' ? 'API oficial' : tipo === 'evolution' ? 'Não oficial' : 'WhatsApp de teste';
+    const jeito = tipo === 'meta' ? 'API oficial' : tipo === 'evolution' ? 'QR Code' : 'WhatsApp de teste'; // dono 01/12: número oficial também entra pelo QR Code
     const unidade = numero.unidade !== c.unidade ? `, ${unidadeDe(numero.unidade).nome}` : '';
     return desc ? `${PREFIXO_TROCA_CANAL}elo número ${desc} (${jeito}${unidade})` : `${PREFIXO_TROCA_CANAL}or outro número da loja (${jeito}${unidade})`;
   }

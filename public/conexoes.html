@@ -547,6 +547,7 @@
   <label class="wa-unidade" id="dc-unidade-rotulo" hidden>Unidade deste número<select id="dc-unidade" class="sel"></select></label>
   <!-- nao-trazer-grupos (dono 23/11): ignora as mensagens dos grupos do WhatsApp deste número (desligado por padrão) -->
   <label class="wa-chk wa-amarra" id="dc-grupos-rotulo"><input type="checkbox" id="dc-sem-grupos"><span>Não trazer grupos<small id="dc-grupos-dica">Desligado: os grupos do WhatsApp deste número aparecem em Conversas de grupo.</small></span></label>
+  <label class="wa-unidade" id="dc-etiqueta-rotulo">Etiqueta do chip nas conversas <small>(4 números, ex.: 4595; vazio = automática)</small><input id="dc-etiqueta" class="sel" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Automática"></label><!-- dono 01/12 -->
   <div class="wa-botoes">
     <button class="botao wa-pri" type="button" id="dc-conectar">Conectar</button>
     <button class="botao leve" type="button" id="dc-renomear">Renomear</button>
@@ -833,6 +834,7 @@
     $('dc-amarrar-rotulo').hidden = UNIDADES.length < 2;
     $('dc-unidade-rotulo').hidden = UNIDADES.length < 2 || !k.amarrado;
     $('dc-sem-grupos').checked = Boolean(k.semGrupos); dicaGrupos(); /* nao-trazer-grupos */
+    $('dc-etiqueta').value = k.etiqueta || ''; /* dono 01/12: etiqueta do chip */
     $('d-canal').showModal();
   }
   $('dc-fechar').addEventListener('click', () => $('d-canal').close());
@@ -866,6 +868,14 @@
     dicaGrupos();
     try { await api(`/api/conexoes/whatsapp/canais/${canalMenu.id}`, { method: 'PATCH', body: JSON.stringify({ semGrupos }) }); canalMenu.semGrupos = semGrupos; carregarLojas(); }
     catch (x) { e.target.checked = !semGrupos; dicaGrupos(); window.SintoniaPergunta.aviso(x.message); }
+  });
+  /* dono 01/12: etiqueta do chip (4 números) embaixo da foto e nas mensagens; vazio = automática. */
+  $('dc-etiqueta').addEventListener('change', async (e) => {
+    const etiqueta = e.target.value.replace(/\D/g, '').slice(0, 4);
+    if (etiqueta && etiqueta.length !== 4) { window.SintoniaPergunta.aviso('A etiqueta tem 4 números (ex.: 4595). Deixe vazio para automática.'); e.target.value = canalMenu.etiqueta || ''; return; }
+    e.target.value = etiqueta;
+    try { await api(`/api/conexoes/whatsapp/canais/${canalMenu.id}`, { method: 'PATCH', body: JSON.stringify({ etiqueta }) }); canalMenu.etiqueta = etiqueta; carregarLojas(); }
+    catch (x) { e.target.value = canalMenu.etiqueta || ''; window.SintoniaPergunta.aviso(x.message); }
   });
   $('dc-sincronizar').addEventListener('click', () => { $('d-canal').close(); lojaAtual = canalMenu.id; clearInterval(espera); tela('ok'); $('d-wa').showModal(); sincronizar(canalMenu.id); });
   $('dc-conectar').addEventListener('click', () => { $('d-canal').close(); if (canalMenu.saude?.estado === 'desconectado') reconectar(canalMenu); else conectar(canalMenu); });

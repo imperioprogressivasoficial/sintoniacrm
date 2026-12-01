@@ -184,6 +184,15 @@ export class Followup {
     this.fila = this.fila.then(() => this.tratar(e)).catch((x) => this.log('Falha no follow-up (evento)', { tipo: e.tipo, erro: String(x) }));
   }
 
+  /**
+   * dono 01/12 ("se eu ligar a Serena agora ela vai sair respondendo todo mundo?"): durante a pausa as mensagens de
+   * cadência vencidas ficam adiadas de 15 em 15 min; ao ligar de novo, elas sairiam todas juntas. Aqui elas são
+   * canceladas (as que já venceram até daqui a 16 min); as que ainda vão vencer seguem normais.
+   */
+  async descartarAcumuladasNaPausa(agora = this.agora()): Promise<number> {
+    return this.o.armazem.cancelarVencidas(this.o.empresaId, new Date(agora.getTime() + 16 * MIN), 'acumulou durante a pausa da Serena');
+  }
+
   /** Espera os eventos enfileirados (testes). */
   async ocioso(): Promise<void> {
     await this.fila;

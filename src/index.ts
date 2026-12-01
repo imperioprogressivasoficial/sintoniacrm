@@ -1456,6 +1456,9 @@ chaveSerena.aoMudar(async (m) => {
   // notificacoes2: pausar/ligar a Serena atualiza um aviso só (o estado mais novo), em vez de um aviso por mudança.
   await notificador.avisarEquipe({ ...a, chave: 'serena-chave', agrupar: true, vista: 'ia' }).catch((e) => log('Falha ao avisar a equipe da chave da Serena', String(e)));
   if (m.tipo === 'pausou' || !iaLigada) return;
+  // dono 01/12: os follow-ups que venceram durante a pausa não saem todos juntos ao ligar de novo.
+  const descartados = await followup.descartarAcumuladasNaPausa(agora).catch((e) => (log('Falha ao descartar follow-ups da pausa', String(e)), 0));
+  if (descartados) log(`Serena ligada de novo: ${descartados} follow-up(s) que esperavam a pausa não vão sair`);
   // Ao voltar: só as conversas no modo IA com a cliente esperando há menos de 30 min (por trás, sem segurar a tela).
   void (async () => {
     const lista = pool
@@ -1495,8 +1498,14 @@ async function numeroDoCanal(n: NumeroConectado): Promise<string | null> {
   if (!url || !chave) return null;
   return (await new EvolutionAdmin(url, chave).info(n.canalId).catch(() => null))?.numero ?? null;
 }
+/* dono 01/12: a etiqueta escolhida em Conexões (4 números) vence a automática, na hora (sem esperar o cache). */
+function comEtiquetas(finais: Record<string, { fim: string; nome: string }>) {
+  const r = { ...finais };
+  for (const n of conexoes.numeros()) if (n.etiqueta && r[n.canalId]) r[n.canalId] = { ...r[n.canalId]!, fim: n.etiqueta };
+  return r;
+}
 app.get('/api/canais/finais', async () => {
-  if (finaisCache && Date.now() - finaisCache.em < 5 * 60_000) return { finais: finaisCache.finais };
+  if (finaisCache && Date.now() - finaisCache.em < 5 * 60_000) return { finais: comEtiquetas(finaisCache.finais) };
   const finais: Record<string, { fim: string; nome: string }> = {};
   const salvos = conexoes.numeros();
   const lidos: Array<{ n: NumeroConectado; dig: string }> = [];
@@ -1526,7 +1535,7 @@ app.get('/api/canais/finais', async () => {
   const semNumero = numeros.filter((n) => !finais[n.canalId]).map((n) => `${n.canal.tipo}:${n.canalId}`);
   if (semNumero.length) log('Finais dos chips: sem número', { com: Object.keys(finais).length, sem: semNumero });
   finaisCache = { em: Date.now(), finais };
-  return { finais };
+  return { finais: comEtiquetas(finais) };
 });
 // Rotas dos funis e das automações (depois de criarServidor: valem o login e o tratamento de erros de lá).
 registrarFunis(app, { repo, funis, automacoes, origens: (ids) => rastreio.selos(ids), selosTodos: () => rastreio.selos(), perdas, posVenda, negocios, notaLead /* nota-lead */ });
