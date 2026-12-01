@@ -178,6 +178,12 @@ export interface DependenciasSintonia {
    * (ms). Ausente = as partes saem uma atrás da outra, sem pausa (comportamento antigo, testes).
    */
   pausaEntrePartes?: (texto: string) => number;
+  /**
+   * dono 01/12 (risco de banimento no QR Code): na conexão pelo QR Code (Evolution), a resposta da IA parece de gente:
+   * uma pausa de "leitura" antes de começar a digitar e o tempo de "digitando…" com uma variação (nunca o mesmo número).
+   * Ausente = como antes (testes). Valores em ms / fator.
+   */
+  humanizarQr?: { leituraMs: () => number; variacao: () => number };
   /** ia-completa: transcreve os áudios e pega as fotos da cliente antes de a IA pensar. */
   percepcao?: { preparar(c: Conversa, mensagens: import('../domain.js').Mensagem[], agora: Date): Promise<{ percepcao: Percepcao; esperar: boolean }> };
   /** ia-completa: o que a IA mexe no CRM (pipeline, produto do lead, tarefa da equipe, arquivo para a cliente). */
@@ -1619,9 +1625,13 @@ export class Sintonia {
       }
     }
     let n = 0;
+    // dono 01/12: no QR Code, alguns segundos "lendo" a mensagem dela antes de começar a digitar.
+    const qr = this.d.humanizarQr && this.d.pausaEntrePartes && this.numeroDa(c).canal.tipo === 'evolution' ? this.d.humanizarQr : undefined;
+    if (qr && partes.length) await this.esperar(Math.max(0, Math.min(5000, qr.leituraMs())));
     for (const texto of partes) {
       // dono 28/11: antes de cada mensagem (a primeira também), "digitando…" pelo tempo de escrever aquela mensagem (como uma pessoa).
-      const pausa = this.d.pausaEntrePartes ? Math.max(0, Math.min(8000, this.d.pausaEntrePartes(texto))) : 0;
+      const base = this.d.pausaEntrePartes ? this.d.pausaEntrePartes(texto) : 0;
+      const pausa = Math.round(Math.max(0, Math.min(qr ? 9000 : 8000, qr ? base * qr.variacao() : base)));
       if (pausa > 0) {
         const num = this.numeroDa(c);
         void Promise.resolve(num.canal.enviarPresenca?.(num.canalId, this.destino(c), 'digitando', pausa)).catch(() => undefined); // dono 28/11: não espera em dobro

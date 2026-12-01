@@ -1007,6 +1007,8 @@ const sintonia = new Sintonia({
   tabelasAgendamento: async () => (await empresa.configIa()).tabelaAgendamento, /* tabela-fim */
   pixIa: { disponivel: (c) => pix.disponivelIa(c), cobrar: (c, a, e) => pix.cobrarIa(c, a, e) }, /* pix-sinal */
   pausaEntrePartes: pausaDigitandoAtual /* serena-regras: "digitando…" entre uma mensagem e outra (serena-config: tempo do Jeito de atender) */,
+  /* dono 01/12: no QR Code, 1,2 a 3,5 s "lendo" antes de digitar e o "digitando…" varia de 80% a 125% (risco de banimento) */
+  humanizarQr: { leituraMs: () => 1200 + Math.random() * 2300, variacao: () => 0.8 + Math.random() * 0.45 },
   jeitoAtender: () => jeitoAtender.atual() /* serena-config: emojis permitidos e máximo de mensagens */,
   tagsIa: tagsDaIa,
   motor: (c) => followup.motor(c),
