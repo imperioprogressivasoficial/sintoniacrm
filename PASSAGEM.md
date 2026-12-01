@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 (7968438 no ar): Reorganizar com a IA roda uma vez a mais (chave "dono:2026-12-01") 1 min depois de subir, em silêncio. Chip: rótulo = final (…7816); o meio só quando dois terminam igual (9975/9946). Pedido pendente: etapa "Sem resposta" → "Follow up"; histórico na conversa (mudou etapa, ligação). Custo/automático diário do Reorganizar: aguardando o dono escolher a IA e o horário.
+
 - 01/12 (36e0f93 no ar): push de espera em modo Resumo (padrão para todos): 1 push agrupado (tag espera-resumo), intervalo 20 min, 3/h, 15/dia, sem insistente; gestão só no forte; lead_parado entra no resumo. Preferências em Configurações › Notificações.
 
 - 01/12 (915fa25 no ar): Agendar estilo Trinks (faixa laranja, cartão da IA, ficha "no Trinks", passo a passo), só public/telas/agendar-ficha.js. Avec/AppBarber em azul.

@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 13:56 UTC (na Bahia -3h)
-commit: 36e0f93
-pacote sha256: 433c329ff55b5c4837b9bb4902b5e7021ecbfff54ec10525a841272d1a9fa5f4
+data: 2026-12-01 15:47 UTC (na Bahia -3h)
+commit: 7968438
+pacote sha256: d1446f66c03698109052708f1851501e3391968b9efbc57672d59c2b03c6bad9
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-36e0f93.b64); pode apagar depois.
-observação: em cima do 0c1f891. Entra: push de espera controlado (resumo, intervalo 20 min, teto 3/h e 15/dia).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-7968438.b64); pode apagar depois.
+observação: em cima do 36e0f93. Entra: rodada extra do Reorganizar com a IA em silêncio (chave dono:2026-12-01, IA lê 60 mensagens) e rótulo do chip (final; meio só para os que terminam igual).
