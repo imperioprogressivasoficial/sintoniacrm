@@ -385,6 +385,7 @@ export class ArmazemNumerosPostgres implements ArmazemNumeros {
 /** As conversas do alvo (sobre `c`): $1 empresa, $2 canal, $3 loja, $4 corte, $5 leva arquivadas. */
 const ALVO = `c.empresa_id = $1 and c.canal_id = $2 and ($3::text is null or c.unidade = $3) and c.criada_em < $4
   and ($5::boolean or c.arquivada_em is null)
+  and c.equipe_em is null /* contato-equipe: a conversa de alguém da equipe não é do "número antigo" */
   and not exists (select 1 from sintonia.mensagens m where m.conversa_id = c.id and m.em >= $4)`;
 const valoresAlvo = (a: AlvoNumero) => [a.empresaId, a.canalId, a.todasUnidades ? null : a.unidade, a.corte, a.arquivadas];
 /** Outra conversa da empresa (fora das que vão sair) com o mesmo telefone do contato `k`. */
@@ -449,7 +450,7 @@ export class LimpezaNumeroPostgres implements LimpezaNumero {
 
   async arquivadas(empresaId: string, canalId: string): Promise<number> {
     const { rows } = await this.pool.query<{ n: number }>(
-      'select count(*)::int as n from sintonia.conversas where empresa_id = $1 and canal_id = $2 and arquivada_em is not null',
+      'select count(*)::int as n from sintonia.conversas where empresa_id = $1 and canal_id = $2 and arquivada_em is not null and equipe_em is null',
       [empresaId, canalId],
     );
     return rows[0]?.n ?? 0;
@@ -541,7 +542,7 @@ export class LimpezaNumeroMemoria implements LimpezaNumero {
 
   private async ids(a: AlvoNumero): Promise<string[]> {
     const todas = (await this.repo.listarConversas({ empresaId: a.empresaId, incluirArquivadas: true })).filter(
-      (c) => c.canalId === a.canalId && (a.todasUnidades || c.unidade === a.unidade) && c.criadaEm < a.corte && (a.arquivadas || !c.arquivadaEm),
+      (c) => c.canalId === a.canalId && (a.todasUnidades || c.unidade === a.unidade) && c.criadaEm < a.corte && (a.arquivadas || !c.arquivadaEm) && !c.equipeEm /* contato-equipe */,
     );
     const { ultima } = this.repo.contarMensagensMemoria(todas.map((c) => c.id));
     return todas.filter((c) => !(ultima.get(c.id) && ultima.get(c.id)! >= a.corte)).map((c) => c.id);
@@ -558,7 +559,7 @@ export class LimpezaNumeroMemoria implements LimpezaNumero {
   }
 
   async arquivadas(empresaId: string, canalId: string): Promise<number> {
-    return (await this.repo.listarConversas({ empresaId, incluirArquivadas: true })).filter((c) => c.canalId === canalId && c.arquivadaEm).length;
+    return (await this.repo.listarConversas({ empresaId, incluirArquivadas: true })).filter((c) => c.canalId === canalId && c.arquivadaEm && !c.equipeEm).length;
   }
 
   async apagarLote(a: AlvoNumero, limite: number): Promise<Resumo> {

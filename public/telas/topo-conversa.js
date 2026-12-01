@@ -192,6 +192,19 @@
     const fav = $('f-favorito');
     const favorita = fav?.getAttribute('aria-pressed') === 'true';
     const noRadar = Boolean(T.radar?.tem?.(c.id));
+    /* contato-equipe: conversa de alguém da equipe: só o que faz sentido (sem radar, IA, etapa, atribuir, finalizar) */
+    const ce = window.SintoniaContatoEquipe;
+    if (c.equipeEm) {
+      return [
+        { svg: SVG.ficha, texto: 'Dados do contato', fazer: () => ui.abrirFicha?.() },
+        { svg: SVG.lupa, texto: 'Pesquisar', soCel: true, fazer: () => abrirBusca() },
+        ...((ce?.acoes?.(c) || []).map((o) => ({ svg: o.svg, texto: o.texto, fazer: () => ce.fazer(o.acao, c) }))),
+        window.SintoniaPapelParede && { svg: SVG.papel, texto: 'Papel de parede', fazer: () => window.SintoniaPapelParede.abrir() },
+        (!permissoes || permissoes.exportar) && { svg: SVG.baixar, texto: 'Exportar conversa', fazer: () => exportar(c) },
+        '-',
+        { svg: SVG.fechar, texto: 'Fechar conversa', fazer: () => ui.fecharConversa?.() },
+      ].filter(Boolean);
+    }
     return [
       { svg: SVG.ficha, texto: 'Dados do contato', fazer: () => ui.abrirFicha?.() },
       soNumeros(c.telefone) && { svg: SVG.video, texto: 'Chamada de vídeo', fazer: () => abrirVideo($('topo-mais')) },
@@ -204,6 +217,7 @@
       fav && { svg: SVG.estrela, texto: favorita ? 'Tirar dos favoritos' : 'Adicionar aos favoritos', fazer: () => fav.click() },
       '-',
       ...((extra?.acoes?.(daLista(c)) || []).map((o) => ({ svg: o.svg, texto: o.texto, fazer: () => extra.fazer(o.acao, daLista(c)) }))),
+      ...((ce?.acoes?.(daLista(c)) || []).map((o) => ({ svg: o.svg, texto: o.texto, fazer: () => ce.fazer(o.acao, daLista(c)) }))), /* contato-equipe: Mover para Equipe */
       window.SintoniaPapelParede && { svg: SVG.papel, texto: 'Papel de parede', fazer: () => window.SintoniaPapelParede.abrir() },
       (!permissoes || permissoes.exportar) && { svg: SVG.baixar, texto: 'Exportar conversa', fazer: () => exportar(c) },
       '-',

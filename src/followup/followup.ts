@@ -290,6 +290,7 @@ export class Followup {
     if (situacao !== 'pos_atendimento' && c.modo === 'humano' && cfg.pararQuandoEquipeAssume) return false;
     // followup-minutos: nada em grupo; "não respondeu" e "pediu preço" não começam com um horário marcado pela frente.
     if (ehGrupo(c)) return false;
+    if (c.equipeEm) return false; // contato-equipe: nada de follow-up para quem é da equipe
     if ((situacao === 'sem_resposta' || situacao === 'preco_sem_agendar') && (await this.temHorarioMarcado(conversaId))) return false;
     // sem-exemplos: cadência sem mensagens (nasce vazia) não começa.
     const primeiro = cad.passos[0];
@@ -531,6 +532,7 @@ export class Followup {
       const agoraC = this.agora();
       if (c.modo === 'humano' && cfg.pararQuandoEquipeAssume && venda) return { estado: 'cancelado', detalhe: 'a equipe assumiu' };
       if (ehGrupo(c)) return { estado: 'cancelado', detalhe: 'conversa de grupo' };
+      if (c.equipeEm) return { estado: 'cancelado', detalhe: 'contato da equipe' }; /* contato-equipe */
       // followup-minutos: a equipe acabou de mexer na conversa (a IA está em silêncio por isso): espera passar.
       if (venda && c.pausaIaAte && c.pausaIaAte.getTime() > agoraC.getTime()) return { estado: 'adiar', quando: new Date(c.pausaIaAte.getTime() + MIN) };
       const ultCliente = c.ultimaMensagemCliente?.getTime() ?? 0;

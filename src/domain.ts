@@ -175,9 +175,21 @@ export interface Conversa {
   juntadaEm?: string;
   /** conversa-unica: "Juntar com a conversa de Fulana?" (a cliente informou um telefone que bate com outra conversa). */
   sugestaoJuntar?: SugestaoJuntar;
+  /**
+   * contato-equipe: esta conversa é de alguém da equipe ("Mover para Equipe"): sai de Conversas e vai para a aba Equipe.
+   * Fica arquivada pela empresa (motivo 'equipe'), mensagem nova não tira do arquivo, e nada automático sai para ela
+   * (IA, follow-up, bot, automações, transmissões, pesquisa, lembretes).
+   */
+  equipeEm?: Date;
+  /** contato-equipe: quem moveu (id e nome). */
+  equipePor?: string;
+  equipePorNome?: string;
   criadaEm: Date;
   atualizadaEm: Date;
 }
+
+/** contato-equipe: a conversa é de alguém da equipe (fica na aba Equipe, sem nada automático). */
+export const ehContatoEquipe = (c: Pick<Conversa, 'equipeEm'> | undefined | null): boolean => Boolean(c?.equipeEm);
 
 /** conversa-unica: um canal da conversa. */
 export interface CanalDaConversa {

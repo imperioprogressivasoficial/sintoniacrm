@@ -2431,6 +2431,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     const mostrarSug = Boolean(sugestao) && c.modo !== 'humano' && fantasma === undefined; /* balao-fantasma */
     $('sugestao').hidden = !mostrarSug; if (mostrarSug) $('sugestao-txt').textContent = sugestao;
     window.SintoniaConversaUnica?.conversa?.(estado.detalhe); /* conversa-unica: Responder por e "Juntar com…?" */
+    window.SintoniaContatoEquipe?.conversa?.(c); /* contato-equipe: faixa "Contato da equipe" */
     desenharFicha(c);
   }
   function desenharFicha(c) {
@@ -3248,6 +3249,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     window.SintoniaNotaLead?.topo?.(c); /* nota-lead: "Quente · quer agendar" e a faixa do próximo passo */
     window.SintoniaUnidadeConversa?.topo?.(c); /* unidade-cliente: "Sem unidade ▾" / "Sumaré ▾" no topo (trocar a unidade) */
     window.SintoniaDisputa?.topo?.(d); /* disputa: "Puxe em 0:45" ou "IA atendendo até agendar" */
+    window.SintoniaContatoEquipe?.topo?.(c); /* contato-equipe: "Contato da equipe" no lugar da etapa */
   }
   async function assumirConversa() {
     try { await post(`/api/conversas/${estado.aberta}/assumir`); toast('A conversa agora é sua.'); estado.assinatura = ''; await atualizar(); return true; }
@@ -4078,6 +4080,7 @@ addEventListener('load', () => { const b = document.getElementById('tema-cel'); 
 <!-- whatsapp-estavel: faixa "WhatsApp desconectado" em Conversas -->
 <script src="/telas/whatsapp-saude.js" defer></script>
 <script src="/telas/equipe.js" defer></script><!-- equipe: Conversas de equipe (chat interno) -->
+<script src="/telas/contato-equipe.js" defer></script><!-- contato-equipe: Mover para Equipe (contatos da equipe no WhatsApp) -->
 <script src="/telas/produtos-lead.js" defer></script><!-- produtos-lead: produtos e serviços vinculados ao lead (ficha e cartão do Pipeline) -->
 <script src="/telas/conversa-ux.js" defer></script>
 <script src="/telas/papel-parede.js" defer></script><!-- conversa-extra: papel de parede das conversas -->

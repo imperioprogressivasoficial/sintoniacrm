@@ -243,13 +243,16 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     if (atual.length !== ordem.length || atual.some((x, i) => x !== ordem[i])) itens.replaceChildren(...ordem);
     if (!ordem.length) itens.replaceChildren(el('div', { class: 'ceq-vazio', text: st.busca ? 'Nada encontrado.' : 'Nenhuma conversa ainda.' }));
     for (const [id, li] of st.linhas) if (!st.salas.some((s) => s.id === id)) { li.remove(); st.linhas.delete(id); }
+    window.SintoniaContatoEquipe?.secao?.(itens, st.busca); /* contato-equipe: "Contatos da equipe no WhatsApp" no fim da lista */
   }
 
   function contador(n) {
     st.naoLidas = n;
+    const total = n + (window.SintoniaContatoEquipe?.naoLidas?.() || 0); /* contato-equipe: soma as mensagens dos contatos da equipe no WhatsApp */
     const q = $('lt-chat-equipe-qtd');
-    if (q) { q.hidden = !n; q.textContent = n > 99 ? '99+' : String(n); }
-    dispatchEvent(new CustomEvent('sintonia:equipe-chat', { detail: { naoLidas: n } }));
+    if (q) { q.hidden = !total; q.textContent = total > 99 ? '99+' : String(total); }
+    window.SintoniaAbasConversas?.contar?.('chat-equipe', total);
+    dispatchEvent(new CustomEvent('sintonia:equipe-chat', { detail: { naoLidas: total } }));
   }
 
   async function carregarLista() {
@@ -619,6 +622,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     /** Abre a tela (e, se pedir, uma conversa da equipe). */
     abrir(salaId) { if (salaId) st.abrirDepois = salaId; window.Sintonia?.mostrar?.(VISTA); },
     naoLidas: () => st.naoLidas,
+    /* contato-equipe: os contatos da equipe no WhatsApp mudaram (lista e contador) */
+    redesenhar: () => { contador(st.naoLidas); if (st.montado) desenharLista(); },
   };
   iniciar();
 })();

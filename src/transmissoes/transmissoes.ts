@@ -677,7 +677,7 @@ export class Transmissoes {
              join sintonia.conversas c on c.id = e.conversa_id
              left join sintonia.contatos ct on ct.empresa_id = c.empresa_id and ct.telefone = c.telefone
              left join sintonia.tags tg on tg.id::text = e.dados->>'para'
-            where c.empresa_id = $2 and c.unidade = $3 and c.telefone ~ '${CELULAR}'
+            where c.empresa_id = $2 and c.unidade = $3 and c.telefone ~ '${CELULAR}' and c.arquivada_em is null /* contato-equipe e trocar-numero */
               and ((e.tipo = 'etapa_mudou' and e.dados->>'para' = 'compareceu') or (e.tipo = 'etapa_movida' and tg.chave_sistema = 'compareceu'))
               and to_char(e.em at time zone 'America/Bahia', 'YYYY-MM-DD') = $4
               and not exists (select 1 from sintonia.transmissao_optout o where o.empresa_id = c.empresa_id and o.telefone = c.telefone)

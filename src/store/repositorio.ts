@@ -146,6 +146,12 @@ export interface Repositorio {
    * Devolve quantas mudaram.
    */
   arquivarConversas(empresaId: string, ids: string[], em: Date | null, motivo?: string): Promise<number>;
+  /**
+   * contato-equipe: "Mover para Equipe" (marca) ou "Voltar para Conversas" (null). Arquiva pela empresa com o motivo
+   * 'equipe' (sai de todas as listas de clientes) ou tira do arquivo. Só conversas desta empresa, não juntadas.
+   * Devolve false se nada mudou (não existe, de outra empresa, já estava assim, ou arquivada por outro motivo).
+   */
+  marcarEquipe(empresaId: string, id: string, marca: MarcaEquipe | null): Promise<boolean>;
   /** contato-nome: conversas sem nome de verdade (vazio, o número, símbolos), da mais recente para a mais antiga. */
   conversasSemNome(empresaId: string, limite: number): Promise<Array<{ id: string; telefone: string; nome?: string }>>;
   /**
@@ -260,10 +266,19 @@ export interface FiltroConversas {
    * Quem procura por ids ou telefone recebe todas; `incluirArquivadas` força trazer também numa lista.
    */
   incluirArquivadas?: boolean;
+  /** contato-equipe: só as conversas de pessoas da equipe (aba Equipe). Elas ficam fora de todas as outras listas. */
+  equipe?: boolean;
 }
 
 /** trocar-numero: a lista leva as arquivadas pela empresa? (por ids/telefone sim: é uma procura pontual). */
-export const comArquivadas = (f: FiltroConversas | undefined) => Boolean(f?.incluirArquivadas || f?.ids || f?.telefone);
+export const comArquivadas = (f: FiltroConversas | undefined) => Boolean(f?.incluirArquivadas || f?.ids || f?.telefone || f?.equipe);
+
+/** contato-equipe: quem moveu a conversa para a Equipe (null = voltar para Conversas). */
+export interface MarcaEquipe {
+  em: Date;
+  por?: string;
+  porNome?: string;
+}
 
 /** robustez: pedido de uma página da lista de Conversas. */
 export interface PedidoPagina {
@@ -302,6 +317,7 @@ export const digitosBusca = (b: string) => {
 
 const passaFiltro = (f: FiltroConversas | undefined, c: Conversa) =>
   (comArquivadas(f) || !c.arquivadaEm) &&
+  (!f?.equipe || Boolean(c.equipeEm)) &&
   (!f ||
     ((!f.ids || f.ids.includes(c.id)) &&
       (!f.telefone || c.telefone === f.telefone) &&
@@ -337,8 +353,9 @@ export class RepositorioMemoria implements Repositorio {
   }) {
     for (const c of this.conversas.values()) {
       if (c.empresaId === d.empresaId && c.unidade === d.unidade && c.telefone === d.telefone) {
-        // trocar-numero: mensagem nova tira a conversa do arquivo da empresa (conversa-unica: menos a juntada em outra).
-        if (!c.juntadaEm) {
+        // trocar-numero: mensagem nova tira a conversa do arquivo da empresa (conversa-unica: menos a juntada em outra;
+        // contato-equipe: menos a de alguém da equipe, que continua na aba Equipe).
+        if (!c.juntadaEm && !c.equipeEm) {
           delete c.arquivadaEm;
           delete c.arquivadaMotivo;
         }
@@ -380,9 +397,11 @@ export class RepositorioMemoria implements Repositorio {
   async salvarConversa(c: Conversa) {
     // trocar-numero: o arquivo da empresa só muda por arquivarConversas (e por mensagem nova), como no Postgres.
     const atual = this.conversas.get(c.id);
-    const { arquivadaEm: _a, arquivadaMotivo: _m, juntadaEm: _j, ...resto } = c;
+    const { arquivadaEm: _a, arquivadaMotivo: _m, juntadaEm: _j, equipeEm: _e, equipePor: _ep, equipePorNome: _en, ...resto } = c;
     this.conversas.set(c.id, {
       ...resto,
+      /* contato-equipe: só muda por marcarEquipe (como no Postgres) */
+      ...(atual?.equipeEm ? { equipeEm: atual.equipeEm, equipePor: atual.equipePor, equipePorNome: atual.equipePorNome } : {}),
       ...(atual?.arquivadaEm ? { arquivadaEm: atual.arquivadaEm, arquivadaMotivo: atual.arquivadaMotivo } : {}),
       /* conversa-unica: a junção só muda por marcarJuntada (como no Postgres) */
       ...(atual?.juntadaEm ? { juntadaEm: atual.juntadaEm } : {}),
@@ -449,7 +468,7 @@ export class RepositorioMemoria implements Repositorio {
     let n = 0;
     for (const id of ids) {
       const c = this.conversas.get(id);
-      if (!c || c.empresaId !== empresaId || Boolean(c.arquivadaEm) === Boolean(em) || c.juntadaEm) continue;
+      if (!c || c.empresaId !== empresaId || Boolean(c.arquivadaEm) === Boolean(em) || c.juntadaEm || c.equipeEm /* contato-equipe */) continue;
       if (em) Object.assign(c, { arquivadaEm: em, arquivadaMotivo: motivo ?? 'numero_antigo' });
       else {
         delete c.arquivadaEm;
@@ -458,6 +477,19 @@ export class RepositorioMemoria implements Repositorio {
       n++;
     }
     return n;
+  }
+
+  async marcarEquipe(empresaId: string, id: string, marca: MarcaEquipe | null) {
+    const c = this.conversas.get(id);
+    if (!c || c.empresaId !== empresaId || c.juntadaEm) return false;
+    if (marca) {
+      if (c.equipeEm || c.arquivadaEm) return false;
+      Object.assign(c, { equipeEm: marca.em, equipePor: marca.por, equipePorNome: marca.porNome, arquivadaEm: marca.em, arquivadaMotivo: 'equipe' });
+      return true;
+    }
+    if (!c.equipeEm) return false;
+    for (const k of ['equipeEm', 'equipePor', 'equipePorNome', 'arquivadaEm', 'arquivadaMotivo'] as const) delete c[k];
+    return true;
   }
 
   /** trocar-numero (só memória): apaga conversas e o que é só delas (mensagens, mídias, tarefas, eventos, sugestões). */
@@ -517,6 +549,7 @@ export class RepositorioMemoria implements Repositorio {
     const digitos = busca ? digitosBusca(busca) : '';
     const lista = (await this.listarConversas({ escopo: p.escopo, incluirArquivadas: true })).filter((c) => {
       if (Boolean(c.arquivadaEm) !== (p.arquivadas === true)) return false;
+      if (c.equipeEm) return false; /* contato-equipe: fica só na aba Equipe */
       if (c.juntadaEm) return false; /* conversa-unica: a juntada aparece só dentro da principal */
       if (p.antes && !(c.atualizadaEm.getTime() < p.antes.em.getTime() || (c.atualizadaEm.getTime() === p.antes.em.getTime() && c.id < p.antes.id))) return false;
       if (!busca) return true;

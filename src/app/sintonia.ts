@@ -1,6 +1,6 @@
 import { FORA_DA_JANELA_SOCIAL, TIPOS_COM_JANELA_24H } from '../channels/meta-social.js';
 import { randomUUID } from 'node:crypto';
-import type { Anexo, Conversa, Etapa, ModoAtendimento, UnidadeId } from '../domain.js';
+import { ehContatoEquipe, type Anexo, type Conversa, type Etapa, type ModoAtendimento, type UnidadeId } from '../domain.js';
 import type { AlvoMensagem, AnexoRecebido, CanalWhatsApp, EnvioResultado, MensagemRecebida, MidiaEnvio, ModeloAprovado, ModeloEnvio, StatusRecebido } from '../channels/tipos.js';
 import { FORA_DA_JANELA, textoDoModelo } from '../channels/meta.js';
 import { HISTORICO_MIDIA, LIMITE_MIDIA, textoDoAnexo } from '../midia.js';
@@ -309,6 +309,18 @@ const vistaEm = (enviadaEm: Date, agora: Date, c: Conversa) =>
  * Orquestra tudo: recebe mensagens, decide quem responde, chama a IA, envia,
  * move o funil e programa lembretes e follow-ups.
  */
+/** contato-equipe: nada automático sai para quem é da equipe (IA, follow-up, bot, automação, transmissão, pesquisa, lembrete). */
+export class ErroContatoEquipe extends Error {
+  readonly codigo = 'contato_equipe';
+  readonly statusCode = 409;
+  constructor() {
+    super('Esta conversa é de alguém da equipe: mensagens automáticas não vão para ela.');
+  }
+}
+function semAutomaticoNaEquipe(c: Conversa): void {
+  if (ehContatoEquipe(c)) throw new ErroContatoEquipe();
+}
+
 export class Sintonia {
   private readonly trava: Trava;
   /** Envios em andamento: a Evolution pode avisar do nosso próprio envio antes de ele retornar o id. */
@@ -394,6 +406,8 @@ export class Sintonia {
     });
     // conversa-unica: a cliente escreveu por outro número/canal: a linha "A cliente passou a falar pelo…" (texto pronto
     // antes da trava, porque descrever o canal pode consultar a Meta).
+    // contato-equipe: a pessoa da equipe escreveu por outro número/unidade e nasceu outra conversa: ela também vai para a Equipe.
+    if (criada.nova) await this.seguirNaEquipe(criada.conversa).catch((e) => this.log('Falha ao conferir contato da equipe', String(e)));
     const textoTroca = !msg.deMim && !criada.nova && unica?.avisarTroca && criada.conversa.canalId !== numero.canalId
       ? await this.textoTrocaCanal(numero, msg.telefone, criada.conversa)
       : undefined;
@@ -428,6 +442,22 @@ export class Sintonia {
         ...(msg.anexo?.ref ? { refMidia: msg.anexo.ref } : {}),
       });
       if (gravou && msg.anexo && anexo) baixar = await this.guardarAnexoRecebido(mensagemId, msg.anexo, anexo);
+
+      // contato-equipe: conversa de alguém da equipe (aba Equipe): só guarda a mensagem e as datas. Nada de IA, funil,
+      // follow-up, disputa, rastreio, avisos, eventos (relatórios) ou automações; e ela continua na Equipe.
+      if (ehContatoEquipe(conversa)) {
+        if (!gravou) return false;
+        if (msg.deMim) conversa.ultimaMensagemEquipe = msg.em;
+        else if (!conversa.ultimaMensagemCliente || msg.em.getTime() >= conversa.ultimaMensagemCliente.getTime()) {
+          conversa.ultimaMensagemCliente = vistaEm(msg.em, agora, conversa);
+          conversa.canais = registrarCanal(conversa, numero.canalId, msg.telefone, msg.em, criada.ponte);
+          conversa.responderPor = undefined;
+          conversa.canalId = numero.canalId; // responde pelo número que ela usou por último
+        }
+        conversa.atualizadaEm = agora;
+        await this.d.repo.salvarConversa(conversa);
+        return false;
+      }
 
       if (msg.deMim) {
         if (!gravou) return false;
@@ -517,6 +547,17 @@ export class Sintonia {
     // robustez: com a fila da IA, a mensagem já está na tela; a IA pensa por trás, sem segurar a fila de entrada.
     if (this.d.filaIa) this.d.filaIa.pedir(criada.conversa.id);
     else await this.processar(criada.conversa.id);
+  }
+
+  /**
+   * contato-equipe: conversa nova de um telefone que já está na Equipe (outra unidade/número): vai para a Equipe também,
+   * antes de qualquer coisa automática.
+   */
+  private async seguirNaEquipe(c: Conversa): Promise<void> {
+    if (!this.d.repo.conversasDoTelefone || ehEnderecoSocial(c.telefone)) return;
+    const eq = (await this.d.repo.conversasDoTelefone(this.d.empresaId, c.telefone)).find((x) => x.id !== c.id && ehContatoEquipe(x));
+    if (!eq) return;
+    await this.d.repo.marcarEquipe(this.d.empresaId, c.id, { em: this.agora(), ...(eq.equipePor ? { por: eq.equipePor } : {}), ...(eq.equipePorNome ? { porNome: eq.equipePorNome } : {}) });
   }
 
   /** robustez: há IA para esta conversa? Falha ao conferir = considera que há (não cala a IA por um erro de leitura). */
@@ -922,6 +963,14 @@ export class Sintonia {
   }
 
   private async depoisDoEnvioDaEquipe(c: Conversa, agora: Date, atendente: string, espera: number | undefined, regras: RegrasAtendimento, quem?: Quem, texto?: string): Promise<void> {
+    // contato-equipe: responder alguém da equipe não conta como atendimento (sem dona, follow-up, evento ou automação).
+    if (ehContatoEquipe(c)) {
+      Object.assign(c, { ultimaMensagemEquipe: agora, atualizadaEm: agora });
+      await this.d.repo.salvarConversa(c);
+      if (quem) await this.d.repo.pararDigitando(c.id, quem.id);
+      await this.d.repo.cancelarTarefas(c.id);
+      return;
+    }
     Object.assign(c, equipeAtuou(c, agora, regras), { ultimaMensagemEquipe: agora, atualizadaEm: agora });
     if (quem) await this.donaPelaPrimeiraResposta(c, quem);
     await this.primeiraResposta(c, 'equipe');
@@ -1097,6 +1146,7 @@ export class Sintonia {
    * e marca a conversa como respondida. Quem chama grava a conversa.
    */
   async enviarAutomatico(c: Conversa, texto: string, autorNome: string, op: OpcoesEnvioAutomatico = {}): Promise<string> {
+    semAutomaticoNaEquipe(c);
     // Nunca antes da última mensagem da cliente: a resposta automática conta como resposta a ela.
     const agora = new Date(Math.max(this.agora().getTime(), c.ultimaMensagemCliente?.getTime() ?? 0));
     // api-oficial: fora da janela de 24 h num número oficial, sai o modelo aprovado ligado a esta mensagem.
@@ -1135,6 +1185,7 @@ export class Sintonia {
 
   /** api-oficial: manda o modelo ligado à finalidade (já sob a trava). Sem modelo aprovado: erro com o motivo. */
   private async enviarModeloAutomatico(c: Conversa, autorNome: string, op: OpcoesEnvioAutomatico, agora: Date): Promise<string> {
+    semAutomaticoNaEquipe(c);
     const n = this.numeroDa(c);
     if (!op.finalidade || !this.d.modelosOficiais || !n.canal.enviarModelo) throw erroRequerModelo('esta mensagem ainda não pode usar modelo');
     const r = await this.d.modelosOficiais.resolver({ finalidade: op.finalidade, unidade: n.unidade, valores: { nome: c.nome, unidade: nomeUnidade(c.unidade) /* unidade-cliente */, ...op.valores } });
@@ -1169,6 +1220,7 @@ export class Sintonia {
    * `modelo` = modelo aprovado da API oficial (passa fora da janela de 24 h). Quem chama grava a conversa.
    */
   async enviarTransmissao(c: Conversa, texto: string, envio: (n: NumeroConectado) => Promise<EnvioResultado>, autorNome: string, modelo: boolean, oficial?: { nome: string; idioma?: string }): Promise<string> {
+    semAutomaticoNaEquipe(c);
     const agora = new Date(Math.max(this.agora().getTime(), c.ultimaMensagemCliente?.getTime() ?? 0));
     const id = await this.enviarCom(c, texto, envio, { modelo, eco: { autor: 'ia', autorNome, em: agora }, ...(oficial ? { oficial } : {}) });
     await this.d.repo.adicionarMensagem({ conversaId: c.id, autor: 'ia', autorNome, texto, em: agora, idExterno: id });
@@ -1180,13 +1232,14 @@ export class Sintonia {
   /** Fluxos de mensagens: mostra "digitando…"/"gravando áudio…" para a cliente. Canal sem esse recurso: não faz nada. */
   async mostrarPresenca(conversaId: string, tipo: 'digitando' | 'gravando', segundos: number): Promise<void> {
     const c = await this.d.repo.buscarConversa(conversaId);
-    if (!c) return;
+    if (!c || ehContatoEquipe(c)) return;
     const n = this.numeroDa(c);
     await n.canal.enviarPresenca?.(n.canalId, this.destino(c), tipo, segundos * 1000);
   }
 
   /** Foto/arquivo automático (bot), já sob a trava: envia, guarda o arquivo e grava como da IA (com `autorNome`). Quem chama grava a conversa. */
   async enviarMidiaAutomatico(c: Conversa, midia: MidiaEnvio, autorNome: string, op: { gravandoMs?: number; aoGravar?: (mensagemId: string) => void /* pix-sinal */ } = {}): Promise<string> {
+    semAutomaticoNaEquipe(c);
     const n = this.numeroDa(c);
     if (!n.canal.enviarMidia) throw new Error('Este número ainda não envia arquivos pela Sintonia.');
     const agora = new Date(Math.max(this.agora().getTime(), c.ultimaMensagemCliente?.getTime() ?? 0));
@@ -1401,6 +1454,7 @@ export class Sintonia {
       // termina antes, e a IA nem é chamada se a mensagem já foi respondida.
       let c = await this.trava.comTrava(conversaId, () => this.d.repo.buscarConversa(conversaId));
       if (!c) return;
+      if (ehContatoEquipe(c)) return; // contato-equipe: a IA não responde quem é da equipe
       // ia-completa: resposta que já estava pronta e não saiu (WhatsApp fora): só reenvia, sem pensar de novo.
       if (await this.reenviarPendente(c)) return;
       const agora = this.agora();
@@ -1748,6 +1802,7 @@ export class Sintonia {
 
   private async enviarAtivo(t: Tarefa, c: Conversa): Promise<void> {
     if (c.modo === 'humano' || t.tipo === 'reavaliar') return;
+    if (ehContatoEquipe(c)) return; // contato-equipe: nada de follow-up ou lembrete da IA
     // followup-minutos: com "Não respondeu" ligado no Follow-up, os follow-ups fixos antigos que já estavam na fila não saem (nada em dobro).
     if (FOLLOWUPS.includes(t.tipo) && !(await this.motorDe(c)).followups) return;
     if (await this.botConduz(c)) return;

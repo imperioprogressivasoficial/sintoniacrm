@@ -305,6 +305,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
 
   // ------------------------------------------------------------ ações
   async function fazer(acao, id) {
+    /* contato-equipe: "Mover para Equipe" / "Voltar para Conversas" (vale também para a conversa aberta, fora da lista) */
+    if (String(acao).startsWith('ce-')) { const x = conversa(id) || (estado.detalhe?.conversa?.id === id ? estado.detalhe.conversa : null); return x ? window.SintoniaContatoEquipe?.fazer?.(acao, x) : undefined; }
     const c = conversa(id);
     if (!c) { toast('Essa conversa não está mais na lista.'); return; }
     if (acao === 'lida') return alternarLida(c);
@@ -377,6 +379,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       T.rotina?.novaTarefa && { acao: 'tarefa', svg: SVG.tarefa, texto: 'Criar tarefa' },
       T.nps?.finalizarNaConversa && { acao: 'finalizar', svg: SVG.finalizar, texto: 'Finalizar atendimento' },
       ...(window.SintoniaConversaExtra?.acoes?.(c) || []), /* conversa-extra */
+      ...(window.SintoniaContatoEquipe?.acoes?.(c) || []), /* contato-equipe: Mover para Equipe */
       { acao: 'abrir', svg: SVG.abrir, texto: 'Abrir conversa', forte: true },
     ].filter(Boolean);
   }
@@ -393,7 +396,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       T.rotina?.novaTarefa ? opcao(SVG.tarefa, 'Criar tarefa', 'Lembrete com prazo ligado a esta conversa', ir('tarefa')) : null,
       ui.agendar ? opcao(SVG.agendar, 'Agendar', 'Marcar um horário para a cliente', ir('agendar')) : null,
       T.nps?.finalizarNaConversa ? opcao(SVG.finalizar, 'Finalizar atendimento', 'Registra o motivo e manda a pesquisa', ir('finalizar')) : null,
-      ...(window.SintoniaConversaExtra?.acoes?.(c) || []).map((o) => opcao(o.svg, o.texto, o.sub, ir(o.acao))))); /* conversa-extra: silenciar e arquivar */
+      ...(window.SintoniaConversaExtra?.acoes?.(c) || []).map((o) => opcao(o.svg, o.texto, o.sub, ir(o.acao))), /* conversa-extra: silenciar e arquivar */
+      ...(window.SintoniaContatoEquipe?.acoes?.(c) || []).map((o) => opcao(o.svg, o.texto, o.sub, ir(o.acao))))); /* contato-equipe */
   }
 
   async function abrirMover(c) {

@@ -1286,6 +1286,21 @@ const app = criarServidor({
   sintonia,
   repo,
   log,
+  /* contato-equipe: "Mover para Equipe": nome/foto de quem é usuária (telefone do perfil) e o que para ao mover */
+  contatoEquipe: {
+    pessoas: async (empresaId: string) => {
+      const tel = telefonesDosPerfis(perfisUsuario);
+      const gente = (await contas.listarUsuarios(empresaId)).filter((u) => u.ativo);
+      return Promise.all(gente.map(async (u) => ({ id: u.id, nome: u.nome, telefone: await tel.de(u.id).catch(() => '') })));
+    },
+    aoMover: async (c, quem) => {
+      const motivo = `Foi para Equipe (${quem.nome}).`;
+      await radar.tirar(c.id, { nome: quem.nome }).catch((e) => log('contato-equipe: falha ao tirar do radar', String(e)));
+      await automacoes.pararDaConversa(c, motivo).catch((e) => log('contato-equipe: falha ao parar automações', String(e)));
+      const b = await bots.daConversa(c.id).catch(() => undefined);
+      if (b?.ativa) await bots.cancelar(b.ativa.id, motivo).catch((e) => log('contato-equipe: falha ao parar o bot', String(e)));
+    },
+  },
   auth: { contas, cookieSeguro: cfg.COOKIE_SEGURO === '1', ...(email ? { recuperacao: recuperacaoPorEmail(email, log) } : {}), avisarBloqueio: avisarContaBloqueada /* perdas-saude */, telefones: telefonesDosPerfis(perfisUsuario) /* usuarios */ },
   fila: { fila, avisar: () => trabalhador.avisar(), ...(filaIa ? { ia: () => filaIa.situacao() } : {}), ...(reservaEntrada ? { reserva: () => reservaEntrada!.pendentesNaReserva() } : {}) },
   contatos: { armazem: armazemContatos, empresaId: cfg.SINTONIA_EMPRESA_ID },
