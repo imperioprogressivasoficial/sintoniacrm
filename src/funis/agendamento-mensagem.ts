@@ -282,6 +282,20 @@ export class AgendamentoMensagem {
     }
   }
 
+  /**
+   * dono 01/12 ("agendou, precisa mover o lead"): agendou pelo botão Agendar da Sintonia: o lead já foi para Agendado
+   * (equipeAgendou); aqui o atendimento fica finalizado e lido, como na mensagem "Agendamento confirmado", com ou sem
+   * a confirmação no WhatsApp. Segue a mesma opção "Finalizar o atendimento ao confirmar".
+   */
+  async finalizarAgendado(c: Conversa): Promise<boolean> {
+    if (c.empresaId !== this.o.empresaId || !this.o.finalizar) return false;
+    const cfg = await this.o.config();
+    if (!cfg.ligado || !cfg.finalizar) return false;
+    const finalizou = await this.o.finalizar(c).catch((e) => (this.log('Agendar: falha ao finalizar o atendimento', String(e)), false));
+    await this.o.marcarLida?.(c, this.agora()).catch((e) => this.log('Agendar: falha ao marcar como lida', String(e)));
+    return finalizou;
+  }
+
   /** confirmacao-presenca: esta mensagem da equipe vai mover a conversa (para o "loja respondeu" não mover antes)? Só consulta. */
   async vaiMover(c: Conversa, m: { texto: string; em: Date }): Promise<boolean> {
     if (c.empresaId !== this.o.empresaId || !m.texto || c.etapa === 'confirmacao') return false;

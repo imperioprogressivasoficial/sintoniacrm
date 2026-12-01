@@ -207,6 +207,20 @@ describe.each(ambientes)('mensagem de agendamento confirmado move para Agendado 
     if (m.pool) expect(Number((await m.pool.query('select count(*) from sintonia.automacao_execucoes')).rows[0].count)).toBe(execAntes);
   });
 
+  it('dono 01/12: agendou pelo botão Agendar (sem mensagem): o atendimento fica finalizado e lido; desligado não', async () => {
+    const { m, servico, leituras, finalizacoes } = await montar();
+    const c = await m.conversa('norte', 'Gal');
+    m.avancar(1);
+    expect(await servico.finalizarAgendado((await m.buscar(c.id))!)).toBe(true);
+    expect(await finalizacoes(c.id)).toHaveLength(1);
+    expect(await servico.finalizarAgendado((await m.buscar(c.id))!)).toBe(false); // já finalizado
+    void leituras;
+    await m.como(m.gente.admin, 'PUT', '/api/funis/regras', { agendamentoMensagem: { finalizar: false } });
+    const d = await m.conversa('norte', 'Ivo');
+    expect(await servico.finalizarAgendado((await m.buscar(d.id))!)).toBe(false);
+    expect(await finalizacoes(d.id)).toEqual([]);
+  });
+
   it('pela Sintonia também; sem data: Agendado da unidade da conversa, sem horário guardado', async () => {
     const { m, armazemFu, agendado, etapaTag, finalizarQueManda, finalizacoes } = await montar();
     await finalizarQueManda();

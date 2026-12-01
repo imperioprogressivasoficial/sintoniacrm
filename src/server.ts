@@ -147,6 +147,8 @@ export interface DependenciasServidor {
   /** nota-lead: nota, calor e próximo passo de cada conversa (src/nota-lead); calor para o filtro em memória. */
   notaLead?: { dasConversas(ids: string[]): Promise<Map<string, NotaVisivel>>; calores(ids: string[]): Promise<Map<string, string>> };
   /** dono 01/12: a confirmação da unidade escrita em Jeito de atender (texto com colchetes) ou null. */
+  /** dono 01/12: depois do Agendar (lead já em Agendado): finaliza o atendimento e deixa lido. */
+  aoAgendarPeloCrm?: (conversaId: string) => Promise<void>;
   confirmacaoDaUnidade?: (unidade: string) => Promise<string | null>;
   gestao?: Partial<Pick<OpcoesGestao, 'tags' | 'empresa' | 'base' | 'painel' | 'simularIa' | 'iaLigada' | 'tagsDaIa' | 'jeito'>> /* serena-config: jeito */;
   /** robustez: histórico ao conectar em lotes no banco (src/app/historico.ts). Ausente = importa em memória, como antes. */
@@ -1177,6 +1179,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
           ? textoConfirmacao(conversa.nome ?? undefined, r).replace(/Seu horário está confirmado:/, `O horário de ${b.nomeCliente.trim().split(/\s+/)[0]} está confirmado:`)
           : textoConfirmacao(conversa.nome ?? b.nomeCliente, r);
       if (b.enviarConfirmacao) await d.sintonia.equipeEnviou(conversa.id, confirmacao, atendente, req.usuario);
+      await d.aoAgendarPeloCrm?.(conversa.id).catch(() => undefined); // dono 01/12: agendou = atendimento finalizado e lido
       return { ok: true, agendamentoId: r.agendamento.trinksId, valor: r.valor, confirmacao };
     } catch (e) {
       if (e instanceof ErroAgendamento) {
