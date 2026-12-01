@@ -117,7 +117,10 @@
     const ag = $('topo-agendar'); if (!ag) return;
     const v = ag.querySelector(':scope > svg');
     if (v && v.dataset.tc === 'agenda') return;
-    const tmp = document.createElement('span'); tmp.innerHTML = SVG.agenda; const novo = tmp.firstElementChild; novo.dataset.tc = 'agenda';
+    /* dono 01/12: a logo do Trinks (a mesma do Espaço Rainha) no lugar do calendário */
+    const lg = window.SintoniaLogos?.el?.('trinks', { tamanho: 24 });
+    let novo; if (lg) novo = lg; else { const tmp = document.createElement('span'); tmp.innerHTML = SVG.agenda; novo = tmp.firstElementChild; }
+    novo.dataset.tc = 'agenda'; ag.setAttribute('title', 'Agendar no Trinks');
     if (v) v.replaceWith(novo); else ag.prepend(novo);
   }
   setTimeout(iconeAgenda, 800); setTimeout(iconeAgenda, 2500);
