@@ -1,3 +1,4 @@
+import { lerPresenca } from '../funis/confirmacao-presenca.js';
 import type { Conversa, Mensagem } from '../domain.js';
 import { curto, type ConfigNota, type Quando } from './tipos.js';
 
@@ -101,7 +102,7 @@ export function temperaturaPorRegra(p: PedidoRegra): ResultadoRegra | undefined 
   const etapa = p.conversa.etapa;
   if (etapa === 'perdida') { teto = Math.min(frio, 10); motivo = 'perdido'; }
   else if (NAO_QUER.test(ultimoTexto)) { teto = Math.min(frio, 15); motivo = 'não quer'; }
-  else if (etapa === 'agendada') { piso = Math.max(cfg.quente, 85); motivo = 'agendou'; }
+  else if (etapa === 'agendada' || etapa === 'confirmacao') { piso = Math.max(cfg.quente, 85); motivo = 'agendou'; }
   else if (desdeCliente > cfg.frioDias * 24 * HORA) {
     teto = Math.max(0, frio - 5);
     motivo = esperando ? `esperando há ${tempoCurto(desdeCliente / MINUTO)}` : `sumiu há ${tempoCurto(desdeCliente / MINUTO)}`;
@@ -113,9 +114,13 @@ export function temperaturaPorRegra(p: PedidoRegra): ResultadoRegra | undefined 
   if (teto !== undefined) nota = Math.min(nota, teto);
   nota = Math.max(0, Math.min(100, Math.round(nota)));
 
+  // confirmacao-presenca: em Confirmação, "sim/confirmo" não pede resposta: é só esperar o horário.
+  const confirmou = etapa === 'confirmacao' && esperando && lerPresenca(ultimaCliente.texto ?? '') === 'confirmado';
   const passo = etapa === 'perdida' || motivo === 'não quer' ? 'Tentar de novo mais tarde'
+    : confirmou ? 'Esperar o horário'
     : esperando ? (motivo === 'quer agendar' || motivo === 'perguntou horário' ? 'Mandar horários livres' : motivo === 'perguntou preço' ? 'Mandar o valor' : 'Responder a cliente')
     : etapa === 'agendada' ? 'Confirmar o horário'
+    : etapa === 'confirmacao' ? 'Esperar a confirmação'
     : desdeCliente > 24 * HORA ? 'Cobrar resposta' : 'Esperar a resposta';
   const quando: Quando = etapa === 'perdida' || motivo === 'não quer' ? 'sem_pressa' : esperando ? 'agora' : desdeCliente > 3 * 24 * HORA ? 'esta_semana' : desdeCliente > 24 * HORA ? 'hoje' : 'amanha';
   return { nota, motivo: curto(motivo, 40), passo, quando, ...(piso !== undefined ? { piso } : {}), ...(teto !== undefined ? { teto } : {}), ...(respostaMin !== undefined ? { respostaMin } : {}) };

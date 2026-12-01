@@ -154,6 +154,7 @@ import { ArmazemPresencaMemoria, ArmazemPresencaPostgres, PresencaAgenda } from 
 import { ArmazemReorganizarMemoria, ArmazemReorganizarPostgres, FonteReorganizarMemoria, FonteReorganizarPostgres, IaReorganizar, Reorganizar } from './funis/reorganizar.js'; // reorganizar-funil
 import { registrarReorganizar } from './funis/reorganizar-rotas.js'; // reorganizar-funil
 import { AgendamentoMensagem } from './funis/agendamento-mensagem.js'; // agendamento-padrao
+import { ConfirmacaoPresenca } from './funis/confirmacao-presenca.js'; // confirmacao-presenca
 import { ArmazemImportacaoTrinksMemoria, ArmazemImportacaoTrinksPostgres, ImportadorTrinks } from './contatos/importar-trinks.js'; // importar-trinks
 import { registrarImportarTrinks } from './contatos/importar-trinks-rotas.js'; // importar-trinks
 import { FonteRfvMemoria, FonteRfvPostgres } from './contatos/rfv-fonte.js'; // clientes-menu
@@ -764,11 +765,36 @@ const agendamentoMensagem = new AgendamentoMensagem({
   marcarSilenciosa: (id, tagId, em) => armazemReorganizar.marcarSilenciosa(id, tagId, em),
   log,
 });
+/* confirmacao-presenca: a mensagem padrão "Podemos confirmar sua presença?" da equipe → etapa Confirmação (em silêncio);
+   a resposta da cliente marca Confirmada (e finaliza em silêncio) ou leva para Reagendar */
+const marcarLidaEquipe = async (c: Conversa, em: Date) => {
+  const ids = (await contas.listarUsuarios(cfg.SINTONIA_EMPRESA_ID)).filter((u) => u.ativo).map((u) => u.id);
+  for (const id of ids) await leituras.marcar(id, [c.id], em);
+};
+const confirmacaoPresenca = new ConfirmacaoPresenca({
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  config: async () => {
+    const r = await regrasFunil.config();
+    return { presenca: r.confirmacaoPresenca, remarcar: r.remarcar.ligado };
+  },
+  funis,
+  repo,
+  unidades: () => unidadesDa(cfg.SINTONIA_EMPRESA_ID).map((u) => ({ id: u.id, nomes: [u.nomeApp, u.nome] })),
+  pedir: (c, a) => followup.pediuPresencaPelaMensagem(c.id, a),
+  responder: (c, status, texto) => followup.presencaRespondida(c.id, status, texto),
+  finalizar: (c) => nps.finalizarEmSilencio(c, { motivo: 'agendado', porNome: 'Sintonia (presença confirmada)' }),
+  marcarLida: marcarLidaEquipe,
+  marcarSilenciosa: (id, tagId, em) => armazemReorganizar.marcarSilenciosa(id, tagId, em),
+  log,
+});
 const ganchos: typeof ganchosBase = {
   ...ganchosBase,
+  /* confirmacao-presenca: mensagem padrão que a regra vai mover: o "loja respondeu → Em atendimento" não passa na frente */
+  mensagemPadraoEquipe: async (c, m) => (await agendamentoMensagem.vaiMover(c, m)) || (await confirmacaoPresenca.vaiMover(c, m)),
   mensagemEquipe: async (c, m) => {
     await ganchosBase.mensagemEquipe?.(c, m);
     await agendamentoMensagem.aoMensagemEquipe(c, m);
+    await confirmacaoPresenca.aoMensagemEquipe(c, m); // confirmacao-presenca
   },
   // radar: a instrução do radar que acabou de disparar vai junto com o objetivo dos fluxos de IA.
   objetivoIa: async (c) => {
@@ -779,6 +805,7 @@ const ganchos: typeof ganchosBase = {
     await ganchosBase.mensagemCliente?.(c, m);
     await nps.mensagemCliente(c, m).catch((e) => log('Falha na pesquisa de satisfação (resposta da cliente)', String(e)));
     await followup.mensagemCliente(c, m).catch((e) => log('Falha no follow-up (resposta da cliente)', String(e)));
+    await confirmacaoPresenca.aoMensagemCliente(c, m); // confirmacao-presenca: "sim" → Confirmada; "não vou conseguir" → Reagendar
     await radar.mensagemCliente(c, m).catch((e) => log('Falha no radar (resposta da cliente)', String(e)));
     await transmissoes?.mensagemCliente(c, m).catch((e) => log('Falha nas respostas das transmissões', String(e)));
   },

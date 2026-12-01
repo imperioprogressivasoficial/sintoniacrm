@@ -248,6 +248,11 @@ export interface GanchosSintonia {
    * trava da conversa (não pede a trava de novo). O histórico importado não passa aqui. Chamado depois do evento
    * "equipe_respondeu" e do gancho equipeRespondeu (o que eles param já parou; o que nasce aqui fica).
    */
+  /**
+   * confirmacao-presenca: a mensagem da equipe é uma das padrões que movem o funil sozinhas (o gancho mensagemEquipe vai
+   * mover)? Então o "loja respondeu" não move antes. Só consulta (nada muda). SOB a trava.
+   */
+  mensagemPadraoEquipe?(c: Conversa, m: { texto: string; em: Date }): Promise<boolean>;
   mensagemEquipe?(c: Conversa, m: { texto: string; em: Date; atendente?: string; atendenteId?: string }): Promise<void>;
   /** etapa-entrada: a loja respondeu (equipe ou a própria IA; mensagens de automação não contam). Tira da "Entrada de leads". */
   lojaRespondeu?(c: Conversa, por: 'equipe' | 'ia'): Promise<void>;
@@ -435,7 +440,7 @@ export class Sintonia {
         await this.d.repo.salvarConversa(conversa);
         await this.d.repo.cancelarTarefas(conversa.id, ['reavaliar', ...FOLLOWUPS]);
         await this.programarFollowups(conversa, agora);
-        await this.primeiraResposta(conversa, 'equipe');
+        await this.primeiraResposta(conversa, 'equipe', { texto: msg.texto, em: msg.em });
         await this.d.repo.salvarConversa(conversa);
         await this.evento('equipe_respondeu', conversa);
         await this.gancho('equipeRespondeu', () => this.d.ganchos?.equipeRespondeu?.(conversa));
@@ -918,7 +923,7 @@ export class Sintonia {
   private async depoisDoEnvioDaEquipe(c: Conversa, agora: Date, atendente: string, espera: number | undefined, regras: RegrasAtendimento, quem?: Quem, texto?: string): Promise<void> {
     Object.assign(c, equipeAtuou(c, agora, regras), { ultimaMensagemEquipe: agora, atualizadaEm: agora });
     if (quem) await this.donaPelaPrimeiraResposta(c, quem);
-    await this.primeiraResposta(c, 'equipe');
+    await this.primeiraResposta(c, 'equipe', texto ? { texto, em: agora } : undefined);
     await this.d.repo.salvarConversa(c);
     if (quem) await this.d.repo.pararDigitando(c.id, quem.id);
     await this.d.repo.cancelarTarefas(c.id, ['reavaliar', ...FOLLOWUPS]);
@@ -1297,7 +1302,7 @@ export class Sintonia {
   async relatorioDoDia(dia: Date, visivel?: (c: Conversa) => boolean, ocultar?: Set<string>): Promise<string> {
     const { eventos, conversas } = await this.eventosDoDia(dia, visivel, ocultar);
     const hoje = new Set(eventos.filter((e) => e.tipo === 'mensagem_cliente').map((e) => e.conversaId));
-    const semAgendar = conversas.filter((c) => hoje.has(c.id) && c.etapa !== 'agendada' && c.etapa !== 'compareceu').length;
+    const semAgendar = conversas.filter((c) => hoje.has(c.id) && c.etapa !== 'agendada' && c.etapa !== 'confirmacao' && c.etapa !== 'compareceu').length;
     return textoRelatorio(resumir(eventos), dia, semAgendar);
   }
 
@@ -2006,8 +2011,11 @@ export class Sintonia {
    * se a cliente já tinha escrito: a regra de sempre). Nos funis da empresa, a Entrada passa para a etapa seguinte (gancho).
    * Mensagens de automação, bot e pesquisa (enviarAutomatico) não contam. Quem chama grava a conversa.
    */
-  private async primeiraResposta(c: Conversa, por: 'equipe' | 'ia'): Promise<void> {
-    if (c.etapa === 'entrada' || c.etapa === 'novo_lead') await this.moverFunil(c, { tipo: 'primeira_resposta', clienteEscreveu: Boolean(c.ultimaMensagemCliente) }, por === 'ia' ? 'primeira_resposta_ia' : 'primeira_resposta_equipe');
+  private async primeiraResposta(c: Conversa, por: 'equipe' | 'ia', m?: { texto: string; em: Date }): Promise<void> {
+    // confirmacao-presenca: mensagem padrão da equipe ("Agendamento confirmado", "Podemos confirmar sua presença?") que a
+    // regra própria vai mover: o "loja respondeu → Em atendimento" não passa na frente (ela vai direto para a etapa certa).
+    const padrao = m?.texto && this.d.ganchos?.mensagemPadraoEquipe ? await this.d.ganchos.mensagemPadraoEquipe(c, m).catch(() => false) : false;
+    if (!padrao && (c.etapa === 'entrada' || c.etapa === 'novo_lead')) await this.moverFunil(c, { tipo: 'primeira_resposta', clienteEscreveu: Boolean(c.ultimaMensagemCliente) }, por === 'ia' ? 'primeira_resposta_ia' : 'primeira_resposta_equipe');
     await this.gancho('lojaRespondeu', () => this.d.ganchos?.lojaRespondeu?.(c, por));
   }
 
@@ -2044,7 +2052,7 @@ export class Sintonia {
   }
 
   private async programarFollowups(c: Conversa, desde: Date): Promise<void> {
-    if (c.modo === 'humano' || c.etapa === 'agendada' || c.etapa === 'compareceu' || c.etapa === 'perdida') return;
+    if (c.modo === 'humano' || c.etapa === 'agendada' || c.etapa === 'confirmacao' || c.etapa === 'compareceu' || c.etapa === 'perdida') return;
     await this.d.repo.cancelarTarefas(c.id, FOLLOWUPS);
     if (!(await this.motorDe(c)).followups) return;
     for (const f of followupsSemAgendamento(desde)) await this.d.repo.programar({ conversaId: c.id, tipo: f.tipo, quando: f.quando });

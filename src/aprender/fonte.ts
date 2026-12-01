@@ -27,7 +27,7 @@ export interface FonteConversas {
   nomesEquipe(empresaId: string): Promise<string[]>;
 }
 
-export const ETAPAS_AGENDOU = ['agendada', 'compareceu', 'manutencao'];
+export const ETAPAS_AGENDOU = ['agendada', 'confirmacao', 'compareceu', 'manutencao'];
 const MENSAGENS_POR_CONVERSA = 80;
 
 export const ordenarCandidatas = (l: Candidata[]) =>

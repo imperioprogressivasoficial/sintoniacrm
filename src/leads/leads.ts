@@ -204,7 +204,7 @@ function valorDoCampo(def: CampoContato, v: unknown): unknown {
   return s;
 }
 
-const RANK_ETAPA: Record<Etapa, number> = { perdida: 0, entrada: 0.5, novo_lead: 1, em_conversa: 2, sem_resposta: 2.2, reagendar: 2.5, interessada: 3, agendada: 4, compareceu: 5, manutencao: 6 };
+const RANK_ETAPA: Record<Etapa, number> = { perdida: 0, entrada: 0.5, novo_lead: 1, em_conversa: 2, sem_resposta: 2.2, reagendar: 2.5, interessada: 3, agendada: 4, confirmacao: 4.5, compareceu: 5, manutencao: 6 };
 
 // ------------------------------------------------------------------ duplicatas (resposta da API)
 

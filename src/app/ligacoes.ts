@@ -68,7 +68,7 @@ export async function quemLigar(
   const ids = await pool.query<{ id: string }>(
     `select c.id::text as id from sintonia.conversas c
       where ${onde} and (c.id = any($3::uuid[])
-        or (c.etapa not in ('agendada', 'compareceu', 'perdida') and ${nossa} > $1 and ${nossa} < $2 and ${nossa} > coalesce(c.ultima_mensagem_cliente, '-infinity')))`,
+        or (c.etapa not in ('agendada', 'confirmacao', 'compareceu', 'perdida') and ${nossa} > $1 and ${nossa} < $2 and ${nossa} > coalesce(c.ultima_mensagem_cliente, '-infinity')))`,
     p,
   );
   const candidatas = ids.rows.length ? (await repo.listarConversas({ ids: ids.rows.map((r) => r.id) })).filter((c) => !c.arquivadaEm) : [];
@@ -107,7 +107,7 @@ export function montarQuemLigar(conversas: Conversa[], eventos: Evento[], agora:
       saida.push({ ...base, motivo: 'faltou', texto: 'Faltou ao horário: ligar para remarcar', desde: falta });
       continue;
     }
-    if (c.etapa === 'agendada' || c.etapa === 'compareceu' || c.etapa === 'perdida') continue;
+    if (c.etapa === 'agendada' || c.etapa === 'confirmacao' || c.etapa === 'compareceu' || c.etapa === 'perdida') continue;
     const cliente = c.ultimaMensagemCliente?.getTime() ?? 0;
     const nossa = Math.max(c.ultimaMensagemEquipe?.getTime() ?? 0, c.ultimaMensagemIa?.getTime() ?? 0);
     // Nós falamos por último e ela sumiu há mais de 1 dia (e menos de 7).

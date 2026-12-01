@@ -7,7 +7,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
 (() => {
   const STATUS = {
     aguardando: ['Aguardando', 'fu-aguardando'],
-    confirmado: ['Confirmado', 'fu-confirmado'],
+    confirmado: ['Confirmada', 'fu-confirmado'], /* confirmacao-presenca: a presença foi confirmada */
     remarcar: ['Remarcar', 'fu-remarcar'],
     sem_resposta: ['Sem resposta', 'fu-semresp'],
   };

@@ -325,7 +325,7 @@ export function situacaoDa(funil: Pick<Funil, 'sistema'>, etapas: EtapaFunil[], 
   return 'aberto';
 }
 /** Caminho do funil do sistema para o "Mover para…": as etapas laterais (Reagendar, Sem resposta) voltam ao caminho. */
-const PROXIMA_SISTEMA: Record<string, string> = { entrada: 'em_conversa', em_conversa: 'agendada', sem_resposta: 'em_conversa', reagendar: 'agendada', agendada: 'compareceu' };
+const PROXIMA_SISTEMA: Record<string, string> = { entrada: 'em_conversa', em_conversa: 'agendada', sem_resposta: 'em_conversa', reagendar: 'agendada', agendada: 'compareceu', confirmacao: 'compareceu' };
 export function proximaEtapa(funil: Pick<Funil, 'sistema'>, etapas: EtapaFunil[], etapaId: string | null, unidade?: string | null): EtapaFunil | undefined {
   if (situacaoDa(funil, etapas, etapaId) !== 'aberto') return undefined;
   const atual = etapaId ? etapas.find((e) => e.id === etapaId) : undefined;

@@ -96,6 +96,8 @@ const MOTIVO_AUTOMATICO: Record<string, string> = {
   cliente_faltou: 'a cliente faltou',
   agenda_compareceu: 'atendimento feito na agenda',
   manutencao_vencida: 'hora da manutenção',
+  agendamento_mensagem: 'mensagem de agendamento confirmado', // agendamento-padrao
+  confirmacao_presenca: 'mensagem de confirmação de presença', // confirmacao-presenca
 };
 /** Nomes que o sistema usa como "quem moveu" quando ninguém da equipe moveu. */
 const NOMES_DO_SISTEMA = new Set(['sintonia', 'sincronia', 'agenda', 'sistema']);
@@ -224,7 +226,9 @@ export function montarHistorico(d: DadosHistorico): ItemHistorico[] {
         if (!para || para === str(dd.de)) continue;
         const tag = tagDaChave(para, str(dd.unidade) || null);
         const perda = para === 'perdida' ? perdaDe(sistema?.id, tag?.id, e.em) : undefined;
-        add(para === 'perdida' ? 'perda' : 'etapa', e.em, `Movida para ${nomeDaChave(para, str(dd.unidade) || null)} pela reorganização da IA${textoPerda(perda)}`, `reorg:${para}`);
+        // agendamento-padrao/confirmacao-presenca: em silêncio também mexem as regras (mensagem padrão, horário passou).
+        const porque = str(dd.motivo) !== 'reorganizacao_ia' ? MOTIVO_AUTOMATICO[str(dd.motivo)] : undefined;
+        add(para === 'perdida' ? 'perda' : 'etapa', e.em, `Movida para ${nomeDaChave(para, str(dd.unidade) || null)} ${porque ? `(automático: ${porque})` : 'pela reorganização da IA'}${textoPerda(perda)}`, `reorg:${para}`);
         continue;
       }
       if (e.tipo === 'negocio') {

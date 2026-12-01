@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import { horaDoSistema, telefoneDaCliente } from '../agenda/agenda-externa.js';
 import type { AgendamentoDaAgenda, TipoSistemaAgenda } from '../agenda/sistema.js';
-import type { Conversa, Etapa } from '../domain.js';
+import { temHorario, type Conversa, type Etapa } from '../domain.js';
 import type { Evento, Repositorio } from '../store/repositorio.js';
 import type { Tags } from '../tags/tags.js';
 import { dataISO, DIA, HORA, MIN } from '../util/tempo.js';
@@ -403,7 +403,7 @@ export class PresencaAgenda {
     const lista = porAg.length ? porAg : cs;
     return [...lista].sort(
       (a, b) =>
-        Number(b.etapa === 'agendada') - Number(a.etapa === 'agendada') ||
+        Number(temHorario(b.etapa)) - Number(temHorario(a.etapa)) || // confirmacao-presenca: Confirmação também
         Number(b.unidade === unidade) - Number(a.unidade === unidade) ||
         b.atualizadaEm.getTime() - a.atualizadaEm.getTime(),
     )[0];
@@ -424,20 +424,20 @@ export class PresencaAgenda {
       const r = await this.o.comConversa(alvo.conversaId, async (c) => {
         if (c.empresaId !== this.o.empresaId) return 'outra_empresa';
         // Agendada, mas para outro horário (não este): este não é o atendimento que conta para o funil.
-        const outroHorario = c.etapa === 'agendada' && !this.ehAtual(x, alvo);
+        const outroHorario = temHorario(c.etapa) && !this.ehAtual(x, alvo);
         let para: Etapa | null = null;
         let motivo = '';
         if (p === 'compareceu') {
           if (c.etapa !== 'compareceu' && !outroHorario) (para = 'compareceu'), (motivo = 'agenda_compareceu');
         } else if (p === 'faltou') {
-          let pode = c.etapa === 'agendada' && !outroHorario;
+          let pode = temHorario(c.etapa) && !outroHorario;
           if (c.etapa === 'compareceu') {
             // Já foi para Finalizado sozinha (passou o horário, ou o sistema disse "finalizado" e depois corrigiu): volta.
             const f = await this.o.armazem.ultimaFinalizacao(c.id);
             pode = Boolean(f && (f.motivo === 'horario_passou' || f.motivo === 'agenda_compareceu') && f.em.getTime() >= x.inicio.getTime() - HORA);
           }
           if (pode) (para = cfg.faltouAgenda.etapa), (motivo = 'cliente_faltou');
-        } else if (c.etapa === 'agendada' && alvo.porAgendamento && this.ehAtual(x, alvo)) {
+        } else if (temHorario(c.etapa) && alvo.porAgendamento && this.ehAtual(x, alvo)) {
           (para = 'reagendar'), (motivo = 'agenda_cancelado');
         }
         if (!para) return 'nada';

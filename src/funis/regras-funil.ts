@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { z } from 'zod';
-import type { Conversa, Etapa } from '../domain.js';
+import { temHorario, type Conversa, type Etapa } from '../domain.js';
 import type { RegrasMotor } from '../engine/etapas.js';
 import type { Evento, Repositorio } from '../store/repositorio.js';
 import type { Tag } from '../tags/tags.js';
@@ -50,7 +50,14 @@ export const EsquemaRegrasFunil = z.object({
    * unidade, em silêncio (src/funis/agendamento-mensagem.ts). `dispararAutomacoes`: as automações de "entrou em
    * Agendado" rodam (desligado: nada dispara). `finalizar`: o atendimento fica finalizado e lido (em silêncio).
    */
-  agendamentoMensagem: Ligada.extend({ gatilho: z.string().trim().min(3).max(60), dispararAutomacoes: z.boolean(), finalizar: z.boolean() }),
+  agendamentoMensagem: Ligada.extend({ gatilho: z.string().trim().min(3).max(80), dispararAutomacoes: z.boolean(), finalizar: z.boolean() }),
+  /**
+   * confirmacao-presenca (dono 01/12): a equipe mandou a mensagem padrão de confirmação de presença (`gatilho`, ex.:
+   * "Podemos confirmar sua presença") → "Confirmação", em silêncio (src/funis/confirmacao-presenca.ts). A cliente
+   * confirmou → a confirmação fica "Confirmada" e (`finalizarAoConfirmar`) o atendimento é finalizado e lido;
+   * não vai conseguir → Reagendar. `dispararAutomacoes`: as automações das etapas rodam (desligado: nada dispara).
+   */
+  confirmacaoPresenca: Ligada.extend({ gatilho: z.string().trim().min(3).max(80), dispararAutomacoes: z.boolean(), finalizarAoConfirmar: z.boolean() }),
 });
 export type RegrasFunilCfg = z.infer<typeof EsquemaRegrasFunil>;
 
@@ -68,6 +75,7 @@ export const REGRAS_FUNIL_PADRAO: RegrasFunilCfg = {
   canceladoAgenda: { ligado: true },
   voltouAgenda: { ligado: true },
   agendamentoMensagem: { ligado: true, gatilho: 'Agendamento confirmado', dispararAutomacoes: false, finalizar: true },
+  confirmacaoPresenca: { ligado: true, gatilho: 'Podemos confirmar sua presença', dispararAutomacoes: false, finalizarAoConfirmar: true },
 };
 
 /** Junta o que está gravado (pode ser antigo ou parcial) com o padrão; o que não passar na validação volta ao padrão. */
@@ -179,16 +187,16 @@ export class FonteRegrasFunilMemoria implements FonteRegrasFunil {
     const r: Array<{ conversaId: string; fim: Date; unidade?: string; silencioso?: boolean }> = [];
     for (const c of await this.repo.listarConversas({ empresaId })) {
       if (r.length >= limite) break;
-      if (c.etapa !== 'agendada' || c.arquivadaEm) continue;
+      if (!temHorario(c.etapa) || c.arquivadaEm) continue; // confirmacao-presenca: Confirmação também
       const evs = await this.eventos(c);
       // O último marcado (no mesmo instante, o registrado por último: ex.: o remarcado).
-      const ag = evs.filter((e) => (e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem') && typeof e.dados?.inicio === 'string').reduce<Evento | undefined>((m, e) => (!m || e.em.getTime() >= m.em.getTime() ? e : m), undefined);
+      const ag = evs.filter((e) => (e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem' || e.tipo === 'presenca_pedida') && typeof e.dados?.inicio === 'string').reduce<Evento | undefined>((m, e) => (!m || e.em.getTime() >= m.em.getTime() ? e : m), undefined);
       if (!ag) continue;
       const fim = new Date(new Date(String(ag.dados!.inicio)).getTime() + (Number(ag.dados!.duracaoMin) || 60) * MIN);
       if (!(fim.getTime() <= antes.getTime())) continue;
       if (desde && fim.getTime() < desde.getTime()) continue;
       if (evs.some((e) => MANUAL(e) && e.em.getTime() >= fim.getTime())) continue;
-      r.push({ conversaId: c.id, fim, unidade: typeof ag.dados!.unidade === 'string' ? ag.dados!.unidade : c.unidade, ...(ag.tipo === 'agendamento_mensagem' && ag.dados!.silencio !== false ? { silencioso: true } : {}) });
+      r.push({ conversaId: c.id, fim, unidade: typeof ag.dados!.unidade === 'string' ? ag.dados!.unidade : c.unidade, ...((ag.tipo === 'agendamento_mensagem' || ag.tipo === 'presenca_pedida') && ag.dados!.silencio !== false ? { silencioso: true } : {}) });
     }
     return r;
   }
@@ -230,15 +238,15 @@ export class FonteRegrasFunilPostgres implements FonteRegrasFunil {
       `select c.id, a.fim, coalesce(a.unidade, c.unidade) as unidade, a.silencioso
          from sintonia.conversas c
          cross join lateral (select e.dados->>'unidade' as unidade,
-                                    (e.tipo = 'agendamento_mensagem' and coalesce(e.dados->>'silencio', 'true') <> 'false') as silencioso,
+                                    (e.tipo in ('agendamento_mensagem', 'presenca_pedida') and coalesce(e.dados->>'silencio', 'true') <> 'false') as silencioso,
                                     (e.dados->>'inicio')::timestamptz
                                     + make_interval(mins => coalesce(round(nullif(e.dados->>'duracaoMin', '')::numeric)::int, 60)) as fim
                                from sintonia.eventos e
-                              where e.conversa_id = c.id and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem')
+                              where e.conversa_id = c.id and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'presenca_pedida')
                                 and e.dados->>'inicio' ~ '^\\d{4}-\\d{2}-\\d{2}T'
                                 and coalesce(e.dados->>'duracaoMin', '0') ~ '^\\d+(\\.\\d+)?$'
                               order by e.em desc, e.id desc limit 1) a
-        where c.empresa_id = $1 and c.etapa = 'agendada' and c.arquivada_em is null and a.fim <= $2
+        where c.empresa_id = $1 and c.etapa in ('agendada', 'confirmacao') and c.arquivada_em is null and a.fim <= $2
           and ($4::timestamptz is null or a.fim >= $4)
           and not exists (select 1 from sintonia.eventos e where e.conversa_id = c.id and e.tipo = 'etapa_mudou'
                              and e.dados->>'motivo' = 'manual' and e.em >= a.fim)
@@ -351,7 +359,7 @@ export class RegrasFunil {
           : campo === 'tag'
             ? 'Escreva o nome da tag (até 30 letras).'
             : campo === 'gatilho'
-              ? 'Escreva o começo da mensagem (de 3 a 60 letras).'
+              ? 'Escreva o começo da mensagem (de 3 a 80 letras).'
             : campo === 'etapa'
               ? 'Escolha uma das etapas da lista.'
               : 'Confira os campos.';
@@ -441,7 +449,7 @@ export class RegrasFunil {
         if (!usa.has(u)) usa.set(u, this.o.usaStatusAgenda!(u).catch(() => false));
         if (await usa.get(u)) continue;
       }
-      if (await this.mover(x.conversaId, 'compareceu', (c) => c.etapa === 'agendada', 'horario_passou', Boolean(x.silencioso))) n++;
+      if (await this.mover(x.conversaId, 'compareceu', (c) => temHorario(c.etapa), 'horario_passou', Boolean(x.silencioso))) n++;
     }
     return n;
   }

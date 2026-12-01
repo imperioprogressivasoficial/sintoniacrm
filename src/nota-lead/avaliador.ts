@@ -91,7 +91,7 @@ export function avaliarSemIa(p: PedidoAvaliacao): Avaliacao {
   if (FRIAS.test(ultimaCliente) && !QUENTES.test(ultimaCliente)) { nota = Math.min(nota, 25); motivo = 'encerrou'; }
   const etapa = p.conversa.etapa;
   if (etapa === 'perdida') { nota = Math.min(nota, 10); motivo = 'perdida'; }
-  else if (etapa === 'agendada') { nota = Math.max(nota, 75); motivo = 'agendada'; }
+  else if (etapa === 'agendada' || etapa === 'confirmacao') { nota = Math.max(nota, 75); motivo = 'agendada'; }
   // Tempo sem mensagem da cliente: esfria.
   const desde = daCliente.at(-1) ? p.agora.getTime() - daCliente.at(-1)!.em.getTime() : Infinity;
   if (desde > 7 * 24 * HORA) { nota = Math.min(nota, 20); motivo = 'sumiu'; }
@@ -102,6 +102,7 @@ export function avaliarSemIa(p: PedidoAvaliacao): Avaliacao {
   const passo = etapa === 'perdida' ? 'Tentar de novo mais tarde'
     : esperando ? (motivo === 'quer agendar' ? 'Mandar horários livres' : motivo === 'perguntou preço' ? 'Mandar o valor' : 'Responder a cliente')
     : etapa === 'agendada' ? 'Confirmar o horário'
+    : etapa === 'confirmacao' ? 'Esperar a confirmação'
     : desde > 24 * HORA ? 'Cobrar resposta' : 'Esperar a resposta';
   const quando = esperando ? 'agora' : desde > 3 * 24 * HORA ? 'esta_semana' : desde > 24 * HORA ? 'hoje' : 'amanha';
   return { nota, motivo, passo, quando };

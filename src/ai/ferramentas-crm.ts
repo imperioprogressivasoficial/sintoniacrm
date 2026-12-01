@@ -232,8 +232,9 @@ export async function rodarFerramentaCrm(nome: string, entrada: unknown, ctx: Co
         throw new RecusaFerramenta(`"${etapa.nome}" muda sozinha pela agenda/atendimento: não mova para lá. Para marcar horário use agendar.`);
       }
       // funil-atendimento: de "Agendado" a IA só tira para "Reagendar" (ela disse que não vai conseguir ir); de "Finalizado", nunca.
-      if (funil.sistema && (ctx.conversa.etapa === 'compareceu' || (ctx.conversa.etapa === 'agendada' && etapa.chave !== 'reagendar'))) {
-        throw new RecusaFerramenta(`A cliente está em "${ctx.conversa.etapa === 'agendada' ? 'Agendado' : 'Finalizado'}" (fato da agenda). Se ela desistiu do horário, use cancelar_agendamento primeiro; se vai remarcar, use remarcar_agendamento.`);
+      // confirmacao-presenca: "Confirmação" (esperando ela confirmar a presença) vale como Agendado.
+      if (funil.sistema && (ctx.conversa.etapa === 'compareceu' || ((ctx.conversa.etapa === 'agendada' || ctx.conversa.etapa === 'confirmacao') && etapa.chave !== 'reagendar'))) {
+        throw new RecusaFerramenta(`A cliente está em "${ctx.conversa.etapa === 'agendada' ? 'Agendado' : ctx.conversa.etapa === 'confirmacao' ? 'Confirmação' : 'Finalizado'}" (fato da agenda). Se ela desistiu do horário, use cancelar_agendamento primeiro; se vai remarcar, use remarcar_agendamento.`);
       }
       let perda: { motivo: string; detalhe: string | null } | null = null;
       if (etapa.perda) {
