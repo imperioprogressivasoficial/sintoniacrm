@@ -117,6 +117,22 @@ export interface EventoCapi {
   enviadoEm?: Date;
 }
 
+/**
+ * rastreio-agendado: um agendamento de verdade, registrado uma vez (event_id fixo). Sem dado pessoal.
+ * `capi`: 'fila' = foi para a fila da API de Conversões; 'fora' = envio desligado ou a conversa não entra.
+ */
+export interface AgendamentoRastreio {
+  eventId: string;
+  conversaId: string;
+  em: Date;
+  inicio?: Date;
+  valor?: number;
+  servico?: string;
+  /** Quem/o que agendou: ia, equipe, etapa, regra, agenda, mensagem... */
+  por: string;
+  capi: 'fila' | 'fora';
+}
+
 /** Como gravar o toque: só se não houver; trocando um palpite da IA; ou sempre. */
 export type ModoGravar = 'se_vazio' | 'sobre_ia' | 'substituir';
 
@@ -155,6 +171,15 @@ export interface ArmazemRastreio {
   concluirCapi(id: number, r: { situacao: SituacaoCapi; resposta: string; proximaEm?: Date; enviadoEm?: Date }): Promise<void>;
   reenviarCapi(id: number, agora: Date): Promise<boolean>;
   eventosCapi(limite: number): Promise<EventoCapi[]>;
+
+  /** rastreio-agendado: registra o agendamento; false se o event_id já existia (não duplica). */
+  registrarAgendamento(a: AgendamentoRastreio): Promise<boolean>;
+  /** Últimos agendamentos registrados da conversa (mais recentes primeiro). */
+  agendamentosDe(conversaId: string, limite: number): Promise<AgendamentoRastreio[]>;
+  /** Marca que o agendamento foi para a fila da CAPI. */
+  marcarAgendamentoNaFila(eventId: string): Promise<void>;
+  /** Contagens por situação da fila da CAPI desde uma data (sem dado pessoal), para a tela. */
+  contagemCapi(desde: Date): Promise<Record<string, number>>;
 }
 
 const sem = <T extends object>(o: T): T => {
@@ -298,6 +323,29 @@ export class ArmazemRastreioMemoria implements ArmazemRastreio {
   }
   async eventosCapi(limite: number) {
     return [...this.capi].sort((a, b) => b.id - a.id).slice(0, limite).map((e) => structuredClone(e));
+  }
+
+  readonly agendamentos: AgendamentoRastreio[] = [];
+  async registrarAgendamento(a: AgendamentoRastreio) {
+    if (this.agendamentos.some((x) => x.eventId === a.eventId)) return false;
+    this.agendamentos.push(sem(structuredClone(a)));
+    return true;
+  }
+  async agendamentosDe(conversaId: string, limite: number) {
+    return this.agendamentos
+      .filter((a) => a.conversaId === conversaId)
+      .sort((a, b) => b.em.getTime() - a.em.getTime())
+      .slice(0, limite)
+      .map((a) => structuredClone(a));
+  }
+  async marcarAgendamentoNaFila(eventId: string) {
+    const a = this.agendamentos.find((x) => x.eventId === eventId);
+    if (a) a.capi = 'fila';
+  }
+  async contagemCapi(desde: Date) {
+    const m: Record<string, number> = {};
+    for (const e of this.capi) if (!e.teste && e.criadoEm >= desde) m[e.situacao] = (m[e.situacao] ?? 0) + 1;
+    return m;
   }
 }
 
@@ -485,5 +533,30 @@ export class ArmazemRastreioPostgres implements ArmazemRastreio {
   async eventosCapi(limite: number) {
     const { rows } = await this.pool.query(`select * from ${S}.capi_eventos order by id desc limit $1`, [limite]);
     return rows.map(paraEvento);
+  }
+
+  async registrarAgendamento(a: AgendamentoRastreio) {
+    const r = await this.pool.query(
+      `insert into ${S}.agendamentos_rastreio (event_id, conversa_id, em, inicio, valor, servico, por, capi) values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (event_id) do nothing`,
+      [a.eventId, a.conversaId, a.em, a.inicio ?? null, a.valor ?? null, a.servico ?? null, a.por, a.capi],
+    );
+    return (r.rowCount ?? 0) > 0;
+  }
+  async agendamentosDe(conversaId: string, limite: number) {
+    const { rows } = await this.pool.query(`select * from ${S}.agendamentos_rastreio where conversa_id = $1 order by em desc limit $2`, [conversaId, limite]);
+    return rows.map(
+      (r) =>
+        sem({
+          eventId: String(r.event_id), conversaId: String(r.conversa_id), em: r.em as Date, inicio: (r.inicio as Date | null) ?? undefined,
+          valor: r.valor === null ? undefined : Number(r.valor), servico: str(r.servico), por: String(r.por), capi: r.capi as 'fila' | 'fora',
+        }) as AgendamentoRastreio,
+    );
+  }
+  async marcarAgendamentoNaFila(eventId: string) {
+    await this.pool.query(`update ${S}.agendamentos_rastreio set capi = 'fila' where event_id = $1`, [eventId]);
+  }
+  async contagemCapi(desde: Date) {
+    const { rows } = await this.pool.query(`select situacao, count(*)::int as n from ${S}.capi_eventos where not teste and criado_em >= $1 group by situacao`, [desde]);
+    return Object.fromEntries(rows.map((r) => [String(r.situacao), Number(r.n)]));
   }
 }

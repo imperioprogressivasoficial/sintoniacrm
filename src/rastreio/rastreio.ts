@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { MensagemRecebida } from '../channels/tipos.js';
 import type { Conversa } from '../domain.js';
 import type { ArmazemRastreio, Clique, LinkRastreado, NomesAnuncio, Origem } from './armazem.js';
-import type { Capi } from './capi.js';
+import type { Capi, DadosAgendamento, ResultadoAgendado } from './capi.js';
 import { origemPeloTexto } from './pelo-texto.js';
 import { ALFABETO_REF, codigoNaMensagem, parametrosDaUrl, tirarCodigo } from './referencia.js';
 
@@ -203,6 +203,18 @@ export class Rastreio {
     if (o.adId && !o.adNome) void this.buscarNomes(o.adId);
     if (primeiro) await this.d.capi?.gerar(c.id, 'lead').catch((e) => this.log('Falha ao gerar o Lead da CAPI', String(e)));
     return o;
+  }
+
+  /**
+   * rastreio-agendado: a conversa agendou de verdade. Gancho para quem agenda SEM gravar agendamento_ia /
+   * agendamento_equipe / agendamento_sistema / agendamento_mensagem nem etapa_mudou → agendada (ex.: um movimento
+   * em silêncio para "Agendado"). Uma vez por agendamento; manda o "Schedule" para a Meta (se ligada), conta na
+   * Central de criativos e avisa o webhook "lead.agendou". Não manda mensagem nenhuma.
+   *   await rastreio.aoAgendar(conversa, { inicio, valor, servico, por: 'mensagem' }).catch(() => undefined);
+   */
+  async aoAgendar(conversa: Conversa | string, dados: DadosAgendamento = {}): Promise<ResultadoAgendado> {
+    if (!this.d.capi) return { novo: false, naFila: false };
+    return this.d.capi.aoAgendar(conversa, dados);
   }
 
   // ---------- origem-auto: conversas que já existiam (e o histórico importado) ----------

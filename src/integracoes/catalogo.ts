@@ -37,6 +37,8 @@ export const EVENTOS = [
   { id: 'tag.aplicada', nome: 'Tag aplicada', descricao: 'Uma tag foi colocada numa conversa.' },
   { id: 'tag.removida', nome: 'Tag removida', descricao: 'Uma tag foi tirada de uma conversa.' },
   { id: 'agendamento.criado', nome: 'Agendamento criado', descricao: 'Um horário foi marcado.' },
+  /* rastreio-agendado */
+  { id: 'lead.agendou', nome: 'Agendou (para anúncios)', descricao: 'Um agendamento novo, uma vez por horário (IA, equipe, etapa Agendado ou agenda), com nome, telefone, e-mail e o anúncio que trouxe o lead (ctwa_clid, anúncio, campanha). Para montar o seu fluxo no n8n.' },
   { id: 'agendamento.cancelado', nome: 'Agendamento cancelado', descricao: 'Um horário marcado foi cancelado.' },
   { id: 'atendimento.finalizado', nome: 'Atendimento finalizado', descricao: 'Alguém da equipe finalizou o atendimento.' },
   { id: 'nps.respondido', nome: 'Pesquisa de satisfação respondida', descricao: 'O contato deu a nota de 0 a 10.' },

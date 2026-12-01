@@ -33,6 +33,17 @@ export interface LeadCriativo {
   ganho: boolean;
   /** Valor do negócio no cartão (R$), quando alguém preencheu. */
   valorCartao: number | null;
+  /**
+   * rastreio-agendado: agendamentos registrados depois da chegada (IA, equipe, etapa Agendado, agenda, mensagem de
+   * confirmação), um por horário (tabela agendamentos_rastreio). Ausente = 0.
+   */
+  agendamentosRastreio?: number;
+}
+
+/** Quantos agendamentos a lead fez: o maior entre os registrados, os da conversa e "passou por Agendado" (1). */
+export function agendamentosDaLead(l: LeadCriativo): number {
+  const vendeu = l.compareceu || l.ganho || l.agendamentos.some((a) => a.compareceu);
+  return Math.max(l.agendamentos.length, l.agendamentosRastreio ?? 0, l.etapaAgendou || vendeu ? 1 : 0);
 }
 
 /** Números da Meta por anúncio (Marketing API). */
@@ -45,6 +56,8 @@ export interface InsightAnuncio {
   gasto: number;
   impressoes: number;
   cliques: number;
+  /** Moeda da conta (BRL, USD...). */
+  moeda?: string;
   miniatura?: string;
   titulo?: string;
   texto?: string;
@@ -69,6 +82,8 @@ export interface Criativo {
   leads: number;
   /** Leads que agendaram (pessoas, não horários). */
   agendaram: number;
+  /** rastreio-agendado: agendamentos (horários; uma lead pode agendar mais de uma vez). */
+  agendamentos: number;
   /** Leads que compareceram ou fecharam negócio. */
   vendas: number;
   /** R$ das vendas. */
@@ -82,6 +97,8 @@ export interface Criativo {
   ctr: number | null;
   custoLead: number | null;
   custoVenda: number | null;
+  /** rastreio-agendado: gasto ÷ agendamentos. */
+  custoAgendamento: number | null;
   /** Valor ÷ gasto. */
   retorno: number | null;
   primeiraLead: Date | null;
@@ -90,7 +107,7 @@ export interface Criativo {
 
 export interface ResumoCriativos {
   criativos: Criativo[];
-  totais: { leads: number; agendaram: number; vendas: number; valor: number; gasto: number | null; custoLead: number | null; custoVenda: number | null; retorno: number | null };
+  totais: { leads: number; agendaram: number; agendamentos: number; vendas: number; valor: number; gasto: number | null; custoLead: number | null; custoAgendamento: number | null; custoVenda: number | null; retorno: number | null };
   campanhas: Array<{ chave: string; nome: string }>;
   unidades: string[];
 }
@@ -146,7 +163,7 @@ export function resumirCriativos(leads: LeadCriativo[], o: OpcoesResumo = {}): R
   const unidades = new Set<string>();
   const novo = (chave: string, tipo: Criativo['tipo']): Criativo => ({
     chave, tipo, adId: null, titulo: '', texto: null, imagem: null, video: false, url: null, rede: null, campanha: null, conjunto: null, unidades: [],
-    leads: 0, agendaram: 0, vendas: 0, valor: 0, vendasSemValor: 0, gasto: null, impressoes: null, cliques: null, ctr: null, custoLead: null, custoVenda: null, retorno: null, primeiraLead: null, ultimaLead: null,
+    leads: 0, agendaram: 0, agendamentos: 0, vendas: 0, valor: 0, vendasSemValor: 0, gasto: null, impressoes: null, cliques: null, ctr: null, custoLead: null, custoAgendamento: null, custoVenda: null, retorno: null, primeiraLead: null, ultimaLead: null,
   });
 
   for (const l of leads) {
@@ -178,7 +195,9 @@ export function resumirCriativos(leads: LeadCriativo[], o: OpcoesResumo = {}): R
     if (!c.primeiraLead || x.em < c.primeiraLead) c.primeiraLead = x.em;
     if (!c.ultimaLead || x.em > c.ultimaLead) c.ultimaLead = x.em;
     const vendeu = l.compareceu || l.ganho || l.agendamentos.some((a) => a.compareceu);
-    if (vendeu || l.etapaAgendou || l.agendamentos.length) c.agendaram++;
+    const nAg = agendamentosDaLead(l);
+    if (nAg > 0) c.agendaram++;
+    c.agendamentos += nAg;
     if (vendeu) {
       c.vendas++;
       const v = valorDaVenda(l, precos, o.valorPadrao);
@@ -221,18 +240,20 @@ export function resumirCriativos(leads: LeadCriativo[], o: OpcoesResumo = {}): R
     c.ctr = c.impressoes ? Math.round((c.cliques! / c.impressoes) * 10000) / 100 : null;
     if (c.gasto !== null) {
       c.custoLead = div(c.gasto, c.leads);
+      c.custoAgendamento = div(c.gasto, c.agendamentos);
       c.custoVenda = div(c.gasto, c.vendas);
       c.retorno = c.gasto > 0 ? Math.round((c.valor / c.gasto) * 100) / 100 : null;
     }
   }
   ordenar(lista, o.ordem ?? 'vendas');
 
-  const soma = (k: 'leads' | 'agendaram' | 'vendas' | 'valor') => lista.reduce((s, c) => s + c[k], 0);
+  const soma = (k: 'leads' | 'agendaram' | 'agendamentos' | 'vendas' | 'valor') => lista.reduce((s, c) => s + c[k], 0);
   const comGasto = lista.filter((c) => c.gasto !== null);
   const gasto = comGasto.length ? centavos(comGasto.reduce((s, c) => s + c.gasto!, 0)) : null;
-  const totais = { leads: soma('leads'), agendaram: soma('agendaram'), vendas: soma('vendas'), valor: centavos(soma('valor')), gasto, custoLead: null as number | null, custoVenda: null as number | null, retorno: null as number | null };
+  const totais = { leads: soma('leads'), agendaram: soma('agendaram'), agendamentos: soma('agendamentos'), vendas: soma('vendas'), valor: centavos(soma('valor')), gasto, custoLead: null as number | null, custoAgendamento: null as number | null, custoVenda: null as number | null, retorno: null as number | null };
   if (gasto !== null) {
     totais.custoLead = div(gasto, comGasto.reduce((s, c) => s + c.leads, 0));
+    totais.custoAgendamento = div(gasto, comGasto.reduce((s, c) => s + c.agendamentos, 0));
     totais.custoVenda = div(gasto, comGasto.reduce((s, c) => s + c.vendas, 0));
     totais.retorno = gasto > 0 ? Math.round((comGasto.reduce((s, c) => s + c.valor, 0) / gasto) * 100) / 100 : null;
   }
@@ -249,7 +270,7 @@ function ordenar(lista: Criativo[], ordem: OrdemCriativos) {
   const regras: Record<OrdemCriativos, Array<(a: Criativo, b: Criativo) => number>> = {
     vendas: [(a, b) => b.valor - a.valor, (a, b) => b.vendas - a.vendas, (a, b) => b.agendaram - a.agendaram, (a, b) => b.leads - a.leads],
     leads: [(a, b) => b.leads - a.leads, (a, b) => b.agendaram - a.agendaram, (a, b) => b.valor - a.valor],
-    agendamentos: [(a, b) => b.agendaram - a.agendaram, (a, b) => b.leads - a.leads, (a, b) => b.valor - a.valor],
+    agendamentos: [(a, b) => b.agendamentos - a.agendamentos, (a, b) => b.agendaram - a.agendaram, (a, b) => b.leads - a.leads, (a, b) => b.valor - a.valor],
     // Mais barato primeiro; quem não tem gasto (ou não trouxe lead) vai para o fim.
     custo: [(a, b) => nulo(a.custoLead, true) - nulo(b.custoLead, true), (a, b) => b.leads - a.leads],
     gasto: [(a, b) => nulo(b.gasto, false) - nulo(a.gasto, false), (a, b) => b.leads - a.leads],
@@ -311,7 +332,8 @@ export class FonteCriativosPostgres implements FonteCriativos {
                          and (select count(*) from sintonia.tags t where t.funil_id = f.id) >= 2) as ganho,
               coalesce((select json_agg(json_build_object('dados', x.dados, 'em', x.em) order by x.em)
                           from sintonia.eventos x where x.conversa_id = c.id and x.tipo = any($${params.length + 3}::text[]) and x.em >= o.em), '[]'::json) as agendamentos,
-              (select min(x.em) from sintonia.eventos x where x.conversa_id = c.id and x.tipo = 'etapa_mudou' and x.dados->>'para' = 'compareceu') as compareceu_em
+              (select min(x.em) from sintonia.eventos x where x.conversa_id = c.id and x.tipo = 'etapa_mudou' and x.dados->>'para' = 'compareceu') as compareceu_em,
+              (select count(*)::int from sintonia.agendamentos_rastreio ar where ar.conversa_id = c.id and ar.em >= o.em) as agendamentos_rastreio
          from sintonia.origens_lead o
          join sintonia.conversas c on c.id = o.conversa_id
          left join sintonia.cartao_valores v on v.conversa_id = c.id
@@ -336,6 +358,7 @@ export class FonteCriativosPostgres implements FonteCriativos {
         compareceu: comp,
         ganho: Boolean(r.ganho),
         valorCartao: r.valor_cartao === null || r.valor_cartao === undefined ? null : Number(r.valor_cartao),
+        agendamentosRastreio: Number(r.agendamentos_rastreio ?? 0),
       };
     });
   }
@@ -398,6 +421,7 @@ export class FonteCriativosMemoria implements FonteCriativos {
         compareceu: ETAPAS_VENDEU.includes(c.etapa) || para(ETAPAS_VENDEU),
         ganho: (await this.extra.ganho?.(id)) ?? false,
         valorCartao: (await this.extra.valor?.(id)) ?? null,
+        agendamentosRastreio: (await this.armazem.agendamentosDe(id, 1000)).filter((a) => a.em >= o.em).length,
       });
     }
     return saida;

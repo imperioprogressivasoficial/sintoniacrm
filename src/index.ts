@@ -217,6 +217,9 @@ import { ArmazemPerfisMemoria, ArmazemPerfisPostgres, registrarConta, telefonesD
 /* integracoes: área de desenvolvedores (chaves de API, API v1, webhooks de saída e MCP) */
 import { ArmazemIntegracoesMemoria, ArmazemIntegracoesPostgres } from './integracoes/armazem.js';
 import { montarIntegracoes } from './integracoes/rotas.js';
+import { resumoConversa } from './integracoes/webhooks.js'; /* rastreio-agendado */
+import { valorDe } from './comercial/calculo.js'; /* rastreio-agendado */
+import type { Conversa } from './domain.js'; /* rastreio-agendado */
 import { receberLeadTikTok } from './leads/formulario.js'; // lead-tiktok
 /* atendimento-extra: avisos do agendamento online (sino, WhatsApp para o contato e lembrete antes) */
 import { AvisosReuniao } from './reunioes/avisos.js';
@@ -759,6 +762,9 @@ if (cfg.SINTONIA_EMPRESA_ID === EMPRESA_IMPERIO) await posVenda.semear('salao').
 
 // Rastreamento de leads (origem: anúncio, link rastreado) e API de Conversões da Meta.
 const armazemRastreio = pool ? new ArmazemRastreioPostgres(pool) : new ArmazemRastreioMemoria();
+/* rastreio-agendado: o preço da tabela (Comercial) e o webhook "lead.agendou" ficam prontos mais abaixo. */
+let precoServicoCapi: (servico: string) => Promise<number | undefined> = async () => undefined;
+let webhookAgendouCapi: ((c: Conversa, dados: Record<string, unknown>) => Promise<unknown>) | undefined;
 const capi = new Capi({
   armazem: armazemRastreio,
   config: () => configCapiDe(conexoes),
@@ -770,8 +776,25 @@ const capi = new Capi({
     const campos = await armazemContatos.campos(cfg.SINTONIA_EMPRESA_ID);
     const campoValor = campos.find((x) => x.tipo === 'numero' && /valor/i.test(x.nome));
     const valor = campoValor ? Number(k.campos[campoValor.id]) : NaN;
-    return { email: k.email ?? undefined, ...(Number.isFinite(valor) && valor > 0 ? { valor } : {}) };
+    /* rastreio-agendado: cidade, estado e CEP pelos campos da ficha (quando a empresa criou) */
+    const doCampo = (re: RegExp) => {
+      const x = campos.find((f) => re.test(f.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
+      const v = x ? k.campos[x.id] : undefined;
+      return typeof v === 'string' && v.trim() ? v.trim() : undefined;
+    };
+    return {
+      email: k.email ?? undefined,
+      ...(Number.isFinite(valor) && valor > 0 ? { valor } : {}),
+      ...(k.nome ? { nome: k.nome } : {}),
+      ...(k.nascimento ? { nascimento: k.nascimento } : {}),
+      cidade: doCampo(/^cidade$/i),
+      estado: doCampo(/^(estado|uf)$/i),
+      cep: doCampo(/^cep$/i),
+    };
   },
+  valorCartao: (id) => funis.valor({ id } as never),
+  precoServico: (servico) => precoServicoCapi(servico),
+  webhookAgendou: (c, dados) => webhookAgendouCapi?.(c, dados) ?? Promise.resolve(),
   log,
 });
 observarEventos(repo, (e) => capi.aoEvento(e));
@@ -1112,6 +1135,8 @@ const integracoes = montarIntegracoes({
   log,
 });
 observarEventos(repo, (e) => integracoes.aoEvento(e));
+/* rastreio-agendado: webhook "lead.agendou" (para quem prefere montar o fluxo no n8n) */
+webhookAgendouCapi = (c, dados) => integracoes.webhooks.emitir(c.empresaId, 'lead.agendou', { conversa: resumoConversa(c), ...dados });
 
 /* atendimento-extra: quem marca ou desmarca pelo link de agendamento avisa a dona do link e a gestão (sino + push);
  * o contato recebe a confirmação e o lembrete pelo WhatsApp (conversa do número, ou uma nova no primeiro número conectado). */
@@ -1577,6 +1602,12 @@ funis.ligarFiltros({
 });
 const armazemComercialBase = pool ? new ArmazemComercialPostgres(pool) : new ArmazemComercialMemoria();
 const armazemComercial = precosDoCadastro(armazemComercialBase, armazemCadastro);
+/* rastreio-agendado: valor do agendamento pela tabela de preços, quando o agendamento não traz valor */
+precoServicoCapi = async (servico) => {
+  const precos = (await armazemComercial.ler(cfg.SINTONIA_EMPRESA_ID)).cfg.precos;
+  const v = valorDe({ valor: null, servico }, precos);
+  return v > 0 ? v : undefined;
+};
 const cadastroEmpresa = registrarCadastro(app, {
   armazem: armazemCadastro,
   empresaId: cfg.SINTONIA_EMPRESA_ID,

@@ -43,6 +43,10 @@ export const CAMPOS = {
   capiValorPadrao: { segredo: false },
   /** JSON com o mapeamento de eventos (ver src/rastreio/capi.ts). */
   capiEventos: { segredo: false },
+  /** rastreio-agendado: "0" = Agendado e Finalizado só de quem chegou por anúncio/link (padrão: todas as conversas). */
+  capiTodos: { segredo: false },
+  /** rastreio-agendado: onde a venda (Finalizado) acontece: "loja" (physical_store, padrão) ou "conversa" (chat). */
+  capiVendaOnde: { segredo: false },
   /** Token com ads_read para ler os nomes de campanha/conjunto/anúncio (vazio = o token da CAPI). */
   metaAdsToken: { segredo: true },
   /** marketing: conta de anúncios (só os números do act_...) para a Central de criativos ler gasto, cliques e CTR. */

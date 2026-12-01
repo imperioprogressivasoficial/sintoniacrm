@@ -87,6 +87,23 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   .cr-vazio p { margin: 0; max-width: 560px; color: var(--sub); font-size: 13.5px; line-height: 1.5; }
   .cr-esqueleto { height: 260px; border-radius: 22px; background: var(--cr-cartao); box-shadow: inset 0 0 0 1px var(--cr-borda); opacity: .7; }
   .cr-rodape { font-size: 12px; color: var(--sub); text-align: center; line-height: 1.5; }
+  /* rastreio-agendado: o que está conectado e o que falta */
+  .cr-con { display: grid; gap: 10px; padding: 14px 16px; border-radius: 20px; background: var(--cr-cartao); box-shadow: var(--cr-sombra), inset 0 0 0 1px var(--cr-borda); min-width: 0; }
+  .cr-con-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .cr-con-cab b { font-size: 14.5px; flex: 1; min-width: 180px; }
+  .cr-con-cab a { flex: none; text-decoration: none; font-weight: 800; font-size: 13px; padding: 8px 14px; border-radius: 999px; background: #08243f; color: #fff; }
+  html[data-tema="escuro"] .cr-con-cab a { background: #eaf3fc; color: #08243f; }
+  .cr-con-linhas { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .cr-con-linha { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border-radius: 14px; background: var(--cr-mini); font-size: 13px; line-height: 1.4; min-width: 0; }
+  .cr-con-linha i { flex: none; width: 9px; height: 9px; border-radius: 50%; margin-top: 5px; background: var(--sub); }
+  .cr-con-linha.ok i { background: var(--cr-bom); }
+  .cr-con-linha.faltando i, .cr-con-linha.pausada i, .cr-con-linha.nao_conferida i { background: #e0a800; }
+  .cr-con-linha.erro i { background: var(--cr-ruim); }
+  .cr-con-linha span { min-width: 0; overflow-wrap: anywhere; }
+  .cr-con-linha span b { display: block; font-size: 12.5px; }
+  .cr-con details summary { cursor: pointer; font-size: 13px; font-weight: 700; color: #106ebe; }
+  html[data-tema="escuro"] .cr-con details summary { color: #7cc4ff; }
+  .cr-con ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13px; color: var(--sub); line-height: 1.5; }
   `;
   const SVG = {
     imagem: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>',
@@ -158,22 +175,25 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     if (rede || c.video) quadro.append(el('span', { class: 'cr-tag' }, c.video ? el('span', { html: SVG.video, style: 'display:inline-grid' }) : null, rede || 'Vídeo'));
     const sub = [c.campanha?.nome, c.conjunto].filter(Boolean).join(' · ') || (c.tipo === 'link' ? 'Link rastreado' : 'Anúncio de clique para WhatsApp');
     const num = (rot, val, extra, bom, dica) => el('div', { class: 'cr-num' + (bom ? ' bom' : ''), title: dica || `${rot}: ${val}${extra ? ` (${extra})` : ''}` }, el('small', { text: rot }), el('b', { text: val }), extra ? el('i', { text: extra }) : null);
+    /* rastreio-agendado: agendamentos (horários) e finalizados (compareceu) */
+    const ags = c.agendamentos ?? c.agendaram;
     const nums = el('div', { class: 'cr-nums' },
       num('Leads', n(c.leads)),
-      num('Agendaram', n(c.agendaram), c.leads ? pct(c.agendaram, c.leads) : ''),
-      num('Vendas', c.valor > 0 ? brlCurto(c.valor) : n(c.vendas), c.valor > 0 ? `${c.vendas} venda${c.vendas === 1 ? '' : 's'}` : '', c.vendas > 0, c.valor > 0 ? `${brl(c.valor)} em ${c.vendas} venda(s)` : ''));
+      num('Agendamentos', n(ags), c.leads ? `${pct(c.agendaram, c.leads)} dos leads` : '', false, `${n(ags)} agendamento(s) de ${n(c.agendaram)} pessoa(s)`),
+      num('Finalizados', c.valor > 0 ? brlCurto(c.valor) : n(c.vendas), c.valor > 0 ? `${c.vendas} finalizado${c.vendas === 1 ? '' : 's'}` : '', c.vendas > 0, c.valor > 0 ? `${brl(c.valor)} em ${c.vendas} finalizado(s)` : 'Compareceram ou fecharam no funil'));
     const meta = [];
     if (comGasto) {
       if (c.gasto === null) meta.push(el('span', { text: 'Sem dados de gasto' }));
       else {
         meta.push(el('span', {}, 'Gasto ', el('b', { text: brl(c.gasto) })));
         meta.push(el('span', {}, 'Custo/lead ', c.leads ? el('b', { text: brl(c.custoLead) }) : el('span', { class: 'ruim', text: 'sem lead' })));
-        if (c.vendas) meta.push(el('span', {}, 'Custo/venda ', el('b', { text: brl(c.custoVenda) })));
+        meta.push(el('span', {}, 'Custo/agendamento ', c.custoAgendamento !== null && c.custoAgendamento !== undefined ? el('b', { text: brl(c.custoAgendamento) }) : el('span', { class: 'ruim', text: 'sem agendamento' })));
+        if (c.vendas) meta.push(el('span', {}, 'Custo/finalizado ', el('b', { text: brl(c.custoVenda) })));
         if (c.ctr !== null) meta.push(el('span', {}, 'CTR ', el('b', { text: `${c.ctr.toLocaleString('pt-BR')}%` })));
         if (c.retorno !== null && c.valor > 0) meta.push(el('span', {}, 'Retorno ', el('b', { text: `${c.retorno.toLocaleString('pt-BR')}x` })));
       }
     }
-    if (c.vendasSemValor) meta.push(el('span', { text: `${c.vendasSemValor} venda(s) sem valor no cartão` }));
+    if (c.vendasSemValor) meta.push(el('span', { text: `${c.vendasSemValor} finalizado(s) sem valor no cartão` }));
     const url = seguro(c.url);
     return el('article', { class: 'cr-cartao', 'aria-label': `${i + 1}º: ${c.titulo}` }, quadro,
       el('div', { class: 'cr-corpo' },
@@ -182,6 +202,39 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         nums,
         meta.length ? el('div', { class: 'cr-meta' }, ...meta) : null,
         url ? el('a', { class: 'cr-ver', href: url, target: '_blank', rel: 'noopener noreferrer', text: 'Ver anúncio ↗' }) : null));
+  }
+
+  /* rastreio-agendado: o que está ligado e, quando falta algo, o passo a passo simples (Mais › Conexões). */
+  function painelConexao(el, d) {
+    const r = d.rastreio;
+    const ok = r.conversoes.estado === 'ok' && (r.anuncios.estado === 'ok' || !d.veGasto);
+    const linha = (titulo, sit, bomTxt) => el('div', { class: `cr-con-linha ${sit.estado}`, role: 'status' }, el('i', { 'aria-hidden': 'true' }),
+      el('span', {}, el('b', { text: titulo }), sit.estado === 'ok' ? bomTxt || sit.texto : sit.estado === 'faltando' ? `Não conectado: ${sit.texto.replace(/^Falta/, 'falta')}` : sit.texto));
+    const u = r.ultimos30 || {};
+    const enviados = u.enviado || 0;
+    const linhas = [linha('Agendamentos → Meta (API de Conversões)', r.conversoes, `Ligado: cada agendamento vai para a Meta uma vez${enviados ? ` (${n(enviados)} evento${enviados === 1 ? '' : 's'} em 30 dias)` : ''}. ${r.todos ? 'Todas as conversas.' : 'Só quem veio de anúncio ou link.'}`)];
+    if (d.veGasto) linhas.push(linha('Gasto por anúncio (conta de anúncios)', r.anuncios, d.meta?.erro ? undefined : 'Conectada: gasto, cliques e custo por agendamento.'));
+    const passos = [];
+    if (r.conversoes.estado !== 'ok') {
+      passos.push('No Gerenciador de Eventos da Meta, abra (ou crie) o conjunto de dados e copie o número dele (Dataset ID / Pixel ID).',
+        'Em Configurações › API de Conversões, toque em "Gerar token de acesso" e copie.',
+        'Na Sintonia: Mais › Conexões › Anúncios da Meta › API de Conversões. Cole o número e o token, marque "Enviar eventos para a Meta" e toque em "Salvar e conferir".',
+        'Para conferir: copie o código de "Eventos de teste" da Meta, cole no campo de teste e toque em "Enviar evento de teste". Depois apague o código.');
+    }
+    if (d.veGasto && r.anuncios.estado !== 'ok') {
+      passos.push('Para ver o gasto: no Gerenciador de Anúncios copie o número da conta (ou o endereço da página) e gere um token com a permissão ads_read (Configurações do negócio › Usuários do sistema).',
+        'Na Sintonia: Mais › Conexões › Anúncios da Meta › Conta de anúncios. Cole e toque em "Salvar e conferir".');
+    }
+    return el('div', { class: 'cr-con', id: 'cr-conexao' },
+      el('div', { class: 'cr-con-cab' }, el('b', { text: ok ? 'Rastreio conectado' : 'Rastreio dos anúncios: falta conectar' }),
+        d.podeConectar ? el('a', { href: '/conexoes#capi', text: ok ? 'Ver conexão' : 'Conectar' }) : null),
+      el('div', { class: 'cr-con-linhas' }, ...linhas),
+      passos.length ? (() => {
+        const det = el('details', {}, el('summary', { text: d.podeConectar ? 'O que fazer (passo a passo)' : 'O que pedir para a administração' }), el('ol', {}, ...passos.map((t) => el('li', { text: t }))));
+        det.open = !ok && innerWidth > 760 && !lembrado('passosFechado', '');
+        det.addEventListener('toggle', () => lembrar('passosFechado', det.open ? '' : '1'));
+        return det;
+      })() : null);
   }
 
   function desenhar() {
@@ -195,11 +248,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       filtros(el),
     ];
     if (s.erro) filhos.push(el('div', { class: 'cr-aviso ruim', role: 'alert' }, el('p', { text: s.erro }), el('a', { href: '#', text: 'Tentar de novo', onclick: (e) => { e.preventDefault(); carregar(); } })));
-    if (d && !d.meta?.conectada && d.veGasto) {
-      filhos.push(el('div', { class: 'cr-aviso' },
-        el('p', { text: d.podeConectar ? 'Aqui aparece o que veio das conversas. Conecte a conta de anúncios da Meta para ver também quanto cada anúncio gastou e o custo por lead e por venda.' : 'Aqui aparece o que veio das conversas. Para ver gasto e custo por lead, peça à administração para conectar a conta de anúncios em Conexões.' }),
-        d.podeConectar ? el('a', { href: '/conexoes#capi', text: 'Conectar' }) : null));
-    }
+    if (d?.rastreio) filhos.push(painelConexao(el, d));
+    if (d?.meta?.foraDoReal) filhos.push(el('div', { class: 'cr-aviso' }, el('p', { text: `${d.meta.foraDoReal} anúncio(s) de conta em outra moeda (dólar) ficaram fora do gasto e do custo, para não misturar com o valor em reais.` })));
     if (d?.meta?.erro) filhos.push(el('div', { class: 'cr-aviso ruim' }, el('p', { text: `Não deu para ler o gasto na Meta: ${d.meta.erro}` }), d.podeConectar ? el('a', { href: '/conexoes#capi', text: 'Ver conexão' }) : null));
 
     if (!d && s.carregando) {
@@ -207,16 +257,17 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     } else if (d) {
       const t = d.totais; const comGasto = t.gasto !== null;
       const total = (rot, val, extra) => el('div', { class: 'cr-total' }, el('small', { text: rot }), el('b', { text: val, title: val }), extra ? el('em', { text: extra }) : null);
+      const tAg = t.agendamentos ?? t.agendaram;
       const totais = [
         total('Leads', n(t.leads), 'de anúncio'),
-        total('Agendaram', n(t.agendaram), t.leads ? `${pct(t.agendaram, t.leads)} dos leads` : ''),
-        total('Vendas', innerWidth <= 760 ? brlCurto(t.valor) : brl(t.valor), `${n(t.vendas)} venda${t.vendas === 1 ? '' : 's'}`),
+        total('Agendamentos', n(tAg), t.leads ? `${pct(t.agendaram, t.leads)} dos leads agendaram` : ''),
+        total('Finalizados', innerWidth <= 760 ? brlCurto(t.valor) : brl(t.valor), `${n(t.vendas)} finalizado${t.vendas === 1 ? '' : 's'}`),
       ];
-      if (comGasto) totais.push(total('Gasto', brl(t.gasto)), total('Custo por lead', brl(t.custoLead), t.custoVenda !== null ? `${brl(t.custoVenda)} por venda` : ''), total('Retorno', t.retorno !== null ? `${t.retorno.toLocaleString('pt-BR')}x` : '—', 'vendas ÷ gasto'));
+      if (comGasto) totais.push(total('Gasto', brl(t.gasto)), total('Custo por agendamento', brl(t.custoAgendamento), t.custoLead !== null ? `${brl(t.custoLead)} por lead` : ''), total('Retorno', t.retorno !== null ? `${t.retorno.toLocaleString('pt-BR')}x` : '—', 'finalizados ÷ gasto'));
       filhos.push(el('div', { class: 'cr-totais', 'aria-busy': String(s.carregando) }, ...totais));
       if (d.criativos.length) {
         filhos.push(el('div', { class: 'cr-grade', 'aria-busy': String(s.carregando) }, ...d.criativos.map((c, i) => cartao(el, c, i, comGasto))));
-        filhos.push(el('p', { class: 'cr-rodape', text: `Leads que chegaram de ${d.desde.split('-').reverse().join('/')} a ${d.ate.split('-').reverse().join('/')}. Agendamento e venda contam para o anúncio que trouxe a cliente, mesmo se aconteceram depois. Venda = compareceu ou fechou no funil; o valor vem do cartão, do agendamento ou da tabela de preços.` }));
+        filhos.push(el('p', { class: 'cr-rodape', text: `Leads que chegaram de ${d.desde.split('-').reverse().join('/')} a ${d.ate.split('-').reverse().join('/')}. Agendamento e finalizado contam para o anúncio que trouxe a cliente, mesmo se aconteceram depois. Cada horário marcado conta uma vez. Finalizado = compareceu ou fechou no funil; o valor vem do cartão, do agendamento ou da tabela de preços.` }));
       } else {
         filhos.push(el('div', { class: 'cr-vazio' },
           el('b', { text: s.unidade || s.campanha ? 'Nada com esses filtros' : 'Nenhum lead de anúncio neste período' }),

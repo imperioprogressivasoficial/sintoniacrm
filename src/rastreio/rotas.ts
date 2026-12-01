@@ -12,7 +12,7 @@ import type { EventoCapi } from './armazem.js';
 import { escopoDe } from '../auth/acesso.js';
 import type { ConfigComercial } from '../comercial/calculo.js';
 import { janelaCriativos, ORDENS, PERIODOS_CRIATIVOS, resumirCriativos, type FonteCriativos, type InsightAnuncio } from './criativos.js';
-import { ErroMetaAds, lerInsights, numeroDaConta, verificarConta, verificarDataset } from './meta-ads.js';
+import { contasDeAnuncios, ErroMetaAds, lerInsights, verificarConta, verificarDataset } from './meta-ads.js';
 
 export interface OpcoesRotasRastreio {
   repo: Repositorio;
@@ -43,6 +43,8 @@ export function configCapiDe(c: Pick<Conexoes, 'get'>): ConfigCapi {
     pageId: c.get('capiPageId'),
     ...(Number.isFinite(valor) && valor > 0 ? { valorPadrao: valor } : {}),
     eventos: lerMapa(c.get('capiEventos')),
+    todos: c.get('capiTodos') !== '0',
+    vendaOnde: c.get('capiVendaOnde') === 'conversa' ? 'conversa' : 'loja',
   };
 }
 
@@ -92,13 +94,19 @@ const SalvarCapi = z.object({
   wabaId: z.string().trim().regex(/^\d*$/, 'WhatsApp Business Account ID: use só os números.').max(30).optional(),
   pageId: z.string().trim().regex(/^\d*$/, 'Page ID: use só os números.').max(30).optional(),
   valorPadrao: z.preprocess(valorEmReais, z.string().trim().regex(/^(\d+([.,]\d{1,2})?)?$/, 'Valor em reais, ex.: 250 ou 250,00').optional()),
+  /** rastreio-agendado: Agendado e Finalizado de todas as conversas (não só de anúncio/link). */
+  todos: z.boolean().optional(),
+  vendaOnde: z.enum(['loja', 'conversa']).optional(),
   adsToken: z.string().trim().max(600).optional(),
+  // rastreio-agendado: uma ou mais contas (uma por unidade), separadas por vírgula.
   adsConta: z
     .string()
     .trim()
-    .max(200)
-    .transform(numeroDaConta)
-    .refine((x) => x === '' || /^\d{5,25}$/.test(x), 'Conta de anúncios: use só os números (ex.: 123456789012345).')
+    .max(2000)
+    .transform((x) => (x ? x.split(/[\s,;]+/).filter(Boolean).map((t) => contasDeAnuncios(t)[0] ?? '') : []))
+    .transform((l) => (l.some((x) => !x) ? ['?'] : [...new Set(l)]))
+    .refine((l) => l.length <= 10 && l.every((x) => /^\d{5,25}$/.test(x)), 'Conta de anúncios: use só os números (ex.: 123456789012345). Mais de uma: separe por vírgula.')
+    .transform((l) => l.join(','))
     .optional(),
   eventos: z
     .object({
@@ -246,15 +254,14 @@ export function registrarRastreio(app: FastifyInstance, o: OpcoesRotasRastreio):
   const tokenAnuncios = () => o.conexoes.get('metaAdsToken') ?? o.conexoes.get('capiToken');
   /** Última conferência com a Meta (memória do servidor; some num reinício e a tela pede para conferir de novo). */
   const verificacao: { conversoes?: { ok: boolean; texto: string; em: Date }; anuncios?: { ok: boolean; texto: string; em: Date } } = {};
-  const resumoCapi = async () => {
+  /** Situação das duas partes em uma palavra (o texto explica). Sem segredo: dá para mostrar a quem vê a Central. */
+  const situacoes = (eventos: EventoCapi[]) => {
     const cfg = configCapiDe(o.conexoes);
     const r = o.conexoes.resumo().campos as Record<string, { definido: boolean; final?: string | null }>;
-    const eventos = await o.rastreio.armazem.eventosCapi(40);
     const tokenCapi = r.capiToken?.definido ?? false;
     const tokenAds = r.metaAdsToken?.definido ?? false;
     const conta = o.conexoes.get('metaAdsConta') ?? '';
     const ultimoReal = eventos.find((e) => !e.teste && e.situacao !== 'pendente');
-    // Situação em uma palavra para a tela (o texto explica).
     const conversoes = !cfg.datasetId || !tokenCapi
       ? { estado: 'faltando', texto: !cfg.datasetId && !tokenCapi ? 'Falta o Dataset (Pixel) ID e o token de acesso.' : !cfg.datasetId ? 'Falta o Dataset (Pixel) ID.' : 'Falta o token de acesso.' }
       : verificacao.conversoes && !verificacao.conversoes.ok
@@ -269,6 +276,12 @@ export function registrarRastreio(app: FastifyInstance, o: OpcoesRotasRastreio):
       : verificacao.anuncios
         ? { estado: verificacao.anuncios.ok ? 'ok' : 'erro', texto: verificacao.anuncios.texto }
         : { estado: 'nao_conferida', texto: 'Conta preenchida, ainda não conferida com a Meta.' };
+    return { conversoes, anuncios, tokenCapi, tokenAds, conta, cfg, campos: r };
+  };
+  const resumoCapi = async () => {
+    const eventos = await o.rastreio.armazem.eventosCapi(40);
+    const { conversoes, anuncios, tokenCapi, tokenAds, conta, cfg, campos: r } = situacoes(eventos);
+    const ultimos30 = await o.rastreio.armazem.contagemCapi(new Date(agora().getTime() - 30 * 86400_000)).catch(() => ({}));
     return {
       ligado: cfg.ligado,
       datasetId: cfg.datasetId ?? '',
@@ -280,11 +293,15 @@ export function registrarRastreio(app: FastifyInstance, o: OpcoesRotasRastreio):
       wabaId: cfg.wabaId ?? '',
       pageId: cfg.pageId ?? '',
       valorPadrao: (o.conexoes.get('capiValorPadrao') ?? '').replace('.', ','),
+      todos: cfg.todos,
+      vendaOnde: cfg.vendaOnde,
       eventos: cfg.eventos,
       padrao: MAPA_PADRAO,
       eventosMensagem: EVENTOS_MENSAGEM,
       registro: eventos.map(resumoEvento),
       totais: eventos.reduce<Record<string, number>>((m, e) => ({ ...m, [e.situacao]: (m[e.situacao] ?? 0) + 1 }), {}),
+      /** rastreio-agendado: eventos reais dos últimos 30 dias por situação (contagens). */
+      ultimos30,
       situacao: { conversoes, anuncios },
     };
   };
@@ -309,6 +326,8 @@ export function registrarRastreio(app: FastifyInstance, o: OpcoesRotasRastreio):
     if (b.pageId !== undefined) v.capiPageId = b.pageId;
     if (b.valorPadrao !== undefined) v.capiValorPadrao = b.valorPadrao.replace(',', '.');
     if (b.eventos) v.capiEventos = JSON.stringify(b.eventos);
+    if (b.todos !== undefined) v.capiTodos = b.todos ? '1' : '0';
+    if (b.vendaOnde !== undefined) v.capiVendaOnde = b.vendaOnde;
     const depois = { ...configCapiDe(o.conexoes), ...(b.ligado !== undefined ? { ligado: b.ligado } : {}) };
     if (depois.ligado && !(v.capiDatasetId ?? depois.datasetId)) throw Object.assign(new Error('Para ligar, preencha o Dataset (Pixel) ID.'), { statusCode: 400 });
     if (depois.ligado && !v.capiToken && !depois.token) throw Object.assign(new Error('Para ligar, cole o token de acesso da API de Conversões.'), { statusCode: 400 });
@@ -332,12 +351,18 @@ export function registrarRastreio(app: FastifyInstance, o: OpcoesRotasRastreio):
         verificacao.conversoes = { ok: false, texto: e instanceof ErroMetaAds ? e.message : 'Não deu para conferir agora.', em };
       }
     }
-    const conta = o.conexoes.get('metaAdsConta');
+    const contas = contasDeAnuncios(o.conexoes.get('metaAdsConta'));
     const token = tokenAnuncios();
-    if (conta && token) {
+    if (contas.length && token) {
       try {
-        const c = await verificarConta({ token, conta, versao: graphVersao() }, f);
-        verificacao.anuncios = { ok: true, texto: `Conectada à conta "${c.nome}" (${c.moeda}).${c.situacao !== 1 ? ' Atenção: a Meta diz que a conta não está ativa.' : ''}`, em };
+        const lidas = [];
+        for (const conta of contas) lidas.push(await verificarConta({ token, conta, versao: graphVersao() }, f));
+        const nomes = lidas.map((c) => `"${c.nome}" (${c.moeda})`).join(', ');
+        const avisos = [
+          lidas.some((c) => c.situacao !== 1) ? ' Atenção: a Meta diz que alguma conta não está ativa.' : '',
+          lidas.some((c) => c.moeda !== 'BRL') ? ' Conta fora do real: o gasto dela não entra no custo (os leads entram).' : '',
+        ].join('');
+        verificacao.anuncios = { ok: true, texto: `Conectada ${lidas.length > 1 ? `às contas ${nomes}` : `à conta ${nomes}`}.${avisos}`, em };
       } catch (e) {
         verificacao.anuncios = { ok: false, texto: e instanceof ErroMetaAds ? e.message : 'Não deu para conferir agora.', em };
       }
@@ -363,7 +388,9 @@ export function registrarRastreio(app: FastifyInstance, o: OpcoesRotasRastreio):
   });
   app.post('/api/rastreio/capi/teste', async (req) => {
     exigeAdmin(req);
-    const e = await o.capi.enviarTeste();
+    const p = z.object({ evento: z.enum(['lead', 'agendada', 'compareceu']).default('agendada') }).safeParse(req.body ?? {});
+    if (!p.success) throw primeiroErro(p.error);
+    const e = await o.capi.enviarTeste(p.data.evento);
     return { ok: e.situacao === 'enviado', evento: resumoEvento(e) };
   });
   app.post('/api/rastreio/capi/eventos/:id/reenviar', async (req, reply) => {
@@ -391,9 +418,10 @@ export function registrarRastreio(app: FastifyInstance, o: OpcoesRotasRastreio):
     // Sempre a empresa da conta (ou a do servidor); a gerente de uma unidade vê só as dela.
     const escopo = { ...escopoDe(req.usuario), empresaId: req.usuario?.empresaId ?? o.empresaId };
     const [leads, precos] = await Promise.all([o.criativos ? o.criativos.carregar(j.inicio, j.fim, escopo) : Promise.resolve([]), o.precos?.().catch(() => []) ?? Promise.resolve([])]);
-    const conta = o.conexoes.get('metaAdsConta');
+    const contas = contasDeAnuncios(o.conexoes.get('metaAdsConta'));
+    const conta = contas.join(',');
     const token = tokenAnuncios();
-    let meta: { conectada: boolean; erro?: string; atualizadoEm?: Date } = { conectada: false };
+    let meta: { conectada: boolean; erro?: string; atualizadoEm?: Date; foraDoReal?: number } = { conectada: false };
     let insights: InsightAnuncio[] | undefined;
     // A gerente de uma unidade não vê o gasto da conta inteira (é da empresa toda).
     const veGasto = !escopo.unidades;
@@ -403,17 +431,34 @@ export function registrarRastreio(app: FastifyInstance, o: OpcoesRotasRastreio):
       try {
         if (c && Date.now() - c.em < 10 * 60_000) insights = c.dados;
         else {
-          insights = await lerInsights({ token, conta, versao: graphVersao() }, j.desde, j.ate, o.fetchFn ?? fetch);
+          // rastreio-agendado: soma as contas (uma por unidade, por exemplo).
+          insights = [];
+          for (const c1 of contas) insights.push(...(await lerInsights({ token, conta: c1, versao: graphVersao() }, j.desde, j.ate, o.fetchFn ?? fetch)));
           if (cacheInsights.size > 30) cacheInsights.clear();
           cacheInsights.set(chave, { em: Date.now(), dados: insights });
         }
         meta = { conectada: true, atualizadoEm: new Date(cacheInsights.get(chave)?.em ?? Date.now()) };
+        // Gasto em outra moeda (conta em dólar) não se mistura com o valor em reais.
+        const fora = insights.filter((i) => i.moeda && i.moeda !== 'BRL');
+        if (fora.length) {
+          meta.foraDoReal = fora.length;
+          insights = insights.filter((i) => !i.moeda || i.moeda === 'BRL');
+        }
       } catch (e) {
         meta = { conectada: true, erro: e instanceof ErroMetaAds ? e.message : 'Não deu para ler a conta de anúncios agora.' };
       }
     }
     const valorPadrao = configCapiDe(o.conexoes).valorPadrao;
     const r = resumirCriativos(leads, { precos, valorPadrao, insights, unidade: f.unidade || undefined, campanha: f.campanha || undefined, ordem: f.ordem });
-    return { periodo: f.periodo, desde: j.desde, ate: j.ate, ordem: f.ordem, ...r, meta, veGasto, podeConectar: !req.usuario || ADMIN.has(req.usuario.papel) };
+    // rastreio-agendado: o que falta conectar (sem segredo) e quantos eventos foram para a Meta.
+    const sit = situacoes(await o.rastreio.armazem.eventosCapi(10).catch(() => []));
+    const rastreio = {
+      conversoes: sit.conversoes,
+      anuncios: sit.anuncios,
+      ligado: sit.cfg.ligado,
+      todos: sit.cfg.todos,
+      ultimos30: await o.rastreio.armazem.contagemCapi(new Date(agora().getTime() - 30 * 86400_000)).catch(() => ({})),
+    };
+    return { periodo: f.periodo, desde: j.desde, ate: j.ate, ordem: f.ordem, ...r, meta, veGasto, rastreio, podeConectar: !req.usuario || ADMIN.has(req.usuario.papel) };
   });
 }

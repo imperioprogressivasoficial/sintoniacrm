@@ -63,7 +63,7 @@
   const ocupado = async (b, fn) => { b.setAttribute('aria-busy', 'true'); try { await fn(); } finally { b.removeAttribute('aria-busy'); } };
   const dizer = (res, ok, texto) => { res.className = 'res ' + (ok ? 'ok' : 'erro'); res.textContent = texto; };
 
-  const ROTULO = { lead: 'Virou lead (chamou pelo anúncio ou link)', qualificado: 'Ficou interessada', agendada: 'Agendou', compareceu: 'Compareceu (com valor)' };
+  const ROTULO = { lead: 'Virou lead (chamou pelo anúncio ou link)', qualificado: 'Ficou interessada', agendada: 'Agendou (uma vez por agendamento)', compareceu: 'Finalizado (compareceu, com valor)' };
   const NOME_SIT = { ok: 'Conectada', faltando: 'Não conectada', erro: 'Com problema', pausada: 'Pausada', nao_conferida: 'Conferindo…' };
   let d = null; let funis = [];
   const abertos = new Set();
@@ -106,7 +106,7 @@
       el('p', { text: 'Para a Central de criativos mostrar quanto cada anúncio gastou, os cliques e o custo por lead e por venda.' }),
       situacao(s),
       el('div', { class: 'an-campos' },
-        campo('Número da conta de anúncios', conta, 'Pode colar o endereço do Gerenciador de Anúncios: a gente acha o número.'),
+        campo('Conta(s) de anúncios', conta, 'Pode colar o endereço do Gerenciador de Anúncios: a gente acha o número. Mais de uma (uma por unidade)? Separe por vírgula.'),
         campo('Token de acesso (leitura de anúncios)', token, 'Precisa da permissão ads_read.')),
       el('div', { class: 'an-botoes' }, salvar, sair, res),
       detalhes('passos-anuncios', 'Como pegar o número e o token',
@@ -127,6 +127,11 @@
     const page = el('input', { id: 'capi-page', inputmode: 'numeric', autocomplete: 'off', value: d.pageId });
     const valor = el('input', { id: 'capi-valor', inputmode: 'decimal', autocomplete: 'off', placeholder: '250,00', value: d.valorPadrao });
     const versao = el('input', { id: 'capi-versao', autocomplete: 'off', placeholder: 'v27.0', value: d.versao });
+    /* rastreio-agendado: quem entra, onde a venda acontece e qual evento testar */
+    const todos = el('input', { type: 'checkbox', id: 'capi-todos', checked: d.todos !== false });
+    const vendaOnde = el('select', { id: 'capi-venda-onde' }, el('option', { value: 'loja', text: 'Na loja' }), el('option', { value: 'conversa', text: 'Pela conversa' }));
+    vendaOnde.value = d.vendaOnde || 'loja';
+    const qualTeste = el('select', { id: 'capi-qual-teste', 'aria-label': 'Evento de teste', style: 'width:auto' }, el('option', { value: 'agendada', text: 'Agendado' }), el('option', { value: 'lead', text: 'Lead' }), el('option', { value: 'compareceu', text: 'Finalizado' }));
     const res = el('span', { class: 'res', role: 'status' });
 
     const regras = ['lead', 'qualificado', 'agendada', 'compareceu'].map((k) => {
@@ -156,7 +161,7 @@
     const corpo = () => {
       const eventos = { etapas: [...etapas.querySelectorAll('.an-etapa')].map((l) => ({ etapaId: l.querySelector('.an-etapa-sel').value, nome: l.querySelector('.an-etapa-nome').value.trim(), ligado: l.querySelector('.an-etapa-lig').checked })).filter((x) => x.etapaId && x.nome) };
       for (const r of regras) eventos[r.k] = { ligado: r.lig.checked, site: r.site.value.trim(), mensagem: r.msg.value };
-      const c = { ligado: ligado.checked, datasetId: dataset.value.trim(), testeCodigo: teste.value.trim(), wabaId: waba.value.trim(), pageId: page.value.trim(), valorPadrao: valor.value.trim(), versao: versao.value.trim(), eventos };
+      const c = { ligado: ligado.checked, todos: todos.checked, vendaOnde: vendaOnde.value, datasetId: dataset.value.trim(), testeCodigo: teste.value.trim(), wabaId: waba.value.trim(), pageId: page.value.trim(), valorPadrao: valor.value.trim(), versao: versao.value.trim(), eventos };
       if (token.value.trim()) c.token = token.value.trim();
       return c;
     };
@@ -175,7 +180,7 @@
       if (!teste.value.trim()) { dizer(res, false, 'Cole o código de evento de teste (Gerenciador de Eventos › Eventos de teste) para não misturar com os dados reais.'); teste.focus(); return; }
       try {
         await salvarAgora();
-        const r = await api('/api/rastreio/capi/teste', { method: 'POST', body: '{}' });
+        const r = await api('/api/rastreio/capi/teste', { method: 'POST', body: JSON.stringify({ evento: qualTeste.value }) });
         d = await api('/api/rastreio/capi');
         desenhar();
         dizer(document.querySelector('#an-conversoes .res'), r.ok, r.ok ? 'Evento de teste enviado ✓ Confira em "Eventos de teste" no Gerenciador de Eventos.' : `A Meta recusou: ${(r.evento.resposta || '').slice(0, 240)}`);
@@ -199,25 +204,32 @@
       return c;
     }) : [el('p', { text: 'Nenhum evento enviado ainda.' })]));
     const falhas = reg.filter((e) => e.situacao === 'erro' || e.situacao === 'desistiu').length;
+    const u30 = d.ultimos30 || {};
+    const resumo30 = (u30.enviado || u30.pendente || u30.erro || u30.desistiu)
+      ? `Últimos 30 dias: ${u30.enviado || 0} enviado(s), ${u30.pendente || 0} na fila, ${(u30.erro || 0) + (u30.desistiu || 0)} com problema.`
+      : 'Nenhum evento real nos últimos 30 dias.';
 
     return el('div', { class: 'an-parte', id: 'an-conversoes' },
       el('div', { class: 'an-cab' }, el('h3', { text: 'API de Conversões' }), el('span', { class: 'estado' + (s.estado === 'ok' ? ' ok' : s.estado === 'erro' ? ' erro' : ''), text: NOME_SIT[s.estado] })),
-      el('p', { text: 'Avisa a Meta quando a cliente do anúncio vira lead, agenda e comparece. Assim os anúncios procuram gente que agenda, não só quem chama. Telefone e e-mail vão sempre embaralhados (hash).' }),
+      el('p', { text: 'Avisa a Meta, direto daqui, quando a cliente vira lead, agenda e é finalizada. Cada agendamento vai uma vez só, com o anúncio que trouxe a cliente: assim a campanha aprende quem agenda, não só quem chama. Telefone, e-mail e nome vão sempre embaralhados (hash).' }),
       situacao(s),
+      el('p', { class: 'dica', style: 'margin:0;font-size:13px', text: resumo30 }),
       el('label', { class: 'an-chave' }, ligado, 'Enviar eventos para a Meta'),
+      el('label', { class: 'an-chave' }, todos, 'Mandar todos os agendamentos (não só de quem veio por anúncio)'),
       el('div', { class: 'an-campos' },
         campo('Dataset ID (Pixel ID)', dataset, 'Só os números. Fica no Gerenciador de Eventos.'),
         campo('Token da API de Conversões', token),
         campo('Código de evento de teste (opcional)', teste, 'Com ele, os eventos vão só para "Eventos de teste". Apague depois de testar.')),
-      el('div', { class: 'an-botoes' }, salvar, testar, sair, res),
+      el('div', { class: 'an-botoes' }, salvar, qualTeste, testar, sair, res),
       detalhes('avancado', 'Ajustes avançados',
         el('div', { class: 'an-campos' },
           campo('WhatsApp Business Account ID', waba, 'Vazio = o da unidade na API oficial.'),
           campo('Page ID do Facebook (opcional)', page),
-          campo('Valor padrão de uma venda (R$)', valor, 'Quando o cartão e o agendamento não têm valor.'),
+          campo('Valor padrão de uma venda (R$)', valor, 'Quando o cartão e o agendamento não têm valor. Sem valor, o Finalizado não vai para a Meta.'),
+          campo('Onde a venda acontece', vendaOnde, 'Na loja: a cliente vai até vocês. Pela conversa: venda online. Muda como a Meta entende o Finalizado.'),
           campo('Versão da Graph API', versao)),
         el('h3', { text: 'Nomes dos eventos' }),
-        el('p', { text: 'Já vêm prontos. Mude só se a sua agência pedir.' }),
+        el('p', { text: 'Já vêm prontos. Mude só se a sua agência pedir. O anúncio de clique para WhatsApp não aceita "Schedule": para a campanha de WhatsApp otimizar por agendamento, escolha Purchase no Agendou e desligue o Finalizado.' }),
         el('div', { class: 'cartoes' }, ...regras.map((r) => r.cartao)),
         el('h3', { text: 'Eventos por etapa do CRM' }),
         el('p', { text: 'Quando o cartão entra na etapa, a Sintonia manda o evento com este nome (sem espaços nem acentos, ex.: AvaliacaoMarcada).' }),
@@ -228,7 +240,9 @@
           'Em Configurações › API de Conversões › Gerar token de acesso, gere o token e cole aqui.',
           'Para anúncios de clique para WhatsApp: em Configurações do negócio › Fontes de dados, ligue o conjunto de dados à conta do WhatsApp Business e à Página.',
           'Na aba "Eventos de teste", copie o código, cole aqui e toque em "Enviar evento de teste". Depois apague o código para os eventos contarem de verdade.',
-          'Nos anúncios que levam para um link, em Parâmetros de URL use: utm_source=meta&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}')),
+          'Nos anúncios que levam para um link, em Parâmetros de URL use: utm_source=meta&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}',
+          'O caminho com o clique do anúncio (ctwa_clid) só vale para o número na API oficial do WhatsApp (precisa do WhatsApp Business Account ID). No número conectado pelo QR, a Meta acha a pessoa pelo telefone, e-mail e nome.',
+          'Prefere montar no n8n? Em Integrações › Webhooks, assine "Agendou (para anúncios)": chega uma vez por agendamento, com nome, telefone, e-mail e o anúncio.')),
       detalhes('registro', `Últimos envios${reg.length ? ` (${reg.length}${falhas ? `, ${falhas} com problema` : ''})` : ''}`, registro));
   }
 
