@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 20:48 UTC (na Bahia -3h)
-commit: ca7d969
-pacote sha256: 680dca217b4658373b6d546a656ee2fe3aa180eb28f7a7bbdab93cc350bb0a60
+data: 2026-12-01 20:55 UTC (na Bahia -3h)
+commit: 4ec3b22
+pacote sha256: 9ec6f80c2058b952201339a69e359819efa998cf31abeb28d3e70c83def02d90
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-ca7d969.b64); pode apagar depois.
-observação: em cima do fb2c10e (+7e43e4b). Entra: aviso de chip conectado sem receber mensagem há 3 h (horário de loja) e registro dos chips a cada 30 min; Agendar preenche cliente nova com dados em linhas.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-4ec3b22.b64); pode apagar depois.
+observação: em cima do ca7d969. Entra: sugestão do Agendar ignora data com ano que não é este/próximo (nascimento 06/09/97 virava 2097).
