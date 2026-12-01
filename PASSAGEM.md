@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 (182afc9 no ar): Trinks cota 10 mil (TRINKS_COTA_MES no gerar-deploy; não subir para 20 mil sem o dono). Chips: 9975 (oficial), 7816, 4595 (Primeira experiência, QR). Agentes: contato-equipe (811), agendar-cliente (812), origem-temperatura com regra nova (quente ≤2 dias, morno sem data/esta semana, frio longe/sem responder; ícone morno = termômetro).
+
 - 01/12 (aa81e63 no ar): foguinho da temperatura no canto de cima à esquerda; sem "Morno" no topo. A confirmação da Império é uma IMAGEM "CONFIRMADO" (sem texto?): a regra do Agendamento confirmado só lê texto/legenda.
 
 - 01/12 (0d7f499 no ar): menu Clientes com Matriz RFV, Sem voltar e Aniversariantes (claude/clientes-menu). Todas as frentes do dia publicadas. Pendências do dono: conectar dataset/contas de anúncios; escolher IA e horário do Reorganizar diário; mandar exemplo real de "Agendamento confirmado".

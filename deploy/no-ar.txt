@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 17:40 UTC (na Bahia -3h)
-commit: aa81e63
-pacote sha256: f0d54712b88ce41f6ab8de2bbca6be7e6f57daa035c223155eb82793d3378940
+data: 2026-12-01 17:49 UTC (na Bahia -3h)
+commit: 182afc9
+pacote sha256: 8697fb5586610f73baa2fc1bc63c027a9392e3dc4e851cba01113589def84872
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-aa81e63.b64); pode apagar depois.
-observação: em cima do 0d7f499. Entra: foguinho da temperatura no canto de cima à esquerda; topo da conversa sem a palavra.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-182afc9.b64); pode apagar depois.
+observação: em cima do aa81e63. Entra: TRINKS_COTA_MES=10000 no compose (o Trinks liberou 20 mil; 10 mil de reserva), rótulo do chip (QR fica com o final), log de chip sem número.
