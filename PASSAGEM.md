@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 20:48 UTC: no ar ca7d969. Saúde do WhatsApp: conferirSilencio (3 h, 9h–20h Bahia) + log "Chips do WhatsApp" a cada 30 min. Na subida: PRIMEIRA EX 227 min sem mensagem (avisou), 4595 0 min, 7816 154 min. 9975 não está nessa lista (não é instância sintonia-*). Agendar: dadosDaConversa lê linha por linha.
+
 - 01/12 20:41 UTC: no ar fb2c10e. Flavia: msg das 17:33 foi a cadência "Pós-atendimento" (Automações › Follow-up, ligada na config do banco; 1º passo 2 h depois do atendimento feito na agenda). A reorganização a tinha tirado de Finalizado (bug, corrigido: SEM_VOLTA); rotina desfazer-reorganizacao-2026-12-01 devolveu 1 conversa.
 
 - 01/12 21:00 UTC: no ar adf5140. Agendar novo (merge claude/agendar-fluxo; resposta tem confirmacaoEnviada). Serena com <servicos_da_agenda> (src/ai/catalogo-servicos.ts, cache 6 h, entra no conferirPrecos). Espaço Rainha (espacorainha.com, repo espaco-rainha-saas) é o sistema de gestão da Império e também puxa serviços do Trinks: não foi mexido.
