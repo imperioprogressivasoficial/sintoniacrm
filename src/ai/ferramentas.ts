@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { vinculoDaConversa } from '../agenda/cliente-agenda.js'; // agendar-cliente
 import type { Agendamento, Conversa, Etapa } from '../domain.js';
 import { agendar, agendaDaUnidade, ErroAgendamento, horariosLivres } from '../agenda/agendar.js';
 import { ErroAgenda, ErroIntegracaoPendente, type AgendamentoDoSistema, type FonteAgenda, type ServicoAgenda } from '../agenda/sistema.js';
@@ -374,7 +375,11 @@ const cancelado = (tipo: string, a: AgendamentoDoSistema) => a.cancelado || (tip
 /** Horários futuros da cliente nesta unidade (vazio se ela não tem cadastro). */
 export async function agendamentosDa(ctx: ContextoFerramentas, unidade: string, dias = 120): Promise<{ clienteId: number | null; lista: AgendamentoDoSistema[] }> {
   const { sistema, tipo, local } = agendaDaUnidade(ctx.agenda, unidade);
-  const clienteId = (tipo === 'trinks' ? ctx.conversa.trinksClienteId : undefined) ?? (await sistema.buscarClientePorTelefone(local, ctx.conversa.telefone))?.id ?? null;
+  const clienteId =
+    (await vinculoDaConversa(ctx.conversa, unidade, tipo))?.clienteId /* agendar-cliente */ ??
+    (tipo === 'trinks' ? ctx.conversa.trinksClienteId : undefined) ??
+    (await sistema.buscarClientePorTelefone(local, ctx.conversa.telefone))?.id ??
+    null;
   if (!clienteId) return { clienteId: null, lista: [] };
   const lista = await sistema.listarAgendamentosDoCliente(local, clienteId, dataISO(ctx.agora), dataISO(new Date(ctx.agora.getTime() + dias * DIA)));
   return { clienteId, lista: lista.filter((a) => !cancelado(tipo, a)) };

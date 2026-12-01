@@ -2,6 +2,7 @@ import type { Conversa, Mensagem, UnidadeId } from '../domain.js';
 import { horaDoSistema } from '../agenda/agenda-externa.js';
 import { agendaDaUnidade } from '../agenda/agendar.js';
 import type { ClienteAgenda, FonteAgenda } from '../agenda/sistema.js';
+import { vinculoDaConversa } from '../agenda/cliente-agenda.js';
 import { unidadeDe, unidadesComAgenda } from '../unidades.js';
 import { dataISO, DIA, horaHHmm, MIN, nomeDiaSemana } from '../util/tempo.js';
 
@@ -21,7 +22,7 @@ export interface ClienteConhecida {
   /** Nome no cadastro da agenda. */
   nome: string | null;
   /** Como foi achada. */
-  por: 'telefone' | 'nome_do_perfil' | 'conversa' | null;
+  por: 'telefone' | 'nome_do_perfil' | 'conversa' | 'vinculo' | null;
   /** Achada só pelo nome: confirme com ela antes de usar o cadastro. */
   confirmar: boolean;
   /** Unidade em que o cadastro foi achado. */
@@ -139,9 +140,22 @@ async function historico(fonte: FonteAgenda, unidade: UnidadeId, clienteId: numb
 async function consultar(fonte: FonteAgenda, c: Conversa, agora: Date, nomePerfil: string | null): Promise<ClienteConhecida> {
   const unidades = unidadesEmOrdem(c);
   let falhas = 0;
-  let achada: { unidade: UnidadeId; cliente: ClienteAgenda; por: 'telefone' | 'nome_do_perfil' } | null = null;
-  // 1) Pelo telefone do WhatsApp (ou o id que a conversa já guardou, na unidade dela).
+  let achada: { unidade: UnidadeId; cliente: ClienteAgenda; por: 'telefone' | 'nome_do_perfil' | 'vinculo' } | null = null;
+  // 0) agendar-cliente: o cadastro que a equipe confirmou no Agendar para esta conversa (sem gastar consulta).
   for (const u of unidades) {
+    try {
+      const { tipo } = agendaDaUnidade(fonte, u);
+      const v = await vinculoDaConversa(c, u, tipo);
+      if (v) {
+        achada = { unidade: u, cliente: { id: v.clienteId, nome: v.nome }, por: 'vinculo' };
+        break;
+      }
+    } catch {
+      /* unidade sem agenda */
+    }
+  }
+  // 1) Pelo telefone do WhatsApp (ou o id que a conversa já guardou, na unidade dela).
+  for (const u of achada ? [] : unidades) {
     try {
       const { sistema, local } = agendaDaUnidade(fonte, u);
       const cli = await sistema.buscarClientePorTelefone(local, c.telefone);
@@ -182,7 +196,7 @@ async function consultar(fonte: FonteAgenda, c: Conversa, agora: Date, nomePerfi
   }
   const nomeCad = achada.cliente.nome?.trim() || null;
   const primeiro = (n: string | null) => (n ? semAcento(n).split(' ').find((x) => x.length >= 2) ?? '' : '');
-  const nomeConfirmado = achada.por === 'nome_do_perfil' || Boolean(nomeCad && nomePerfil && primeiro(nomeCad) && primeiro(nomeCad) === primeiro(nomePerfil));
+  const nomeConfirmado = achada.por === 'nome_do_perfil' || achada.por === 'vinculo' || Boolean(nomeCad && nomePerfil && primeiro(nomeCad) && primeiro(nomeCad) === primeiro(nomePerfil));
   return {
     conhecida: true,
     nome: nomeCad,
@@ -252,6 +266,7 @@ export function textoClienteConhecida(k: ClienteConhecida, primeira: boolean, da
   if (k.por === 'telefone') linhas.push('achada pelo número do WhatsApp');
   if (k.por === 'nome_do_perfil') linhas.push('achada pelo nome do perfil do WhatsApp (número diferente): confirme antes de usar o cadastro ("É para você, [primeiro nome]?")');
   if (k.por === 'conversa') linhas.push('já agendou por esta conversa');
+  if (k.por === 'vinculo') linhas.push('cadastro confirmado pela equipe para esta conversa (use este cadastro)');
   if (k.ultimoAtendimento) linhas.push(`último atendimento: ${diaBr(k.ultimoAtendimento.data)}${k.ultimoAtendimento.servico ? `, ${k.ultimoAtendimento.servico}` : ''}, ${unidadeDe(k.ultimoAtendimento.unidade).nome}`);
   if (k.proximoHorario) linhas.push(`próximo horário marcado: ${diaComSemana(k.proximoHorario.data)} às ${k.proximoHorario.hora}, ${unidadeDe(k.proximoHorario.unidade).nome}`);
   else if (k.conhecida && k.clienteId && !k.semHistorico && !k.semResposta && k.por !== 'conversa') linhas.push('próximo horário marcado: nenhum na agenda agora');

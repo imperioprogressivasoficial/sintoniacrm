@@ -1,6 +1,7 @@
 import type { Agendamento, Conversa, UnidadeId } from '../domain.js';
 import { ehRoteador, ErroAgenda, NOMES_SISTEMA, type AgendaDaUnidade, type DadosExtrasCliente, type FonteAgenda } from './sistema.js';
 import { espelhoAtivo } from './espelho.js';
+import { aposAgendar, vinculoDaConversa } from './cliente-agenda.js';
 import { unidadeDe } from '../unidades.js';
 import { deDataEHora, dataISO, DIA, horaHHmm } from '../util/tempo.js';
 
@@ -31,6 +32,12 @@ export interface PedidoAgendamento {
   extrasCliente?: DadosExtrasCliente;
   /** serena-regras: marcas que vão no começo da observação (ex.: "PD" = profissional pedida pela cliente). */
   marcas?: string[];
+  /**
+   * agendar-cliente: a equipe conferiu e é cliente nova: cria o cadastro (só agora, na confirmação), sem reaproveitar
+   * o cadastro de outra pessoa com o mesmo telefone. `conferirTelefone`: antes de criar, consulta o sistema pelo
+   * telefone e, se já existe cadastro, para (ErroAgendamento 'cliente_existe') em vez de criar duplicado.
+   */
+  criarNova?: { conferirTelefone: boolean };
 }
 
 export interface ResultadoAgendamento {
@@ -41,8 +48,10 @@ export interface ResultadoAgendamento {
 
 export class ErroAgendamento extends Error {
   constructor(
-    readonly codigo: 'sem_agenda' | 'servico' | 'horario_ocupado' | 'data_passada',
+    readonly codigo: 'sem_agenda' | 'servico' | 'horario_ocupado' | 'data_passada' | 'cliente_existe',
     mensagem: string,
+    /** agendar-cliente: o cadastro que já existe (cliente_existe). */
+    readonly cliente?: { id: number; nome: string | null },
   ) {
     super(mensagem);
   }
@@ -86,14 +95,31 @@ export async function agendar(
   // O id guardado na conversa é do Trinks: em outro sistema, a cliente é procurada pelo telefone.
   // serena-regras: para outra pessoa, procura pelo telefone dela (se veio) e cria com o nome dela; nunca usa o da dona.
   const telefone = p.paraOutraPessoa ? p.paraOutraPessoa.telefone || conversa.telefone : conversa.telefone;
-  let clienteId =
-    p.clienteId ??
-    (p.paraOutraPessoa
-      ? p.paraOutraPessoa.telefone
-        ? (await agenda.buscarClientePorTelefone(est, p.paraOutraPessoa.telefone))?.id
-        : undefined
-      : ((tipo === 'trinks' ? conversa.trinksClienteId : undefined) ?? (await agenda.buscarClientePorTelefone(est, conversa.telefone))?.id));
-  if (!clienteId) clienteId = await agenda.criarCliente(est, p.nomeCliente, telefone, p.extrasCliente);
+  let clienteId: number | undefined;
+  let nomeCadastro: string | null = null;
+  let criada = false;
+  if (p.clienteId) clienteId = p.clienteId;
+  else if (p.criarNova) {
+    // agendar-cliente: cliente nova conferida pela equipe. Ainda assim, nunca cria duplicado do mesmo telefone sem ver.
+    if (p.criarNova.conferirTelefone && (!p.paraOutraPessoa || p.paraOutraPessoa.telefone)) {
+      const ja = await agenda.buscarClientePorTelefone(est, telefone);
+      if (ja) throw new ErroAgendamento('cliente_existe', `Já existe cadastro ${tipo === 'avec' ? 'na' : 'no'} ${nomeSistema} com este telefone${ja.nome ? ` (${ja.nome.trim()})` : ''}. Confira quem é antes de agendar.`, { id: ja.id, nome: ja.nome?.trim() || null });
+    }
+  } else if (p.paraOutraPessoa) {
+    if (p.paraOutraPessoa.telefone) clienteId = (await agenda.buscarClientePorTelefone(est, p.paraOutraPessoa.telefone))?.id;
+  } else {
+    // agendar-cliente: o cadastro que a equipe já escolheu para esta conversa (vínculo) vem antes de tudo.
+    clienteId = (await vinculoDaConversa(conversa, p.unidade, tipo))?.clienteId ?? (tipo === 'trinks' ? conversa.trinksClienteId : undefined);
+    if (!clienteId) {
+      const achada = await agenda.buscarClientePorTelefone(est, conversa.telefone);
+      clienteId = achada?.id;
+      nomeCadastro = achada?.nome?.trim() || null;
+    }
+  }
+  if (!clienteId) {
+    clienteId = await agenda.criarCliente(est, p.nomeCliente, telefone, p.extrasCliente);
+    criada = true;
+  }
 
   const valor = servico.valorPromocional ?? servico.preco;
   try {
@@ -106,6 +132,11 @@ export async function agendar(
       duracaoEmMinutos: servico.duracaoEmMinutos,
       valor,
       observacoes: `${p.marcas?.length ? `${p.marcas.join(' ')} - ` : ''}Agendado por ${p.origem} (Sintonia)`,
+    });
+    // agendar-cliente: a cliente fica na base (próxima busca acha sem gastar cota) e, se é a da conversa, o vínculo.
+    await aposAgendar(conversa, p.unidade, tipo, { id: clienteId, nome: criada ? p.nomeCliente.trim() : nomeCadastro, telefone: criada || !p.paraOutraPessoa ? telefone : null }, {
+      paraOutra: Boolean(p.paraOutraPessoa),
+      por: p.origem,
     });
     espelhoAtivo()?.sujar(p.unidade, p.data); // serena-regras: o espelho relê o dia agora
     return {
