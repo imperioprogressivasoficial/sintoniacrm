@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 15:47 UTC (na Bahia -3h)
-commit: 7968438
-pacote sha256: d1446f66c03698109052708f1851501e3391968b9efbc57672d59c2b03c6bad9
+data: 2026-12-01 16:05 UTC (na Bahia -3h)
+commit: 1fc44af
+pacote sha256: 00d8e4d658f34993fda74f89a03f3032ec389e6399109f64c5b385e4c9e572a3
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-7968438.b64); pode apagar depois.
-observação: em cima do 36e0f93. Entra: rodada extra do Reorganizar com a IA em silêncio (chave dono:2026-12-01, IA lê 60 mensagens) e rótulo do chip (final; meio só para os que terminam igual).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-1fc44af.b64); pode apagar depois.
+observação: em cima do 7968438. Entra: etapa "Sem resposta" → "Follow up" (migração 805), foto da cliente com contorno único sem degradê, Kanban arrasta com o mouse no computador.
