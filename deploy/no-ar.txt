@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 18:21 UTC (na Bahia -3h)
-commit: 9d1bc53
-pacote sha256: f9c64dc17479eac5e58cb76e9250882af60bc601fb58afa28eb8914dc46d19a7
+data: 2026-12-01 18:46 UTC (na Bahia -3h)
+commit: 3f281fa
+pacote sha256: a099e5f30b73fe0c21de10ab9d832bbc2f75c8f1874f28dad1bfa38418d59993
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9d1bc53.b64); pode apagar depois.
-observação: em cima do 182afc9. Entra: follow-ups acumulados na pausa são descartados ao ligar a Serena; agendamento confirmado nos relatórios; etiqueta do chip em Conexões; "QR Code" no lugar de "Não oficial".
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-3f281fa.b64); pode apagar depois.
+observação: em cima do 9d1bc53. Entra: Mover para Equipe (811), Serena só nesta conversa (813), busca da cliente no Agendar (812), régua nova da temperatura, IA mais humana no QR Code, "IA atende" por pessoa responde a pendente.
