@@ -1008,7 +1008,7 @@
     // o que a IA entendeu sobre o horário
     const s = st.sug;
     const sit = situacaoPedida();
-    if (s?.hora && s.hora >= '06:00' && !st.outra && sit && sit !== 'sem-servico') { // dono 01/12: "01:00" lido errado não aparece
+    if (s?.hora && String(s.hora).padStart(5, '0') >= '06:00' && !st.outra && sit && sit !== 'sem-servico') { // dono 01/12: "01:00" lido errado não aparece
       if (sit === 'outro-dia') {
         partes.push(el('div', { class: 'agf-ia-nota agf-ia-passo' }, el('span', { class: 'agf-ia', text: '✦ IA' }), el('span', { text: ` Ela pediu ${s.hora} em ${diaCurto(s.data)}.` }),
           s.data >= hoje() ? el('button', { type: 'button', class: 'agf-mini', text: 'Ver esse dia', onclick: () => { st.data = s.data; limparHora(); st.ia.add('data'); st.mexeu.delete('hora'); st.desejo.hora = s.hora; st.desejo.horaIa = true; desenhar(); void carregarHoras(); } }) : null));
