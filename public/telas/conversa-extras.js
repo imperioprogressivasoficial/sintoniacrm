@@ -626,7 +626,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     try {
       const r = await post(`/api/conversas/${c.id}/midias/${bloco.dataset.mid}/transcrever`);
       transcricoes.set(bloco.dataset.mid, r.texto);
-      document.querySelectorAll(`#msgs .audio-bloco[data-mid="${CSS.escape(bloco.dataset.mid)}"]`).forEach(mostrarTranscricao);
+      document.querySelectorAll(`#msgs .audio-bloco[data-mid="${window.CSS.escape(bloco.dataset.mid)}"]`).forEach(mostrarTranscricao);
       mostrarTranscricao(bloco);
     } catch (x) {
       botao.removeAttribute('aria-busy'); botao.lastChild.textContent = 'Transcrever';
@@ -689,7 +689,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     document.querySelectorAll('#msgs .audio-bloco:not([data-ext])').forEach(decorarAudio);
     if (lendo && !lendo.isConnected) {
       // O balão foi redesenhado: a marca de "lendo" passa para o novo.
-      const novo = document.querySelector(`#msgs .bal[data-id="${CSS.escape(lendo.dataset.id || '')}"]`);
+      const novo = document.querySelector(`#msgs .bal[data-id="${window.CSS.escape(lendo.dataset.id || '')}"]`);
       if (novo) { lendo = novo; novo.classList.add('lendo'); }
     }
   }).observe($('msgs'), { childList: true });

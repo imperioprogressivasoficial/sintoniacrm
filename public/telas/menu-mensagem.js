@@ -479,7 +479,7 @@
       const lista = (A.reacoes[m.id] || []).filter((x) => !x.minha);
       if (emoji) lista.push({ emoji, nome: eu().nome, minha: true, cliente: false });
       A.reacoes[m.id] = lista;
-      const bal = msgs.querySelector(`.bal[data-id="${CSS.escape(m.id)}"]`); if (bal) desenharReacoes(bal, m);
+      const bal = msgs.querySelector(`.bal[data-id="${window.CSS.escape(m.id)}"]`); if (bal) desenharReacoes(bal, m);
     }
     try { const r = await post(urlMsg(m, 'reacao'), { emoji }); if (r?.aviso) toast(r.aviso); }
     catch (x) { toast(x.message); }
@@ -659,7 +659,7 @@
     piscar(mensagemId);
   }
   function piscar(id) {
-    const bal = msgs.querySelector(`.bal[data-id="${CSS.escape(id)}"]`);
+    const bal = msgs.querySelector(`.bal[data-id="${window.CSS.escape(id)}"]`);
     if (!bal) { toast('Essa mensagem é antiga e não está carregada aqui.'); return; }
     bal.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     bal.classList.remove('mm-pisca'); void bal.offsetWidth; bal.classList.add('mm-pisca');
@@ -790,7 +790,7 @@
   }
 
   // conversa trocada: fecha o menu e a faixa de resposta
-  new MutationObserver(() => { if (menu.aberto && menu.bal && !menu.bal.isConnected) { const novo = msgs.querySelector(`.bal[data-id="${CSS.escape(menu.m?.id || '')}"]`); if (novo) { menu.bal = novo; novo.classList.add('mm-original'); } else fechar(); } }).observe(msgs, { childList: true });
+  new MutationObserver(() => { if (menu.aberto && menu.bal && !menu.bal.isConnected) { const novo = msgs.querySelector(`.bal[data-id="${window.CSS.escape(menu.m?.id || '')}"]`); if (novo) { menu.bal = novo; novo.classList.add('mm-original'); } else fechar(); } }).observe(msgs, { childList: true });
 
   // ---- setinha no canto do balão ao passar o mouse (computador), como no WhatsApp Web
   const seta = el('button', { type: 'button', class: 'mm-seta', title: 'Mais opções', 'aria-label': 'Abrir o menu da mensagem', html: tr('<path d="m7 10 5 5 5-5"/>') });
