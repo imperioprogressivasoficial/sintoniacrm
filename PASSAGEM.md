@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 (4027716 no ar): ver observação em deploy/no-ar.txt. Pendente do dono: limpar a base (primeira experiência; tabela Liso Infinito; garantia; dezembro Sumaré todos os dias; corte a partir de R$100) e subir a imagem da tabela em Empresa › Documentos (categoria tabela). Publicar fora do horário de pico quando possível (reinício ~20 s).
+
 - 01/12 (3f281fa no ar): contato-equipe (811), ia-so-aqui (813), agendar-cliente (812), temperatura régua da data, humanizarQr (leitura + variação do digitando), pedidoDePessoa (IA atende por pessoa ignora a regra dos 30 min). Falta: etapa Confirmação (agente agendamento-padrao, 814). Dono quer tirar os números oficiais do Kommo e ligar na Sintonia pela API oficial.
 
 - 01/12 (9d1bc53 no ar): ligar a Serena descarta os follow-ups que venceram na pausa (followup.descartarAcumuladasNaPausa); agendamento_mensagem conta nos relatórios (repetido não conta); etiqueta do chip (Conexões › chip). Agentes: contato-equipe, agendar-cliente, ia-so-aqui, temperatura nova, etapa Confirmação (agendamento-padrao, 814).
