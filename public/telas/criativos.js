@@ -177,10 +177,11 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const num = (rot, val, extra, bom, dica) => el('div', { class: 'cr-num' + (bom ? ' bom' : ''), title: dica || `${rot}: ${val}${extra ? ` (${extra})` : ''}` }, el('small', { text: rot }), el('b', { text: val }), extra ? el('i', { text: extra }) : null);
     /* rastreio-agendado: agendamentos (horários) e finalizados (compareceu) */
     const ags = c.agendamentos ?? c.agendaram;
+    const cel = innerWidth <= 760;
     const nums = el('div', { class: 'cr-nums' },
       num('Leads', n(c.leads)),
-      num('Agendamentos', n(ags), c.leads ? `${pct(c.agendaram, c.leads)} dos leads` : '', false, `${n(ags)} agendamento(s) de ${n(c.agendaram)} pessoa(s)`),
-      num('Finalizados', c.valor > 0 ? brlCurto(c.valor) : n(c.vendas), c.valor > 0 ? `${c.vendas} finalizado${c.vendas === 1 ? '' : 's'}` : '', c.vendas > 0, c.valor > 0 ? `${brl(c.valor)} em ${c.vendas} finalizado(s)` : 'Compareceram ou fecharam no funil'));
+      num(cel ? 'Agendou' : 'Agendamentos', n(ags), c.leads ? (cel ? pct(c.agendaram, c.leads) : `${pct(c.agendaram, c.leads)} dos leads`) : '', false, `${n(ags)} agendamento(s) de ${n(c.agendaram)} pessoa(s)`),
+      num(cel ? 'Finalizou' : 'Finalizados', c.valor > 0 ? brlCurto(c.valor) : n(c.vendas), c.valor > 0 ? (cel ? `${c.vendas}×` : `${c.vendas} finalizado${c.vendas === 1 ? '' : 's'}`) : '', c.vendas > 0, c.valor > 0 ? `${brl(c.valor)} em ${c.vendas} finalizado(s)` : 'Compareceram ou fecharam no funil'));
     const meta = [];
     if (comGasto) {
       if (c.gasto === null) meta.push(el('span', { text: 'Sem dados de gasto' }));
@@ -260,7 +261,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       const tAg = t.agendamentos ?? t.agendaram;
       const totais = [
         total('Leads', n(t.leads), 'de anúncio'),
-        total('Agendamentos', n(tAg), t.leads ? `${pct(t.agendaram, t.leads)} dos leads agendaram` : ''),
+        total('Agendamentos', n(tAg), t.leads ? (innerWidth <= 760 ? `${pct(t.agendaram, t.leads)} agendou` : `${pct(t.agendaram, t.leads)} dos leads agendaram`) : ''),
         total('Finalizados', innerWidth <= 760 ? brlCurto(t.valor) : brl(t.valor), `${n(t.vendas)} finalizado${t.vendas === 1 ? '' : 's'}`),
       ];
       if (comGasto) totais.push(total('Gasto', brl(t.gasto)), total('Custo por agendamento', brl(t.custoAgendamento), t.custoLead !== null ? `${brl(t.custoLead)} por lead` : ''), total('Retorno', t.retorno !== null ? `${t.retorno.toLocaleString('pt-BR')}x` : '—', 'finalizados ÷ gasto'));
