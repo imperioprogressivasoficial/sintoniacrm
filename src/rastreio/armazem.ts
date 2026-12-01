@@ -5,7 +5,8 @@ import type pg from 'pg';
 export const CANAIS = ['anuncio_meta', 'link', 'organico', 'indicacao', 'outro'] as const;
 export type CanalOrigem = (typeof CANAIS)[number];
 export type Toque = 'primeiro' | 'ultimo';
-export type OrigemPor = 'automatico' | 'ia' | 'equipe';
+/** origem-temperatura: 'padrao' = sem nenhum sinal, ficou a origem padrão da empresa (qualquer sinal passa por cima). */
+export type OrigemPor = 'automatico' | 'ia' | 'equipe' | 'padrao';
 
 export interface Origem {
   canal: CanalOrigem;
@@ -117,7 +118,7 @@ export interface EventoCapi {
   enviadoEm?: Date;
 }
 
-/** Como gravar o toque: só se não houver; trocando um palpite da IA; ou sempre. */
+/** Como gravar o toque: só se não houver; trocando um palpite da IA; ou sempre. A origem padrão ('padrao') conta como vazia. */
 export type ModoGravar = 'se_vazio' | 'sobre_ia' | 'substituir';
 
 export interface ArmazemRastreio {
@@ -132,6 +133,8 @@ export interface ArmazemRastreio {
   gravarAnuncio(adId: string, n: NomesAnuncio): Promise<void>;
   /** ad_ids das origens ainda sem nome (para tentar de novo). */
   anunciosSemNome(limite: number): Promise<string[]>;
+  /** origem-temperatura: a empresa mudou o nome da origem padrão: troca nas conversas que estão com ela. */
+  renomearPadrao(empresaId: string, nome: string): Promise<number>;
 
   listarLinks(empresaId: string): Promise<Array<LinkRastreado & { cliques: number; leads: number }>>;
   link(empresaId: string, id: string): Promise<LinkRastreado | undefined>;
@@ -181,8 +184,8 @@ export class ArmazemRastreioMemoria implements ArmazemRastreio {
   async gravarOrigem(conversaId: string, toque: Toque, o: Origem, modo: ModoGravar) {
     const k = `${conversaId}|${toque}`;
     const atual = this.origens.get(k);
-    if (atual && modo === 'se_vazio') return false;
-    if (atual && modo === 'sobre_ia' && atual.origemPor !== 'ia') return false;
+    if (atual && modo === 'se_vazio' && atual.origemPor !== 'padrao') return false;
+    if (atual && modo === 'sobre_ia' && atual.origemPor !== 'ia' && atual.origemPor !== 'padrao') return false;
     this.origens.set(k, { ...sem(structuredClone(o)), atualizadoEm: new Date() });
     return true;
   }
@@ -210,6 +213,11 @@ export class ArmazemRastreioMemoria implements ArmazemRastreio {
   }
   async gravarAnuncio(adId: string, n: NomesAnuncio) {
     this.anuncios.set(adId, { ...n });
+  }
+  async renomearPadrao(_empresaId: string, nome: string) {
+    const ids = new Set<string>();
+    for (const [k, o] of this.origens) if (o.origemPor === 'padrao' && o.detalhe !== nome) { o.detalhe = nome; ids.add(k.split('|')[0]!); }
+    return ids.size;
   }
   async anunciosSemNome(limite: number) {
     const ids = new Set<string>();
@@ -345,10 +353,9 @@ export class ArmazemRastreioPostgres implements ArmazemRastreio {
   async gravarOrigem(conversaId: string, toque: Toque, o: Origem, modo: ModoGravar) {
     const cols = COLUNAS.map(([, c]) => c);
     const vals = COLUNAS.map(([k]) => (o[k] === '' ? null : (o[k] ?? null)));
-    const conflito =
-      modo === 'se_vazio'
-        ? 'do nothing'
-        : `do update set ${cols.map((c) => `${c} = excluded.${c}`).join(', ')}, atualizado_em = now()${modo === 'sobre_ia' ? ` where ${S}.origens_lead.origem_por = 'ia'` : ''}`;
+    // origem-temperatura: a origem padrão conta como vazia (qualquer sinal passa por cima dela).
+    const onde = modo === 'se_vazio' ? ` where ${S}.origens_lead.origem_por = 'padrao'` : modo === 'sobre_ia' ? ` where ${S}.origens_lead.origem_por in ('ia', 'padrao')` : '';
+    const conflito = `do update set ${cols.map((c) => `${c} = excluded.${c}`).join(', ')}, atualizado_em = now()${onde}`;
     const r = await this.pool.query(
       `insert into ${S}.origens_lead (conversa_id, toque, ${cols.join(', ')}) values ($1, $2, ${cols.map((_, i) => `$${i + 3}`).join(', ')})
        on conflict (conversa_id, toque) ${conflito}`,
@@ -383,6 +390,16 @@ export class ArmazemRastreioPostgres implements ArmazemRastreio {
          campaign_id = excluded.campaign_id, campaign_nome = excluded.campaign_nome, erro = excluded.erro, atualizado_em = excluded.atualizado_em`,
       [adId, n.adNome ?? null, n.adsetId ?? null, n.adsetNome ?? null, n.campaignId ?? null, n.campaignNome ?? null, n.erro ?? null, n.atualizadoEm],
     );
+  }
+  async renomearPadrao(empresaId: string, nome: string) {
+    const { rows } = await this.pool.query<{ n: number }>(
+      `with u as (update ${S}.origens_lead o set detalhe = $2, atualizado_em = now() from ${S}.conversas c
+                   where c.id = o.conversa_id and c.empresa_id = $1 and o.origem_por = 'padrao' and o.detalhe is distinct from $2
+                   returning o.conversa_id)
+       select count(distinct conversa_id)::int as n from u`,
+      [empresaId, nome],
+    );
+    return rows[0]?.n ?? 0;
   }
   async anunciosSemNome(limite: number) {
     const { rows } = await this.pool.query(`select distinct ad_id from ${S}.origens_lead where ad_id is not null and ad_nome is null limit $1`, [limite]);

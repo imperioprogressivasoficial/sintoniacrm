@@ -6,7 +6,7 @@ import { gerarHash } from '../src/auth/senha.js';
 import type { CanalWhatsApp } from '../src/channels/tipos.js';
 import type { Conversa } from '../src/domain.js';
 import { ArmazemFunisMemoria, ArmazemFunisPostgres, Funis, type ArmazemFunis } from '../src/funis/funis.js';
-import { registrarFunis } from '../src/rotas/funis.js';
+import { registrarFunis, type OpcoesRotasFunis } from '../src/rotas/funis.js';
 import { criarServidor } from '../src/server.js';
 import type { Repositorio } from '../src/store/repositorio.js';
 import { ArmazemTagsMemoria, ArmazemTagsPostgres, Tags, type ArmazemTags } from '../src/tags/tags.js';
@@ -46,6 +46,8 @@ interface Base {
   armazens: { tags: ArmazemTags; funis: ArmazemFunis; automacoes: ArmazemAutomacoes; nps: ArmazemNps; perdas: ArmazemPerdas; regras: ArmazemRegrasFunil; negocios: ArmazemNegocios };
   /** funil-atendimento: unidades que agendam (etapas "Agendado <unidade>"). */
   unidadesQueAgendam?: () => Array<{ id: string; nome: string }>;
+  /** origem-temperatura: temperatura dos leads (filtro Quente/Morno/Frio do Pipeline). */
+  notaLead?: OpcoesRotasFunis['notaLead'];
 }
 
 /** Uma "instância do servidor": Sintonia, funis, automações e a API, sobre o mesmo banco. */
@@ -104,7 +106,7 @@ function instancia(b: Base, agente: AgenteFalso, maxEncadeamento?: number, comNp
   const perdas = comPerdas ? new Perdas({ armazem: armazens.perdas, funis, empresaId: 'imperio', agora }) : undefined;
   /* varios-negocios */
   const negocios = comNegocios ? new Negocios({ armazem: armazens.negocios, funis, repo: b.repo, empresaId: 'imperio', comConversa: (id, fn) => sintonia.comConversa(id, fn), agora, ...(perdas ? { perdas } : {}) }) : undefined;
-  registrarFunis(app, { repo: b.repo, funis, automacoes, ...(perdas ? { perdas } : {}), ...(negocios ? { negocios } : {}) });
+  registrarFunis(app, { repo: b.repo, funis, automacoes, ...(perdas ? { perdas } : {}), ...(negocios ? { negocios } : {}), ...(b.notaLead ? { notaLead: b.notaLead } : {}) });
   if (negocios) registrarNegocios(app, { negocios, repo: b.repo });
   registrarRegrasFunil(app, { regras, funis });
   if (nps) registrarNps(app, { nps, repo: b.repo, automacoes, agora });
@@ -124,7 +126,7 @@ function instancia(b: Base, agente: AgenteFalso, maxEncadeamento?: number, comNp
   return { sintonia, funis, automacoes, tags, app, nps, perdas, regras, negocios };
 }
 
-export async function montarFunis(amb: Ambiente, opcoes: { agente?: AgenteFalso; inicio?: Date; maxEncadeamento?: number; ignorarParadas?: (conversaId: string) => boolean; marcaSilenciosa?: (conversaId: string, tagId: string, desde: Date) => boolean; nps?: boolean; perdas?: boolean; automacoes?: Partial<OpcoesAutomacoes>; unidadesQueAgendam?: () => Array<{ id: string; nome: string }>; negocios?: boolean } = {}) {
+export async function montarFunis(amb: Ambiente, opcoes: { agente?: AgenteFalso; inicio?: Date; maxEncadeamento?: number; ignorarParadas?: (conversaId: string) => boolean; marcaSilenciosa?: (conversaId: string, tagId: string, desde: Date) => boolean; nps?: boolean; perdas?: boolean; automacoes?: Partial<OpcoesAutomacoes>; unidadesQueAgendam?: () => Array<{ id: string; nome: string }>; negocios?: boolean; notaLead?: (repo: Repositorio, pool?: pg.Pool) => OpcoesRotasFunis['notaLead'] } = {}) {
   const { repo, contas, pool } = await amb.criar();
   const relogio = { t: opcoes.inicio ?? quinta(14) };
   const armazemTags = new ArmazemTagsMemoria(() => repo.listarConversas());
@@ -136,6 +138,7 @@ export async function montarFunis(amb: Ambiente, opcoes: { agente?: AgenteFalso;
     enviados: [],
     armazens: { tags: armazemTags, funis: new ArmazemFunisMemoria(repo, armazemTags), negocios: new ArmazemNegociosMemoria(armazemTags), automacoes: new ArmazemAutomacoesMemoria(armazemTags, opcoes.ignorarParadas, opcoes.marcaSilenciosa /* reorganizar-funil */), nps: new ArmazemNpsMemoria(), perdas: new ArmazemPerdasMemoria(repo), regras: new ArmazemRegrasFunilMemoria() },
     ...(opcoes.unidadesQueAgendam ? { unidadesQueAgendam: opcoes.unidadesQueAgendam } : {}),
+    ...(opcoes.notaLead ? { notaLead: opcoes.notaLead(repo, pool) } : {}),
   };
   if (pool) await pool.query('truncate sintonia.funil_regras');
   if (pool && opcoes.negocios) await pool.query('truncate sintonia.negocios_config');

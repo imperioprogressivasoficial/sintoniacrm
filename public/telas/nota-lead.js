@@ -122,7 +122,11 @@
   /** A nota aparece neste lugar ('lista' | 'pipeline' | 'conversa')? Sem a configuração ainda: não (evita piscar). */
   function ativo(onde) { carregar(); return Boolean(cfg && cfg.ligado && (!onde || cfg[onde])); }
 
-  function rotulo(n) { return `${NOME[n.calor]} · nota ${n.nota}${n.motivo ? ` · ${n.motivo}` : ''}`; }
+  /* origem-temperatura: "responde em ~5 min" e de onde veio (regra ou IA) no título do ícone */
+  const tempo = (m) => (m < 60 ? `${Math.max(1, Math.round(m))} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} dias`);
+  function rotulo(n) {
+    return [`${NOME[n.calor]} · nota ${n.nota}`, n.motivo, n.respostaMin != null ? `responde em ~${tempo(n.respostaMin)}` : '', n.origem === 'regra' ? 'pela regra' : 'pela IA'].filter(Boolean).join(' · ');
+  }
   function marca(n) {
     const s = h('span', 'nl-marca nl-cor-' + n.calor);
     s.setAttribute('role', 'img'); s.setAttribute('aria-label', rotulo(n)); s.title = rotulo(n);
@@ -265,8 +269,8 @@
     const cx = el('div', { class: 'iax-cartao', 'aria-busy': 'true' });
     const icones = el('span', { class: 'nl-cfg-icones', 'aria-hidden': 'true' }, ...['quente', 'morno', 'frio'].map((k) => el('i', { class: 'nl-cor-' + k, html: SVG[k] })));
     cx.append(el('div', { class: 'iax-opcao', style: 'border-bottom:0' },
-      el('span', { class: 'iax-txt' }, el('b', {}, el('span', { text: 'Nota do lead' }), icones),
-        el('span', { text: 'A IA dá uma nota a cada conversa (quente, morno ou frio) e diz o próximo passo. Avalia depois que a cliente escreve ou a equipe responde.' }))));
+      el('span', { class: 'iax-txt' }, el('b', {}, el('span', { text: 'Temperatura do lead' }), icones),
+        el('span', { text: 'Temperatura de cada conversa (quente, morno ou frio) e o próximo passo. Calcula sozinha pelo jeito que a cliente conversa (rapidez para responder, se pergunta preço ou horário, se sumiu) e a IA refina quando está ligada.' }))));
     carregar(true)?.then((r) => {
       cx.removeAttribute('aria-busy');
       if (!r) { cx.append(el('div', { class: 'nl-cfg-linha' }, el('span', { text: 'Não deu para carregar agora.' }))); return; }
@@ -309,17 +313,22 @@
       linha('Na lista de Conversas', 'Ícone no cantinho da foto.', chave('lista', 'Mostrar na lista de Conversas')),
       linha('No Pipeline', 'Ícone na foto, “Quente” e o próximo passo no cartão.', chave('pipeline', 'Mostrar no Pipeline')),
       linha('Na conversa aberta', '“Quente · quer agendar” e a faixa do próximo passo.', chave('conversa', 'Mostrar na conversa aberta')),
-      el('div', { class: 'nl-cfg-tit', text: 'Como a IA avalia' }),
+      el('div', { class: 'nl-cfg-tit', text: 'Temperatura automática (sem IA)' }),
+      linha('Calcular sozinha', 'Pelo jeito que a cliente conversa. Não gasta créditos e funciona mesmo sem a IA.', chave('regra', 'Temperatura automática sem IA')),
+      linha('Responde rápido até', 'Tempo médio que ela leva para responder a loja: esquenta.', escolha('respostaRapidaMin', 'Responde rápido até', [[5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min'], [60, '1 hora']])),
+      linha('Demora para responder acima de', 'Esfria.', escolha('respostaLentaMin', 'Demora para responder acima de', [[60, '1 hora'], [120, '2 horas'], [180, '3 horas'], [360, '6 horas'], [720, '12 horas'], [1440, '1 dia']])),
+      linha('Sem responder, vira morno depois de', null, escolha('mornoHoras', 'Sem responder, vira morno depois de', [[6, '6 horas'], [12, '12 horas'], [24, '1 dia'], [48, '2 dias']])),
+      linha('Sem responder, vira frio depois de', null, escolha('frioDias', 'Sem responder, vira frio depois de', [[2, '2 dias'], [3, '3 dias'], [5, '5 dias'], [7, '7 dias'], [15, '15 dias'], [30, '30 dias']])),
+      el('div', { class: 'nl-cfg-tit', text: 'Nota e IA' }),
       linha('Quente a partir de', null, escolha('quente', 'Quente a partir da nota', pct(50, 95, 5))),
       linha('Morno a partir de', 'Abaixo disso é frio.', escolha('morno', 'Morno a partir da nota', pct(10, 70, 5))),
       linha('Avaliações por conversa por dia', 'Limita o gasto com a IA.', escolha('porDia', 'Avaliações por conversa por dia', [1, 2, 3, 4, 6, 8, 10, 15, 20].map((n) => [n, String(n)]))),
       linha('Esperar antes de avaliar', 'Tempo sem mensagem nova (junta várias mensagens numa avaliação só).', escolha('esperaMin', 'Esperar antes de avaliar', [[0, 'Na hora'], [1, '1 min'], [2, '2 min'], [5, '5 min'], [10, '10 min'], [30, '30 min']])),
-      linha('Modelo da IA', null, escolha('modelo', 'Modelo da IA', [['claude-haiku-5-5', 'Haiku (mais barato)'], ['claude-sonnet-5-5', 'Sonnet'], ['claude-opus-5-5', 'Opus (mais caro)']])),
-      linha('Calor básico sem IA', 'Só quando a IA estiver desligada (sem chave ou Serena pausada): calcula pelo tempo sem resposta, pela etapa e por palavras como “quero agendar” e “quanto custa”. Não gasta créditos.', chave('reservaSemIa', 'Calor básico sem IA')));
+      linha('Modelo da IA', null, escolha('modelo', 'Modelo da IA', [['claude-haiku-5-5', 'Haiku (mais barato)'], ['claude-sonnet-5-5', 'Sonnet'], ['claude-opus-5-5', 'Opus (mais caro)']])));
     const depois = (campo) => { if (campo === 'ligado') corpo.hidden = !atual.ligado; };
-    cx.querySelector('.iax-opcao').append(chave('ligado', 'Nota do lead'));
+    cx.querySelector('.iax-opcao').append(chave('ligado', 'Temperatura do lead'));
     cx.append(corpo);
-    if (r.iaLigada === false) cx.append(el('div', { class: 'nl-cfg-linha' }, el('small', { text: atual.reservaSemIa ? 'A IA está desligada agora: vale o calor básico (sem IA).' : 'A IA está desligada agora: nenhuma nota nova aparece até ela voltar.' })));
+    if (r.iaLigada === false) cx.append(el('div', { class: 'nl-cfg-linha' }, el('small', { text: atual.regra || atual.reservaSemIa ? 'A IA está desligada agora: vale a temperatura automática (sem IA).' : 'A IA está desligada agora e a temperatura automática também: nenhuma temperatura nova aparece.' })));
     if (travado) cx.append(el('div', { class: 'nl-cfg-linha' }, el('small', { text: 'Só a gerência, a direção e a administração mudam essas opções.' })));
   }
 

@@ -31,10 +31,25 @@ const Base = z.object({
   /** Espera sem mensagem nova antes de avaliar (minutos). */
   esperaMin: z.number().int().min(0).max(60).default(2),
   modelo: z.enum(MODELOS_NOTA).default('claude-haiku-5-5'),
-  /** Com a IA desligada (sem chave ou Serena pausada): calor básico por regra (tempo, etapa e palavras). */
+  /** Antigo (30/11): calor por regra só com a IA desligada. Trocado por `regra` (01/12); fica para ler o que foi salvo. */
   reservaSemIa: z.boolean().default(false),
+  /**
+   * origem-temperatura (dono 01/12): temperatura por regra, sem IA (sempre existe, mesmo sem chave): tempo de resposta
+   * da cliente, perguntas de preço/horário, dias sem responder, agendou, não quer. Com a IA, a IA refina.
+   */
+  regra: z.boolean().default(true),
+  /** A cliente responde a loja, em média, em até X minutos: esquenta. */
+  respostaRapidaMin: z.number().int().min(1).max(24 * 60).default(15),
+  /** Acima de X minutos (em média) é resposta lenta: esfria. Entre os dois, neutro. */
+  respostaLentaMin: z.number().int().min(2).max(7 * 24 * 60).default(180),
+  /** Horas sem a cliente escrever para no máximo morno. */
+  mornoHoras: z.number().int().min(1).max(24 * 30).default(24),
+  /** Dias sem a cliente escrever para ficar frio. */
+  frioDias: z.number().int().min(1).max(90).default(3),
 });
-export const ConfigNota = Base.refine((c) => c.morno < c.quente, { message: 'O limite de morno precisa ser menor que o de quente.', path: ['morno'] });
+export const ConfigNota = Base.refine((c) => c.morno < c.quente, { message: 'O limite de morno precisa ser menor que o de quente.', path: ['morno'] })
+  .refine((c) => c.respostaRapidaMin < c.respostaLentaMin, { message: 'A resposta rápida precisa ser menor que a lenta.', path: ['respostaRapidaMin'] })
+  .refine((c) => c.mornoHoras < c.frioDias * 24, { message: 'O tempo para ficar morno precisa ser menor que o para ficar frio.', path: ['mornoHoras'] });
 export type ConfigNota = z.infer<typeof Base>;
 export const CONFIG_NOTA_PADRAO: ConfigNota = Base.parse({});
 /** Alteração vinda da tela (só os campos que mudaram). */
@@ -48,8 +63,10 @@ export function normalizarConfig(bruto: unknown): ConfigNota {
     const r = (campo as z.ZodTypeAny).safeParse(o[k]);
     if (r.success && o[k] !== undefined) saida[k] = r.data;
   }
-  const c = saida as ConfigNota;
-  if (c.morno >= c.quente) return { ...c, quente: CONFIG_NOTA_PADRAO.quente, morno: CONFIG_NOTA_PADRAO.morno };
+  let c = saida as ConfigNota;
+  if (c.morno >= c.quente) c = { ...c, quente: CONFIG_NOTA_PADRAO.quente, morno: CONFIG_NOTA_PADRAO.morno };
+  if (c.respostaRapidaMin >= c.respostaLentaMin) c = { ...c, respostaRapidaMin: CONFIG_NOTA_PADRAO.respostaRapidaMin, respostaLentaMin: CONFIG_NOTA_PADRAO.respostaLentaMin };
+  if (c.mornoHoras >= c.frioDias * 24) c = { ...c, mornoHoras: CONFIG_NOTA_PADRAO.mornoHoras, frioDias: CONFIG_NOTA_PADRAO.frioDias };
   return c;
 }
 
@@ -68,6 +85,14 @@ export interface NotaLead {
   passoFeitoPor: string | null;
   origem: 'ia' | 'regra';
   avaliadaEm: Date;
+  /** origem-temperatura: o que a regra deu (sempre que a cliente já escreveu) e o que a IA deu (quando avaliou). */
+  regraNota?: number | null;
+  regraMotivo?: string | null;
+  regraEm?: Date | null;
+  respostaMin?: number | null;
+  iaNota?: number | null;
+  iaMotivo?: string | null;
+  iaEm?: Date | null;
 }
 
 /** O que vai para a tela (lista, Pipeline e conversa). Passo feito = sem passo. */
@@ -79,6 +104,8 @@ export interface NotaVisivel {
   quando: string | null;
   origem: 'ia' | 'regra';
   em: string;
+  /** Tempo médio que a cliente leva para responder a loja (minutos), quando dá para medir. */
+  respostaMin: number | null;
 }
 
 export function visivel(n: NotaLead): NotaVisivel {
@@ -90,6 +117,7 @@ export function visivel(n: NotaLead): NotaVisivel {
     quando: n.passo && !n.passoFeitoEm && n.passoQuando ? NOME_QUANDO[n.passoQuando] : null,
     origem: n.origem,
     em: n.avaliadaEm.toISOString(),
+    respostaMin: n.respostaMin ?? null,
   };
 }
 

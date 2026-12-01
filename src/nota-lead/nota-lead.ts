@@ -2,9 +2,11 @@ import type { Conversa } from '../domain.js';
 import { ehGrupo } from '../relatorio-dia/calculo.js';
 import type { Evento, Repositorio } from '../store/repositorio.js';
 import { MIN } from '../util/tempo.js';
+import type { RotinasUnicas } from '../util/rotina-unica.js';
 import type { ArmazemNota } from './armazem.js';
-import { avaliarSemIa, type Avaliador } from './avaliador.js';
-import { AlteracaoNota, calorDaNota, ConfigNota, visivel, type Calor, type ConfigNota as TipoConfig, type NotaLead as Nota, type NotaVisivel } from './tipos.js';
+import type { Avaliador } from './avaliador.js';
+import { combinar, temperaturaPorRegra, type ParteIa } from './temperatura.js';
+import { AlteracaoNota, calorDaNota, CALORES, ConfigNota, visivel, type Avaliacao, type Calor, type ConfigNota as TipoConfig, type NotaLead as Nota, type NotaVisivel } from './tipos.js';
 
 /**
  * nota-lead (dono 30/11, modelo 4 "Chama e gelo"): a IA dá a cada conversa uma nota (0 a 100), o calor e o próximo passo.
@@ -20,17 +22,25 @@ import { AlteracaoNota, calorDaNota, ConfigNota, visivel, type Calor, type Confi
  * regra; sem a reserva, nada muda (nem erro).
  *
  * "Feito" marca o passo como feito e ele some; a avaliação seguinte pode trazer outro (o mesmo texto não volta).
+ *
+ * origem-temperatura (dono 01/12: "a temperatura não está mostrando em lugar nenhum"): além da IA, a TEMPERATURA POR
+ * REGRA (src/nota-lead/temperatura.ts), sem IA e sem custo, ligada por padrão: tempo de resposta da cliente, perguntas
+ * de preço/horário, dias sem responder, agendou, não quer. Recalcula na hora a cada mensagem (dela ou da loja), numa
+ * passada leve a cada 5 min (esfriar com o tempo) e numa rodada inicial para todas as conversas abertas. A IA, quando
+ * existe, refina (ver `combinar`). Nada disso manda mensagem nem dispara automação.
  */
 export interface OpcoesNotaLead {
   empresaId: string;
   armazem: ArmazemNota;
-  repo: Pick<Repositorio, 'buscarConversa' | 'mensagens'>;
+  repo: Pick<Repositorio, 'buscarConversa' | 'mensagens'> & Partial<Pick<Repositorio, 'listarConversas'>>;
   avaliador?: Avaliador;
   iaDisponivel: () => boolean;
   custoEstourou?: (conversaId: string) => boolean;
   /** Última finalização de cada conversa (pesquisa de satisfação / Finalizar). */
   finalizadas?: (ids: string[]) => Promise<Map<string, Date>>;
   negocio?: () => string | undefined;
+  /** Rodada inicial uma vez só (marca no banco). */
+  rotinas?: RotinasUnicas;
   agora?: () => Date;
   log?: (msg: string, extra?: unknown) => void;
 }
@@ -38,6 +48,14 @@ export interface OpcoesNotaLead {
 const GATILHOS = new Set<Evento['tipo']>(['mensagem_cliente', 'equipe_respondeu', 'ia_respondeu']);
 const CACHE_CONFIG_MS = 5_000;
 const POR_RODADA = 20;
+/** Passada periódica da regra (esfriar com o tempo): a cada 5 min, até 150 conversas conferidas há mais de 1 hora. */
+const PASSADA_MS = 5 * 60_000;
+const PASSADA_IDADE_MS = 60 * 60_000;
+const POR_PASSADA = 150;
+/** Mensagens lidas para a regra (tempo de resposta e o que ela disse). */
+const MENSAGENS_REGRA = 60;
+/** Chave da rodada inicial (uma vez só por empresa). */
+export const CHAVE_RODADA_TEMPERATURA = 'temperatura-inicial:2026-12-01';
 
 /** Dia de Brasília/Bahia (UTC-3), para o limite diário. */
 const diaDe = (d: Date) => new Date(d.getTime() - 3 * 3600_000).toISOString().slice(0, 10);
@@ -45,10 +63,19 @@ const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLo
 
 export type ResultadoAvaliacao = 'ia' | 'regra' | 'pulou' | 'limite' | 'sem_ia' | 'desligada';
 
+export interface ResumoRodada {
+  conversas: number;
+  calculadas: number;
+  quente: number;
+  morno: number;
+  frio: number;
+}
+
 export class NotaLead {
   private readonly agora: () => Date;
   private readonly log: (msg: string, extra?: unknown) => void;
   private cfg: { em: number; v: Promise<TipoConfig> } | undefined;
+  private ultimaPassada = 0;
 
   constructor(private readonly o: OpcoesNotaLead) {
     this.agora = o.agora ?? (() => new Date());
@@ -83,6 +110,13 @@ export class NotaLead {
     const c = await this.config();
     if (!c.ligado) return;
     await this.o.armazem.marcarPendente(this.o.empresaId, e.conversaId, e.em ?? this.agora());
+    // origem-temperatura: a regra recalcula na hora (sem IA, sem custo); a IA vem depois da espera.
+    if (this.regraLigada(c)) await this.calcular(e.conversaId, { ia: false }).catch((x) => this.log('Temperatura: falha ao recalcular', { conversaId: e.conversaId, erro: String(x) }));
+  }
+
+  /** Temperatura por regra ligada (o "calor básico sem IA" antigo também liga quando a IA está desligada). */
+  private regraLigada(c: TipoConfig): boolean {
+    return c.regra || (c.reservaSemIa && !this.iaLigada());
   }
 
   /** Relógio (30 s): avalia as conversas cuja espera venceu. */
@@ -100,7 +134,53 @@ export class NotaLead {
         this.log('Nota do lead: falha ao avaliar', { conversaId: id, erro: String(e) });
       }
     }
+    await this.passada(c).catch((e) => this.log('Temperatura: falha na passada', String(e)));
     return feitas;
+  }
+
+  /** origem-temperatura: a cada 5 min, recalcula pela regra as mais antigas (esfria quem sumiu). Sem IA. */
+  private async passada(c: TipoConfig): Promise<number> {
+    const agora = this.agora().getTime();
+    if (!this.regraLigada(c) || agora - this.ultimaPassada < PASSADA_MS) return 0;
+    this.ultimaPassada = agora;
+    const ids = await this.o.armazem.paraRecalcular(this.o.empresaId, new Date(agora - PASSADA_IDADE_MS), POR_PASSADA);
+    let n = 0;
+    for (const id of ids) {
+      const r = await this.calcular(id, { ia: false }).catch(() => 'pulou' as const);
+      if (r === 'regra') n++;
+      else await this.o.armazem.tocarRegra(id, this.agora()).catch(() => undefined);
+    }
+    return n;
+  }
+
+  /**
+   * origem-temperatura: rodada inicial, em silêncio: a temperatura por regra de todas as conversas abertas que ainda
+   * não têm (sem IA). Uma vez só por empresa (marcada em rotinas_unicas). Devolve undefined se já tinha rodado.
+   */
+  async rodadaInicial(o: { pausaMs?: number; chave?: string } = {}): Promise<ResumoRodada | undefined> {
+    const chave = `${o.chave ?? CHAVE_RODADA_TEMPERATURA}:${this.o.empresaId}`;
+    const cfg = await this.config();
+    if (!cfg.ligado || !this.regraLigada(cfg) || !this.o.repo.listarConversas) return undefined;
+    if (this.o.rotinas && (await this.o.rotinas.feita(chave))) return undefined;
+    const todas = (await this.o.repo.listarConversas({ empresaId: this.o.empresaId })).filter(
+      (c) => c.empresaId === this.o.empresaId && !c.arquivadaEm && !c.juntadaEm && !ehGrupo(c.telefone) && c.ultimaMensagemCliente,
+    );
+    const r: ResumoRodada = { conversas: todas.length, calculadas: 0, quente: 0, morno: 0, frio: 0 };
+    for (let i = 0; i < todas.length; i += 100) {
+      const bloco = todas.slice(i, i + 100);
+      const ja = await this.o.armazem.comRegra(bloco.map((c) => c.id));
+      for (const c of bloco) {
+        if (ja.has(c.id)) continue;
+        if ((await this.calcular(c.id, { ia: false }).catch(() => 'pulou')) === 'regra') r.calculadas++;
+      }
+      if (o.pausaMs) await new Promise((x) => setTimeout(x, o.pausaMs));
+    }
+    const calores = await this.o.armazem.calores(todas.map((c) => c.id));
+    for (const k of calores.values()) r[k]++;
+    await this.o.rotinas?.marcar(chave, r);
+    // Só contagens no log (nunca nomes, telefones ou textos).
+    this.log('Temperatura: rodada inicial pronta', r);
+    return r;
   }
 
   private async aberta(c: Conversa | undefined): Promise<boolean> {
@@ -112,8 +192,17 @@ export class NotaLead {
     return true;
   }
 
-  /** Avalia uma conversa agora (o relógio chama depois da espera). */
-  async avaliar(conversaId: string): Promise<ResultadoAvaliacao> {
+  /** Avalia uma conversa agora (o relógio chama depois da espera): a regra e, se der, a IA. */
+  avaliar(conversaId: string): Promise<ResultadoAvaliacao> {
+    return this.calcular(conversaId, { ia: true });
+  }
+
+  /** Recalcula só pela regra (sem IA, sem custo). */
+  recalcularRegra(conversaId: string): Promise<ResultadoAvaliacao> {
+    return this.calcular(conversaId, { ia: false });
+  }
+
+  private async calcular(conversaId: string, op: { ia: boolean }): Promise<ResultadoAvaliacao> {
     const cfg = await this.config();
     if (!cfg.ligado) return 'desligada';
     const c = await this.o.repo.buscarConversa(conversaId).catch(() => undefined);
@@ -121,35 +210,56 @@ export class NotaLead {
     const conversa = c!;
     const agora = this.agora();
     const dia = diaDe(agora);
-    const usarIa = this.iaLigada();
-    if (!usarIa && !cfg.reservaSemIa) return 'sem_ia';
+    const comRegra = this.regraLigada(cfg);
+    let usarIa = op.ia && this.iaLigada();
+    if (!usarIa && !comRegra) return op.ia && !this.iaLigada() ? 'sem_ia' : 'pulou';
+    let limite = false;
     if (usarIa) {
-      if ((await this.o.armazem.avaliacoesNoDia(conversa.id, dia)) >= cfg.porDia) return 'limite';
-      if (this.o.custoEstourou?.(conversa.id)) return 'limite';
+      if ((await this.o.armazem.avaliacoesNoDia(conversa.id, dia)) >= cfg.porDia || this.o.custoEstourou?.(conversa.id)) {
+        usarIa = false;
+        limite = true;
+        if (!comRegra) return 'limite';
+      }
     }
-    const mensagens = await this.o.repo.mensagens(conversa.id, 40);
+    const mensagens = await this.o.repo.mensagens(conversa.id, MENSAGENS_REGRA);
     if (!mensagens.some((m) => m.autor === 'cliente')) return 'pulou';
-    const pedido = { conversa, mensagens, agora, negocio: this.o.negocio?.() };
-    const r = usarIa ? await this.o.avaliador!(pedido, { modelo: cfg.modelo }) : avaliarSemIa(pedido);
-    if (!r) return 'pulou';
+    const regra = comRegra ? temperaturaPorRegra({ conversa, mensagens, agora, cfg }) : undefined;
+    let novaIa: Avaliacao | null = null;
+    if (usarIa) novaIa = await this.o.avaliador!({ conversa, mensagens: mensagens.slice(-40), agora, negocio: this.o.negocio?.() }, { modelo: cfg.modelo });
     const antes = await this.o.armazem.obter(conversa.id);
+    const ultima = mensagens.filter((m) => m.autor !== 'sistema').reduce<Date | undefined>((a, m) => (!a || m.em.getTime() > a.getTime() ? m.em : a), undefined);
+    const ia: ParteIa | undefined = novaIa
+      ? { nota: novaIa.nota, motivo: novaIa.motivo, em: agora }
+      : antes?.iaNota !== null && antes?.iaNota !== undefined && antes.iaEm ? { nota: antes.iaNota, motivo: antes.iaMotivo ?? antes.motivo, em: antes.iaEm } : undefined;
+    const r = combinar(regra, ia, ultima);
+    if (!r) return limite ? 'limite' : 'pulou';
+    // Próximo passo: o da IA que acabou de avaliar; o da IA ainda em dia (sem mensagem nova depois); senão o da regra.
+    const iaEmDia = !novaIa && ia && antes?.passo && (!ultima || ia.em.getTime() >= ultima.getTime());
+    const passo = novaIa ? { passo: novaIa.passo, quando: novaIa.quando } : iaEmDia ? { passo: antes!.passo, quando: antes!.passoQuando } : regra ? { passo: regra.passo, quando: regra.quando } : { passo: antes?.passo ?? '', quando: antes?.passoQuando ?? null };
     // "Feito" vale para aquele passo: o mesmo texto não volta; um passo novo aparece.
-    const mesmoFeito = antes?.passoFeitoEm && igual(antes.passo, r.passo);
+    const mesmoFeito = antes?.passoFeitoEm && igual(antes.passo, passo.passo);
     const nota: Nota = {
       conversaId: conversa.id,
       empresaId: this.o.empresaId,
       nota: r.nota,
       calor: calorDaNota(r.nota, cfg),
       motivo: r.motivo,
-      passo: r.passo,
-      passoQuando: r.quando,
+      passo: passo.passo,
+      passoQuando: passo.quando,
       passoFeitoEm: mesmoFeito ? antes!.passoFeitoEm : null,
       passoFeitoPor: mesmoFeito ? antes!.passoFeitoPor : null,
-      origem: usarIa ? 'ia' : 'regra',
+      origem: r.deIa ? 'ia' : 'regra',
       avaliadaEm: agora,
+      regraNota: regra?.nota ?? null,
+      regraMotivo: regra?.motivo ?? null,
+      regraEm: regra ? agora : (antes?.regraEm ?? null),
+      respostaMin: regra?.respostaMin ?? antes?.respostaMin ?? null,
+      iaNota: ia?.nota ?? null,
+      iaMotivo: ia?.motivo ?? null,
+      iaEm: ia?.em ?? null,
     };
-    await this.o.armazem.salvar(nota, usarIa ? { dia } : null);
-    return nota.origem;
+    await this.o.armazem.salvar(nota, novaIa ? { dia } : null);
+    return novaIa ? 'ia' : 'regra';
   }
 
   /** Botão "Feito" do próximo passo. */
@@ -168,5 +278,12 @@ export class NotaLead {
   /** Calor de cada conversa (filtro da lista em memória). */
   calores(ids: string[]): Promise<Map<string, Calor>> {
     return this.o.armazem.calores(ids);
+  }
+
+  /** origem-temperatura: conversas com estes calores (filtro do Pipeline). Temperatura desligada: undefined (não filtra). */
+  async idsComCalor(calores: string[]): Promise<string[] | undefined> {
+    const validos = calores.filter((k): k is Calor => (CALORES as readonly string[]).includes(k));
+    if (!validos.length || !(await this.config()).ligado) return undefined;
+    return this.o.armazem.idsComCalor(this.o.empresaId, validos);
   }
 }

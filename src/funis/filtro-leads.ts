@@ -47,6 +47,8 @@ export const FiltroLeads = z.object({
   categorias: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
   /** produtos-lead: "propriedade vinculada" = empresa ligada ao contato (chave de Clientes › Empresas: "cnpj:…" ou "nome:…"). */
   empresas: z.array(z.string().trim().min(3).max(200)).max(20).default([]),
+  /** origem-temperatura: temperatura do lead (quente, morno, frio); várias = qualquer uma delas. */
+  calores: z.array(z.enum(['quente', 'morno', 'frio'])).max(3).default([]),
 });
 export type FiltroLeads = z.infer<typeof FiltroLeads>;
 
@@ -70,7 +72,7 @@ export function filtroVazio(f: FiltroLeads | undefined): boolean {
   return (
     !f.meus && !f.situacao && !f.tarefas && !f.excluidos && !f.tags.length && !f.etapas.length && !f.donas.length && !f.nome &&
     !f.criadaDe && !f.criadaAte && !f.atualizadaDe && !f.atualizadaAte && f.valorMin === undefined && f.valorMax === undefined &&
-    !f.semRespostaHoras && !f.conversa && !f.campos.length && !f.produtos.length && !f.categorias.length && !f.empresas.length
+    !f.semRespostaHoras && !f.conversa && !f.campos.length && !f.produtos.length && !f.categorias.length && !f.empresas.length && !f.calores.length
   );
 }
 
@@ -90,6 +92,8 @@ export interface FiltroResolvido extends FiltroLeads {
   comProdutos?: string[] | null;
   /** produtos-lead: telefones dos contatos ligados às empresas escolhidas (null = não filtra por empresa). */
   comTelefones?: string[] | null;
+  /** origem-temperatura: conversas com a temperatura escolhida (null = não filtra por temperatura). */
+  comCalor?: string[] | null;
 }
 
 /**
@@ -158,6 +162,7 @@ export function sqlFiltroLeads(f: FiltroResolvido, params: unknown[], agora: Dat
   }
   if (f.comProdutos) partes.push(f.comProdutos.length ? `c.id = any(${p(f.comProdutos)}::uuid[])` : 'false');
   if (f.comTelefones) partes.push(f.comTelefones.length ? `c.telefone = any(${p(f.comTelefones)}::text[])` : 'false');
+  if (f.comCalor) partes.push(f.comCalor.length ? `c.id = any(${p(f.comCalor)}::uuid[])` : 'false');
   return partes.join(' and ');
 }
 
@@ -193,5 +198,6 @@ export function passaFiltroLeads(
   if (f.campos.length) return false; // sem ficha na memória
   if (f.comProdutos && !f.comProdutos.includes(c.id)) return false;
   if (f.comTelefones && !f.comTelefones.includes(c.telefone)) return false;
+  if (f.comCalor && !f.comCalor.includes(c.id)) return false;
   return true;
 }
