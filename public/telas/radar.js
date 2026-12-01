@@ -39,6 +39,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
 
   /* Botão do topo da conversa. */
   #topo-radar.rd-ligado { color: var(--marca-azul, #106ebe); }
+  /* dono 01/12: o radar do topo com a cor da marca em degradê (azul → menta), como a logo do Trinks ao lado */
+  #topo-radar > svg { stroke: url(#rd-grad); }
+  #topo-radar > svg [fill="currentColor"] { fill: url(#rd-grad); }
   html[data-tema="escuro"] #topo-radar.rd-ligado { color: #0ffcbe; }
 
   /* Faixa na conversa aberta. */
@@ -235,7 +238,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   function montarTopo() {
     const pilula = document.querySelector('#chat-aberto .pilula-topo');
     if (pilula && !$('topo-radar')) {
-      const b = el('button', { class: 'icone', id: 'topo-radar', type: 'button', title: 'Radar: vigiar esta conversa', 'aria-label': 'Colocar no radar', html: SVG.radar, onclick: () => estado.aberta && abrirForm(estado.aberta) });
+      const b = el('button', { class: 'icone', id: 'topo-radar', type: 'button', title: 'Radar: vigiar esta conversa', 'aria-label': 'Colocar no radar', html: SVG.radar.replace('aria-hidden="true">', 'aria-hidden="true"><defs><linearGradient id="rd-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#106ebe"/><stop offset="1" stop-color="#0fd8a6"/></linearGradient></defs>'), onclick: () => estado.aberta && abrirForm(estado.aberta) });
       pilula.prepend(b);
     }
     if (!$('rd-selo')) { const fu = $('fu-selo'); const f = el('div', { class: 'rd-faixa', id: 'rd-selo', hidden: '' }); if (fu) fu.after(f); }
