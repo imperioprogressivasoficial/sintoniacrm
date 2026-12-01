@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 02:03 UTC (na Bahia -3h)
-commit: ed852e3
-pacote sha256: 982e4925c80d8a1b2ec3e3bad47a0a22b68ac80f9fad1a429bcaa0df33a63021
+data: 2026-12-01 02:05 UTC (na Bahia -3h)
+commit: 0c1f891
+pacote sha256: e4810f62ac183cf881cc60ff4f538086cc59876d942b4f5da2f4474899da5937
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-ed852e3.b64); pode apagar depois.
-observação: em cima do 55d43a4. Entra: "O que a Serena entendeu" com foto no Agendar.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-0c1f891.b64); pode apagar depois.
+observação: em cima do ed852e3. Entra: radar e Trinks do mesmo tamanho (23px).
