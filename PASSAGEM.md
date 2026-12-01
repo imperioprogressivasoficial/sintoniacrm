@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 (9d1bc53 no ar): ligar a Serena descarta os follow-ups que venceram na pausa (followup.descartarAcumuladasNaPausa); agendamento_mensagem conta nos relatórios (repetido não conta); etiqueta do chip (Conexões › chip). Agentes: contato-equipe, agendar-cliente, ia-so-aqui, temperatura nova, etapa Confirmação (agendamento-padrao, 814).
+
 - 01/12 (182afc9 no ar): Trinks cota 10 mil (TRINKS_COTA_MES no gerar-deploy; não subir para 20 mil sem o dono). Chips: 9975 (oficial), 7816, 4595 (Primeira experiência, QR). Agentes: contato-equipe (811), agendar-cliente (812), origem-temperatura com regra nova (quente ≤2 dias, morno sem data/esta semana, frio longe/sem responder; ícone morno = termômetro).
 
 - 01/12 (aa81e63 no ar): foguinho da temperatura no canto de cima à esquerda; sem "Morno" no topo. A confirmação da Império é uma IMAGEM "CONFIRMADO" (sem texto?): a regra do Agendamento confirmado só lê texto/legenda.
