@@ -1024,8 +1024,12 @@ export class Sintonia {
       await this.d.repo.salvarConversa(c);
       return true;
     });
+    if (existe && modo === 'ia' && o.por) this.pedidoDePessoa.add(conversaId); // dono 01/12: uma pessoa pediu "IA atende": responde a pendente mesmo antiga
     if (existe && modo !== 'humano') await this.processar(conversaId);
+    this.pedidoDePessoa.delete(conversaId);
   }
+  /** dono 01/12: conversas em que uma pessoa acabou de escolher "IA atende" (vale só para esta passada). */
+  private readonly pedidoDePessoa = new Set<string>();
 
   /**
    * ia-so-aqui: a Serena deixa de atender só esta conversa (sob a trava; quem chama grava a conversa). A linha do
@@ -1511,7 +1515,7 @@ export class Sintonia {
       // robustez: sem chave da IA (ou IA desligada), não chama nem reagenda: a conversa fica para a equipe.
       if (!(await this.temIa(c))) return;
       // serena-chave: chegou durante a pausa e já passou de 30 min: fica com a equipe.
-      if (this.d.respostaVencida?.(c, agora)) return;
+      if (!this.pedidoDePessoa.has(c.id) && this.d.respostaVencida?.(c, agora)) return; // dono 01/12: pedido de uma pessoa vale
 
       // ia-completa: várias mensagens seguidas viram uma resposta só (espera a cliente parar de digitar).
       if (this.d.juntarMs) {
