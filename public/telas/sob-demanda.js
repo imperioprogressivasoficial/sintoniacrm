@@ -33,7 +33,7 @@
     analises: { precisa: ['relatorios'], arquivos: ['analises', 'saude', 'relatorio-dia'], telas: { analises: { acoes: ['desenhar', 'focar'], outros: ['aba'] } } },
     desempenho: { arquivos: ['desempenho'], telas: { desempenho: { acoes: ['desenhar'] } } },
     leads: { arquivos: ['leads'], telas: { leads: { acoes: ['desenhar'] } } },
-    clientes: { precisa: ['leads'], arquivos: ['clientes', 'clientes-trinks' /* importar-trinks */], telas: { clientes: { acoes: ['desenhar', 'irAba'] } } },
+    clientes: { precisa: ['leads'], arquivos: ['clientes', 'clientes-trinks' /* importar-trinks */, 'clientes-rfv' /* clientes-menu */], telas: { clientes: { acoes: ['desenhar', 'irAba'], outros: ['aba'] } } },
     email: { precisa: ['leads'], arquivos: ['email'], telas: { email: { acoes: ['desenhar'], outros: ['ligarFicha'] } } },
     agenda: { arquivos: ['agenda'], telas: { agenda: { acoes: ['desenhar', 'novo'] } } },
     /* a faixa "A IA está no controle" da conversa aberta aparece assim que o grupo chega */

@@ -156,6 +156,8 @@ import { registrarReorganizar } from './funis/reorganizar-rotas.js'; // reorgani
 import { AgendamentoMensagem } from './funis/agendamento-mensagem.js'; // agendamento-padrao
 import { ArmazemImportacaoTrinksMemoria, ArmazemImportacaoTrinksPostgres, ImportadorTrinks } from './contatos/importar-trinks.js'; // importar-trinks
 import { registrarImportarTrinks } from './contatos/importar-trinks-rotas.js'; // importar-trinks
+import { FonteRfvMemoria, FonteRfvPostgres } from './contatos/rfv-fonte.js'; // clientes-menu
+import { registrarRfv } from './contatos/rfv-rotas.js'; // clientes-menu
 import { FonteSaudeMemoria, FonteSaudePostgres, PainelSaude } from './saude/painel.js';
 import { registrarSaude } from './saude/rotas.js';
 import type { BloqueioConta } from './auth/limite-login.js';
@@ -1816,6 +1818,13 @@ registrarAnalises(app, {
   /* produtos-lead: receita por produto/serviço vinculado */
   produtosVinculados: (empresaId, ids) => produtosLead.porProduto(empresaId, ids),
   perdas, // perdas-saude
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  agora: () => new Date(),
+});
+/* clientes-menu: Clientes › Matriz RFV, Sem voltar e Aniversariantes */
+registrarRfv(app, {
+  fonte: pool ? new FonteRfvPostgres(pool) : new FonteRfvMemoria(repo),
+  armazemComercial,
   empresaId: cfg.SINTONIA_EMPRESA_ID,
   agora: () => new Date(),
 });
