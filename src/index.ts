@@ -78,7 +78,7 @@ import { gerarHash, senhaFraca } from './auth/senha.js';
 import { nomeUnidade as nomeUnidadePix } from './unidades.js'; /* pix-sinal */
 import { definirAgendaDasUnidades, definirEmpresaPadrao, EMPRESA_IMPERIO, idsUnidades, UNIDADE_INICIAL, UNIDADES_IMPERIO, unidadeDe, unidadesDa, HORARIOS_PADRAO_IMPERIO } from './unidades.js';
 import { definirEmpresaPadraoIdentidade, IDENTIDADE_IMPERIO } from './empresa/identidade.js';
-import { dataISO, partesBahia } from './util/tempo.js';
+import { bahia, dataISO, partesBahia } from './util/tempo.js';
 import { ArmazemEmpresaMemoria, ArmazemEmpresaPostgres, Empresa, regrasDaConfig } from './empresa/empresa.js';
 import { ArmazemTagsMemoria, ArmazemTagsPostgres, Tags, TagsDaIa } from './tags/tags.js';
 import { ArmazemBaseMemoria, ArmazemBasePostgres, BaseConhecimento } from './ai/base.js';
@@ -154,7 +154,7 @@ import { registrarRegrasFunil } from './funis/regras-rotas.js';
 import { ArmazemPresencaMemoria, ArmazemPresencaPostgres, PresencaAgenda } from './funis/presenca-agenda.js'; // trinks-presenca
 import { ArmazemReorganizarMemoria, ArmazemReorganizarPostgres, FonteReorganizarMemoria, FonteReorganizarPostgres, IaReorganizar, Reorganizar } from './funis/reorganizar.js'; // reorganizar-funil
 import { registrarReorganizar } from './funis/reorganizar-rotas.js'; // reorganizar-funil
-import { AgendamentoMensagem } from './funis/agendamento-mensagem.js'; // agendamento-padrao
+import { AgendamentoMensagem, reconhecerAgendamento } from './funis/agendamento-mensagem.js'; // agendamento-padrao
 import { ConfirmacaoPresenca } from './funis/confirmacao-presenca.js'; // confirmacao-presenca
 import { ArmazemImportacaoTrinksMemoria, ArmazemImportacaoTrinksPostgres, ImportadorTrinks } from './contatos/importar-trinks.js'; // importar-trinks
 import { registrarImportarTrinks } from './contatos/importar-trinks-rotas.js'; // importar-trinks
@@ -766,6 +766,39 @@ const agendamentoMensagem = new AgendamentoMensagem({
   marcarSilenciosa: (id, tagId, em) => armazemReorganizar.marcarSilenciosa(id, tagId, em),
   log,
 });
+/* dono 01/12 ("a quantidade de agendamentos de hoje, com base nas mensagens 'Agendamento confirmado' enviadas hoje"):
+   ao subir, uma vez por dia, confere as mensagens da equipe de HOJE com o texto da regra e conta as que ainda não
+   viraram agendamento (enviadas antes da regra existir, durante um reinício...). Só conta: não move etapa nem manda nada. */
+async function recontarConfirmadosDeHoje(): Promise<void> {
+  if (!pool) return;
+  const agora = new Date();
+  const p = partesBahia(agora);
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = `recontar-confirmados-${dataISO(agora)}`;
+  if (await rotinas.feita(nome)) return;
+  const regra = (await regrasFunil.config()).agendamentoMensagem;
+  if (!regra.ligado || !regra.gatilho?.trim()) return;
+  const inicio = bahia(p.ano, p.mes, p.dia, 0);
+  const { rows } = await pool.query<{ conversa_id: string; texto: string; em: Date; autor_nome: string | null; unidade: string }>(
+    `select m.conversa_id, m.texto, m.em, m.autor_nome, c.unidade from sintonia.mensagens m join sintonia.conversas c on c.id = m.conversa_id
+      where c.empresa_id = $1 and m.autor in ('equipe', 'ia') and m.em >= $2 and m.texto ilike $3 order by m.em`,
+    [cfg.SINTONIA_EMPRESA_ID, inicio, `%${regra.gatilho.trim().replace(/[%_]/g, '')}%`],
+  );
+  const contadas = new Set((await repo.eventosEntre(inicio, agora)).filter((e) => e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem').map((e) => e.conversaId));
+  const unidades = unidadesDa(cfg.SINTONIA_EMPRESA_ID).map((u) => ({ id: u.id, nomes: [u.nomeApp, u.nome] }));
+  let n = 0;
+  for (const r of rows) {
+    if (contadas.has(r.conversa_id)) continue;
+    const rec = reconhecerAgendamento(r.texto, { gatilho: regra.gatilho, unidades, agora: r.em });
+    if (!rec) continue;
+    await repo.registrarEvento({ tipo: 'agendamento_mensagem', conversaId: r.conversa_id, unidade: rec.unidade ?? r.unidade, em: r.em, dados: { retroativo: true, ...(r.autor_nome ? { atendente: r.autor_nome } : {}), ...(rec.inicio ? { inicio: rec.inicio.toISOString() } : {}), servico: rec.servico ?? null } });
+    contadas.add(r.conversa_id);
+    n++;
+  }
+  await rotinas.marcar(nome, { contados: n });
+  log(`Agendamentos confirmados de hoje recontados: ${n} a mais`);
+}
+setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
 /* confirmacao-presenca: a mensagem padrão "Podemos confirmar sua presença?" da equipe → etapa Confirmação (em silêncio);
    a resposta da cliente marca Confirmada (e finaliza em silêncio) ou leva para Reagendar */
 const marcarLidaEquipe = async (c: Conversa, em: Date) => {
