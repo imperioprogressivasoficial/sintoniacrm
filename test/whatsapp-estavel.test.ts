@@ -138,6 +138,31 @@ describe('Saúde do WhatsApp: webhook CONNECTION_UPDATE', () => {
 });
 
 describe('Saúde do WhatsApp: verificação periódica e reconexão', () => {
+  it('dono 01/12: conectado mas sem puxar mensagem há 3 h no horário da loja: avisa uma vez; de madrugada não', async () => {
+    const { saude, avisos, evo, passar } = montarSaude();
+    evo.por('sintonia-c1', 'conectada');
+    evo.por('sintonia-c2', 'conectada');
+    await saude.verificar();
+    saude.aoMensagem('sintonia-c1');
+    passar(170);
+    await saude.verificar();
+    await saude.ocioso();
+    expect(avisos).toEqual([]);
+    passar(20); // 3 h 10 sem mensagem (12:10 na Bahia)
+    await saude.verificar();
+    await saude.verificar();
+    await saude.ocioso();
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]!.texto).toMatch(/não chega mensagem há 3 h/);
+    // Chegou mensagem e depois calou de novo, mas à noite (fora do horário): sem aviso.
+    passar(10 * 60);
+    saude.aoMensagem('sintonia-c1');
+    passar(4 * 60);
+    await saude.verificar();
+    await saude.ocioso();
+    expect(avisos).toHaveLength(1);
+  });
+
   it('pega a queda sem webhook, tenta reconectar (sem número) e volta sozinho, sem aviso', async () => {
     const { saude, avisos, evo } = montarSaude();
     evo.por('sintonia-c1', 'conectada');

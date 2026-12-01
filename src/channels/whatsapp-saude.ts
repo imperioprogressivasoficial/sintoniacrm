@@ -94,6 +94,10 @@ export interface OpcoesSaude {
   limiteConectandoMs?: number;
   /** Espera depois de pedir a reconexão, antes de conferir (padrão 4 s). */
   esperar?: (ms: number) => Promise<void>;
+  /** dono 01/12 ("chip sem puxar mensagem"): conectado sem receber nada por mais que isso, no horário de loja, avisa (padrão 3 h). */
+  silencioMs?: number;
+  /** Horário em que o silêncio conta (padrão: 9h às 20h da Bahia). */
+  horarioDeLoja?: (d: Date) => boolean;
 }
 
 /** Códigos de desconexão do WhatsApp (Baileys/Boom) que a Evolution não religa sozinha: só um novo pareamento resolve. */
@@ -443,6 +447,43 @@ export class SaudeWhatsApp {
       this.marcarQueda(canalId, { codigo, precisaParear: codigo !== undefined && CODIGOS_SEM_VOLTA.includes(codigo) });
     }
     for (const { canalId } of canais) await this.talvezReconectar(adm, canalId);
+    this.conferirSilencio(canais, agora);
+  }
+
+  /**
+   * dono 01/12: chip "conectado" que parou de puxar mensagem (a Evolution diz que está aberto, mas nada chega).
+   * Avisa a gestão uma vez por silêncio (sino + push) e escreve no registro, a cada 30 min, como está cada chip.
+   */
+  private readonly avisosSilencio = new Set<string>();
+  private registroEm = 0;
+  private conferirSilencio(canais: Array<{ canalId: string; nome: string }>, agora: Date): void {
+    const limite = this.o.silencioMs ?? 3 * 60 * MIN;
+    const loja = this.o.horarioDeLoja ?? ((d: Date) => { const h = (d.getUTCHours() + 21) % 24; return h >= 9 && h < 20; });
+    const linhas: string[] = [];
+    for (const { canalId, nome } of canais) {
+      const s = this.canaisSaude.get(canalId);
+      if (!s) continue;
+      const ult = s.ultimaMensagemEm;
+      const min = ult ? Math.round((agora.getTime() - ult.getTime()) / MIN) : null;
+      linhas.push(`${nome}: ${s.estado}${min !== null ? `, última mensagem há ${min} min` : ', sem mensagem registrada'}`);
+      if (s.estado !== 'conectado' || !s.jaConectou || !ult || !loja(agora)) continue;
+      if (agora.getTime() - ult.getTime() < limite) continue;
+      const chave = `whatsapp-silencio:${canalId}:${ult.toISOString()}`;
+      if (this.avisosSilencio.has(chave)) continue;
+      this.avisosSilencio.add(chave);
+      const horas = Math.floor((agora.getTime() - ult.getTime()) / (60 * MIN));
+      this.log(`WhatsApp ${canalId} conectado mas sem receber mensagem há ${horas} h`);
+      this.avisar({
+        titulo: `${nome}: sem receber mensagens`,
+        texto: `${nome} aparece conectado, mas não chega mensagem há ${horas} h. Pode ter parado de puxar: abra Conexões e, se precisar, leia o QR Code de novo.`,
+        chave,
+        vista: 'conexoes#nao-oficial',
+      });
+    }
+    if (agora.getTime() - this.registroEm >= 30 * MIN && linhas.length) {
+      this.registroEm = agora.getTime();
+      this.log('Chips do WhatsApp', linhas);
+    }
   }
 
   /** Reconexão automática: só quando a sessão ainda vale, com limite de tentativas e espera crescente. */
