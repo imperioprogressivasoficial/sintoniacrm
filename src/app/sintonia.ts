@@ -178,6 +178,8 @@ export interface DependenciasSintonia {
    * (ms). Ausente = as partes saem uma atrás da outra, sem pausa (comportamento antigo, testes).
    */
   pausaEntrePartes?: (texto: string) => number;
+  /** dono 01/12: nome da IA para o "Serena está digitando…" (assinatura da empresa). */
+  nomeIa?: () => Promise<string>;
   /**
    * dono 01/12 (risco de banimento no QR Code): na conexão pelo QR Code (Evolution), a resposta da IA parece de gente:
    * uma pausa de "leitura" antes de começar a digitar e o tempo de "digitando…" com uma variação (nunca o mesmo número).
@@ -683,6 +685,16 @@ export class Sintonia {
   async quemEstaRespondendo(conversaId: string) {
     return this.d.repo.digitando(conversaId, new Date(this.agora().getTime() - VALIDADE_DIGITANDO_MS));
   }
+  /** dono 01/12: o mesmo, para a TELA: inclui a Serena enquanto ela prepara e manda a resposta ("Serena está digitando…"). */
+  async quemEstaRespondendoNaTela(conversaId: string): Promise<Array<{ usuarioId: string; nome: string }>> {
+    const gente: Array<{ usuarioId: string; nome: string }> = await this.quemEstaRespondendo(conversaId);
+    const ate = this.iaDigitando.get(conversaId);
+    if (ate && ate > Date.now()) return [...gente, { usuarioId: 'ia', nome: (await this.d.nomeIa?.().catch(() => '')) || 'Serena' }];
+    if (ate) this.iaDigitando.delete(conversaId);
+    return gente;
+  }
+  /** dono 01/12: conversas em que a Serena está preparando/mandando a resposta agora (até quando, ms). */
+  private readonly iaDigitando = new Map<string, number>();
 
   /**
    * Anti-duplicidade: recusa (409) se outra pessoa já está respondendo e `quem` não é a dona nem gestor.
@@ -1409,7 +1421,11 @@ export class Sintonia {
 
   private async processar(conversaId: string): Promise<void> {
     try {
-      await this.vezDaIa.comTrava(conversaId, () => this.processarAgora(conversaId));
+      try {
+        await this.vezDaIa.comTrava(conversaId, () => this.processarAgora(conversaId));
+      } finally {
+        this.iaDigitando.delete(conversaId); // dono 01/12: terminou (respondeu, desistiu ou falhou): some o "digitando…"
+      }
       this.falhasIa.delete(conversaId);
     } catch (e) {
       // robustez: chave da IA ausente ou recusada (401): não adianta tentar de novo nem chamar a IA na próxima
@@ -1527,6 +1543,7 @@ export class Sintonia {
       }
 
       const modo = decisao.acao === 'sugerir' ? 'sugerir' : 'responder';
+      if (modo === 'responder') this.iaDigitando.set(c.id, Date.now() + 120_000); // dono 01/12: "Serena está digitando…" na tela
       // ia-completa: limite de uso da IA por conversa por dia.
       if (await this.limiteDeCusto(c, modo)) return;
 

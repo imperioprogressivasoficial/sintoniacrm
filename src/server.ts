@@ -668,7 +668,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     const u = req.usuario;
     if (u && d.leituras) await d.leituras.marcar(u.id, [id], new Date());
     // Quem mais está respondendo agora (sem horário, para a tela só redesenhar quando muda).
-    const digitando = (await d.sintonia.quemEstaRespondendo(id))
+    const digitando = (await d.sintonia.quemEstaRespondendoNaTela(id)) /* dono 01/12: inclui a Serena */
       .filter((x) => x.usuarioId !== u?.id)
       .map((x) => ({ usuarioId: x.usuarioId, nome: x.nome }));
     const permissoes = u
