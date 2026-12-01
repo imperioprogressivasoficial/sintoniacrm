@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 20:30 UTC (na Bahia -3h)
-commit: 50d81a2
-pacote sha256: aa38e04277d9aa2c7678fba91c4f2acb42f59ebf7c8c8cac293e0b5e1aeaba71
+data: 2026-12-01 20:35 UTC (na Bahia -3h)
+commit: 11b48f1
+pacote sha256: 5ef5b5be166bb9a4fcc53304cf81a1e065660060a4a5e95dd63f85f641df25e7
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-50d81a2.b64); pode apagar depois.
-observação: em cima do 8cbe140. Entra: Agendar pelo botão finaliza o atendimento e marca como lido. Rodada dono:2026-12-01-datas já rodou (290 conversas, 58 movidas, 41 para Agendado).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-11b48f1.b64); pode apagar depois.
+observação: em cima do 50d81a2. Entra: reorganização diária às 6h Bahia (chave diaria:AAAA-MM-DD, a partir de 02/12); regras Serena: Sumaré todos os dias em dezembro, corte a partir de R$ 100.
