@@ -72,6 +72,8 @@ export type TipoEvento =
   | 'negocio'
   /** agendamento-padrao: a equipe mandou a mensagem padrão "Agendamento confirmado" (dados: data, hora, inicio, duracaoMin, unidade, servico, profissional, silencio, movida, de). Nenhum gatilho lê. */
   | 'agendamento_mensagem'
+  /** dono 01/12: a confirmação chegou com a conversa JÁ em Agendado (o agendamento já foi contado): não conta de novo. */
+  | 'agendamento_mensagem_repetido'
   | 'falha';
 
 export interface Evento {

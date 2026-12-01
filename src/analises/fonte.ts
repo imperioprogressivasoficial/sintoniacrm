@@ -27,7 +27,7 @@ export interface FonteAnalises {
 }
 
 const TIPOS_LEAD = ['conversa_nova', 'lead_importado'];
-const TIPOS_AG = ['agendamento_ia', 'agendamento_equipe'];
+const TIPOS_AG = ['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem']; // dono 01/12: o "Agendamento confirmado" conta
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
 /** Quanto tempo para trás olhar as mudanças de etapa (para saber desde quando a conversa estava na etapa). */

@@ -248,7 +248,7 @@ export interface GanchosSintonia {
    * trava da conversa (não pede a trava de novo). O histórico importado não passa aqui. Chamado depois do evento
    * "equipe_respondeu" e do gancho equipeRespondeu (o que eles param já parou; o que nasce aqui fica).
    */
-  mensagemEquipe?(c: Conversa, m: { texto: string; em: Date }): Promise<void>;
+  mensagemEquipe?(c: Conversa, m: { texto: string; em: Date; atendente?: string; atendenteId?: string }): Promise<void>;
   /** etapa-entrada: a loja respondeu (equipe ou a própria IA; mensagens de automação não contam). Tira da "Entrada de leads". */
   lojaRespondeu?(c: Conversa, por: 'equipe' | 'ia'): Promise<void>;
   /** Objetivo do "fluxo de IA" em vigor para a conversa: vai como instrução extra para a IA. */
@@ -439,7 +439,7 @@ export class Sintonia {
         await this.d.repo.salvarConversa(conversa);
         await this.evento('equipe_respondeu', conversa);
         await this.gancho('equipeRespondeu', () => this.d.ganchos?.equipeRespondeu?.(conversa));
-        if (msg.texto) await this.gancho('mensagemEquipe', () => this.d.ganchos?.mensagemEquipe?.(conversa, { texto: msg.texto, em: msg.em })); /* agendamento-padrao */
+        if (msg.texto) { const quemMandou = nomeDoEco || (await this.quemPeloCelular(conversa, msg.dispositivo ?? msg.rede)); await this.gancho('mensagemEquipe', () => this.d.ganchos?.mensagemEquipe?.(conversa, { texto: msg.texto!, em: msg.em, ...(quemMandou ? { atendente: quemMandou } : {}) })); } /* agendamento-padrao (+ quem mandou, para os relatórios) */
         return false;
       }
 
@@ -925,7 +925,7 @@ export class Sintonia {
     await this.programarFollowups(c, agora);
     await this.evento('equipe_respondeu', c, { atendente, atendenteId: quem?.id, tempoRespostaMs: espera });
     await this.gancho('equipeRespondeu', () => this.d.ganchos?.equipeRespondeu?.(c));
-    if (texto) await this.gancho('mensagemEquipe', () => this.d.ganchos?.mensagemEquipe?.(c, { texto, em: agora })); /* agendamento-padrao */
+    if (texto) await this.gancho('mensagemEquipe', () => this.d.ganchos?.mensagemEquipe?.(c, { texto, em: agora, atendente, ...(quem?.id ? { atendenteId: quem.id } : {}) })); /* agendamento-padrao (+ quem mandou, para os relatórios) */
   }
 
   /** Nome da cliente editado na ficha: vale para a lista, a busca e o que a IA vê. */

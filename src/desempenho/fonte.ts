@@ -24,7 +24,7 @@ export interface FonteDesempenho {
 
 /** Eventos que o desempenho lê (agendamentos vêm à parte). */
 export const TIPOS_EVENTO = ['ia_assumiu', 'etapa_mudou', 'lembrete_ligacao', 'ligacao', 'transferencia', 'equipe_respondeu'];
-const TIPOS_AG = ['agendamento_ia', 'agendamento_equipe'];
+const TIPOS_AG = ['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem']; // dono 01/12: o "Agendamento confirmado" conta
 const JANELA_PRIMEIRA = 30 * DIA;
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);

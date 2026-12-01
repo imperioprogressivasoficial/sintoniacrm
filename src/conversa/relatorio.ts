@@ -39,7 +39,7 @@ export interface AgendamentoResumo {
 
 /** Uma conversa nova começa quando a cliente volta a escrever depois de 12 horas sem mensagens. */
 const NOVA_CONVERSA_MS = 12 * 60 * 60 * 1000;
-const TIPOS = ['agendamento_ia', 'agendamento_equipe', 'etapa_mudou', 'ligacao', 'envio_ativo'];
+const TIPOS = ['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'etapa_mudou', 'ligacao', 'envio_ativo'];
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
 const nomeEtapa = (e: string) => (NOME_ETAPA as Record<string, string>)[e] ?? e;
@@ -81,7 +81,7 @@ export function calcularRelatorio(c: Conversa, mensagens: Mensagem[], eventos: E
 
   // Agendamentos.
   const ags = evs
-    .filter((e) => e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe')
+    .filter((e) => e.tipo === 'agendamento_ia' || (e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem'))
     .map((e) => {
       const inicio = str(e.dados?.inicio);
       return {

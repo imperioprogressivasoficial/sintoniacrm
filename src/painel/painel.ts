@@ -136,12 +136,12 @@ export class PainelMemoria implements FontePainel {
       }
       if (e.tipo === 'equipe_respondeu' && t !== undefined) r.resposta.equipe = somar(r.resposta.equipe, { somaMs: t, n: 1 });
       if (e.tipo === 'agendamento_ia') r.agendamentos.ia++;
-      if (e.tipo === 'agendamento_equipe') r.agendamentos.equipe++;
-      if (e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe') {
+      if ((e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem')) r.agendamentos.equipe++;
+      if (e.tipo === 'agendamento_ia' || (e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem')) {
         r.agendamentosPorHora[horaBahia(e.em)] = (r.agendamentosPorHora[horaBahia(e.em)] ?? 0) + 1;
         r.agendamentosPorDia[dataISO(e.em)] = (r.agendamentosPorDia[dataISO(e.em)] ?? 0) + 1;
       }
-      if (e.tipo === 'equipe_respondeu' || e.tipo === 'agendamento_equipe' || e.tipo === 'ligacao') {
+      if (e.tipo === 'equipe_respondeu' || (e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem') || e.tipo === 'ligacao') {
         const id = texto(e.dados?.atendenteId) ?? null;
         const nome = texto(e.dados?.atendente) ?? '';
         if (!id && !nome) continue;
@@ -153,7 +153,7 @@ export class PainelMemoria implements FontePainel {
           if (!conversasDe.has(a)) conversasDe.set(a, new Set());
           conversasDe.get(a)!.add(e.conversaId!);
         }
-        if (e.tipo === 'agendamento_equipe') a.agendamentos++;
+        if ((e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem')) a.agendamentos++;
         if (e.tipo === 'ligacao') a.ligacoes++;
       }
     }
@@ -205,7 +205,7 @@ export class PainelPostgres implements FontePainel {
                           coalesce(sum((e.dados->>'tempoRespostaMs')::float8) filter (where ${ehNumero}), 0)::float8 as st
                      from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
                     where e.em >= $1 and e.em < $2
-                      and e.tipo in ('conversa_nova', 'ia_respondeu', 'equipe_respondeu', 'agendamento_ia', 'agendamento_equipe')
+                      and e.tipo in ('conversa_nova', 'ia_respondeu', 'equipe_respondeu', 'agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem')
                       and ${onde}
                     group by e.tipo`,
       ),
@@ -214,7 +214,7 @@ export class PainelPostgres implements FontePainel {
         (onde) => `select e.tipo, to_char((e.em at time zone 'UTC') - interval '3 hours', 'YYYY-MM-DD') as dia,
                           extract(hour from (e.em at time zone 'UTC') - interval '3 hours')::int as h, count(*)::int as n
                      from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
-                    where e.em >= $1 and e.em < $2 and e.tipo in ('conversa_nova', 'agendamento_ia', 'agendamento_equipe') and ${onde}
+                    where e.em >= $1 and e.em < $2 and e.tipo in ('conversa_nova', 'agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem') and ${onde}
                     group by 1, 2, 3`,
       ),
       consulta<{ tipo: string; n: number; st: number }>(
@@ -235,7 +235,7 @@ export class PainelPostgres implements FontePainel {
                           count(*) filter (where ${ehNumero})::int as nt,
                           coalesce(sum((e.dados->>'tempoRespostaMs')::float8) filter (where ${ehNumero}), 0)::float8 as st
                      from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
-                    where e.em >= $1 and e.em < $2 and e.tipo in ('equipe_respondeu', 'agendamento_equipe', 'ligacao')
+                    where e.em >= $1 and e.em < $2 and e.tipo in ('equipe_respondeu', 'agendamento_equipe', 'agendamento_mensagem', 'ligacao')
                       and (nullif(btrim(e.dados->>'atendenteId'), '') is not null or nullif(btrim(e.dados->>'atendente'), '') is not null)
                       and ${onde}
                     group by 1, 2, 3`,
@@ -267,7 +267,7 @@ export class PainelPostgres implements FontePainel {
         a.tempo = somar(a.tempo, { somaMs: x.st, n: x.nt });
         a.conversas += x.nc;
       }
-      if (x.tipo === 'agendamento_equipe') a.agendamentos += x.n;
+      if ((x.tipo === 'agendamento_equipe' || x.tipo === 'agendamento_mensagem')) a.agendamentos += x.n;
       if (x.tipo === 'ligacao') a.ligacoes += x.n;
     }
     return {
@@ -281,7 +281,7 @@ export class PainelPostgres implements FontePainel {
         equipe: { somaMs: tipo('equipe_respondeu')?.st ?? 0, n: tipo('equipe_respondeu')?.nt ?? 0 },
         ia: { somaMs: tipo('ia_respondeu')?.st ?? 0, n: tipo('ia_respondeu')?.nt ?? 0 },
       },
-      agendamentos: { ia: tipo('agendamento_ia')?.n ?? 0, equipe: tipo('agendamento_equipe')?.n ?? 0 },
+      agendamentos: { ia: tipo('agendamento_ia')?.n ?? 0, equipe: (tipo('agendamento_equipe')?.n ?? 0) + (tipo('agendamento_mensagem')?.n ?? 0) },
       atendentes: [...atendentes.values()],
       ia: { respostas: tipo('ia_respondeu')?.n ?? 0, conversas: tipo('ia_respondeu')?.nc ?? 0 },
     };

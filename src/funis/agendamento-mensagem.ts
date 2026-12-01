@@ -241,7 +241,7 @@ export class AgendamentoMensagem {
    * Gancho mensagemEquipe da Sintonia: a equipe mandou uma mensagem nova (já gravada). Já SOB a trava da conversa
    * (não pede a trava de novo). Nunca lança.
    */
-  async aoMensagemEquipe(c: Conversa, m: { texto: string; em: Date }): Promise<ResultadoAgendamentoMensagem> {
+  async aoMensagemEquipe(c: Conversa, m: { texto: string; em: Date; atendente?: string; atendenteId?: string }): Promise<ResultadoAgendamentoMensagem> {
     try {
       const r = await this.tratar(c, m);
       this.contagem[r]++;
@@ -253,7 +253,7 @@ export class AgendamentoMensagem {
     }
   }
 
-  private async tratar(c: Conversa, m: { texto: string; em: Date }): Promise<ResultadoAgendamentoMensagem> {
+  private async tratar(c: Conversa, m: { texto: string; em: Date; atendente?: string; atendenteId?: string }): Promise<ResultadoAgendamentoMensagem> {
     if (c.empresaId !== this.o.empresaId || !m.texto) return 'nao_e';
     const cfg = await this.o.config();
     if (!cfg.ligado) return 'desligado';
@@ -311,7 +311,12 @@ export class AgendamentoMensagem {
       await this.o.marcarLida?.(c, agora).catch((e) => this.log('Agendamento confirmado: falha ao marcar como lida', String(e)));
     }
     if (finalizou) dados.finalizou = true;
-    await this.o.repo.registrarEvento({ tipo: 'agendamento_mensagem', conversaId: c.id, unidade: c.unidade, em: agora, dados });
+    // dono 01/12: quem mandou a confirmação conta o agendamento nos relatórios (Dashboard, Desempenho, Relatórios).
+    if (m.atendente) dados.atendente = m.atendente.slice(0, 80);
+    if (m.atendenteId) dados.atendenteId = m.atendenteId;
+    // dono 01/12: já estava em Agendado (o agendamento já foi contado, ex.: pelo Agendar da Sintonia ou outra confirmação):
+    // registra como repetido, para não contar duas vezes nos relatórios nem mandar outro evento para a Meta.
+    await this.o.repo.registrarEvento({ tipo: etapaAntes === 'agendada' ? 'agendamento_mensagem_repetido' : 'agendamento_mensagem', conversaId: c.id, unidade: c.unidade, em: agora, dados });
     return mudou ? 'movida' : 'igual';
   }
 }

@@ -171,6 +171,13 @@ describe.each(ambientes)('mensagem de agendamento confirmado move para Agendado 
     expect((await m.nps!.daConversa(c.id)).pesquisas).toEqual([]);
     expect(evs.some((e) => e.tipo === 'atendimento_finalizado')).toBe(false);
     expect(evs.find((e) => e.tipo === 'agendamento_mensagem')!.dados).toMatchObject({ finalizou: true });
+    // dono 01/12: quem mandou fica no evento (relatórios por atendente) e uma 2ª confirmação não conta de novo.
+    expect(typeof evs.find((e) => e.tipo === 'agendamento_mensagem')!.dados?.atendente).toBe('string');
+    await peloCelular(c, 'Agendamento confirmado 👑\nData: 30/11 às 14h');
+    const evs2 = (await eventos()).filter((e) => e.conversaId === c.id);
+    expect(evs2.filter((e) => e.tipo === 'agendamento_mensagem')).toHaveLength(1);
+    expect(evs2.filter((e) => e.tipo === 'agendamento_mensagem_repetido')).toHaveLength(1);
+    expect(m.enviados.length).toBe(enviadosAntes);
     const agoraC = await m.buscar(c.id);
     expect(esperandoResposta(agoraC)).toBe(false);
     for (const u of Object.values(m.gente)) {

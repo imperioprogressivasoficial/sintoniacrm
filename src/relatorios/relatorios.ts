@@ -48,6 +48,7 @@ const TIPOS: TipoEvento[] = [
   'equipe_respondeu',
   'agendamento_ia',
   'agendamento_equipe',
+  'agendamento_mensagem', // dono 01/12: o "Agendamento confirmado" conta
   'ia_assumiu',
   'passou_para_humano',
   'ligacao',
@@ -196,7 +197,7 @@ export class Relatorios {
     for (const e of eventos) {
       if (!coorte.has(e.conversaId!)) continue;
       if (e.tipo === 'ia_respondeu' || e.tipo === 'equipe_respondeu') respondidas.add(e.conversaId!);
-      if (e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe') agendaram.add(e.conversaId!);
+      if (e.tipo === 'agendamento_ia' || (e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem')) agendaram.add(e.conversaId!);
       if (e.tipo === 'etapa_mudou') {
         const para = str(e.dados?.para);
         if (para === 'agendada' || para === 'compareceu' || para === 'manutencao') agendaram.add(e.conversaId!);
@@ -269,8 +270,8 @@ export class Relatorios {
         eq.respostas++;
         if (t !== undefined) { eq.somaResp += t; eq.nResp++; }
       }
-      if (e.tipo === 'agendamento_equipe') eq.agendamentos++;
-      if (e.tipo === 'equipe_respondeu' || e.tipo === 'agendamento_equipe' || e.tipo === 'ligacao') {
+      if ((e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem')) eq.agendamentos++;
+      if (e.tipo === 'equipe_respondeu' || (e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem') || e.tipo === 'ligacao') {
         const id = str(e.dados?.atendenteId);
         const nome = str(e.dados?.atendente);
         if (!id && !nome) continue;
@@ -279,7 +280,7 @@ export class Relatorios {
           l.respostas++;
           if (t !== undefined) { l.somaResp += t; l.nResp++; }
         }
-        if (e.tipo === 'agendamento_equipe') l.agendamentos++;
+        if ((e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem')) l.agendamentos++;
         if (e.tipo === 'ligacao') l.ligacoes++;
       }
     }

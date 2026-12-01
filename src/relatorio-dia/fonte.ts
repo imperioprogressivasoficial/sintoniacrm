@@ -33,7 +33,7 @@ export const PARADO_APOS_MS = 30 * MIN;
 const PARADO_ATE_MS = 7 * DIA;
 
 const TIPOS_LEAD = ['conversa_nova', 'lead_importado'];
-const TIPOS_AG = ['agendamento_ia', 'agendamento_equipe'];
+const TIPOS_AG = ['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem']; // dono 01/12: o "Agendamento confirmado" conta
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const remarcado = (d: Record<string, unknown> | null | undefined) => Boolean(d && (d.remarcadoDe || d.remarcado === true));
 /** Só a empresa (o resto do escopo é filtro do cálculo). */
