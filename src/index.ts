@@ -153,6 +153,7 @@ import { registrarRegrasFunil } from './funis/regras-rotas.js';
 import { ArmazemPresencaMemoria, ArmazemPresencaPostgres, PresencaAgenda } from './funis/presenca-agenda.js'; // trinks-presenca
 import { ArmazemReorganizarMemoria, ArmazemReorganizarPostgres, FonteReorganizarMemoria, FonteReorganizarPostgres, IaReorganizar, Reorganizar } from './funis/reorganizar.js'; // reorganizar-funil
 import { registrarReorganizar } from './funis/reorganizar-rotas.js'; // reorganizar-funil
+import { AgendamentoMensagem } from './funis/agendamento-mensagem.js'; // agendamento-padrao
 import { ArmazemImportacaoTrinksMemoria, ArmazemImportacaoTrinksPostgres, ImportadorTrinks } from './contatos/importar-trinks.js'; // importar-trinks
 import { registrarImportarTrinks } from './contatos/importar-trinks-rotas.js'; // importar-trinks
 import { FonteSaudeMemoria, FonteSaudePostgres, PainelSaude } from './saude/painel.js';
@@ -191,6 +192,8 @@ import { ArmazemDisputaMemoria, ArmazemDisputaPostgres, Disputa } from './disput
 import { registrarDisputa } from './disputa/rotas.js'; // disputa
 import { ArmazemConversaUnicaMemoria, ArmazemConversaUnicaPostgres, ConversaUnica } from './conversa-unica/conversa-unica.js'; // conversa-unica
 import { registrarConversaUnica } from './conversa-unica/rotas.js'; // conversa-unica
+import { FonteHistoricoMemoria, FonteHistoricoPostgres, HistoricoConversa } from './historico-conversa/historico.js'; // historico-conversa
+import { registrarHistoricoConversa } from './historico-conversa/rotas.js'; // historico-conversa
 import { veTudo as veTudoAcesso } from './auth/acesso.js'; // disputa
 import { disponiveis as disponiveisPresenca } from './presenca/presenca.js'; // disputa
 import { registrarResgate } from './resgate/resgate.js';
@@ -542,6 +545,7 @@ const regrasFunil = new RegrasFunil({
   comConversa: (id, fn) => sintonia.comConversa(id, fn),
   pediuRemarcar: (id, motivo) => sintonia.pediuRemarcar(id, motivo),
   usaStatusAgenda: (u) => presencaAgenda.usaStatus(u), // trinks-presenca: espera o status da agenda um pouco
+  marcarSilenciosa: (id, tagId, em) => armazemReorganizar.marcarSilenciosa(id, tagId, em), // agendamento-padrao
   log,
 });
 observarEventos(repo, (e) => regrasFunil.aoEvento(e));
@@ -561,7 +565,8 @@ const presencaAgenda = new PresencaAgenda({
 });
 tags.aoMarcar((c, tag) => regrasFunil.aoMarcarTag(c, tag));
 /* perdas-saude: cada ida para uma etapa de perda fica registrada (com o motivo pedido na tela) */
-const perdas = new Perdas({ armazem: pool ? new ArmazemPerdasPostgres(pool) : new ArmazemPerdasMemoria(repo), funis, empresaId: cfg.SINTONIA_EMPRESA_ID, log });
+const armazemPerdas = pool ? new ArmazemPerdasPostgres(pool) : new ArmazemPerdasMemoria(repo); // historico-conversa: lido também pelo histórico da conversa
+const perdas = new Perdas({ armazem: armazemPerdas, funis, empresaId: cfg.SINTONIA_EMPRESA_ID, log });
 /* empresa-conta: o Comercial (e Desempenho, Análises, Plano, Criativos) lê os preços de Empresa › Produtos e serviços.
    ia-completa: criados aqui (antes eram mais abaixo) porque a IA também lê produtos e liga produto ao lead. */
 const armazemCadastro = pool ? new ArmazemCadastroPostgres(pool) : new ArmazemCadastroMemoria(async () => (await empresa.dados()).nome);
@@ -734,8 +739,30 @@ const notaLead = new NotaLead({
   log,
 });
 observarEventos(repo, (e) => void notaLead.aoEvento(e).catch((e2) => log('Nota do lead: falha ao marcar', String(e2))));
+/* agendamento-padrao: a mensagem padrão "Agendamento confirmado" da equipe move para Agendado <unidade>, em silêncio */
+const leituras = pool ? new LeiturasPostgres(pool) : new LeiturasMemoria(); // também da lista (criarServidor)
+const agendamentoMensagem = new AgendamentoMensagem({
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  config: async () => (await regrasFunil.config()).agendamentoMensagem,
+  funis,
+  repo,
+  unidades: () => unidadesDa(cfg.SINTONIA_EMPRESA_ID).map((u) => ({ id: u.id, nomes: [u.nomeApp, u.nome] })),
+  agendou: (c, a) => followup.agendouPelaMensagem(c.id, a),
+  /* dono 01/12: finaliza o atendimento (sem pesquisa nem automação) e deixa lida para a equipe */
+  finalizar: (c) => nps.finalizarEmSilencio(c, { motivo: 'agendado', porNome: 'Sintonia (agendamento confirmado)' }),
+  marcarLida: async (c, em) => {
+    const ids = (await contas.listarUsuarios(cfg.SINTONIA_EMPRESA_ID)).filter((u) => u.ativo).map((u) => u.id);
+    for (const id of ids) await leituras.marcar(id, [c.id], em);
+  },
+  marcarSilenciosa: (id, tagId, em) => armazemReorganizar.marcarSilenciosa(id, tagId, em),
+  log,
+});
 const ganchos: typeof ganchosBase = {
   ...ganchosBase,
+  mensagemEquipe: async (c, m) => {
+    await ganchosBase.mensagemEquipe?.(c, m);
+    await agendamentoMensagem.aoMensagemEquipe(c, m);
+  },
   // radar: a instrução do radar que acabou de disparar vai junto com o objetivo dos fluxos de IA.
   objetivoIa: async (c) => {
     const partes = [await ganchosBase.objetivoIa?.(c), await radar.objetivo(c).catch(() => undefined)].filter(Boolean);
@@ -1348,7 +1375,7 @@ const app = criarServidor({
   notificacoes: { notificador, armazem: armazemNotificacoes, chaves: chavesPush },
   whatsappSaude,
   chamadas: { armazem: armazemChamadas, empresaId: cfg.SINTONIA_EMPRESA_ID },
-  leituras: pool ? new LeiturasPostgres(pool) : new LeiturasMemoria(),
+  leituras,
   pessoais,
   layoutsPainel: pool ? new LayoutsPainelPostgres(pool) : new LayoutsPainelMemoria(),
   ...(pool ? { poolReunioes: pool, poolRotina: pool } : {}),
@@ -2027,6 +2054,18 @@ registrarNps(app, { nps, repo, automacoes });
 registrarRadar(app, { radar, repo, iaLigada: () => iaLigada });
 registrarRodizio(app, { rodizio }); // automacao-vendas
 registrarConversaUnica(app, { conversaUnica, repo }); /* conversa-unica: Mais › Conversa única, Responder por, Juntar e Separar */
+/* historico-conversa: linhas "Movida para…", ligações e troca de responsável no meio da conversa (Configurações › Atendimento) */
+registrarHistoricoConversa(app, {
+  historico: new HistoricoConversa({
+    fonte: pool ? new FonteHistoricoPostgres(pool) : new FonteHistoricoMemoria({ repo, chamadas: armazemChamadas, perdas: armazemPerdas }),
+    empresaId: cfg.SINTONIA_EMPRESA_ID,
+    etapas: () => armazemTags.listar(cfg.SINTONIA_EMPRESA_ID),
+    funis: () => funis.listar(),
+    log,
+  }),
+  repo,
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+});
 /* disputa: config, placar, conversas esperando puxar e "Entrar mesmo assim" */
 registrarDisputa(app, {
   disputa,

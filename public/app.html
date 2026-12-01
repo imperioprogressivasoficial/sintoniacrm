@@ -2394,10 +2394,10 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     let dia = '', anterior = '';
     for (const m of mensagens) {
       if (diaChave(m.em) !== dia) { dia = diaChave(m.em); anterior = ''; caixa.append(el('div', { class: 'dia', text: rotuloDia(m.em) })); }
-      if (m.autor === 'sistema') { caixa.append(avisoSistema(m.texto, c)); anterior = ''; continue; }
+      if (m.autor === 'sistema') { const sis = avisoSistema(m.texto, c); sis.dataset.em = m.em; caixa.append(sis); anterior = ''; continue; } /* historico-conversa: data-em = hora (as linhas do histórico entram pela hora) */
       const lado = m.autor === 'cliente' ? 'rec' : 'env';
       const quem = m.autor + '|' + (m.autorNome || '');
-      const bal = el('div', { class: `bal ${lado}${quem !== anterior ? ' primeira' : ''}`, 'data-id': m.id, 'data-autor': m.autor });
+      const bal = el('div', { class: `bal ${lado}${quem !== anterior ? ' primeira' : ''}`, 'data-id': m.id, 'data-autor': m.autor, 'data-em': m.em }); /* historico-conversa: data-em */
       if (m.autor === 'ia') /* dono 28/11: toda mensagem da IA leva o nome, mesmo seguida */ bal.append(el('span', { class: 'autor ia', text: 'IA da Sintonia' }));
       if (quem !== anterior && m.autor === 'equipe') bal.append(el('span', { class: 'autor eq', text: m.autorNome || 'Equipe' }));
       if (m.anexo) montarBalaoMidia(bal, m, c); else bal.append(document.createTextNode(m.texto));
@@ -2416,6 +2416,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     const fantasma = window.SintoniaBalaoFantasma?.noFim?.(caixa, c, sugestao, mensagens);
     if (noFim || caixa.dataset.conversa !== c.id) caixa.scrollTop = caixa.scrollHeight;
     caixa.dataset.conversa = c.id;
+    window.SintoniaHistoricoConversa?.intercalar?.(caixa, c, mensagens); /* historico-conversa: "Movida para…", ligações e troca de responsável entre as mensagens */
     const mostrarSug = Boolean(sugestao) && c.modo !== 'humano' && fantasma === undefined; /* balao-fantasma */
     $('sugestao').hidden = !mostrarSug; if (mostrarSug) $('sugestao-txt').textContent = sugestao;
     window.SintoniaConversaUnica?.conversa?.(estado.detalhe); /* conversa-unica: Responder por e "Juntar com…?" */
@@ -3390,6 +3391,8 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
         /* automacao-vendas: rodízio de leads e prazos de resposta (gestão) */
         gestor && { nome: 'Distribuição e prazos', sub: 'Rodízio de leads e prazo de resposta', ic: I('<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7"/><path d="M20 4v4.7h-4.7"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.3"/><path d="M4 20v-4.7h4.7"/>'), cor: '#0a8f7a', acao: () => mostrar('distribuicao') },
         /* comentarios: ligar a aba Comentários e escolher as contas (gestão) */
+        /* historico-conversa: liga/desliga as linhas de etapa, ligação e responsável no meio da conversa (gestão) */
+        gestor && window.SintoniaTelas?.historicoConversa && { nome: 'Histórico na conversa', sub: 'Mudança de etapa, ligações e troca de responsável', ic: I('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'), cor: '#106ebe', acao: () => window.SintoniaTelas.historicoConversa.configurar() },
         gestor && { nome: 'Comentários das redes', sub: 'Instagram e Facebook numa aba ao lado de Conversas', ic: I('<path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.3A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/>'), cor: '#7c4dcc', acao: () => window.SintoniaTelas?.comentarios?.configurar?.() },
       ] },
       /* menu-agenda (dono 22/11): categoria própria, logo depois de Atendimento. Os códigos dos atalhos mudaram de
@@ -3932,6 +3935,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 <script src="/telas/instalar.js" defer></script>
 <script src="/telas/alertas.js" defer></script>
 <script src="/telas/espera-selo.js" defer></script>
+<script src="/telas/historico-conversa.js" defer></script><!-- historico-conversa: etapa, ligações e responsável no meio da conversa -->
 <script src="/telas/conversa-unica.js" defer></script><!-- conversa-unica: Responder por, Juntar/Separar, "passou a falar pelo…" -->
 <script src="/telas/disputa.js" defer></script><!-- disputa: "Puxe em 0:45", "IA atendendo até agendar", Entrar mesmo assim e placar -->
 <script src="/telas/resgatar.js" defer></script>

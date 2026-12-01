@@ -45,6 +45,12 @@ export const EsquemaRegrasFunil = z.object({
   canceladoAgenda: Ligada,
   /** Pós-venda: horário marcado direto no sistema conta como "agendou" (Voltou) e as visitas de lá contam no ano. */
   voltouAgenda: Ligada,
+  /**
+   * agendamento-padrao: a equipe mandou a mensagem padrão (`gatilho`, ex.: "Agendamento confirmado") → Agendado da
+   * unidade, em silêncio (src/funis/agendamento-mensagem.ts). `dispararAutomacoes`: as automações de "entrou em
+   * Agendado" rodam (desligado: nada dispara). `finalizar`: o atendimento fica finalizado e lido (em silêncio).
+   */
+  agendamentoMensagem: Ligada.extend({ gatilho: z.string().trim().min(3).max(60), dispararAutomacoes: z.boolean(), finalizar: z.boolean() }),
 });
 export type RegrasFunilCfg = z.infer<typeof EsquemaRegrasFunil>;
 
@@ -61,6 +67,7 @@ export const REGRAS_FUNIL_PADRAO: RegrasFunilCfg = {
   faltouAgenda: { ligado: true, etapa: 'reagendar', tag: 'Faltou' },
   canceladoAgenda: { ligado: true },
   voltouAgenda: { ligado: true },
+  agendamentoMensagem: { ligado: true, gatilho: 'Agendamento confirmado', dispararAutomacoes: false, finalizar: true },
 };
 
 /** Junta o que está gravado (pode ser antigo ou parcial) com o padrão; o que não passar na validação volta ao padrão. */
@@ -135,8 +142,11 @@ export class ArmazemRegrasFunilPostgres implements ArmazemRegrasFunil {
 export interface FonteRegrasFunil {
   /** Em atendimento, a loja falou por último e a 1ª mensagem da loja depois da última da cliente é de antes de `antes`. */
   semResposta(empresaId: string, antes: Date, limite: number): Promise<Array<{ conversaId: string; desde: Date }>>;
-  /** Agendado cujo horário (o último marcado) terminou antes de `antes`. */
-  horarioPassou(empresaId: string, antes: Date, limite: number, desde?: Date): Promise<Array<{ conversaId: string; fim: Date; unidade?: string }>>;
+  /**
+   * Agendado cujo horário (o último marcado) terminou antes de `antes`. agendamento-padrao: `silencioso` = o horário
+   * veio da mensagem padrão da equipe movida em silêncio (o Finalizado também vai em silêncio).
+   */
+  horarioPassou(empresaId: string, antes: Date, limite: number, desde?: Date): Promise<Array<{ conversaId: string; fim: Date; unidade?: string; silencioso?: boolean }>>;
   /** Em Novo lead, a cliente escreveu entre `desde` e `antes` e a loja ainda não respondeu; sem alerta para essa mensagem. */
   paradas(empresaId: string, desde: Date, antes: Date, limite: number): Promise<Array<{ conversaId: string; desde: Date }>>;
 }
@@ -166,19 +176,19 @@ export class FonteRegrasFunilMemoria implements FonteRegrasFunil {
     return r;
   }
   async horarioPassou(empresaId: string, antes: Date, limite: number, desde?: Date) {
-    const r: Array<{ conversaId: string; fim: Date; unidade?: string }> = [];
+    const r: Array<{ conversaId: string; fim: Date; unidade?: string; silencioso?: boolean }> = [];
     for (const c of await this.repo.listarConversas({ empresaId })) {
       if (r.length >= limite) break;
       if (c.etapa !== 'agendada' || c.arquivadaEm) continue;
       const evs = await this.eventos(c);
       // O último marcado (no mesmo instante, o registrado por último: ex.: o remarcado).
-      const ag = evs.filter((e) => (e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe') && typeof e.dados?.inicio === 'string').reduce<Evento | undefined>((m, e) => (!m || e.em.getTime() >= m.em.getTime() ? e : m), undefined);
+      const ag = evs.filter((e) => (e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem') && typeof e.dados?.inicio === 'string').reduce<Evento | undefined>((m, e) => (!m || e.em.getTime() >= m.em.getTime() ? e : m), undefined);
       if (!ag) continue;
       const fim = new Date(new Date(String(ag.dados!.inicio)).getTime() + (Number(ag.dados!.duracaoMin) || 60) * MIN);
       if (!(fim.getTime() <= antes.getTime())) continue;
       if (desde && fim.getTime() < desde.getTime()) continue;
       if (evs.some((e) => MANUAL(e) && e.em.getTime() >= fim.getTime())) continue;
-      r.push({ conversaId: c.id, fim, unidade: typeof ag.dados!.unidade === 'string' ? ag.dados!.unidade : c.unidade });
+      r.push({ conversaId: c.id, fim, unidade: typeof ag.dados!.unidade === 'string' ? ag.dados!.unidade : c.unidade, ...(ag.tipo === 'agendamento_mensagem' && ag.dados!.silencio !== false ? { silencioso: true } : {}) });
     }
     return r;
   }
@@ -216,14 +226,15 @@ export class FonteRegrasFunilPostgres implements FonteRegrasFunil {
     return rows.map((x) => ({ conversaId: x.id, desde: x.ref }));
   }
   async horarioPassou(empresaId: string, antes: Date, limite: number, desde?: Date) {
-    const { rows } = await this.pool.query<{ id: string; fim: Date; unidade: string | null }>(
-      `select c.id, a.fim, coalesce(a.unidade, c.unidade) as unidade
+    const { rows } = await this.pool.query<{ id: string; fim: Date; unidade: string | null; silencioso: boolean }>(
+      `select c.id, a.fim, coalesce(a.unidade, c.unidade) as unidade, a.silencioso
          from sintonia.conversas c
          cross join lateral (select e.dados->>'unidade' as unidade,
+                                    (e.tipo = 'agendamento_mensagem' and coalesce(e.dados->>'silencio', 'true') <> 'false') as silencioso,
                                     (e.dados->>'inicio')::timestamptz
                                     + make_interval(mins => coalesce(round(nullif(e.dados->>'duracaoMin', '')::numeric)::int, 60)) as fim
                                from sintonia.eventos e
-                              where e.conversa_id = c.id and e.tipo in ('agendamento_ia', 'agendamento_equipe')
+                              where e.conversa_id = c.id and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem')
                                 and e.dados->>'inicio' ~ '^\\d{4}-\\d{2}-\\d{2}T'
                                 and coalesce(e.dados->>'duracaoMin', '0') ~ '^\\d+(\\.\\d+)?$'
                               order by e.em desc, e.id desc limit 1) a
@@ -234,7 +245,7 @@ export class FonteRegrasFunilPostgres implements FonteRegrasFunil {
         order by a.fim limit $3`,
       [empresaId, antes, limite, desde ?? null],
     );
-    return rows.map((x) => ({ conversaId: x.id, fim: x.fim, unidade: x.unidade ?? undefined }));
+    return rows.map((x) => ({ conversaId: x.id, fim: x.fim, unidade: x.unidade ?? undefined, ...(x.silencioso ? { silencioso: true } : {}) }));
   }
   async paradas(empresaId: string, desde: Date, antes: Date, limite: number) {
     const { rows } = await this.pool.query<{ id: string; desde: Date }>(
@@ -268,6 +279,8 @@ export interface OpcoesRegrasFunil {
    * horário" espera o status até `compareceuAgenda.esperarMin` depois do fim (sem status até lá: move como sempre).
    */
   usaStatusAgenda?: (unidade: string) => Promise<boolean>;
+  /** agendamento-padrao: marcação feita em silêncio (a "parada na etapa" das automações não conta). */
+  marcarSilenciosa?: (conversaId: string, tagId: string, em: Date) => Promise<void>;
   agora?: () => Date;
   log?: (msg: string, extra?: unknown) => void;
 }
@@ -337,6 +350,8 @@ export class RegrasFunil {
           ? 'Tempo fora do limite permitido.'
           : campo === 'tag'
             ? 'Escreva o nome da tag (até 30 letras).'
+            : campo === 'gatilho'
+              ? 'Escreva o começo da mensagem (de 3 a 60 letras).'
             : campo === 'etapa'
               ? 'Escolha uma das etapas da lista.'
               : 'Confira os campos.';
@@ -383,12 +398,16 @@ export class RegrasFunil {
     if (cfg.alertaEntrada.ligado) await this.alertar(cfg, agora).catch((e) => this.log('Falha no alerta de lead parado', String(e)));
   }
 
-  private async mover(conversaId: string, etapa: Etapa, confere: (c: Conversa) => boolean, motivo: string): Promise<boolean> {
+  private async mover(conversaId: string, etapa: Etapa, confere: (c: Conversa) => boolean, motivo: string, emSilencio = false): Promise<boolean> {
     const r = await this.o.comConversa(conversaId, async (c) => {
       if (c.empresaId !== this.o.empresaId || !confere(c)) return false;
-      const mudou = await this.o.funis.moverNoSistema(c, etapa, { motivo });
+      // agendamento-padrao: horário que veio da mensagem padrão movida em silêncio: o Finalizado também (nada dispara).
+      const silencio = emSilencio
+        ? { dados: { pela: 'regra', regra: motivo }, ...(this.o.marcarSilenciosa ? { aoMarcar: (tagId: string, em: Date) => this.o.marcarSilenciosa!(c.id, tagId, em) } : {}) }
+        : undefined;
+      const mudou = await this.o.funis.moverNoSistema(c, etapa, { motivo, ...(silencio ? { silencio } : {}) });
       if (mudou) {
-        c.atualizadaEm = this.agora();
+        if (!silencio) c.atualizadaEm = this.agora();
         await this.o.repo.salvarConversa(c);
       }
       return mudou;
@@ -422,7 +441,7 @@ export class RegrasFunil {
         if (!usa.has(u)) usa.set(u, this.o.usaStatusAgenda!(u).catch(() => false));
         if (await usa.get(u)) continue;
       }
-      if (await this.mover(x.conversaId, 'compareceu', (c) => c.etapa === 'agendada', 'horario_passou')) n++;
+      if (await this.mover(x.conversaId, 'compareceu', (c) => c.etapa === 'agendada', 'horario_passou', Boolean(x.silencioso))) n++;
     }
     return n;
   }

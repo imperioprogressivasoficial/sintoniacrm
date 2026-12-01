@@ -201,6 +201,33 @@ export class Nps {
   }
 
   /**
+   * agendamento-padrao: finaliza o atendimento EM SILÊNCIO (a equipe mandou a mensagem padrão "Agendamento confirmado").
+   * Grava a finalização (a lista mostra "Atendimento finalizado" até a cliente escrever de novo; os relatórios contam),
+   * mas NÃO manda a pesquisa de satisfação, NÃO registra o evento "atendimento_finalizado" (webhooks, follow-up) e NÃO
+   * dispara o gatilho "atendimento finalizado" das automações. Já SOB a trava da conversa. Devolve se finalizou (já
+   * finalizada depois da última mensagem da cliente: não grava de novo).
+   */
+  async finalizarEmSilencio(c: Conversa, d: { motivo: MotivoFinalizacao; observacao?: string; porNome: string }): Promise<boolean> {
+    if (c.empresaId !== this.o.empresaId) return false;
+    const ultima = (await this.o.armazem.ultimasFinalizacoes([c.id])).get(c.id);
+    if (ultima && ultima.getTime() >= (c.ultimaMensagemCliente?.getTime() ?? 0)) return false;
+    await this.o.armazem.salvarFinalizacao({
+      id: randomUUID(),
+      empresaId: this.o.empresaId,
+      conversaId: c.id,
+      unidade: c.unidade,
+      motivo: d.motivo,
+      observacao: d.observacao?.slice(0, 500) || null,
+      atendenteId: c.responsavelId ?? null,
+      atendenteNome: c.responsavelId ? (c.responsavelNome ?? null) : null,
+      porId: null,
+      porNome: d.porNome,
+      em: this.agora(),
+    });
+    return true;
+  }
+
+  /**
    * etapa-entrada: passo "Pesquisa de satisfação" das automações (ex.: ao entrar em "Compareceu"). Já está SOB a trava
    * da conversa. Manda a pergunta e abre a pesquisa (sem finalização); a nota é lida como na pesquisa de sempre.
    */
