@@ -1507,16 +1507,24 @@ app.get('/api/canais/finais', async () => {
   }
   /* dono 01/12: mostra o FINAL (…7816). Só quando dois chips terminam igual (…4595) esses dois mostram os 4 do MEIO
      (71 99975-4595 → 9975), para dar para diferenciar. */
-  const vezes = new Map<string, number>();
-  for (const { dig } of lidos) vezes.set(dig.slice(-4), (vezes.get(dig.slice(-4)) ?? 0) + 1);
+  /* dono 01/12: com dois chips terminando igual (9975-4595 oficial e 9946-4595 "Primeira experiência"), o do QR Code
+     (não oficial) fica com o final (4595) e o oficial mostra o meio (9975). Se os dois forem do mesmo tipo, o primeiro
+     da lista fica com o final. */
+  const donoDoFim = new Map<string, string>();
+  for (const { n, dig } of [...lidos].sort((a, b) => Number(a.n.canal.tipo === 'meta') - Number(b.n.canal.tipo === 'meta'))) {
+    if (!donoDoFim.has(dig.slice(-4))) donoDoFim.set(dig.slice(-4), n.canalId);
+  }
   for (const { n, dig } of lidos) {
     const fim = dig.slice(-4);
     const local = dig.length >= 10 ? dig.slice(-9) : '';
-    const rotulo = (vezes.get(fim) ?? 0) > 1 && local.length === 9 ? local.slice(1, 5) : fim;
+    const rotulo = donoDoFim.get(fim) !== n.canalId && local.length === 9 ? local.slice(1, 5) : fim;
     const i = salvos.findIndex((x) => x.canalId === n.canalId);
     const nome = (i >= 0 ? salvos[i]!.nome?.trim() || `WhatsApp ${i + 1}` : n.canal.tipo === 'meta' ? `Oficial ${unidadeDe(n.unidade).nomeApp}` : n.canalId);
     finais[n.canalId] = { fim: rotulo, nome };
   }
+  // Diagnóstico (sem número nem nome): quais chips ficaram sem final, para saber por que um não aparece.
+  const semNumero = numeros.filter((n) => !finais[n.canalId]).map((n) => `${n.canal.tipo}:${n.canalId}`);
+  if (semNumero.length) log('Finais dos chips: sem número', { com: Object.keys(finais).length, sem: semNumero });
   finaisCache = { em: Date.now(), finais };
   return { finais };
 });

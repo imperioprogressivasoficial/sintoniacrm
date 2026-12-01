@@ -176,8 +176,8 @@ ${comEvolution ? `      EVOLUTION_URL: http://evolution:8080
 ` : ''}${REDE_VOZ ? `      SINTONIA_VOZ_URL: http://rainha-voz-voz-1:8880/
 ` : ''}      COOKIE_SEGURO: "1"
       TZ: America/Bahia
-      # dono 01/12: o Trinks liberou 20 mil consultas por mês para a chave da Império.
-      TRINKS_COTA_MES: "20000"
+      # dono 01/12: o Trinks liberou 20 mil por mês; a Sintonia usa 10 mil e deixa 10 mil de reserva.
+      TRINKS_COTA_MES: "10000"
       SINTONIA_EMPRESA_ID: imperio
       SINTONIA_URL_PUBLICA: https://${DOMINIO}
       SINTONIA_WHATSAPP_VENDAS: "${whatsappVendas}"
