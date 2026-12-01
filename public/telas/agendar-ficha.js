@@ -1255,21 +1255,44 @@
     $('agf-pronto')?.focus({ preventScroll: true });
   }
   /** dono 01/12: o que a cliente escreveu na conversa (nome completo, e-mail, nascimento), das mensagens dela mais novas. */
+  /**
+   * Nome completo, e-mail e nascimento que a cliente mandou (dono 01/12, Polly: "Lilian de Jesus / Jesuslili 8794@iCloud.com /
+   * 06/09/97" numa mensagem só, respondendo ao "Nome e sobrenome, E-mail, Data de nascimento"). Lê linha por linha.
+   */
   function dadosDaConversa() {
-    const msgs = (ui()?.estado?.detalhe?.mensagens || []).filter((m) => m.autor === 'cliente' && m.texto).slice(-40).reverse();
+    const todas = (ui()?.estado?.detalhe?.mensagens || []).filter((m) => m.texto).slice(-60);
+    const pediu = todas.some((m) => m.autor !== 'cliente' && /nascimento|sobrenome|nome completo|e-?mail/i.test(String(m.texto)));
+    const msgs = todas.filter((m) => m.autor === 'cliente').reverse();
     const r = { nome: '', email: '', nasc: '' };
+    const anoAgora = new Date().getFullYear();
+    const lerNasc = (t) => {
+      const x = /\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2}|\d{4})\b/.exec(t);
+      if (!x) return '';
+      let a = Number(x[3]); if (a < 100) a += a > (anoAgora % 100) ? 1900 : 2000;
+      const dia = Number(x[1]), mes = Number(x[2]), idade = anoAgora - a;
+      // Com ano e idade de gente (10 a 95 anos): é nascimento (data de agendamento não vem com ano de nascimento).
+      if (dia < 1 || dia > 31 || mes < 1 || mes > 12 || idade < 10 || idade > 95) return '';
+      return `${a}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+    };
+    const ehNome = (l) => /^[A-Za-zÀ-ÿ'´`]+(?:\s+[A-Za-zÀ-ÿ'´`]+){1,5}$/.test(l) && !/\b(oi|ol[aá]|bom|boa|dia|tarde|noite|quero|obrigad|sim|n[aã]o|sexta|s[aá]bado|domingo|segunda|ter[cç]a|quarta|quinta|hor[aá]rio|agendar|tudo|bem)\b/i.test(l);
     for (const m of msgs) {
       const t = String(m.texto);
-      if (!r.email) { const x = /[\w.+-]+@[\w-]+(\.[\w-]+)+/.exec(t); if (x) r.email = x[0].toLowerCase(); }
-      if (!r.nasc) {
-        const x = /(?:nasc\w*|anivers\w*)[^\d]{0,20}(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/i.exec(t) || (/\b(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/.exec(t) && /nasc|anivers|nasci/i.test(t) ? /\b(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/.exec(t) : null);
-        if (x) {
-          let a = Number(x[3]); if (a < 100) a += a > (new Date().getFullYear() % 100) ? 1900 : 2000;
-          const dia = Number(x[1]), mes = Number(x[2]);
-          if (dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12 && a > 1920) r.nasc = `${a}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+      const linhas = t.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+      const temDados = /@/.test(t) || Boolean(lerNasc(t)) || /nome|nasc|e-?mail/i.test(t);
+      for (const l of linhas) {
+        if (!r.email && l.includes('@')) {
+          const sem = l.replace(/^(e-?mail|email)\s*[:=-]?\s*/i, '');
+          const junto = sem.split(/\s+/).length <= 3 ? sem.replace(/\s+/g, '') : sem; // "Jesuslili 8794@iCloud.com"
+          const x = /[\w.+-]+@[\w-]+(\.[\w-]+)+/.exec(junto);
+          if (x) r.email = x[0].toLowerCase();
+        }
+        if (!r.nasc) { const n = lerNasc(l); if (n && (pediu || /nasc|anivers/i.test(t) || temDados)) r.nasc = n; }
+        if (!r.nome) {
+          const x = /nome(?:\s+completo|\s+e\s+sobrenome)?\s*[:=-]\s*([A-Za-zÀ-ÿ' ]{5,80})/i.exec(l);
+          if (x) r.nome = x[1].trim().replace(/\s+/g, ' ');
+          else if ((pediu || temDados) && linhas.length > 1 && ehNome(l)) r.nome = l.replace(/\s+/g, ' ');
         }
       }
-      if (!r.nome) { const x = /nome(?:\s+completo)?\s*[:=-]\s*([A-Za-zÀ-ÿ' ]{5,80})/i.exec(t); if (x) r.nome = x[1].trim().replace(/\s+/g, ' '); }
       if (r.nome && r.email && r.nasc) break;
     }
     return r;
@@ -1278,7 +1301,7 @@
   /** dono 01/12 ("aqui precisa auto preencher"): nome completo, e-mail e nascimento que ela mandou na conversa. */
   function preencherNova() {
     const d = dadosDaConversa();
-    if (d.nome && (!st.nome || d.nome.length > st.nome.length)) st.nome = d.nome;
+    if (d.nome) st.nome = d.nome; // o nome que ela mandou vale mais que o do perfil do WhatsApp
     if (d.email && !st.nova.email) st.nova.email = d.email;
     if (d.nasc && !st.nova.nasc) st.nova.nasc = d.nasc;
   }
