@@ -281,7 +281,7 @@ export class Capi {
     if (!e.conversaId) return;
     const d = e.dados ?? {};
     if (d.teste === true) return; // automação em modo de teste
-    const tipo = e.tipo as string; // agendamento_mensagem vem da regra "Agendamento confirmado" (outra branch)
+    const tipo = e.tipo as string; // agendamento_mensagem: a mensagem padrão "Agendamento confirmado" (src/funis/agendamento-mensagem.ts)
     const id = e.conversaId;
     if (TIPOS_AGENDOU[tipo]) {
       if (d.remarcadoDe) return;

@@ -11,6 +11,8 @@ import { Capi, dadosDaCliente, normalizarCep, normalizarCidade, normalizarEstado
 import { agendamentosDaLead, FonteCriativosMemoria, FonteCriativosPostgres, resumirCriativos, type FonteCriativos, type LeadCriativo } from '../src/rastreio/criativos.js';
 import { contasDeAnuncios } from '../src/rastreio/meta-ads.js';
 import { Rastreio } from '../src/rastreio/rastreio.js';
+import { AgendamentoMensagem } from '../src/funis/agendamento-mensagem.js';
+import { ambientes as ambientesFunis, montarFunis } from './funis-ambiente.js';
 import { configCapiDe, registrarRastreio } from '../src/rastreio/rotas.js';
 import { RepositorioPostgres } from '../src/store/postgres.js';
 import { RepositorioMemoria, type Repositorio } from '../src/store/repositorio.js';
@@ -366,5 +368,43 @@ describe('Central de criativos: agendamentos e custo por agendamento', () => {
     expect(r.meta).toMatchObject({ conectada: true, foraDoReal: 1 });
     expect(r.criativos).toHaveLength(1);
     expect(r.criativos[0]).toMatchObject({ adId: '111', gasto: 120, agendamentos: 1, custoAgendamento: 120 });
+  });
+});
+
+describe.each(ambientesFunis)('"Agendamento confirmado" (em silêncio) também vai para a Meta ($nome)', (amb) => {
+  it('a mensagem padrão da equipe move em silêncio e o Schedule sai uma vez, com o horário da mensagem', async () => {
+    let servico: AgendamentoMensagem | undefined;
+    const m = await montarFunis(amb, {
+      unidadesQueAgendam: () => [{ id: 'norte', nome: 'Salvador Norte' }, { id: 'sumare', nome: 'Sumaré' }],
+      mensagemEquipe: async (c, x) => void (await servico!.aoMensagemEquipe(c, x)),
+    });
+    const armazem = new ArmazemRastreioMemoria();
+    const conexoes = new Conexoes(new ArmazemMemoria(), new Cofre('s'));
+    await conexoes.carregar();
+    await conexoes.salvar({ capiLigado: '1', capiDatasetId: '987654321', capiToken: 'TOKEN-CAPI' }, 'teste');
+    const envios: Array<Record<string, unknown>> = [];
+    const capi = new Capi({
+      armazem, config: () => configCapiDe(conexoes), buscarConversa: (id) => m.repo.buscarConversa(id), agora: () => m.relogio.t,
+      fetchFn: (async (_u: string, init?: RequestInit) => { envios.push(JSON.parse(String(init?.body)).data[0]); return Response.json({ events_received: 1 }); }) as typeof fetch,
+    });
+    observarEventos(m.repo, (e) => capi.aoEvento(e));
+    servico = new AgendamentoMensagem({
+      empresaId: 'imperio', config: async () => (await m.regras.config()).agendamentoMensagem, funis: m.funis, repo: m.repo,
+      unidades: () => [{ id: 'norte', nomes: ['Salvador Norte'] }, { id: 'sumare', nomes: ['Sumaré'] }], agora: () => m.relogio.t,
+    });
+    const c = await m.conversa('norte', 'Ana Paula', 'Oi, quero agendar uma progressiva');
+    m.avancar(1);
+    await m.escreve(c, 'Agendamento confirmado 👑\n📅 Data: 30/11\n⏰ Horário: 14h\n📍 Unidade: Sumaré\n💆‍♀️ Serviço: Progressiva', true);
+    await new Promise((r) => setTimeout(r, 30));
+    await capi.ocioso();
+    expect((await m.buscar(c.id)).etapa).toBe('agendada');
+    // A mesma mensagem de novo (reenviada) não duplica.
+    m.avancar(1);
+    await m.escreve(c, 'Agendamento confirmado 👑\n📅 Data: 30/11\n⏰ Horário: 14h\n📍 Unidade: Sumaré', true);
+    await new Promise((r) => setTimeout(r, 30));
+    await capi.ocioso();
+    expect(envios).toHaveLength(1);
+    expect(envios[0]).toMatchObject({ event_name: 'Schedule', action_source: 'chat', event_id: `sintonia-agendada-${c.id}-20261130`, custom_data: { content_name: 'Progressiva' } });
+    expect((await armazem.agendamentosDe(c.id, 5))[0]).toMatchObject({ por: 'mensagem', capi: 'fila', servico: 'Progressiva' });
   });
 });
