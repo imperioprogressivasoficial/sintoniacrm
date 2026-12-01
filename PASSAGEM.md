@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 20:12 UTC: no ar c2cf0b8. Preço = tabela fixa: migração 815 limpou do agente do estúdio "Nunca dar preço sem perguntar o comprimento" / "resultado garantido" / padrão "depende do comprimento"; executor e Agente mandam a tabela e trocam "depende do comprimento" pela frase da tabela fixa (semPrecoPorComprimento). Próxima migração livre: 816.
+
 - 01/12 20:08 UTC: no ar eeecd93. "/restart", "/reiniciar" e "/reset" reiniciam o atendimento (só números da lista em Jeito de atender › Avançado); depois disso a IA não fala do horário já marcado (PedidoAgente.reiniciada) nem usa a memória da cliente.
 
 - 01/12 (4027716 no ar): ver observação em deploy/no-ar.txt. Pendente do dono: limpar a base (primeira experiência; tabela Liso Infinito; garantia; dezembro Sumaré todos os dias; corte a partir de R$100) e subir a imagem da tabela em Empresa › Documentos (categoria tabela). Publicar fora do horário de pico quando possível (reinício ~20 s).

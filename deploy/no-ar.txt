@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 20:08 UTC (na Bahia -3h)
-commit: eeecd93
-pacote sha256: e69a447d9770971834e1967ff296768b2d3d87d94bd5abf77b185b4b40bdd45e
+data: 2026-12-01 20:12 UTC (na Bahia -3h)
+commit: c2cf0b8
+pacote sha256: e6323c55734c8a2322f87dbc10204f7ad22beffe2774fc5e08991438f415e816
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-eeecd93.b64); pode apagar depois.
-observação: em cima do 3dd7d55. Entra: /restart (e /reiniciar) reinicia o atendimento de teste e a IA esquece o horário já marcado.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-c2cf0b8.b64); pode apagar depois.
+observação: em cima do eeecd93. Entra: migração 815 (preço por tabela fixa nos agentes do estúdio; tira "depende do comprimento"), tabela vai junto no executor.
