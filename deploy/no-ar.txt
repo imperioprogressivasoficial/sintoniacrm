@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 17:36 UTC (na Bahia -3h)
-commit: 0d7f499
-pacote sha256: 973381b2d9086c6126377b89ead8d9a881659293dadc5b593e5749d804135196
+data: 2026-12-01 17:40 UTC (na Bahia -3h)
+commit: aa81e63
+pacote sha256: f0d54712b88ce41f6ab8de2bbca6be7e6f57daa035c223155eb82793d3378940
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-0d7f499.b64); pode apagar depois.
-observação: em cima do 2a1b172. Entra: menu Clientes em grupo (Matriz RFV, Sem voltar, Aniversariantes).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-aa81e63.b64); pode apagar depois.
+observação: em cima do 0d7f499. Entra: foguinho da temperatura no canto de cima à esquerda; topo da conversa sem a palavra.
