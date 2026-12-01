@@ -71,6 +71,13 @@ export const SONS_ALARME = ['futurista', 'sirene'] as const;
 export type SomAlarme = (typeof SONS_ALARME)[number];
 export type SomMensagem = (typeof SONS_MENSAGEM)[number];
 
+/**
+ * push-controlado: "resumo" = um push só, agrupado ("3 clientes esperando resposta"), com intervalo mínimo e teto por
+ * hora e por dia; "cada" = um push por cliente e por nível, como era antes.
+ */
+export const MODOS_PUSH_ESPERA = ['resumo', 'cada'] as const;
+export type ModoPushEspera = (typeof MODOS_PUSH_ESPERA)[number];
+
 const HORA = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
 
 export const EsquemaPreferencias = z.object({
@@ -79,7 +86,21 @@ export const EsquemaPreferencias = z.object({
   push: z.boolean(),
   naoPerturbe: z.object({ ligado: z.boolean(), inicio: HORA, fim: HORA }),
   mensagens: z.object({ push: z.boolean(), som: z.boolean(), vibrar: z.boolean(), tipoSom: z.enum(SONS_MENSAGEM), volume: z.number().int().min(0).max(100) }).partial(),
-  espera: z.object({ push: z.boolean(), alarme: z.boolean(), tipoAlarme: z.enum(SONS_ALARME), volume: z.number().int().min(0).max(100), silencioAte: z.string().datetime().nullable() }).partial(),
+  espera: z
+    .object({
+      push: z.boolean(),
+      alarme: z.boolean(),
+      tipoAlarme: z.enum(SONS_ALARME),
+      volume: z.number().int().min(0).max(100),
+      silencioAte: z.string().datetime().nullable(),
+      /* push-controlado: como o celular avisa de quem está esperando (resumo é o padrão) */
+      modo: z.enum(MODOS_PUSH_ESPERA),
+      intervaloMin: z.number().int().min(5).max(120),
+      maxHora: z.number().int().min(1).max(12),
+      maxDia: z.number().int().min(1).max(100),
+      insistente: z.boolean(),
+    })
+    .partial(),
 });
 export type Preferencias = {
   tipos: Record<(typeof TIPOS_NOTIFICACAO)[number], boolean>;
@@ -88,8 +109,23 @@ export type Preferencias = {
   naoPerturbe: { ligado: boolean; inicio: string; fim: string };
   /** Cada mensagem recebida: push que toca de novo, som e vibração com o app aberto. */
   mensagens: { push: boolean; som: boolean; vibrar: boolean; tipoSom: SomMensagem; volume: number };
-  /** Cliente esperando: push dos alertas, alarme repetido no app e silêncio temporário (ISO ou null). */
-  espera: { push: boolean; alarme: boolean; tipoAlarme: SomAlarme; volume: number; silencioAte: string | null };
+  /**
+   * Cliente esperando: push dos alertas, alarme repetido no app e silêncio temporário (ISO ou null).
+   * push-controlado: modo do push (resumo ou cada cliente), intervalo mínimo entre pushes de espera (min), teto por hora
+   * e por dia, e se o push fica na tela até tocar (insistente; desligado por padrão).
+   */
+  espera: {
+    push: boolean;
+    alarme: boolean;
+    tipoAlarme: SomAlarme;
+    volume: number;
+    silencioAte: string | null;
+    modo: ModoPushEspera;
+    intervaloMin: number;
+    maxHora: number;
+    maxDia: number;
+    insistente: boolean;
+  };
 };
 
 export const PREFERENCIAS_PADRAO: Preferencias = {
@@ -98,7 +134,7 @@ export const PREFERENCIAS_PADRAO: Preferencias = {
   push: true,
   naoPerturbe: { ligado: false, inicio: '22:00', fim: '07:00' },
   mensagens: { push: true, som: true, vibrar: true, tipoSom: 'plump', volume: 70 },
-  espera: { push: true, alarme: true, tipoAlarme: 'futurista', volume: 80, silencioAte: null },
+  espera: { push: true, alarme: true, tipoAlarme: 'futurista', volume: 80, silencioAte: null, modo: 'resumo', intervaloMin: 20, maxHora: 3, maxDia: 15, insistente: false },
 };
 
 /** Junta o que está guardado com o padrão (tipos novos nascem ligados). */

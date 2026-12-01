@@ -337,8 +337,26 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       linha('Volume', '', volume(m.volume, 'Volume do som de mensagem', (v) => { salvar({ mensagens: { volume: v } }); prep(); setTimeout(() => tocarMensagem(undefined, v), 30); })),
       el('div', { class: 'nt-acoes' }, el('button', { class: 'nt-botao', text: 'Testar som de mensagem', onclick: () => { prep(); setTimeout(() => { tocarMensagem(tipo.value); vibrar([120, 60, 120]); }, 30); } })));
 
+    /* push-controlado: como o celular avisa (resumo ou cada cliente), intervalo mínimo e teto por hora e por dia. */
+    const escolha = (valores, atual, texto, rotulo, aoMudar) => {
+      const lista = valores.includes(atual) ? valores : [...valores, atual].sort((a, b) => (typeof a === 'number' ? a - b : 0));
+      const s = el('select', { 'aria-label': rotulo }, ...lista.map((v) => el('option', { value: String(v), text: texto(v) })));
+      s.value = String(atual);
+      s.addEventListener('change', () => aoMudar(s.value));
+      return s;
+    };
+    const modoPush = escolha(['resumo', 'cada'], e.modo || 'resumo', (v) => (v === 'cada' ? 'Cada cliente (como antes)' : 'Resumo (recomendado)'), 'Modo do aviso no celular', (v) => { salvar({ espera: { modo: v } }); limites.hidden = v === 'cada'; });
+    const limites = el('div', {},
+      linha('Intervalo mínimo entre avisos', 'Entre um aviso e outro, o celular não toca nem vibra.', escolha([5, 10, 15, 20, 30, 45, 60, 90, 120], e.intervaloMin ?? 20, (v) => `${v} min`, 'Intervalo mínimo entre avisos de espera', (v) => salvar({ espera: { intervaloMin: Number(v) } }))),
+      linha('No máximo por hora', '', escolha([1, 2, 3, 4, 6, 12], e.maxHora ?? 3, (v) => (v === 1 ? '1 aviso' : `${v} avisos`), 'Máximo de avisos de espera por hora', (v) => salvar({ espera: { maxHora: Number(v) } }))),
+      linha('No máximo por dia', '', escolha([5, 10, 15, 20, 30, 50, 100], e.maxDia ?? 15, (v) => `${v} avisos`, 'Máximo de avisos de espera por dia', (v) => salvar({ espera: { maxDia: Number(v) } }))));
+    limites.hidden = e.modo === 'cada';
     const secEsp = el('div', { class: 'nt-secao', id: 'nt-sec-espera' }, el('h3', { text: 'Cliente esperando' }),
       linha('Avisar no celular', 'Quando uma cliente passa do limite sem resposta.', chave(e.push, (v) => salvar({ espera: { push: v } }), 'Push de cliente esperando')),
+      linha('Modo', '', modoPush),
+      el('div', { class: 'nt-linha' }, el('small', { text: 'Resumo: um aviso só com todas as clientes esperando, em vez de um por cliente. Mensagem nova de quem já estava esperando não avisa de novo.' })),
+      limites,
+      linha('Fica na tela até tocar', 'O aviso não some sozinho e vibra mais forte.', chave(Boolean(e.insistente), (v) => salvar({ espera: { insistente: v } }), 'Aviso insistente de cliente esperando')),
       linha('Alarme repetido no app', 'Toca de novo até alguém responder ou você silenciar.', chave(e.alarme, (v) => salvar({ espera: { alarme: v } }), 'Alarme repetido')),
       linha('Tipo de alarme', '', tipoAl),
       linha('Volume do alarme', '', volume(e.volume, 'Volume do alarme', (v) => { salvar({ espera: { volume: v } }); prep(); setTimeout(() => tocarAlarme(1, v, tipoAl.value), 30); })),

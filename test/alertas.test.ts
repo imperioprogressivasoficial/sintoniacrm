@@ -133,7 +133,9 @@ describe('Cliente esperando há muito tempo', () => {
     for (const u of [gente.gerente, gente.admin]) expect(await esperasDe(u)).toHaveLength(1);
     expect(await esperasDe(gente.bia)).toHaveLength(0);
     const forte = pushDe(gente.gerente).find((x) => String(x.etiqueta).startsWith('espera-'));
-    expect(forte).toMatchObject({ etiqueta: `espera-${c.id}`, insistente: true });
+    // push-controlado: no modo resumo (padrão) o forte chega agrupado, sem "insistente".
+    expect(forte).toMatchObject({ etiqueta: 'espera-resumo', titulo: 'Urgente: Juliana espera resposta há 16 min', conversaId: c.id });
+    expect(forte!.insistente).toBeUndefined();
     await avancar(5);
     expect(await esperasDe(gente.carla)).toHaveLength(2);
     expect((await como(gente.gerente, 'GET', '/api/espera')).json().itens[0]).toMatchObject({ nivel: 2 });

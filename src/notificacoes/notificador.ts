@@ -4,10 +4,10 @@ import { ehEmailDemo } from '../demo/dados.js';
 import type { Conversa } from '../domain.js';
 import type { Evento, Repositorio } from '../store/repositorio.js';
 import { temUnidade, unidadeDe, unidadePadrao } from '../unidades.js';
-import { MIN } from '../util/tempo.js';
+import { dataISO, MIN } from '../util/tempo.js';
 import type { ArmazemNotificacoes, Cursor } from './armazem.js';
 import type { CargaPush, ChavesPush, EnviadorPush } from './push.js';
-import { avaliarEspera, EsquemaRegraEspera, regraDa, type PrazoEspera, type RegraEspera, type RegrasEspera } from './espera.js';
+import { avaliarEspera, EsquemaRegraEspera, lojaAberta, regraDa, type PrazoEspera, type RegraEspera, type RegrasEspera } from './espera.js';
 import { completarPreferencias, emNaoPerturbe, esperaSilenciada, TIPOS_VISIVEIS, type Notificacao, type Preferencias, type TipoNotificacao } from './tipos.js';
 import type { UnidadeId } from '../domain.js';
 import { nomeOuTelefone } from '../contatos/nome.js';
@@ -52,6 +52,46 @@ export interface EsperaParaTela {
 }
 
 type ListaEsperas = Array<{ c: Conversa; nivel: 1 | 2; desde: Date; minutos: number; regra: RegraEspera; prazo?: PrazoEspera }>;
+
+/** push-controlado: um cliente dentro do push de resumo ("3 clientes esperando resposta"). */
+interface ItemResumo {
+  conversaId: string;
+  nome: string;
+  minutos: number;
+  nivel: 1 | 2;
+  /** A "rodada" de espera: muda só quando a loja responde (mensagem nova da mesma cliente não muda). */
+  episodio: number;
+  /** Desde quando espera (ms): desempate de quem vem primeiro. */
+  desde?: number;
+}
+/**
+ * push-controlado: o que já foi avisado por push de resumo a cada pessoa (guardado no banco, sobrevive a publicações):
+ * quando saiu cada push (para o intervalo e o teto) e que clientes, em que rodada e nível, já estavam no último resumo.
+ */
+interface EstadoResumo {
+  envios: number[];
+  avisadas: Record<string, { e: number; n: 1 | 2; t: number }>;
+}
+/** Etiqueta do push de resumo: um substitui o anterior no aparelho, em vez de empilhar. */
+export const ETIQUETA_RESUMO_ESPERA = 'espera-resumo';
+const MOSTRAR_NO_RESUMO = 4;
+
+/** Rodada de espera da conversa: a última resposta da loja (equipe ou IA). */
+const episodioDe = (c: Pick<Conversa, 'ultimaMensagemEquipe' | 'ultimaMensagemIa'>) => Math.max(c.ultimaMensagemEquipe?.getTime() ?? 0, c.ultimaMensagemIa?.getTime() ?? 0);
+const tempoCurto = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60}` : `${m / 60} h`);
+
+/** push-controlado: título e texto do push de resumo (quem espera há mais tempo vem primeiro). */
+export function textoResumoEspera(itens: ReadonlyArray<Pick<ItemResumo, 'nome' | 'minutos' | 'nivel' | 'desde'>>): { titulo: string; texto: string } {
+  const ord = [...itens].sort((a, b) => b.minutos - a.minutos || (a.desde ?? 0) - (b.desde ?? 0));
+  const urgente = ord.some((i) => i.nivel === 2) ? 'Urgente: ' : '';
+  if (ord.length === 1) {
+    const i = ord[0]!;
+    return { titulo: `${urgente}${i.nome} espera resposta há ${tempoCurto(i.minutos)}`, texto: urgente ? 'Ninguém respondeu ainda. Responda agora ou passe para alguém.' : 'Toque para responder.' };
+  }
+  const lista = ord.slice(0, MOSTRAR_NO_RESUMO).map((i) => `${i.nome} há ${tempoCurto(i.minutos)}`).join(', ');
+  const resto = ord.length - MOSTRAR_NO_RESUMO;
+  return { titulo: `${urgente}${ord.length} clientes esperando resposta`, texto: `${lista}${resto > 0 ? ` e mais ${resto}` : ''}` };
+}
 
 /** Tipos que entram na lista do sino como notificação (a espera vem da lista de verdade, não das notificações). */
 const TIPOS_DA_LISTA = TIPOS_VISIVEIS.filter((t) => t !== 'espera');
@@ -101,6 +141,10 @@ export class Notificador {
   /** notificacoes2: quando a lista de esperas mudou pela última vez (ms): entra na "versão" do sino. */
   private versaoEsperas = 0;
   private chavesEsperas = '';
+  /** push-controlado: estado do resumo de cada pessoa (lido do banco uma vez, depois em memória). */
+  private resumos = new Map<string, Promise<EstadoResumo>>();
+  /** push-controlado: leads parados avisados no sino de cada pessoa, que entram no próximo resumo (conversaId → quando). */
+  private parados = new Map<string, Map<string, number>>();
   private readonly agora: () => Date;
   private readonly log: (msg: string, extra?: unknown) => void;
   /** Ouvintes de notificação nova (para avisar o app sem esperar o ciclo). */
@@ -239,9 +283,17 @@ export class Notificador {
         const chave = `parado:${c.id}:${String(d.desde ?? '')}`;
         const minutos = typeof d.minutos === 'number' ? d.minutos : null;
         const alvos = new Map([...this.donaOuUnidade(us, c), ...this.gestao(us, c)].map((u) => [u.id, u]));
+        // push-controlado: no modo resumo, o lead parado fica no sino e entra no resumo de espera de quem é responsável
+        // (a dona ou a unidade), sem push separado; a gerência só vê no sino.
+        const responsaveis = new Set(this.donaOuUnidade(us, c).map((u) => u.id));
         for (const u of alvos.values()) {
           if (await this.o.armazem.existeChave(u.id, chave)) continue;
-          await this.criar(u, { tipo: 'lead_parado', titulo: `${nome} está esperando em Novo lead`, texto: curto(`Sem resposta${minutos !== null ? ` há ${minutos} min` : ''} · ${unidade}. Responda para o lead não esfriar.`), conversaId: c.id, chave });
+          const criada = await this.criar(u, { tipo: 'lead_parado', titulo: `${nome} está esperando em Novo lead`, texto: curto(`Sem resposta${minutos !== null ? ` há ${minutos} min` : ''} · ${unidade}. Responda para o lead não esfriar.`), conversaId: c.id, chave, resumivel: true });
+          if (criada && responsaveis.has(u.id)) {
+            const m = this.parados.get(u.id) ?? new Map<string, number>();
+            m.set(c.id, this.agora().getTime());
+            this.parados.set(u.id, m);
+          }
         }
         return;
       }
@@ -392,7 +444,13 @@ export class Notificador {
       this.chavesEsperas = chaves;
       this.versaoEsperas = agora.getTime();
     }
-    if (!lista.length) return;
+    if (lista.length) await this.avisosDeEspera(lista, us);
+    // push-controlado: quem está no modo resumo recebe (no máximo) um push agrupado, com intervalo e teto.
+    await this.resumoEspera(agora, lista, us);
+  }
+
+  /** Um aviso no sino por cliente e por nível (e o push de cada um, para quem escolheu "cada cliente"). */
+  private async avisosDeEspera(lista: ListaEsperas, us: Usuario[]): Promise<void> {
     for (const { c, nivel, desde, minutos, prazo } of lista) {
       const alvos = new Map(this.donaOuUnidade(us, c).map((u) => [u.id, u]));
       if (nivel === 2) for (const u of this.gestao(us, c)) alvos.set(u.id, u);
@@ -413,6 +471,102 @@ export class Notificador {
           espera: true,
         });
       }
+    }
+  }
+
+  // ---------------------------------------------------------------- push de resumo (push-controlado)
+
+  private estadoResumo(usuarioId: string): Promise<EstadoResumo> {
+    let e = this.resumos.get(usuarioId);
+    if (!e) {
+      e = this.o.armazem
+        .config(`espera-resumo:${usuarioId}`)
+        .then((v) => {
+          const j = v ? (JSON.parse(v) as Partial<EstadoResumo>) : {};
+          return { envios: Array.isArray(j.envios) ? j.envios.filter((t) => typeof t === 'number') : [], avisadas: j.avisadas && typeof j.avisadas === 'object' ? j.avisadas : {} };
+        })
+        .catch(() => ({ envios: [], avisadas: {} }));
+      this.resumos.set(usuarioId, e);
+    }
+    return e;
+  }
+
+  /** Pode sair outro push de espera para esta pessoa agora? Intervalo mínimo, teto por hora e teto do dia (Bahia). */
+  private podeMandarResumo(est: EstadoResumo, p: Preferencias, agora: Date): boolean {
+    const t = agora.getTime();
+    const ultimo = est.envios.length ? Math.max(...est.envios) : 0;
+    if (ultimo && t - ultimo < p.espera.intervaloMin * MIN) return false;
+    if (est.envios.filter((x) => t - x < 60 * MIN).length >= p.espera.maxHora) return false;
+    const hoje = dataISO(agora);
+    return est.envios.filter((x) => dataISO(new Date(x)) === hoje).length < p.espera.maxDia;
+  }
+
+  /** Leads parados avisados no sino que ainda esperam resposta (os respondidos ou velhos saem da lista). */
+  private async paradosDe(u: Usuario, agora: Date, ja: Set<string>): Promise<ItemResumo[]> {
+    const m = this.parados.get(u.id);
+    if (!m?.size) return [];
+    const regras = await this.regrasEspera();
+    const saida: ItemResumo[] = [];
+    for (const [cid, em] of [...m]) {
+      if (agora.getTime() - em > 24 * 60 * MIN) { m.delete(cid); continue; }
+      if (ja.has(cid)) continue;
+      const c = await this.o.repo.buscarConversa(cid).catch(() => undefined);
+      const cl = c?.ultimaMensagemCliente?.getTime() ?? 0;
+      if (!c || !cl || episodioDe(c) >= cl || !podeVer(u, c)) { m.delete(cid); continue; }
+      // Loja fechada: não avisa agora (continua na lista para quando abrir).
+      if (!lojaAberta(this.regraDaUnidade(regras, c.unidade), c.unidade, agora)) continue;
+      saida.push({ conversaId: c.id, nome: nomeDa(c), minutos: Math.max(0, Math.floor((agora.getTime() - cl) / MIN)), nivel: 1, episodio: episodioDe(c), desde: cl });
+    }
+    if (!m.size) this.parados.delete(u.id);
+    return saida;
+  }
+
+  /**
+   * push-controlado: um push só, agrupado, para cada pessoa no modo resumo: "3 clientes esperando resposta · Mary há 22 min…".
+   * Só sai quando há novidade (cliente que ainda não estava no último resumo, ou que passou para o alerta forte);
+   * mensagem nova da mesma cliente não é novidade. Respeita o intervalo mínimo e o teto por hora e por dia de cada pessoa,
+   * o "não perturbe", o silêncio e as conversas silenciadas. A gestão só entra com o alerta forte.
+   */
+  private async resumoEspera(agora: Date, lista: ListaEsperas, us: Usuario[]): Promise<void> {
+    if (!this.o.push) return;
+    for (const u of us) {
+      const meus = lista.filter(({ c, nivel }) => this.donaOuUnidade(us, c).some((x) => x.id === u.id) || (nivel === 2 && this.gestao(us, c).some((x) => x.id === u.id)));
+      if (!meus.length && !this.parados.get(u.id)?.size) continue;
+      const p = await this.prefsDe(u.id);
+      if (p.espera.modo === 'cada') continue;
+      if (!p.push || !p.espera.push || esperaSilenciada(p, agora) || emNaoPerturbe(p, agora)) continue;
+      let itens: ItemResumo[] = p.tipos.espera === false ? [] : meus.map(({ c, nivel, minutos, desde }) => ({ conversaId: c.id, nome: nomeDa(c), minutos, nivel, episodio: episodioDe(c), desde: desde.getTime() }));
+      if (p.tipos.lead_parado !== false) itens = itens.concat(await this.paradosDe(u, agora, new Set(itens.map((i) => i.conversaId))));
+      if (itens.length && this.o.silenciaram) {
+        const fora = new Set<string>();
+        for (const i of itens) if ((await this.o.silenciaram(i.conversaId, agora).catch(() => new Set<string>())).has(u.id)) fora.add(i.conversaId);
+        itens = itens.filter((i) => !fora.has(i.conversaId));
+      }
+      if (!itens.length) continue;
+      const est = await this.estadoResumo(u.id);
+      const t = agora.getTime();
+      const velho = t - 26 * 60 * MIN;
+      est.envios = est.envios.filter((x) => x > velho && x <= t);
+      for (const [k, v] of Object.entries(est.avisadas)) if (v.t <= velho) delete est.avisadas[k];
+      const novidade = itens.some((i) => {
+        const a = est.avisadas[i.conversaId];
+        return !a || a.e !== i.episodio || i.nivel > a.n;
+      });
+      if (!novidade || !this.podeMandarResumo(est, p, agora)) continue;
+      const { titulo, texto } = textoResumoEspera(itens);
+      const so = itens.length === 1 ? itens[0]! : undefined;
+      const n: Notificacao = { id: '', usuarioId: u.id, tipo: 'espera', titulo, texto, contador: itens.length, criadaEm: agora, atualizadaEm: agora, ...(so ? { conversaId: so.conversaId } : { vista: 'conversas' }) };
+      const ok = await this.entregar(n, p, false, { etiqueta: ETIQUETA_RESUMO_ESPERA, insistente: p.espera.insistente }).catch((x) => {
+        this.log('Falha no push', String(x));
+        return 0;
+      });
+      if (!ok) continue; // sem aparelho (ou recusado): não gasta o teto
+      est.envios.push(t);
+      for (const i of itens) {
+        const a = est.avisadas[i.conversaId];
+        est.avisadas[i.conversaId] = { e: i.episodio, n: a && a.e === i.episodio && a.n > i.nivel ? a.n : i.nivel, t };
+      }
+      await this.o.armazem.gravarConfig(`espera-resumo:${u.id}`, JSON.stringify(est)).catch((x) => this.log('Falha ao guardar o resumo de espera', String(x)));
     }
   }
 
@@ -470,11 +624,13 @@ export class Notificador {
 
   private async criar(
     u: Usuario,
-    n: { tipo: TipoNotificacao; titulo: string; texto: string; conversaId?: string; vista?: string; chave?: string; contador?: number; em?: Date; espera?: boolean; agrupar?: string },
+    n: { tipo: TipoNotificacao; titulo: string; texto: string; conversaId?: string; vista?: string; chave?: string; contador?: number; em?: Date; espera?: boolean; agrupar?: string; resumivel?: boolean },
   ): Promise<Notificacao | undefined> {
     const p = await this.prefsDe(u.id);
     if (n.tipo !== 'teste' && p.tipos[n.tipo] === false) return undefined;
-    const semPush = Boolean(n.espera && (!p.espera.push || esperaSilenciada(p, this.agora())));
+    // push-controlado: no modo resumo, espera e lead parado ficam só no sino; o celular recebe o push agrupado (resumoEspera).
+    const noResumo = Boolean((n.espera || n.resumivel) && p.espera.modo !== 'cada');
+    const semPush = noResumo || Boolean(n.espera && (!p.espera.push || esperaSilenciada(p, this.agora())));
     const agora = this.agora();
     // notificacoes2: aviso que se repete (mesma chave) vira um item só: contador + 1, data nova, não lido de novo.
     if (n.agrupar) {
@@ -507,7 +663,7 @@ export class Notificador {
       ...(futura ? {} : { entregueEm: agora }),
     });
     if (!futura) {
-      if (!semPush) await this.entregar(criada, p, false, n.espera ? { etiqueta: `espera-${n.conversaId}`, insistente: true } : undefined).catch((x) => this.log('Falha no push', String(x)));
+      if (!semPush) await this.entregar(criada, p, false, n.espera ? { etiqueta: `espera-${n.conversaId}`, insistente: p.espera.insistente } : undefined).catch((x) => this.log('Falha no push', String(x)));
       this.aoCriar?.(criada);
     }
     return criada;
