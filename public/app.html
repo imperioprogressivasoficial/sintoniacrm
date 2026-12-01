@@ -1284,7 +1284,18 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, body *::-webkit-scrollbar { di
         </div></div>
       </div>
 
-      <button class="nav lt-item" data-vista="clientes" title="Clientes e leads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle class="ic-cheio" cx="9" cy="8" r="3.5"/><path class="ic-cheio" d="M2.5 20a6.5 6.5 0 0 1 13 0Z"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg><span class="lt-rot">Clientes</span></button>
+      <!-- clientes-menu: Clientes virou grupo (Todos os clientes, Matriz RFV, Sem voltar, Aniversariantes, Empresas, Importar e exportar); páginas novas em public/telas/clientes-rfv.js -->
+      <div class="lt-grupo" data-grupo="clientes" data-navega="1">
+        <button class="lt-cab" type="button" aria-expanded="false" title="Clientes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle class="ic-cheio" cx="9" cy="8" r="3.5"/><path class="ic-cheio" d="M2.5 20a6.5 6.5 0 0 1 13 0Z"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg><span class="lt-rot">Clientes</span><i class="lt-aviso" hidden></i><svg class="lt-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
+        <div class="lt-filhos"><div class="lt-filhos-in">
+          <button class="nav lt-item" data-vista="clientes" title="Todos os clientes e leads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle class="ic-cheio" cx="9" cy="8" r="3.5"/><path class="ic-cheio" d="M2.5 20a6.5 6.5 0 0 1 13 0Z"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg><span class="lt-rot">Todos os clientes</span></button>
+          <button class="lt-item lt-cl" data-cl="rfv" type="button" title="Matriz RFV: quem são as melhores clientes e quem está sumindo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 9.2h17M3.5 14.8h17M9.2 3.5v17M14.8 3.5v17"/><path class="ic-cheio" d="M14.8 3.5h2.7a3 3 0 0 1 3 3v2.7h-5.7Z"/></svg><span class="lt-rot">Matriz RFV</span></button>
+          <button class="lt-item lt-cl" data-cl="sem-voltar" type="button" title="Sem voltar: clientes que não voltam há um tempo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l2.5 1.5"/></svg><span class="lt-rot">Sem voltar</span></button>
+          <button class="lt-item lt-cl" data-cl="aniversariantes" type="button" title="Aniversariantes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M5 20v-6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6"/><path d="M5 16c1.2 0 1.8-1 3.5-1s2.3 1 3.5 1 1.8-1 3.5-1 2.3 1 3.5 1"/><path d="M12 12V8.5"/><path d="M12 4.5c.8.9 1.2 1.6 1.2 2.2a1.2 1.2 0 0 1-2.4 0c0-.6.4-1.3 1.2-2.2Z"/></svg><span class="lt-rot">Aniversariantes</span></button>
+          <button class="lt-item lt-cl" data-cl="empresas" type="button" title="Empresas ligadas aos contatos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V6a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M14 10h5a1 1 0 0 1 1 1v10M3 21h18M8 9h2M8 13h2M8 17h2"/></svg><span class="lt-rot">Empresas</span></button>
+          <button class="so-gestao lt-item lt-cl" data-cl="importar" type="button" title="Importar e exportar (planilhas e CSV)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v13M4.5 12.5 8 16l3.5-3.5M16 21V8M12.5 11.5 16 8l3.5 3.5"/></svg><span class="lt-rot">Importar e exportar</span></button>
+        </div></div>
+      </div>
 
       <div class="lt-grupo" data-grupo="marketing">
         <button class="lt-cab" type="button" aria-expanded="false" title="Marketing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span class="lt-rot">Marketing</span><i class="lt-aviso" hidden></i><svg class="lt-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
@@ -3410,6 +3421,10 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
       { id: 'clientes', titulo: 'Clientes', ic: IC.clientes, cor: '#6366f1', itens: [
         /* clientes-tags: Clientes com abas (Clientes, Empresas, Importar, Exportar) */
         { nome: 'Clientes e leads', sub: 'Todos os contatos', ic: IC.clientes, cor: '#6366f1', acao: () => { window.SintoniaTelas?.clientes?.irAba?.('clientes'); mostrar('clientes'); } },
+        /* clientes-menu: Matriz RFV, Sem voltar e Aniversariantes (public/telas/clientes-rfv.js) */
+        { nome: 'Matriz RFV', sub: 'Melhores clientes e quem está sumindo', ic: I('<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 9.2h17M3.5 14.8h17M9.2 3.5v17M14.8 3.5v17"/>'), cor: '#0bb589', acao: () => { window.SintoniaTelas?.clientes?.irAba?.('rfv'); mostrar('clientes'); } },
+        { nome: 'Sem voltar', sub: 'Quem não volta há um tempo', ic: I('<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l2.5 1.5"/>'), cor: '#ef4444', acao: () => { window.SintoniaTelas?.clientes?.irAba?.('sem-voltar'); mostrar('clientes'); } },
+        { nome: 'Aniversariantes', sub: 'Quem faz aniversário', ic: I('<path d="M4 20h16M5 20v-6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6"/><path d="M5 16c1.2 0 1.8-1 3.5-1s2.3 1 3.5 1 1.8-1 3.5-1 2.3 1 3.5 1"/><path d="M12 12V8.5"/>'), cor: '#db2777', acao: () => { window.SintoniaTelas?.clientes?.irAba?.('aniversariantes'); mostrar('clientes'); } },
         { nome: 'Empresas', sub: 'Empresas ligadas aos contatos', ic: IC.empresa, cor: '#475569', acao: () => { window.SintoniaTelas?.clientes?.irAba?.('empresas'); mostrar('clientes'); } },
         gestor && { nome: 'Importar e exportar', sub: 'Planilhas e CSV', ic: IC.leads, cor: '#64748b', acao: () => { window.SintoniaTelas?.clientes?.irAba?.('importar'); mostrar('clientes'); } },
       ] },
@@ -3829,6 +3844,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
       else if (document.querySelector('#lt-grupos .lt-rel[aria-current]')) document.querySelector('#lt-grupos [data-vista="relatorios"]')?.removeAttribute('aria-current');
       if (v === 'funil') carregarFunis(false); else marcarFunil();
       marcarAnalises(window.SintoniaTelas?.analises?.aba?.()); /* analises */
+      window.SintoniaClientesMenu?.marcar?.(); /* clientes-menu: acende o item da página de Clientes aberta */
       trilha();
     }
     arrumar();
@@ -4063,6 +4079,7 @@ addEventListener('load', () => { const b = document.getElementById('tema-cel'); 
 <script src="/telas/papel-parede.js" defer></script><!-- conversa-extra: papel de parede das conversas -->
 <script src="/telas/conversa-extra.js" defer></script><script src="/telas/arquivadas-numero.js" defer></script><!-- trocar-numero: filtro "Arquivadas do número antigo" --><script src="/telas/topo-conversa.js" defer></script><script src="/telas/agendar-ficha.js" defer></script><!-- agendar-ficha: Agendar em forma de ficha + "A IA entendeu da conversa" --><script src="/telas/agenda-topo.js" defer></script><!-- reagendar: botão de agenda do topo com Reagendar / Novo agendamento / Agendar para outra pessoa --><script src="/telas/sinc-lista.js" defer></script><script src="/telas/sair.js" defer></script><!-- conversa-extra: silenciar e arquivar conversas, foto da Serena --><!-- conversa-ux: ícones, ficha, chip de responsável, anel das fotos -->
 <script src="/telas/voltar-celular.js" defer></script><!-- rotas-celular: botão "Voltar" nas telas de dentro (celular) -->
+<script src="/telas/clientes-menu.js" defer></script><!-- clientes-menu: itens do grupo Clientes no menu lateral -->
 <!-- velocidade: estas telas não rodam na abertura; public/telas/sob-demanda.js baixa cada uma quando a pessoa abre (o ?v= da versão entra aqui como em qualquer script) -->
 <template id="telas-sob-demanda">
 <script src="/telas/comercial.js"></script>
@@ -4097,6 +4114,7 @@ addEventListener('load', () => { const b = document.getElementById('tema-cel'); 
 <script src="/telas/rotina.js"></script>
 <script src="/telas/clientes.js"></script>
 <script src="/telas/clientes-trinks.js"></script><!-- importar-trinks: aba "Do Trinks" da tela Clientes -->
+<script src="/telas/clientes-rfv.js"></script><!-- clientes-menu: Matriz RFV, Sem voltar e Aniversariantes -->
 <script src="/telas/distribuicao.js"></script>
 <script src="/telas/scripts.js"></script>
 <script src="/telas/integracoes.js"></script>

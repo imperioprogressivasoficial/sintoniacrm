@@ -132,6 +132,8 @@ export interface ResultadoRfv {
   /** Clientes com mais de uma visita no período. */
   voltaram: number;
   cortes: { r: Cortes; f: Cortes; v: Cortes | null };
+  /** Eixos em que todas as clientes são iguais (nota 3 para todas). */
+  iguais: { r: boolean; f: boolean; v: boolean };
   segmentos: ResumoSegmento[];
   clientes: ClienteRfv[];
 }
@@ -153,10 +155,13 @@ export function calcularRfv(linhas: readonly LinhaRfv[], hoje: string): Resultad
     f: cortesQuintis(base.map((l) => l.visitas)),
     v: semValor ? null : cortesQuintis(base.map((l) => l.valor)),
   };
+  // Eixo em que todas são iguais (ex.: todas vieram 1 vez) não separa ninguém: nota 3 (o meio) para todas.
+  const igual = (xs: number[]) => xs.length > 0 && xs.every((x) => x === xs[0]);
+  const plano = { r: igual(dias), f: igual(base.map((l) => l.visitas)), v: igual(base.map((l) => l.valor)) };
   const clientes: ClienteRfv[] = base.map((l, i) => {
-    const r = notaMenor(dias[i]!, cortes.r);
-    const f = notaMaior(l.visitas, cortes.f);
-    const v = cortes.v ? notaMaior(l.valor, cortes.v) : null;
+    const r = plano.r ? 3 : notaMenor(dias[i]!, cortes.r);
+    const f = plano.f ? 3 : notaMaior(l.visitas, cortes.f);
+    const v = cortes.v ? (plano.v ? 3 : notaMaior(l.valor, cortes.v)) : null;
     const fv = v === null ? f : Math.floor((f + v) / 2);
     return { ...l, valor: centavos(l.valor), diasSem: dias[i]!, r, f, v, fv, segmento: segmentoDe(r, fv) };
   });
@@ -179,6 +184,7 @@ export function calcularRfv(linhas: readonly LinhaRfv[], hoje: string): Resultad
     visitasTotal: clientes.reduce((x, c) => x + c.visitas, 0),
     voltaram: clientes.filter((c) => c.visitas > 1).length,
     cortes,
+    iguais: plano,
     segmentos,
     clientes,
   };

@@ -35,7 +35,7 @@
   Object.assign(VISTA, { inicio: 'painel', crm: 'funil', funil: 'funil', vendas: 'funil', pipeline: 'funil', 'agente-de-ia': 'ia',
     respostas: 'respostas', relatorio: 'relatorios', atendimento: 'desempenho', mais: 'configuracoes',
     'email': 'email', importar: 'leads', leads: 'leads' });
-  const ABAS_CLIENTES = new Set(['clientes', 'empresas', 'importar', 'exportar']);
+  const ABAS_CLIENTES = new Set(['clientes', 'empresas', 'importar', 'exportar', 'trinks', 'rfv', 'sem-voltar', 'aniversariantes']); /* clientes-menu: /app/clientes/rfv … */
 
   const celular = () => innerWidth <= 760;
   const T = () => window.SintoniaTelas || {};
@@ -54,6 +54,7 @@
     else if (v === 'funil') { try { sub = limpo(T().funil?.atual?.()); } catch {} }
     else if (v === 'analises') { try { sub = limpo(T().analises?.aba?.()); } catch {} }
     else if (v === 'automacoes') { try { sub = limpo(T().automacoes?.aba?.()); } catch {} } // atendimento-extra: /app/fluxos/follow-up
+    else if (v === 'clientes') { try { const a = T().clientes?.aba?.(); if (a && a !== 'clientes') sub = limpo(a); } catch {} } // clientes-menu: /app/clientes/rfv
     return '/app/' + (CAMINHO[v] || encodeURIComponent(v)) + (sub ? '/' + encodeURIComponent(sub) : '');
   }
   const dec = (x) => { try { return decodeURIComponent(x); } catch { return ''; } };
@@ -145,7 +146,7 @@
       const t = T();
       if (r.vista === 'funil' && r.sub) t.funil?.abrirFunil?.(r.sub);
       if (r.vista === 'analises' && r.sub && r.sub !== t.analises?.aba?.()) t.analises?.focar?.(r.sub);
-      if (r.vista === 'clientes' && r.sub) t.clientes?.irAba?.(r.sub);
+      if (r.vista === 'clientes') t.clientes?.irAba?.(r.sub || 'clientes'); // clientes-menu: /app/clientes = a lista de todos
       if (r.vista === 'automacoes') t.automacoes?.irAba?.(r.sub || 'fluxos', false); // atendimento-extra
       if (r.vista !== estado.vista || (r.sub && r.vista !== 'conversas') || r.vista === 'automacoes') ui.mostrar(r.vista);
       if (r.vista === 'conversas') {

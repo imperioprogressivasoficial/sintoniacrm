@@ -16,8 +16,11 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   const ler = () => { try { return JSON.parse(localStorage.getItem(CHAVE) || '{}'); } catch { return {}; } };
   const s = { caixa: null, ui: null, aba: 'clientes', busca: '', pagina: 0, origem: '', tag: '', etapa: '', unidade: '', periodo: '', selecao: new Set(), modoSel: false, empresas: null, empBusca: '', empAberta: null, ...ler() };
   s.selecao = new Set(); s.modoSel = false; s.empresas = null;
+  /* clientes-menu: páginas do grupo Clientes do menu (Matriz RFV, Sem voltar, Aniversariantes; telas/clientes-rfv.js).
+     Não ficam guardadas: abrir /app/clientes de novo volta para a lista. */
+  const PAGINAS = new Set(['rfv', 'sem-voltar', 'aniversariantes']);
   if (!['clientes', 'empresas', 'importar', 'exportar', 'trinks'].includes(s.aba)) s.aba = 'clientes';
-  const gravar = () => { try { localStorage.setItem(CHAVE, JSON.stringify({ aba: s.aba, origem: s.origem, tag: s.tag, etapa: s.etapa, unidade: s.unidade, periodo: s.periodo })); } catch { /* sem armazenamento */ } };
+  const gravar = () => { try { localStorage.setItem(CHAVE, JSON.stringify({ aba: PAGINAS.has(s.aba) ? 'clientes' : s.aba, origem: s.origem, tag: s.tag, etapa: s.etapa, unidade: s.unidade, periodo: s.periodo })); } catch { /* sem armazenamento */ } };
 
   const CSS = `
   .ct-caixa.ct-caixa { padding: 14px 16px 0; gap: 0; }
@@ -253,6 +256,12 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   function desenhar() {
     const u = s.ui; const el = u.el; const caixa = s.caixa;
     if (!caixa) return;
+    /* clientes-menu: Matriz RFV, Sem voltar e Aniversariantes têm cabeçalho próprio (sem as abas da lista) */
+    if (PAGINAS.has(s.aba)) {
+      const R = window.SintoniaTelas.clientesRfv;
+      if (R) { const casa = el('div', { style: 'min-width:0' }); caixa.replaceChildren(casa); R.desenhar(casa, u, s.aba); return; }
+      s.aba = 'clientes';
+    }
     const ativo = document.activeElement;
     const focoBusca = ativo && caixa.contains(ativo) && ativo.dataset?.busca ? { k: ativo.dataset.busca, pos: ativo.selectionStart } : null;
     const comImport = podeImportar();
@@ -449,10 +458,12 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     if (filtros) { Object.assign(s, { busca: '', etapa: '', unidade: '', origem: '', periodo: '', tag: '' }, filtros); s.pagina = 0; s.selecao.clear(); s.modoSel = false; }
     gravar();
     if (s.caixa && s.ui?.estado.vista === 'clientes') desenhar();
+    window.SintoniaClientesMenu?.marcar?.(); /* clientes-menu: o item do menu acompanha a aba */
   }
 
   window.SintoniaTelas.clientes = {
     irAba,
+    aba: () => s.aba, /* clientes-menu: endereço (/app/clientes/<aba>) e item aceso no menu */
     desenhar(caixa, ui) {
       estilo();
       s.caixa = caixa; s.ui = ui;

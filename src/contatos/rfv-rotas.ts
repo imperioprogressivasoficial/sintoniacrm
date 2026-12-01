@@ -112,6 +112,7 @@ export function registrarRfv(app: FastifyInstance, o: OpcoesRfv): void {
       unidades: unidadesDe(escopoDaReq(req)),
       total: r.total, semValor: r.semValor, comValor: r.comValor, valorTotal: r.valorTotal, visitasTotal: r.visitasTotal, voltaram: r.voltaram,
       cortes: r.cortes,
+      iguais: r.iguais,
       segmentos: r.segmentos,
       avisos,
     };

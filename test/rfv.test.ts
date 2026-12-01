@@ -107,6 +107,12 @@ describe('RFV: segmentos', () => {
     expect(r.clientes.find((c) => c.chave === 'a')!.segmento).toBe('campeoes');
   });
 
+  it('eixo em que todas são iguais não separa ninguém: nota 3 para todas', () => {
+    const r = calcularRfv([linha('a', 5, 1, 50), linha('b', 100, 1, 80), linha('c', 300, 1, 10)], HOJE);
+    expect(r.clientes.map((c) => c.f)).toEqual([3, 3, 3]);
+    expect(new Set(r.clientes.map((c) => c.r)).size).toBeGreaterThan(1);
+  });
+
   it('quem não visitou fica de fora; dias sem vir contam a partir de hoje', () => {
     const r = calcularRfv([linha('x', 5, 0), linha('y', 5, 1)], HOJE);
     expect(r.total).toBe(1);
