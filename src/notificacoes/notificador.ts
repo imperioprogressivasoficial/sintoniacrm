@@ -74,23 +74,33 @@ interface EstadoResumo {
 }
 /** Etiqueta do push de resumo: um substitui o anterior no aparelho, em vez de empilhar. */
 export const ETIQUETA_RESUMO_ESPERA = 'espera-resumo';
-const MOSTRAR_NO_RESUMO = 4;
+/** notificacoes-simples: título de todo push (o corpo é uma frase curta, como um CRM manda). */
+export const TITULO_PUSH = 'Sintonia';
 
 /** Rodada de espera da conversa: a última resposta da loja (equipe ou IA). */
 const episodioDe = (c: Pick<Conversa, 'ultimaMensagemEquipe' | 'ultimaMensagemIa'>) => Math.max(c.ultimaMensagemEquipe?.getTime() ?? 0, c.ultimaMensagemIa?.getTime() ?? 0);
 const tempoCurto = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60}` : `${m / 60} h`);
 
-/** push-controlado: título e texto do push de resumo (quem espera há mais tempo vem primeiro). */
-export function textoResumoEspera(itens: ReadonlyArray<Pick<ItemResumo, 'nome' | 'minutos' | 'nivel' | 'desde'>>): { titulo: string; texto: string } {
-  const ord = [...itens].sort((a, b) => b.minutos - a.minutos || (a.desde ?? 0) - (b.desde ?? 0));
-  const urgente = ord.some((i) => i.nivel === 2) ? 'Urgente: ' : '';
-  if (ord.length === 1) {
-    const i = ord[0]!;
-    return { titulo: `${urgente}${i.nome} espera resposta há ${tempoCurto(i.minutos)}`, texto: urgente ? 'Ninguém respondeu ainda. Responda agora ou passe para alguém.' : 'Toque para responder.' };
+/**
+ * push-controlado + notificacoes-simples: título e texto do push de resumo, calmos e curtos, sem "Urgente" e sem lista de
+ * nomes. Uma cliente: "Nova mensagem de Fulana" (para quem responde por ela) ou "Fulana aguardando resposta" (gestão).
+ * Várias: "3 clientes aguardando resposta".
+ */
+export function textoResumoEspera(itens: ReadonlyArray<Pick<ItemResumo, 'nome'>>, op: { responsavel?: boolean } = {}): { titulo: string; texto: string } {
+  if (itens.length === 1) {
+    const nome = itens[0]!.nome;
+    return { titulo: TITULO_PUSH, texto: op.responsavel === false ? `${nome} aguardando resposta` : `Nova mensagem de ${nome}` };
   }
-  const lista = ord.slice(0, MOSTRAR_NO_RESUMO).map((i) => `${i.nome} há ${tempoCurto(i.minutos)}`).join(', ');
-  const resto = ord.length - MOSTRAR_NO_RESUMO;
-  return { titulo: `${urgente}${ord.length} clientes esperando resposta`, texto: `${lista}${resto > 0 ? ` e mais ${resto}` : ''}` };
+  return { titulo: TITULO_PUSH, texto: `${itens.length} clientes aguardando resposta` };
+}
+
+/**
+ * notificacoes-simples: corpo do push, uma frase curta (o título é sempre "Sintonia"). É o título do aviso do sino, que já é
+ * a frase principal ("Fulana pediu para remarcar", "Ligar para Fulana"); mensagem do chat da equipe vira "Nova mensagem de Maria".
+ */
+export function corpoPush(n: Pick<Notificacao, 'tipo' | 'titulo' | 'vista'>): string {
+  const frase = n.tipo === 'mensagem' && n.vista === 'chat-equipe' ? `Nova mensagem de ${n.titulo}` : n.titulo;
+  return frase.length > 120 ? `${frase.slice(0, 119)}…` : frase;
 }
 
 /** Tipos que entram na lista do sino como notificação (a espera vem da lista de verdade, não das notificações). */
@@ -238,11 +248,11 @@ export class Notificador {
         if (!alvo) return;
         // automacao-vendas: lead que chegou pelo rodízio automático (quem estava "Disponível para atender").
         if (d.motivo === 'rodizio') {
-          await this.criar(alvo, { tipo: 'transferida', titulo: `Lead novo para você: ${nome}`, texto: `${nome} (${unidade}) chegou pelo rodízio automático. Responda logo!`, conversaId: c.id });
+          await this.criar(alvo, { tipo: 'transferida', titulo: `Novo lead para você: ${nome}`, texto: `Chegou pelo rodízio automático · ${unidade}.`, conversaId: c.id });
           return;
         }
         const por = d.motivo === 'automacao' ? 'Uma automação' : String(d.porNome ?? 'A gerência');
-        await this.criar(alvo, { tipo: 'transferida', titulo: 'Conversa passada para você', texto: `${por} passou a conversa com ${nome} (${unidade}) para você.`, conversaId: c.id });
+        await this.criar(alvo, { tipo: 'transferida', titulo: `Conversa com ${nome} passada para você`, texto: `${por} passou a conversa para você · ${unidade}.`, conversaId: c.id });
         return;
       }
       // "A IA agendou" não vira notificação (aparece na Agenda e no Dashboard).
@@ -252,7 +262,7 @@ export class Notificador {
         const quando = d.data && d.hora ? `${String(d.data)} às ${String(d.hora)}` : '';
         const alvos = new Map([...this.donaOuUnidade(us, c), ...this.gestao(us, c)].map((u) => [u.id, u]));
         for (const u of alvos.values()) {
-          await this.criar(u, { tipo: 'agenda_mudou', titulo: `${nome} quer remarcar`, texto: curto(`${d.servico ? String(d.servico) : 'Horário'}${quando ? ` · ${quando}` : ''} · ${unidade}`), conversaId: c.id });
+          await this.criar(u, { tipo: 'agenda_mudou', titulo: `${nome} pediu para remarcar`, texto: curto(`${d.servico ? String(d.servico) : 'Horário'}${quando ? ` · ${quando}` : ''} · ${unidade}`), conversaId: c.id });
         }
         return;
       }
@@ -262,7 +272,7 @@ export class Notificador {
         if (!(nota >= 0 && nota <= 6)) return;
         const atendente = d.atendenteNome ? ` · atendimento de ${String(d.atendenteNome)}` : '';
         for (const u of this.gestao(us, c)) {
-          await this.criar(u, { tipo: 'nps_baixa', titulo: `Nota ${nota} de ${nome}`, texto: curto(`Pesquisa de satisfação${atendente} · ${unidade}`), conversaId: c.id });
+          await this.criar(u, { tipo: 'nps_baixa', titulo: `Nota ${nota} na pesquisa de ${nome}`, texto: curto(`Pesquisa de satisfação${atendente} · ${unidade}`), conversaId: c.id });
         }
         return;
       }
@@ -274,7 +284,7 @@ export class Notificador {
         const resolvido = d.origem === 'resolvido';
         const texto = `${String(d.motivo ?? '')}${d.iaResponde ? ' A IA vai responder.' : ''}`.trim() || `Vigiando: ${String(d.vigiar ?? '')}`;
         for (const u of alvos) {
-          await this.criar(u, { tipo: 'radar', titulo: resolvido ? `Radar: ${nome} — não precisa mais vigiar` : `Radar: aconteceu com ${nome}`, texto: curto(texto), conversaId: c.id });
+          await this.criar(u, { tipo: 'radar', titulo: resolvido ? `Radar: ${nome} não precisa mais de acompanhamento` : `Radar: novidade na conversa com ${nome}`, texto: curto(texto), conversaId: c.id });
         }
         return;
       }
@@ -288,7 +298,7 @@ export class Notificador {
         const responsaveis = new Set(this.donaOuUnidade(us, c).map((u) => u.id));
         for (const u of alvos.values()) {
           if (await this.o.armazem.existeChave(u.id, chave)) continue;
-          const criada = await this.criar(u, { tipo: 'lead_parado', titulo: `${nome} está esperando em Novo lead`, texto: curto(`Sem resposta${minutos !== null ? ` há ${minutos} min` : ''} · ${unidade}. Responda para o lead não esfriar.`), conversaId: c.id, chave, resumivel: true });
+          const criada = await this.criar(u, { tipo: 'lead_parado', titulo: `Novo lead sem resposta: ${nome}`, texto: curto(`${minutos !== null ? `Há ${tempoCurto(minutos)}` : 'Ainda sem resposta'} · ${unidade}.`), conversaId: c.id, chave, resumivel: true });
           if (criada && responsaveis.has(u.id)) {
             const m = this.parados.get(u.id) ?? new Map<string, number>();
             m.set(c.id, this.agora().getTime());
@@ -459,13 +469,13 @@ export class Notificador {
         // Passou dos dois limites de uma vez: só o alerta forte. Já avisada no nível: não repete.
         if (await this.o.armazem.existeChave(u.id, `${base}:${nivel}`)) continue;
         if (nivel === 1 && (await this.o.armazem.existeChave(u.id, `${base}:2`))) continue;
-        const forte = nivel === 2;
-        // automacao-vendas: com prazo próprio (primeira resposta ou da etapa), o aviso diz qual prazo estourou.
-        const qual = prazo?.rotulo ? ` (prazo da ${prazo.rotulo}: ${prazo.avisoMin} min)` : '';
+        // automacao-vendas: com prazo próprio (primeira resposta ou da etapa), o aviso diz qual prazo valeu.
+        // notificacoes-simples: o mesmo tom calmo nos dois níveis (sem "Urgente").
+        const qual = prazo?.rotulo ? ` Prazo da ${prazo.rotulo}: ${prazo.avisoMin} min.` : '';
         await this.criar(u, {
           tipo: 'espera',
-          titulo: forte ? `Urgente: ${nomeDa(c)} espera há ${minutos} min` : prazo?.rotulo ? `Prazo estourou: ${nomeDa(c)}` : `${nomeDa(c)} está esperando`,
-          texto: forte ? `Ninguém respondeu ainda${qual}. Responda agora ou passe para alguém.` : `Sem resposta há ${minutos} minutos${qual}.`,
+          titulo: `${nomeDa(c)} aguardando resposta`,
+          texto: `Sem resposta há ${tempoCurto(minutos)}.${qual}`,
           conversaId: c.id,
           chave: `${base}:${nivel}`,
           espera: true,
@@ -535,6 +545,7 @@ export class Notificador {
       const p = await this.prefsDe(u.id);
       if (p.espera.modo === 'cada') continue;
       if (!p.push || !p.espera.push || esperaSilenciada(p, agora) || emNaoPerturbe(p, agora)) continue;
+      const frente = new Set(meus.filter(({ c }) => this.donaOuUnidade(us, c).some((x) => x.id === u.id)).map(({ c }) => c.id));
       let itens: ItemResumo[] = p.tipos.espera === false ? [] : meus.map(({ c, nivel, minutos, desde }) => ({ conversaId: c.id, nome: nomeDa(c), minutos, nivel, episodio: episodioDe(c), desde: desde.getTime() }));
       if (p.tipos.lead_parado !== false) itens = itens.concat(await this.paradosDe(u, agora, new Set(itens.map((i) => i.conversaId))));
       if (itens.length && this.o.silenciaram) {
@@ -548,15 +559,18 @@ export class Notificador {
       const velho = t - 26 * 60 * MIN;
       est.envios = est.envios.filter((x) => x > velho && x <= t);
       for (const [k, v] of Object.entries(est.avisadas)) if (v.t <= velho) delete est.avisadas[k];
+      // notificacoes-simples: novidade é cliente nova na lista (ou que voltou a esperar depois de uma resposta). A mesma
+      // cliente passar para o alerta forte não toca de novo para quem já foi avisada (a gestão entra só no forte).
       const novidade = itens.some((i) => {
         const a = est.avisadas[i.conversaId];
-        return !a || a.e !== i.episodio || i.nivel > a.n;
+        return !a || a.e !== i.episodio;
       });
       if (!novidade || !this.podeMandarResumo(est, p, agora)) continue;
-      const { titulo, texto } = textoResumoEspera(itens);
       const so = itens.length === 1 ? itens[0]! : undefined;
-      const n: Notificacao = { id: '', usuarioId: u.id, tipo: 'espera', titulo, texto, contador: itens.length, criadaEm: agora, atualizadaEm: agora, ...(so ? { conversaId: so.conversaId } : { vista: 'conversas' }) };
-      const ok = await this.entregar(n, p, false, { etiqueta: ETIQUETA_RESUMO_ESPERA, insistente: p.espera.insistente }).catch((x) => {
+      // Lead parado só entra no resumo de quem responde por ele (paradosDe).
+      const { titulo, texto } = textoResumoEspera(itens, { responsavel: !so || frente.has(so.conversaId) || !meus.some(({ c }) => c.id === so.conversaId) });
+      const n: Notificacao = { id: '', usuarioId: u.id, tipo: 'espera', titulo: texto, texto: '', contador: itens.length, criadaEm: agora, atualizadaEm: agora, ...(so ? { conversaId: so.conversaId } : { vista: 'esperando' }) };
+      const ok = await this.entregar(n, p, false, { titulo, texto, etiqueta: ETIQUETA_RESUMO_ESPERA, insistente: p.espera.insistente }).catch((x) => {
         this.log('Falha no push', String(x));
         return 0;
       });
@@ -639,7 +653,7 @@ export class Notificador {
       if (antes) {
         const nova = await this.o.armazem.repetir(antes.id, { titulo: n.titulo, texto: n.texto, em: agora });
         if (!nova) return undefined;
-        await this.entregar(nova, p, false, { texto: nova.texto, etiqueta }).catch((x) => this.log('Falha no push', String(x)));
+        await this.entregar(nova, p, false, { etiqueta }).catch((x) => this.log('Falha no push', String(x)));
         this.aoCriar?.(nova);
         return nova;
       }
@@ -685,8 +699,9 @@ export class Notificador {
     const chaves = await this.o.push.chaves.obter();
     const carga: CargaPush = {
       id: n.id,
-      titulo: troca?.titulo ?? n.titulo,
-      texto: troca?.texto ?? (n.contador > 1 && (n.tipo === 'mensagem' || n.tipo === 'nova_cliente') ? `${n.texto} (${n.contador} mensagens)` : n.texto),
+      // notificacoes-simples: título "Sintonia" e uma frase curta, sem caixa alta, sem lista de nomes, sem contador.
+      titulo: troca?.titulo ?? TITULO_PUSH,
+      texto: troca?.texto ?? corpoPush(n),
       etiqueta: troca?.etiqueta ?? (n.conversaId ? `conversa-${n.conversaId}` : `notificacao-${n.tipo}`),
       tipo: n.tipo,
       ...(troca?.insistente ? { insistente: true } : {}),

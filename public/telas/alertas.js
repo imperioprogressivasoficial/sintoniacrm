@@ -1,5 +1,8 @@
-/* Alertas da Sintonia: registra window.SintoniaTelas.alertas = { sons, tocarMensagem, tocarAlarme, secoesPreferencias, atualizar }.
+/* Alertas da Sintonia: registra window.SintoniaTelas.alertas = { sons, tocarMensagem, tocarAviso, tocarAlarme, secoesPreferencias, atualizar }.
  * - Som (e vibração) a cada mensagem nova da cliente em qualquer conversa que a pessoa vê, com o app aberto.
+ *   notificacoes-simples: um som só, curto e original ("sintonia": parecido com o toque de um app de conversa, com um brilho
+ *   futurista), no máximo um a cada 4 s, nunca para a conversa que a pessoa está olhando, e respeitando "Som" desligado,
+ *   volume zero, não perturbe e (no iPhone) a chave de silencioso do aparelho.
  * - Cliente esperando além do limite (regras por unidade, /api/espera): faixa vermelha fixa no topo que leva à conversa,
  *   alarme repetido até alguém responder ou a pessoa silenciar, e destaque vermelho na lista com o tempo correndo.
  * - Seções "Cada mensagem" e "Cliente esperando" das preferências (Configurações › Notificações).
@@ -48,19 +51,28 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   .esp-campos input[type="number"], .esp-campos input[type="time"], .nt-pref select { width: auto; min-width: 64px; height: 34px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--linha); background: var(--entrada); color: var(--texto); font: 500 14px var(--fonte); }
   .esp-campos input[type="number"] { width: 64px; }
   .nt-pref input[type="range"] { width: 140px; accent-color: var(--marca-azul); }
+  #nt-sec-som input[type="range"] { width: 160px; accent-color: var(--marca-azul); }
+  [data-tema="escuro"] #nt-sec-som input[type="range"] { accent-color: var(--marca-menta); }
+  #nt-sec-som input[type="range"]:disabled { opacity: .45; }
   `;
   if (!$('estilo-alertas')) document.head.append(el('style', { id: 'estilo-alertas', text: CSS }));
 
   // ---------------------------------------------------------------- preferências da pessoa
   let prefs = null;
   const carregarPrefs = async () => { prefs = await api('/api/notificacoes/preferencias').catch(() => prefs); return prefs; };
-  const pm = () => (prefs && prefs.mensagens) || { push: true, som: true, vibrar: true, tipoSom: 'plump', volume: 70 };
-  const pe = () => (prefs && prefs.espera) || { push: true, alarme: true, tipoAlarme: 'futurista', volume: 80, silencioAte: null };
+  const pm = () => (prefs && prefs.mensagens) || { push: true, som: true, vibrar: true, tipoSom: 'sintonia', volume: 70 };
+  const pe = () => (prefs && prefs.espera) || { push: true, alarme: false, tipoAlarme: 'futurista', volume: 80, silencioAte: null };
+  /** notificacoes-simples: "Som" ligado (a chave geral e a de mensagens andam juntas). */
+  const somLigado = () => (prefs ? prefs.som !== false && pm().som !== false : true);
   addEventListener('sintonia:preferencias', (e) => { if (e.detail) prefs = e.detail; });
 
   // ---------------------------------------------------------------- sons (Web Audio)
   let audio;
-  const prep = () => { try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch {} };
+  const prep = () => {
+    // notificacoes-simples: no iPhone (Safari 17+), "ambient" faz o som respeitar a chave de silencioso do aparelho.
+    try { if (navigator.audioSession && navigator.audioSession.type !== 'ambient') navigator.audioSession.type = 'ambient'; } catch {}
+    try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch {}
+  };
   addEventListener('pointerdown', prep, { capture: true });
   addEventListener('keydown', prep, { capture: true });
   /** Uma nota: frequência inicial → final, forma, início, duração, volume relativo e (opcional) para onde vai. */
@@ -127,33 +139,78 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     n(1760, 1760, 0.15, 0.2, 0.12, 1, 0.004);
     setTimeout(() => { try { f.disconnect(); eco.disconnect(); volta.disconnect(); molhado.disconnect(); } catch {} }, 1500);
   }
+  /**
+   * notificacoes-simples: som de mensagem da Sintonia (original, desenhado aqui; ~0,4 s). Um "pop" de bolha que sobe
+   * (como o toque de um app de conversa) e uma nota de vidro com leve chorus e um eco curto (o lado futurista).
+   */
+  function somSintonia(g) {
+    const t = audio.currentTime;
+    const brilho = audio.createBiquadFilter();
+    brilho.type = 'lowpass'; brilho.Q.value = 1.2;
+    brilho.frequency.setValueAtTime(2400, t); brilho.frequency.exponentialRampToValueAtTime(9000, t + 0.12);
+    const eco = audio.createDelay(0.3), volta = audio.createGain(), molhado = audio.createGain();
+    eco.delayTime.value = 0.11; volta.gain.value = 0.22; molhado.gain.value = 0.16;
+    brilho.connect(audio.destination);
+    brilho.connect(eco); eco.connect(volta).connect(eco); eco.connect(molhado).connect(audio.destination);
+    const n = (tipo, f0, f1, ini, dur, v, ataque, glide = 0.4) => {
+      const o = audio.createOscillator(), a = audio.createGain(), t0 = t + ini;
+      o.type = tipo; o.frequency.setValueAtTime(f0, t0);
+      if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur * glide);
+      a.gain.setValueAtTime(0.0001, t0); a.gain.exponentialRampToValueAtTime(Math.max(0.0002, v * g), t0 + ataque);
+      a.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(a).connect(brilho); o.start(t0); o.stop(t0 + dur + 0.02);
+    };
+    n('sine', 540, 860, 0, 0.11, 0.8, 0.004, 0.45); // pop da bolha
+    n('sine', 1318.5, 1318.5, 0.085, 0.3, 0.42, 0.006); // nota de vidro (Mi)
+    n('sine', 1325, 1325, 0.085, 0.26, 0.2, 0.006); // chorus (brilho)
+    n('triangle', 2637, 2637, 0.09, 0.14, 0.05, 0.004); // harmônico agudo
+    setTimeout(() => { try { brilho.disconnect(); eco.disconnect(); volta.disconnect(); molhado.disconnect(); } catch {} }, 1600);
+  }
   const SONS = {
-    plump: { nome: 'Plump Sintonia (padrão)', tocar: (g) => somPlump(g) },
+    sintonia: { nome: 'Sintonia (padrão)', tocar: (g) => somSintonia(g) },
+    plump: { nome: 'Plump Sintonia', tocar: (g) => somPlump(g) },
     futurista: { nome: 'Futurista', tocar: (g) => somFuturista(g) },
     gota: { nome: 'Gota', tocar: (g) => { nota(1350, 520, 'sine', 0, 0.16, 0.5, g); nota(1750, 900, 'sine', 0.1, 0.14, 0.32, g); } },
     bolha: { nome: 'Bolha', tocar: (g) => { nota(420, 900, 'sine', 0, 0.09, 0.55, g); nota(620, 1300, 'sine', 0.11, 0.1, 0.45, g); } },
     sininho: { nome: 'Sininho', tocar: (g) => { nota(1568, 1568, 'triangle', 0, 0.42, 0.42, g); nota(2093, 2093, 'sine', 0.07, 0.5, 0.26, g); } },
     duplo: { nome: 'Toque duplo', tocar: (g) => { nota(988, 988, 'square', 0, 0.07, 0.16, g); nota(1319, 1319, 'square', 0.12, 0.09, 0.16, g); } },
   };
+  /** Toca o som de mensagem já (botão "Ouvir" e testes). notificacoes-simples: sem tipo pedido, é sempre o som da Sintonia. */
   function tocarMensagem(tipo, volume) {
     try {
       prep(); if (!audio || audio.state !== 'running') return false;
       const v = (volume ?? pm().volume) / 100; if (v <= 0) return false;
-      (SONS[tipo || pm().tipoSom] || SONS.plump).tocar(v * 0.6);
+      (SONS[tipo] || SONS.sintonia).tocar(v * 0.6);
       return true;
     } catch { return false; }
+  }
+  /** notificacoes-simples: som automático (chegou algo): respeita Som desligado e não perturbe, e no máximo um a cada 4 s. */
+  const INTERVALO_SOM = 4000;
+  let ultimoSom = 0;
+  function tocarAviso() {
+    if (!somLigado() || silencioNp) return false;
+    if (Date.now() - ultimoSom < INTERVALO_SOM) return true; // já tocou agora há pouco: não repete em rajada
+    if (!tocarMensagem()) return false;
+    ultimoSom = Date.now();
+    return true;
   }
   const ALARMES = {
     futurista: { nome: 'Futurista (padrão)', tocar: (voltas, v) => alarmeFuturista(voltas, v) },
     sirene: { nome: 'Sirene clássica', tocar: (voltas, v) => { for (let i = 0; i < voltas; i++) { nota(880, 880, 'sawtooth', i * 0.36, 0.16, 0.22, v); nota(660, 660, 'sawtooth', i * 0.36 + 0.18, 0.16, 0.22, v); } } },
   };
-  /** Alarme de cliente esperando (mais longo no alerta forte). */
+  /**
+   * Cliente esperando (alarme repetido no app, desligado por padrão). notificacoes-simples: é o mesmo som curto da
+   * mensagem, uma vez, no volume do som (sem arpejo, sem sirene). Com `tipo`, toca o alarme antigo (só para testes).
+   */
   function tocarAlarme(nivel = 2, volume, tipo) {
     try {
-      prep(); if (!audio || audio.state !== 'running') return false;
-      const v = (volume ?? pe().volume) / 100; if (v <= 0) return false;
-      (ALARMES[tipo || pe().tipoAlarme] || ALARMES.futurista).tocar(nivel >= 2 ? 3 : 2, v);
-      return true;
+      if (tipo && ALARMES[tipo]) {
+        prep(); if (!audio || audio.state !== 'running') return false;
+        const v = (volume ?? pe().volume) / 100; if (v <= 0) return false;
+        ALARMES[tipo].tocar(nivel >= 2 ? 3 : 2, v);
+        return true;
+      }
+      return tocarAviso();
     } catch { return false; }
   }
   const vibrar = (padrao) => { try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(padrao); } catch {} };
@@ -163,23 +220,26 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   let primeira = true;
   let silencioNp = false;
   addEventListener('sintonia:notificacoes', (e) => { silencioNp = Boolean(e.detail && e.detail.s); });
+  /** A pessoa está olhando esta conversa agora (aberta na tela, app visível e em foco)? Aí não precisa de som. */
+  const olhando = (id) => String(ui.estado.aberta || '') === String(id) && ui.estado.vista === 'conversas' && !document.hidden && document.hasFocus();
   function verMensagens() {
     const lista = ui.estado.conversas || [];
     let novas = 0;
     for (const c of lista) {
       if (c.silenciada) { vistas.set(c.id, c.ultimaMensagemCliente ? new Date(c.ultimaMensagemCliente).getTime() : 0); continue; } /* conversa-extra: silenciada = sem som nem vibração */
+      // Só mensagem da cliente (ultimaMensagemCliente): o que a própria pessoa manda nunca toca.
       const t = c.ultimaMensagemCliente ? new Date(c.ultimaMensagemCliente).getTime() : 0;
       const antes = vistas.get(c.id);
-      if (!primeira && t && (antes === undefined ? Date.now() - t < 60_000 : t > antes)) novas++;
+      if (!primeira && t && (antes === undefined ? Date.now() - t < 60_000 : t > antes) && !olhando(c.id)) novas++;
       vistas.set(c.id, t);
     }
     primeira = false;
     if (!novas) return;
-    if (silencioNp) return;
-    const m = pm();
-    if (m.som) tocarMensagem(m.tipoSom, m.volume);
-    if (m.vibrar) vibrar([120, 60, 120]);
     agendarEspera(800); // pode ter mudado quem está esperando
+    if (silencioNp) return;
+    const tocou = Date.now() - ultimoSom < INTERVALO_SOM;
+    tocarAviso();
+    if (pm().vibrar && !tocou) vibrar([120, 60, 120]);
   }
   let ultimaLista = null;
   setInterval(() => { if (ui.estado.conversas !== ultimaLista) { ultimaLista = ui.estado.conversas; verMensagens(); decorarLista(); } }, 500);
@@ -261,7 +321,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     if (Date.now() - esp.ultimoAlarme < cada) return;
     esp.ultimoAlarme = Date.now();
     tocarAlarme(nivel);
-    vibrar(nivel >= 2 ? [300, 120, 300, 120, 600] : [250, 120, 250]);
+    if (pm().vibrar) vibrar([120, 60, 120]);
   }
 
   const RELOGIO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/></svg>';
@@ -324,18 +384,20 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   async function secoesPreferencias(p) {
     prefs = p;
     const m = p.mensagens, e = p.espera;
-    const tipo = el('select', { 'aria-label': 'Tipo de som da mensagem' }, ...Object.entries(SONS).map(([k, s]) => el('option', { value: k, text: s.nome })));
-    tipo.value = SONS[m.tipoSom] ? m.tipoSom : 'plump';
-    const tipoAl = el('select', { 'aria-label': 'Tipo de alarme de cliente esperando' }, ...Object.entries(ALARMES).map(([k, s]) => el('option', { value: k, text: s.nome })));
-    tipoAl.value = ALARMES[e.tipoAlarme] ? e.tipoAlarme : 'futurista';
-    tipoAl.addEventListener('change', () => { salvar({ espera: { tipoAlarme: tipoAl.value } }); prep(); setTimeout(() => tocarAlarme(1, undefined, tipoAl.value), 30); });
-    tipo.addEventListener('change', () => { salvar({ mensagens: { tipoSom: tipo.value } }); prep(); setTimeout(() => tocarMensagem(tipo.value), 30); });
-    const secMsg = el('div', { class: 'nt-secao', id: 'nt-sec-mensagens' }, el('h3', { text: 'Som de mensagem (app aberto)' }),
-      linha('Som de mensagem no app', 'Com o app aberto, a cada mensagem nova em qualquer conversa sua.', chave(m.som, (v) => { salvar({ mensagens: { som: v } }); if (v) tocarMensagem(); }, 'Som de mensagem')),
+    /* notificacoes-simples: uma seção "Som" só: ligado/desligado (padrão ligado), volume e "Ouvir". */
+    const ligado = p.som !== false && m.som !== false;
+    const ouvir = (v) => { prep(); setTimeout(() => tocarMensagem(undefined, v), 30); };
+    const vol = volume(m.volume, 'Volume do som', (v) => { salvar({ mensagens: { volume: v } }); ouvir(v); });
+    vol.disabled = !ligado;
+    const botaoOuvir = el('button', { class: 'nt-botao', type: 'button', id: 'nt-ouvir', onclick: () => ouvir(Number(vol.value)) });
+    botaoOuvir.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+    botaoOuvir.append('Ouvir');
+    const secMsg = el('div', { class: 'nt-secao', id: 'nt-sec-som' }, el('h3', { text: 'Som' }),
+      linha('Som de notificação', 'Toque curto quando chega mensagem nova com o app aberto. Não toca na conversa que você está vendo.', chave(ligado, (v) => { vol.disabled = !v; salvar({ som: v, mensagens: { som: v } }); if (v) ouvir(); }, 'Som de notificação')),
+      linha('Volume', '', vol),
       linha('Vibrar o celular', navigator.vibrate ? 'Junto com o som.' : 'Este aparelho não vibra pelo navegador.', chave(m.vibrar, (v) => { salvar({ mensagens: { vibrar: v } }); if (v) vibrar([120, 60, 120]); }, 'Vibrar')),
-      linha('Tipo de som', '', tipo),
-      linha('Volume', '', volume(m.volume, 'Volume do som de mensagem', (v) => { salvar({ mensagens: { volume: v } }); prep(); setTimeout(() => tocarMensagem(undefined, v), 30); })),
-      el('div', { class: 'nt-acoes' }, el('button', { class: 'nt-botao', text: 'Testar som de mensagem', onclick: () => { prep(); setTimeout(() => { tocarMensagem(tipo.value); vibrar([120, 60, 120]); }, 30); } })));
+      el('div', { class: 'nt-acoes' }, botaoOuvir),
+      el('div', { class: 'nt-linha' }, el('small', { text: 'Com o app fechado, o aviso do celular usa o som de notificação do próprio aparelho. No modo silencioso, nada toca.' })));
 
     /* push-controlado: como o celular avisa (resumo ou cada cliente), intervalo mínimo e teto por hora e por dia. */
     const escolha = (valores, atual, texto, rotulo, aoMudar) => {
@@ -345,7 +407,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       s.addEventListener('change', () => aoMudar(s.value));
       return s;
     };
-    const modoPush = escolha(['resumo', 'cada'], e.modo || 'resumo', (v) => (v === 'cada' ? 'Cada cliente (como antes)' : 'Resumo (recomendado)'), 'Modo do aviso no celular', (v) => { salvar({ espera: { modo: v } }); limites.hidden = v === 'cada'; });
+    const modoPush = escolha(['resumo', 'cada'], e.modo || 'resumo', (v) => (v === 'cada' ? 'Cada cliente' : 'Resumo (recomendado)'), 'Modo do aviso no celular', (v) => { salvar({ espera: { modo: v } }); limites.hidden = v === 'cada'; });
     const limites = el('div', {},
       linha('Intervalo mínimo entre avisos', 'Entre um aviso e outro, o celular não toca nem vibra.', escolha([5, 10, 15, 20, 30, 45, 60, 90, 120], e.intervaloMin ?? 20, (v) => `${v} min`, 'Intervalo mínimo entre avisos de espera', (v) => salvar({ espera: { intervaloMin: Number(v) } }))),
       linha('No máximo por hora', '', escolha([1, 2, 3, 4, 6, 12], e.maxHora ?? 3, (v) => (v === 1 ? '1 aviso' : `${v} avisos`), 'Máximo de avisos de espera por hora', (v) => salvar({ espera: { maxHora: Number(v) } }))),
@@ -354,13 +416,10 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const secEsp = el('div', { class: 'nt-secao', id: 'nt-sec-espera' }, el('h3', { text: 'Cliente esperando' }),
       linha('Avisar no celular', 'Quando uma cliente passa do limite sem resposta.', chave(e.push, (v) => salvar({ espera: { push: v } }), 'Push de cliente esperando')),
       linha('Modo', '', modoPush),
-      el('div', { class: 'nt-linha' }, el('small', { text: 'Resumo: um aviso só com todas as clientes esperando, em vez de um por cliente. Mensagem nova de quem já estava esperando não avisa de novo.' })),
+      el('div', { class: 'nt-linha' }, el('small', { text: 'Resumo: um aviso só, como "3 clientes aguardando resposta". Mensagem nova de quem já estava esperando não avisa de novo.' })),
       limites,
-      linha('Fica na tela até tocar', 'O aviso não some sozinho e vibra mais forte.', chave(Boolean(e.insistente), (v) => salvar({ espera: { insistente: v } }), 'Aviso insistente de cliente esperando')),
-      linha('Alarme repetido no app', 'Toca de novo até alguém responder ou você silenciar.', chave(e.alarme, (v) => salvar({ espera: { alarme: v } }), 'Alarme repetido')),
-      linha('Tipo de alarme', '', tipoAl),
-      linha('Volume do alarme', '', volume(e.volume, 'Volume do alarme', (v) => { salvar({ espera: { volume: v } }); prep(); setTimeout(() => tocarAlarme(1, v, tipoAl.value), 30); })),
-      el('div', { class: 'nt-acoes' }, el('button', { class: 'nt-botao', text: 'Testar alarme', onclick: () => { prep(); setTimeout(() => { tocarAlarme(2, undefined, tipoAl.value); vibrar([300, 120, 300]); }, 30); } })));
+      linha('Fica na tela até tocar', 'O aviso não some sozinho.', chave(Boolean(e.insistente), (v) => salvar({ espera: { insistente: v } }), 'Aviso insistente de cliente esperando')),
+      linha('Repetir o som no app', 'Toca o som de novo, de tempos em tempos, enquanto ninguém responde.', chave(Boolean(e.alarme), (v) => salvar({ espera: { alarme: v } }), 'Repetir o som no app')));
 
     // Limites por unidade (a gestão muda; as demais pessoas veem).
     const regras = await api('/api/espera/regras').catch(() => null);
@@ -406,5 +465,5 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     buscarEspera();
   })();
 
-  window.SintoniaTelas.alertas = { sons: SONS, tocarMensagem, tocarAlarme, secoesPreferencias, atualizar: buscarEspera, prefs: () => prefs };
+  window.SintoniaTelas.alertas = { sons: SONS, tocarMensagem, tocarAviso, tocarAlarme, secoesPreferencias, atualizar: buscarEspera, prefs: () => prefs };
 })();

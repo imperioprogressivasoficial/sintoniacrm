@@ -64,8 +64,12 @@ export interface InscricaoPush {
   agente?: string;
 }
 
-/** Sons de mensagem (Web Audio, desenhados no app). */
-export const SONS_MENSAGEM = ['plump', 'futurista', 'gota', 'bolha', 'sininho', 'duplo'] as const;
+/**
+ * Sons de mensagem (Web Audio, desenhados no app). notificacoes-simples: "sintonia" (toque curto de mensagem, parecido com
+ * o de um app de conversa, com um brilho futurista) é o padrão e o único que o app toca; os outros ficam só para
+ * preferências antigas continuarem válidas.
+ */
+export const SONS_MENSAGEM = ['sintonia', 'plump', 'futurista', 'gota', 'bolha', 'sininho', 'duplo'] as const;
 /** Alarmes de cliente esperando. */
 export const SONS_ALARME = ['futurista', 'sirene'] as const;
 export type SomAlarme = (typeof SONS_ALARME)[number];
@@ -133,8 +137,9 @@ export const PREFERENCIAS_PADRAO: Preferencias = {
   som: true,
   push: true,
   naoPerturbe: { ligado: false, inicio: '22:00', fim: '07:00' },
-  mensagens: { push: true, som: true, vibrar: true, tipoSom: 'plump', volume: 70 },
-  espera: { push: true, alarme: true, tipoAlarme: 'futurista', volume: 80, silencioAte: null, modo: 'resumo', intervaloMin: 20, maxHora: 3, maxDia: 15, insistente: false },
+  mensagens: { push: true, som: true, vibrar: true, tipoSom: 'sintonia', volume: 70 },
+  /* notificacoes-simples: alarme repetido no app desligado por padrão (o dono não quer enxurrada) */
+  espera: { push: true, alarme: false, tipoAlarme: 'futurista', volume: 80, silencioAte: null, modo: 'resumo', intervaloMin: 20, maxHora: 3, maxDia: 15, insistente: false },
 };
 
 /** Junta o que está guardado com o padrão (tipos novos nascem ligados). */

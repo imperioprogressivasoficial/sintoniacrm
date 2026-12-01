@@ -253,7 +253,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   const CLASSE_IC = new Proxy({}, { get: (_, t) => `t-${String(t)}` });
   // Só o que pede ação (o servidor não cria mais "nova cliente", "mensagem" nem "a IA agendou").
   const TIPOS = [
-    ['espera', 'Clientes esperando resposta', 'Ninguém respondeu além do limite da unidade. No sino, todas viram um item só.'],
+    ['espera', 'Clientes aguardando resposta', 'Ninguém respondeu além do limite da unidade. No sino, todas viram um item só.'],
     /* funil-atendimento */ ['lead_parado', 'Lead parado em Novo lead', 'Lead novo sem resposta da loja além do tempo das Regras automáticas do funil.'],
     ['ia_equipe', 'A IA passou para a equipe', 'Quando a IA precisa de uma pessoa (com o motivo).'],
     ['transferida', 'Conversa passada para você', 'Transferida ou atribuída a você.'],
@@ -319,8 +319,10 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   addEventListener('pointerdown', prepararAudio, { once: true, capture: true });
   addEventListener('keydown', prepararAudio, { once: true, capture: true });
   function tocar() {
-    // O som é o mesmo da mensagem nova (padrão: Futurista), desenhado em /telas/alertas.js.
+    // O som é o mesmo da mensagem nova, desenhado em /telas/alertas.js. notificacoes-simples: tocarAviso respeita
+    // "Som" desligado e não toca em rajada (no máximo um a cada 4 s, junto com o som de mensagem).
     const al = window.SintoniaTelas.alertas;
+    if (al?.tocarAviso) { al.tocarAviso(); return; }
     if (al?.tocarMensagem && al.tocarMensagem()) return;
     try {
       prepararAudio(); if (!audio || audio.state !== 'running') return;
@@ -339,6 +341,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   // ---------------------------------------------------------------- abrir o que a notificação aponta
   function irPara(n) {
     if (n.conversaId) { ui.abrir(n.conversaId); return; }
+    /* notificacoes-simples: o push "3 clientes aguardando resposta" abre a lista Conversas no filtro "Esperando". */
+    if (n.vista === 'esperando') { abrirEsperando([]); return; }
     // "conexoes" ou "conexoes#nao-oficial" (aviso do WhatsApp): abre a tela de Conexões no lugar certo.
     if (n.vista && n.vista.split('#')[0] === 'conexoes') { location.href = '/' + n.vista; return; }
     if (n.vista) ui.mostrar(n.vista);
@@ -395,7 +399,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const novaEspera = est.esperando.find((x) => !antes.has(x.conversaId) && !est.vistas.has('espera:' + x.conversaId + ':' + x.desde));
     if (novaEspera) {
       est.vistas.add('espera:' + novaEspera.conversaId + ':' + novaEspera.desde);
-      r.itens = r.itens.concat({ id: 'espera-' + novaEspera.conversaId, tipo: 'espera', titulo: `${novaEspera.nome} está esperando`, texto: `Sem resposta há ${novaEspera.minutos} min`, contador: 1, conversaId: novaEspera.conversaId, em: new Date().toISOString(), lida: false, sinteticaEspera: true });
+      r.itens = r.itens.concat({ id: 'espera-' + novaEspera.conversaId, tipo: 'espera', titulo: `${novaEspera.nome} aguardando resposta`, texto: `Sem resposta há ${novaEspera.minutos} min`, contador: 1, conversaId: novaEspera.conversaId, em: new Date().toISOString(), lida: false, sinteticaEspera: true });
     }
     if (est.aberto) desenharLista();
     const novas = r.itens.filter((n) => !n.lida && new Date(n.em).getTime() > versaoAntiga && !est.vistas.has(n.id + ':' + n.em));
@@ -490,7 +494,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const mostrar = esperas.slice(0, 6);
     return el('div', { class: 'nt-card urg' },
       el('div', { class: 'nt-card-topo' }, el('span', { class: 'nt-ic t-espera', html: IC.espera }),
-        el('div', {}, el('div', { class: 'nt-titulo', text: qtd === 1 ? '1 cliente esperando resposta' : `${qtd} clientes esperando resposta` }),
+        el('div', {}, el('div', { class: 'nt-titulo', text: qtd === 1 ? '1 cliente aguardando resposta' : `${qtd} clientes aguardando resposta` }),
           el('div', { class: 'nt-texto', text: 'Ninguém respondeu dentro do prazo. A que espera há mais tempo vem primeiro.' }))),
       el('div', { class: 'nt-pessoas' }, ...mostrar.map((x) => el('div', { class: 'nt-pessoa' },
         el('span', { class: 'nt-av', style: `background:${corDe(x.nome)}`, text: iniciais(x.nome), 'aria-hidden': 'true' }),
@@ -574,7 +578,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     if (ids.length === 1) { ui.abrir(ids[0]); return; }
     ui.mostrar('conversas');
     if (innerWidth <= 760 && ui.estado.aberta) $('voltar')?.click();
-    document.querySelector('[data-f="esperando"]')?.click();
+    // notificacoes-simples: o chip "Esperando" é data-f="aguardando" ("esperando" é o de Não lidas).
+    const chip = document.querySelector('#filtros [data-f="aguardando"]');
+    if (chip && chip.getAttribute('aria-pressed') !== 'true') chip.click();
   }
 
   // ---------------------------------------------------------------- histórico completo (filtros + limpar)
@@ -820,9 +826,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     }
     if (ehIOS && !instalado) secPush.append(el('div', { class: 'nt-dica', text: 'No iPhone: abra a Sintonia no Safari, toque em Compartilhar (o quadrado com a seta) e depois em "Adicionar à Tela de Início". Abra pelo ícone novo e ligue esta opção. Precisa do iOS 16.4 ou mais novo.' }));
     else secPush.append(el('div', { class: 'nt-linha' }, el('small', { text: 'O aviso chega mesmo com o app fechado. Tocar nele abre a conversa.' })));
-    secPush.append(linhaPref('Som no app', 'Um toque curto quando chega algo com o app aberto.', chave(p.som, (v) => { salvar({ som: v }); if (v) tocar(); }, 'Som no app')));
+    /* notificacoes-simples: o som (ligado, volume, Ouvir) fica na seção "Som" (/telas/alertas.js). */
     secPush.append(el('div', { class: 'nt-acoes' },
-      el('button', { class: 'nt-botao', text: 'Testar som', onclick: () => { prepararAudio(); setTimeout(tocar, 30); } }),
       el('button', { class: 'nt-botao', text: 'Enviar notificação de teste', onclick: async () => { const r = await post('/api/notificacoes/teste').catch((x2) => toast(x2.message)); if (r) toast(r.aparelhos ? `Enviada para ${r.aparelhos} aparelho(s).` : 'Enviada para o sino (nenhum aparelho com push ligado).'); } })));
 
     // Não perturbe
@@ -853,7 +858,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   // ---------------------------------------------------------------- chegada por link (#conversa=<id>)
   function seguirHash() {
     const h = new URLSearchParams(location.hash.slice(1));
-    const id = h.get('conversa'), vista = h.get('vista');
+    const id = h.get('conversa'), vista = h.get('esperando') ? 'esperando' : h.get('vista');
     if (!id && !vista) return;
     history.replaceState(null, '', location.pathname + location.search);
     irPara({ conversaId: id, vista });

@@ -129,12 +129,13 @@ describe('Cliente esperando há muito tempo', () => {
     await avancar(8); // 16 min: forte
     const carla = await esperasDe(gente.carla);
     expect(carla).toHaveLength(2);
-    expect(carla[0]!.titulo).toBe('Urgente: Juliana espera há 16 min');
+    expect(carla[0]!.titulo).toBe('Juliana aguardando resposta'); // notificacoes-simples: sem "Urgente"
+    expect(carla[0]!.texto).toBe('Sem resposta há 16 min.');
     for (const u of [gente.gerente, gente.admin]) expect(await esperasDe(u)).toHaveLength(1);
     expect(await esperasDe(gente.bia)).toHaveLength(0);
     const forte = pushDe(gente.gerente).find((x) => String(x.etiqueta).startsWith('espera-'));
     // push-controlado: no modo resumo (padrão) o forte chega agrupado, sem "insistente".
-    expect(forte).toMatchObject({ etiqueta: 'espera-resumo', titulo: 'Urgente: Juliana espera resposta há 16 min', conversaId: c.id });
+    expect(forte).toMatchObject({ etiqueta: 'espera-resumo', titulo: 'Sintonia', texto: 'Juliana aguardando resposta', conversaId: c.id });
     expect(forte!.insistente).toBeUndefined();
     await avancar(5);
     expect(await esperasDe(gente.carla)).toHaveLength(2);

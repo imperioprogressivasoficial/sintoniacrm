@@ -214,9 +214,9 @@ export class Demo {
     // Só o que pede ação (como no app): clientes esperando (viram um item só no sino), a IA pedindo ajuda,
     // remarcação e lembrete de ligação.
     const esperando = plano.conversas.filter((c) => c.etapa === 'em_conversa' || c.etapa === 'novo_lead').slice(0, 3);
-    esperando.forEach((c, i) => notas.push({ tipo: 'espera', titulo: `${c.nome} está esperando`, texto: `Sem resposta há ${6 + i * 4} minutos.`, conversaId: c.id, ha: (6 + i * 4) * MIN, lida: false }));
+    esperando.forEach((c, i) => notas.push({ tipo: 'espera', titulo: `${c.nome} aguardando resposta`, texto: `Sem resposta há ${6 + i * 4} min.`, conversaId: c.id, ha: (6 + i * 4) * MIN, lida: false }));
     const ag = conv('agendada');
-    if (ag) notas.push({ tipo: 'agenda_mudou', titulo: `${ag.nome} quer remarcar`, texto: `${M.servicos.progressiva.nome} · ${(M.unidades[ag.unidade as "norte" | "sumare"] ?? unidadeDe(ag.unidade).nome)}`, conversaId: ag.id, ha: 2 * HORA, lida: false });
+    if (ag) notas.push({ tipo: 'agenda_mudou', titulo: `${ag.nome} pediu para remarcar`, texto: `${M.servicos.progressiva.nome} · ${(M.unidades[ag.unidade as "norte" | "sumare"] ?? unidadeDe(ag.unidade).nome)}`, conversaId: ag.id, ha: 2 * HORA, lida: false });
     const gest = plano.eventos.find((e) => e.tipo === 'passou_para_humano');
     const cg = gest && plano.conversas.find((c) => c.id === gest.conversaId);
     if (cg) notas.push({ tipo: 'ia_equipe', titulo: `A IA passou ${cg.nome} para a equipe`, texto: 'Motivo: cliente gestante, precisa da orientação da equipe', conversaId: cg.id, ha: 5 * HORA, lida: false });

@@ -1906,7 +1906,7 @@ export class Sintonia {
         unidade: a.agendamento.unidade, // reorganizar-funil
       });
       await this.nota(c, `${por} remarcou ${antigo} para ${diaHora(a.agendamento.inicio)}${a.cancelouAntigo ? '' : ' (o horário antigo NÃO foi cancelado na agenda: cancele à mão)'}.`);
-      await this.d.avisarEquipe?.(`${por === 'IA' ? 'A IA' : por} remarcou ${quem}: ${antigo} → ${diaHora(a.agendamento.inicio)}.${a.cancelouAntigo ? '' : ` ATENÇÃO: o horário antigo não foi cancelado na agenda (${a.erroCancelar ?? 'erro'}). Cancele à mão.`}`, c)?.catch(() => undefined);
+      await this.d.avisarEquipe?.(`${por === 'IA' ? 'A IA' : por} remarcou ${quem}: ${antigo} → ${diaHora(a.agendamento.inicio)}.${a.cancelouAntigo ? '' : ` O horário antigo não foi cancelado na agenda (${a.erroCancelar ?? 'erro'}); cancele à mão.`}`, c)?.catch(() => undefined);
     } else {
       if (a.restam === 0) await this.moverFunil(c, { tipo: 'agendamento_cancelado' });
       await this.nota(c, `${por} cancelou ${antigo}. Motivo: ${a.motivo || 'não informado'}.`);
