@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 20:12 UTC (na Bahia -3h)
-commit: c2cf0b8
-pacote sha256: e6323c55734c8a2322f87dbc10204f7ad22beffe2774fc5e08991438f415e816
+data: 2026-12-01 20:20 UTC (na Bahia -3h)
+commit: 8cbe140
+pacote sha256: 936e4d8154c8858a284b5773042f2583637b2f91cba3f7e483a5af4da3e001e3
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-c2cf0b8.b64); pode apagar depois.
-observação: em cima do eeecd93. Entra: migração 815 (preço por tabela fixa nos agentes do estúdio; tira "depende do comprimento"), tabela vai junto no executor.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-8cbe140.b64); pode apagar depois.
+observação: em cima do c2cf0b8. Entra: reorganização com datas (rodada dono:2026-12-01-datas ao subir) e data do horário no cartão do Agendado.

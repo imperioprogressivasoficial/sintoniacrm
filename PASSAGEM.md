@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 20:20 UTC: no ar 8cbe140. Reorganização anota horário combinado (IA devolve horario/combinado_em → evento agendamento_mensagem retroativo, ou _repetido se já contado em 24 h); cartão do Agendado/Confirmação mostra a data (Funis.o.horarios = horariosDasConversas). Rodada "dono:2026-12-01-datas" roda 1 min após subir.
+
 - 01/12 20:12 UTC: no ar c2cf0b8. Preço = tabela fixa: migração 815 limpou do agente do estúdio "Nunca dar preço sem perguntar o comprimento" / "resultado garantido" / padrão "depende do comprimento"; executor e Agente mandam a tabela e trocam "depende do comprimento" pela frase da tabela fixa (semPrecoPorComprimento). Próxima migração livre: 816.
 
 - 01/12 20:08 UTC: no ar eeecd93. "/restart", "/reiniciar" e "/reset" reiniciam o atendimento (só números da lista em Jeito de atender › Avançado); depois disso a IA não fala do horário já marcado (PedidoAgente.reiniciada) nem usa a memória da cliente.
