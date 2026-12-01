@@ -29,7 +29,7 @@
   .avatar.nl-av { position: relative; overflow: visible !important; }
   /* sem o corte da foto, o boneco e a foto continuam redondos */
   .avatar.nl-av > svg, .avatar.nl-av > img { clip-path: circle(50%); }
-  .nl-marca { position: absolute; right: -4px; bottom: -3px; width: 40%; height: 40%; min-width: 17px; min-height: 17px; max-width: 22px; max-height: 22px; border-radius: 50%;
+  .nl-marca { position: absolute; left: -4px; top: -3px; /* dono 01/12: foguinho no canto de cima, à esquerda */ width: 40%; height: 40%; min-width: 17px; min-height: 17px; max-width: 22px; max-height: 22px; border-radius: 50%;
     background: var(--nl-fundo, #fff); display: grid; place-items: center; box-shadow: 0 1px 4px rgba(13,34,64,.22); color: var(--nl); pointer-events: none; z-index: 1; }
   html[data-tema="escuro"] .nl-marca { --nl-fundo: #13253f; box-shadow: 0 1px 4px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08); }
   .nl-marca svg { width: 72%; height: 72%; display: block; }
@@ -69,6 +69,8 @@
   .fc-c0:has(.nl-palavra) .fc-etq { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fc-c0 > div:has(.nl-palavra) { flex: none; }
   /* topo da conversa: "Quente · quer agendar" */
+  /* dono 01/12: no topo da conversa fica só o foguinho na foto, sem a palavra (Quente/Morno/Frio) */
+  .chat-topo .quem .nl-topo { display: none !important; }
   .chat-topo .quem .nl-topo { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-size: 13px; font-weight: 600; color: var(--nl); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chat-topo .quem .nl-topo span { overflow: hidden; text-overflow: ellipsis; }
   .chat-topo .quem .nl-topo svg { width: 14px; height: 14px; flex: none; }
