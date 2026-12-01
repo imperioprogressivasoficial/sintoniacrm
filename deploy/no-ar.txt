@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 01:05 UTC (na Bahia -3h)
-commit: 6d9c33c
-pacote sha256: f30cb81c6acf0be1eb8e6068d131087ad8d16242a09d48178f346727b6163085
+data: 2026-12-01 01:11 UTC (na Bahia -3h)
+commit: 25a2bdc
+pacote sha256: 944f25bdbabf578b3797e76e4289447f3778daac4ae46271734bd90963199187
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-6d9c33c.b64); pode apagar depois.
-observação: em cima do 58fbfaa. Entra: chip no topo da conversa como selinho embaixo da foto.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-25a2bdc.b64); pode apagar depois.
+observação: em cima do 6d9c33c. Entra: logo do Trinks no botão Agendar do topo.
