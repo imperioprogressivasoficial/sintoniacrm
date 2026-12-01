@@ -20,6 +20,7 @@ import type { ServicosCrmIa } from './crm-ia.js';
 import { precosConhecidosDe, precosDoTexto, precosInventados, reais } from './guarda.js';
 import { conferirPassagem } from '../agentes-ia/passagem.js';
 import { conhecerCliente, primeiraResposta, textoClienteConhecida } from './cliente-conhecida.js';
+import { blocoCatalogo } from './catalogo-servicos.js';
 import type { JeitoVigente } from './jeito-atender.js';
 
 /**
@@ -203,10 +204,12 @@ export class Agente {
     const esforco = jeito?.jeito.avancado.esforco || this.opcoes.esforco;
     const produtos = this.opcoes.produtosDoLead ? await this.opcoes.produtosDoLead(p.conversa).catch(() => null) : null;
     // serena-regras: quem é a cliente (cadastro na agenda) e o nome da IA, prontos no contexto.
-    const [cliente, nomeIa] = await Promise.all([
+    const [quemE, nomeIa, catalogo] = await Promise.all([
       blocoClienteConhecida(this.agenda, p, Math.min(this.opcoes.prazoAgendaMs ?? 6000, 6000), jeito?.jeito.agendamento.dadosClienteNova),
       this.opcoes.nomeIa ? this.opcoes.nomeIa().catch(() => undefined) : Promise.resolve(undefined),
+      p.simulacao ? Promise.resolve('') : blocoCatalogo(this.agenda).catch(() => ''), // dono 01/12: serviços e valores da agenda
     ]);
+    const cliente = [quemE, catalogo].filter(Boolean).join('\n');
     const messages = this.montarMensagens(p, produtos, cliente, nomeIa);
     const maxPassos = this.opcoes.maxPassos ?? 12;
     const sessao = novaSessao();
@@ -265,7 +268,7 @@ export class Agente {
         .join('\n')
         .trim();
       // Preço que não veio do sistema: devolve para a IA corrigir (uma vez); se insistir, a equipe assume.
-      const correcao = texto ? conferirPrecos(texto, sessao, [base, produtos, PRECOS_DAS_REGRAS], p.mensagens) : null;
+      const correcao = texto ? conferirPrecos(texto, sessao, [base, produtos, PRECOS_DAS_REGRAS, catalogo], p.mensagens) : null;
       if (correcao) {
         if (correcoes++ === 0 && passo + 1 < maxPassos) {
           messages.push({ role: 'assistant', content: resp.content });

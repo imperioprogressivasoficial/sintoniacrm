@@ -2,6 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ClienteClaude, PedidoAgente, RespostaAgente } from '../ai/agente.js';
+import { blocoCatalogo } from '../ai/catalogo-servicos.js';
 import { blocoClienteConhecida, conferirPrecos, semPrecoPorComprimento, tabelaSePerguntouPreco, TEXTO_PASSAGEM, textoPassagem, ultimasDaCliente } from '../ai/agente.js';
 import {
   type AcaoAgente,
@@ -189,7 +190,11 @@ export class ExecutorAgentes {
     const system = await this.systemDe(a, nomes);
     const memoria = cfg.memoriaCliente && !simulacao && !p.reiniciada ? await this.d.armazem.memoria(this.d.empresaId, p.conversa.telefone).catch(() => []) : [];
     const dadosNova = this.d.jeito ? (await this.d.jeito().catch(() => undefined))?.jeito.agendamento.dadosClienteNova : undefined;
-    const quemE = await blocoClienteConhecida(this.d.agenda, p, 6000, dadosNova); // serena-regras (serena-config: dados da cliente nova)
+    const [quemE0, catalogo] = await Promise.all([
+      blocoClienteConhecida(this.d.agenda, p, 6000, dadosNova), // serena-regras (serena-config: dados da cliente nova)
+      simulacao ? Promise.resolve('') : blocoCatalogo(this.d.agenda).catch(() => ''), // dono 01/12: serviços e valores da agenda
+    ]);
+    const quemE = [quemE0, catalogo].filter(Boolean).join('\n');
     const messages = this.montarMensagens(a, p, textoMemoria(memoria), simulacao, quemE);
     const anthropic = a.provedor === 'anthropic';
     const comReserva = anthropic && /^claude-(opus|sonnet)-5-5/.test(a.modelo);
@@ -236,7 +241,7 @@ export class ExecutorAgentes {
         .join('\n')
         .trim();
       // ia-completa: preço que não veio do sistema volta para a IA corrigir (uma vez); se insistir, a equipe assume.
-      const correcao = responde && texto ? conferirPrecos(texto, sessao, [system], p.mensagens) : null;
+      const correcao = responde && texto ? conferirPrecos(texto, sessao, [system, catalogo], p.mensagens) : null;
       if (correcao) {
         if (correcoes++ === 0 && passo + 1 < maxPassos) {
           messages.push({ role: 'assistant', content: resp.content });
