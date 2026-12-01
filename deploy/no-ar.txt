@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 20:35 UTC (na Bahia -3h)
-commit: 11b48f1
-pacote sha256: 5ef5b5be166bb9a4fcc53304cf81a1e065660060a4a5e95dd63f85f641df25e7
+data: 2026-12-01 21:00 UTC (na Bahia -3h)
+commit: adf5140
+pacote sha256: 15ed3b54ab47602c5cd86337b6df79e3892fdaebbdc7849057670f4f9455b935
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-11b48f1.b64); pode apagar depois.
-observação: em cima do 50d81a2. Entra: reorganização diária às 6h Bahia (chave diaria:AAAA-MM-DD, a partir de 02/12); regras Serena: Sumaré todos os dias em dezembro, corte a partir de R$ 100.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-adf5140.b64); pode apagar depois.
+observação: em cima do 11b48f1. Entra: tela Agendar nova (calendário do mês, profissional por último, Agendando no Trinks / Agendado!) e catálogo de serviços da agenda no contexto da Serena.

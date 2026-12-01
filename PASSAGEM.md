@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 21:00 UTC: no ar adf5140. Agendar novo (merge claude/agendar-fluxo; resposta tem confirmacaoEnviada). Serena com <servicos_da_agenda> (src/ai/catalogo-servicos.ts, cache 6 h, entra no conferirPrecos). Espaço Rainha (espacorainha.com, repo espaco-rainha-saas) é o sistema de gestão da Império e também puxa serviços do Trinks: não foi mexido.
+
 - 01/12 20:35 UTC: no ar 11b48f1. Reorganização diária 6h Bahia (setInterval 10 min, chave diaria:dia). Regras Serena: Dezembro no Sumaré, Corte R$ 100 (PRECOS_DAS_REGRAS no conferirPrecos). Pendente: dono disse "pegue os serviços no Espaço Rainha" (perguntei o que quer dizer; NÃO mexer nos fluxos n8n do Espaço Rainha).
 
 - 01/12 20:30 UTC: no ar 50d81a2 (Agendar finaliza o atendimento: AgendamentoMensagem.finalizarAgendado via aoAgendarPeloCrm). Reorganização com datas rodou: 290 conversas, 58 movidas (41 Agendado, 9 em conversa, 5 sem resposta, 2 perdida, 1 finalizado), 219 já certas, 12 sem certeza, 1 erro. Agente em claude/agendar-fluxo refazendo a tela Agendar (calendário, profissional por último, animação).
