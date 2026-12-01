@@ -321,6 +321,8 @@
   .agf-eela[aria-pressed="true"] { color: #fff; background: var(--agf-ok); border-color: var(--agf-ok); }
   .agf-eela svg { width: 16px; height: 16px; }
   .agf-eela:focus-visible, .agf-link:focus-visible { outline: 2px solid var(--agf-cor); outline-offset: 2px; }
+  /* dono 01/12: "Não é nenhuma — cadastrar" ficava escondido: vira botão */
+  .agf-link.agf-link-nova { justify-self: stretch; justify-content: center; min-height: 44px; margin-top: 6px; padding: 0 14px; border-radius: 999px; color: #fff; background: var(--agf-cor); font-size: 14px; }
   .agf-link { all: unset; box-sizing: border-box; cursor: pointer; justify-self: start; min-height: 36px; display: inline-flex; align-items: center; font-size: 13.5px; font-weight: 700; color: var(--agf-cor); }
   .agf-link:hover { text-decoration: underline; }
   .agf-campo-fixo { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
@@ -1029,7 +1031,7 @@
     if (st.escolha && !st.escolha.auto) return; // a atendente já escolheu
     const c = r.escolhidaId != null ? r.candidatas.find((x) => x.id === r.escolhidaId) : null;
     if (c) st.escolha = { tipo: 'existente', id: c.id, nome: c.nome || '', tel: c.telefone || '', auto: true };
-    else if (r.situacao === 'nova') st.escolha = { tipo: 'nova', auto: true, conferido: true, mesmoTel: false };
+    else if (r.situacao === 'nova') { st.escolha = { tipo: 'nova', auto: true, conferido: true, mesmoTel: false }; preencherNova(); }
     else st.escolha = null;
   }
   const mesmoTelEm = (r) => Boolean(r?.candidatas?.some((c) => c.motivos.includes('mesmo_telefone')));
@@ -1072,7 +1074,7 @@
     if (!r) return null;
     const cands = r.candidatas || [];
     const lista = cands.length ? el('div', { class: 'agf-cands', role: 'list' }, ...cands.map((c) => linhaCandidata(c, c.id === selId, escolher))) : null;
-    const linkNova = nova ? el('button', { type: 'button', class: 'agf-link', text: cands.length ? (outra ? 'Não é nenhuma — cadastrar nova pessoa' : 'Não é nenhuma — cadastrar como cliente nova') : 'Cadastrar cliente nova', onclick: () => nova(mesmoTelEm(r)) }) : null;
+    const linkNova = nova ? el('button', { type: 'button', class: 'agf-link agf-link-nova', text: cands.length ? (outra ? 'Não é nenhuma — cadastrar nova pessoa' : 'Não é nenhuma — cadastrar como cliente nova') : 'Cadastrar cliente nova', onclick: () => nova(mesmoTelEm(r)) }) : null;
     if (r.situacao === 'encontrada') {
       return el('section', { class: 'agf-achado agf-ok-cli', 'aria-label': 'Cliente encontrada' },
         el('div', { class: 'agf-achado-t' }, el('span', { html: IC.ok, style: 'display:grid' }), el('span', { text: `Cliente encontrada ${no}` })),
@@ -1130,6 +1132,35 @@
     desenhar();
     $('agf-pronto')?.focus({ preventScroll: true });
   }
+  /** dono 01/12: o que a cliente escreveu na conversa (nome completo, e-mail, nascimento), das mensagens dela mais novas. */
+  function dadosDaConversa() {
+    const msgs = (ui()?.estado?.detalhe?.mensagens || []).filter((m) => m.autor === 'cliente' && m.texto).slice(-40).reverse();
+    const r = { nome: '', email: '', nasc: '' };
+    for (const m of msgs) {
+      const t = String(m.texto);
+      if (!r.email) { const x = /[\w.+-]+@[\w-]+(\.[\w-]+)+/.exec(t); if (x) r.email = x[0].toLowerCase(); }
+      if (!r.nasc) {
+        const x = /(?:nasc\w*|anivers\w*)[^\d]{0,20}(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/i.exec(t) || (/\b(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/.exec(t) && /nasc|anivers|nasci/i.test(t) ? /\b(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/.exec(t) : null);
+        if (x) {
+          let a = Number(x[3]); if (a < 100) a += a > (new Date().getFullYear() % 100) ? 1900 : 2000;
+          const dia = Number(x[1]), mes = Number(x[2]);
+          if (dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12 && a > 1920) r.nasc = `${a}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+        }
+      }
+      if (!r.nome) { const x = /nome(?:\s+completo)?\s*[:=-]\s*([A-Za-zÀ-ÿ' ]{5,80})/i.exec(t); if (x) r.nome = x[1].trim().replace(/\s+/g, ' '); }
+      if (r.nome && r.email && r.nasc) break;
+    }
+    return r;
+  }
+
+  /** dono 01/12 ("aqui precisa auto preencher"): nome completo, e-mail e nascimento que ela mandou na conversa. */
+  function preencherNova() {
+    const d = dadosDaConversa();
+    if (d.nome && (!st.nome || d.nome.length > st.nome.length)) st.nome = d.nome;
+    if (d.email && !st.nova.email) st.nova.email = d.email;
+    if (d.nasc && !st.nova.nasc) st.nova.nasc = d.nasc;
+  }
+
   function escolherNova(mesmoTel, r) {
     const conferido = Boolean(r?.conferido);
     if (st.outra) {
@@ -1140,6 +1171,7 @@
     } else {
       if (st.escolha?.tipo === 'existente') st.nome = ui()?.estado?.detalhe?.conversa?.nome || st.nome; // o nome do cadastro escolhido antes não vale
       st.escolha = { tipo: 'nova', conferido, mesmoTel };
+      preencherNova();
       st.focar = 'agf-nome';
     }
     st.erro = '';
@@ -1203,7 +1235,7 @@
       const e = st.escolha;
       let topo = null;
       if (!c.estado) topo = null; // sem agenda conectada: só o nome
-      else if (c.estado === 'carregando') topo = cartaoAchado(null, { procurando: `Procurando ${sisNome ? noSistema(sisNome) : ''} pelo telefone e pelo nome…` });
+      else if (c.estado === 'carregando') topo = cartaoAchado(null, { procurando: `Procurando ${sisNome ? noSistema(sisNome) : ''} pelo telefone…` });
       else if (c.estado === 'erro') topo = el('div', { class: 'agf-estado agf-mal', role: 'alert' }, el('span', { text: c.erro }), el('button', { type: 'button', class: 'agf-mini', text: 'Tentar de novo', onclick: () => void buscarCliente(true) }));
       else {
         const r = c.res;

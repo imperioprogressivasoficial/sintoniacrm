@@ -151,15 +151,15 @@ describe('agendar-cliente: busca', () => {
     expect(ag.consultas.telefone).toBe(1);
   });
 
-  it('nome igual com telefone diferente nunca é escolhido sozinho (só sugerido)', async () => {
+  it('dono 01/12 (assertivo): sozinha, a busca é só pelo telefone; nome igual com outro telefone só aparece se a pessoa buscar o nome', async () => {
     const { ag, base, buscar } = montar();
     base.semear('imperio', 'norte', 'trinks', { id: 20, nome: 'Esther Souza', telefone: '5571999990000' });
     const r = await buscar();
-    expect(r.situacao).toBe('varias');
-    expect(r.escolhidaId).toBeNull();
-    expect(r.candidatas).toHaveLength(1);
-    expect(r.candidatas[0]).toMatchObject({ id: 20, motivos: ['nome_igual'], forte: false });
-    expect(ag.consultas.telefone).toBe(1); // conferiu o telefone no Trinks (não achou)
+    expect(r).toMatchObject({ situacao: 'nova', escolhidaId: null, candidatas: [] });
+    expect(ag.consultas).toEqual({ telefone: 1, nome: 0 }); // conferiu só o telefone no Trinks (não achou)
+    const manual = await buscar({ termo: 'Esther Souza' });
+    expect(manual.escolhidaId).toBeNull();
+    expect(manual.candidatas[0]).toMatchObject({ id: 20, motivos: ['nome_igual'], forte: false });
   });
 
   it('mesmo telefone com nomes diferentes (mãe e filha): lista para escolher; só pré-escolhe a que bate o nome', async () => {
@@ -178,7 +178,7 @@ describe('agendar-cliente: busca', () => {
     const { ag, buscar } = montar();
     const r = await buscar();
     expect(r).toMatchObject({ situacao: 'nova', escolhidaId: null, candidatas: [], conferido: true, aviso: null });
-    expect(ag.consultas).toEqual({ telefone: 1, nome: 1 }); // nome e sobrenome: confere também pelo nome
+    expect(ag.consultas).toEqual({ telefone: 1, nome: 0 }); // dono 01/12: sozinha, só pelo telefone
     expect(ag.criadas).toEqual([]);
   });
 

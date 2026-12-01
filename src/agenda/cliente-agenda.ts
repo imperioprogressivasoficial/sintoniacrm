@@ -233,7 +233,7 @@ export async function buscarClienteAgenda(deps: DepsBusca, p: PedidoBusca): Prom
     else if (t) nome = t.nome;
   } else if (!p.outra) {
     telefone = variantesTelefone(p.conversa.telefone)[0] ?? null;
-    nome = p.conversa.nome?.trim() || null;
+    nome = p.conversa.nome?.trim() || null; // só para conferir entre os achados pelo telefone (dono 01/12: nada de "nome parecido" sozinho)
   }
   const vazio: ResultadoBusca = { sistema: tipo, sistemaNome, situacao: 'vazia', escolhidaId: null, candidatas: [], conferido: false, aviso: null, busca: { telefone, nome } };
   const conversaPropria = !p.outra && !p.termo?.trim();
@@ -274,7 +274,8 @@ export async function buscarClienteAgenda(deps: DepsBusca, p: PedidoBusca): Prom
     }
   };
   const palavraChave = nome ? palavras(nome).sort((a, b) => b.length - a.length)[0] : undefined;
-  if (nome && palavraChave && palavraChave.length >= 3) comNome(await deps.base.porNome(e, p.unidade, tipo, palavraChave, 60), 'base');
+  // dono 01/12 ("precisa ser assertivo"): sozinha, a busca é só pelo telefone; por nome só quando a pessoa digita um nome.
+  if (!conversaPropria && nome && palavraChave && palavraChave.length >= 3) comNome(await deps.base.porNome(e, p.unidade, tipo, palavraChave, 60), 'base');
   // Quem já está na lista pelo telefone e também bate o nome.
   for (const c of mapa.values()) {
     const cmp = nome ? compararNome(c.nome, nome) : null;
@@ -288,7 +289,7 @@ export async function buscarClienteAgenda(deps: DepsBusca, p: PedidoBusca): Prom
   const temNomeNaBase = [...mapa.values()].some((c) => c.motivos.includes('nome_igual') || (!telefone && c.motivos.includes('nome_parecido')));
   const precisaTel = Boolean(telefone) && !temTelefoneNaBase;
   // Nome no sistema: só quando a busca é por nome (manual), ou o nome da conversa tem nome e sobrenome e nada achou pelo telefone.
-  const precisaNome = Boolean(nome) && !temNomeNaBase && (Boolean(p.termo?.trim()) ? !telefone : palavras(nome).length >= 2 && !temTelefoneNaBase);
+  const precisaNome = !conversaPropria && Boolean(nome) && !temNomeNaBase && Boolean(p.termo?.trim()) && !telefone;
   if (!precisaTel && !precisaNome) conferido = true;
   else if (!usarApi) conferido = false;
   else if (noLimite(sistema)) aviso = avisoSemConferir(sistemaNome, 'limite');
