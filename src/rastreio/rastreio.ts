@@ -3,6 +3,7 @@ import type { MensagemRecebida } from '../channels/tipos.js';
 import type { Conversa } from '../domain.js';
 import type { ArmazemRastreio, Clique, LinkRastreado, NomesAnuncio, Origem } from './armazem.js';
 import type { Capi, DadosAgendamento, ResultadoAgendado } from './capi.js';
+import { origemPadrao, redeDaConversa, type ConfigOrigem } from './origem-padrao.js';
 import { origemPeloTexto } from './pelo-texto.js';
 import { ALFABETO_REF, codigoNaMensagem, parametrosDaUrl, tirarCodigo } from './referencia.js';
 
@@ -14,6 +15,8 @@ export interface DependenciasRastreio {
   graph?: () => { token?: string; versao: string };
   /** Tipo do número de WhatsApp (oficial ou não) pelo canalId da conversa; sem ele, adivinha pelo formato do id. */
   tipoDoCanal?: (canalId: string) => TipoCanalWhatsApp | undefined;
+  /** origem-temperatura: origem padrão da empresa (sem sinal nenhum: "Estabelecimento"). Sem isso, fica sem origem. */
+  configOrigem?: () => Promise<ConfigOrigem>;
   agora?: () => Date;
   fetchFn?: typeof fetch;
   log?: (msg: string, extra?: unknown) => void;
@@ -145,8 +148,10 @@ export class Rastreio {
         if (gravou) await this.d.armazem.gravarOrigem(c.id, 'ultimo', o, 'se_vazio');
         return gravou ? o : undefined;
       }
+      // origem-temperatura: sem anúncio, link, rede ou palpite: a origem padrão da empresa ("Estabelecimento").
+      // Só se a conversa ainda não tem origem; um sinal que chegar depois passa por cima (origem_por 'padrao').
+      if (!msg.rede) return this.gravarPadrao(c, msg.em, tirarCodigo(msg.texto));
       // Messenger / Instagram Direct / TikTok sem anúncio: a própria rede é a origem (orgânico), só no primeiro toque.
-      if (!msg.rede) return undefined;
       const org: Origem = { canal: 'organico', fonte: msg.rede, origemPor: 'automatico', em: msg.em, primeiraMensagem: tirarCodigo(msg.texto).slice(0, 500), canalConversa: c.canalId };
       await this.d.armazem.gravarOrigem(c.id, 'primeiro', org, 'sobre_ia');
       return org;
@@ -230,6 +235,8 @@ export class Rastreio {
     const faltam = todas.filter((c) => !this.conferidas.has(c.id));
     if (!faltam.length) return 0;
     let achadas = 0;
+    let redes = 0;
+    let padroes = 0;
     for (let i = 0; i < faltam.length && i < (o.limite ?? 20_000); i += 200) {
       const bloco = faltam.slice(i, i + 200);
       const com = await this.d.armazem.primeiros(bloco.map((c) => c.id));
@@ -238,6 +245,7 @@ export class Rastreio {
         if (com.has(c.id)) continue;
         const msgs = await (repo.primeirasDaCliente ? repo.primeirasDaCliente(c.id, 15) : repo.mensagens(c.id, 60)).catch(() => []);
         const daCliente = msgs.filter((m) => m.autor === 'cliente').sort((a, b) => new Date(a.em).getTime() - new Date(b.em).getTime()).slice(0, 15);
+        let achou = false;
         for (const m of daCliente) {
           const p = origemPeloTexto(m.texto);
           if (!p) continue;
@@ -246,13 +254,35 @@ export class Rastreio {
             await this.d.armazem.gravarOrigem(c.id, 'ultimo', org, 'se_vazio');
             achadas++;
           }
+          achou = true;
           break;
         }
+        if (achou || ehGrupoOuSistema(c)) continue;
+        // origem-temperatura: conversa do Instagram/Messenger/TikTok: a própria rede; sem sinal nenhum: a origem padrão.
+        const primeira = daCliente[0];
+        const rede = redeDaConversa(c);
+        if (rede) {
+          const org: Origem = { canal: 'organico', fonte: rede, origemPor: 'automatico', em: primeira ? new Date(primeira.em) : c.criadaEm, ...(primeira ? { primeiraMensagem: tirarCodigo(primeira.texto).slice(0, 500) } : {}), ...(c.canalId ? { canalConversa: c.canalId } : {}) };
+          if (await this.d.armazem.gravarOrigem(c.id, 'primeiro', org, 'se_vazio')) { await this.d.armazem.gravarOrigem(c.id, 'ultimo', org, 'se_vazio'); redes++; }
+        } else if (await this.gravarPadrao(c, primeira ? new Date(primeira.em) : c.criadaEm, primeira ? tirarCodigo(primeira.texto) : undefined)) padroes++;
       }
       if (o.pausaMs) await new Promise((r) => setTimeout(r, o.pausaMs));
     }
     if (achadas) this.log('Origem descoberta pelas mensagens das clientes', { conversas: achadas });
-    return achadas;
+    if (redes || padroes) this.log('Origem preenchida sozinha (rede social ou origem padrão)', { rede: redes, padrao: padroes });
+    return achadas + redes + padroes;
+  }
+
+  /** origem-temperatura: grava a origem padrão se a conversa ainda não tem origem. Volta a origem gravada (ou undefined). */
+  async gravarPadrao(c: Pick<Conversa, 'id' | 'canalId'>, em: Date, primeiraMensagem?: string): Promise<Origem | undefined> {
+    if (!this.d.configOrigem) return undefined;
+    const cfg = await this.d.configOrigem().catch(() => undefined);
+    const o = cfg ? origemPadrao(cfg, c, em, primeiraMensagem) : undefined;
+    if (!o) return undefined;
+    // 'se_vazio' troca outra origem padrão (mesmo nome) e nunca uma de verdade.
+    const gravou = await this.d.armazem.gravarOrigem(c.id, 'primeiro', o, 'se_vazio');
+    if (gravou) await this.d.armazem.gravarOrigem(c.id, 'ultimo', o, 'se_vazio');
+    return gravou ? o : undefined;
   }
 
   // ---------- nomes do anúncio (Graph API) ----------
@@ -338,6 +368,13 @@ export class Rastreio {
     const tipo = o.canalConversa ? (this.d.tipoDoCanal?.(o.canalConversa) ?? tipoPeloCanalId(o.canalConversa)) : undefined;
     return seloDe(o, tipo);
   }
+}
+
+/** Grupo (ou id estranho do sistema): não ganha origem. */
+function ehGrupoOuSistema(c: Pick<Conversa, 'telefone'>): boolean {
+  const t = String(c.telefone ?? '');
+  if (/^(ig|fb|tt):/.test(t)) return false;
+  return /@g\.us$|-/.test(t) || t.replace(/\D/g, '').length > 15;
 }
 
 export function urlWhatsApp(link: Pick<LinkRastreado, 'numero' | 'mensagem'>, ref?: string): string {

@@ -34,6 +34,14 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   .ra-rot { display: grid; gap: 1px; } .ra-rot .ra-tec { margin-left: 0; }
   .ra-dl dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-weight: 600; }
   .ra-vazio { font-size: 13.5px; color: var(--sub); line-height: 1.45; }
+  /* origem-temperatura: origem padrão (Rastreamento e links) */
+  .ra-padrao { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .ra-padrao label { display: grid; gap: 5px; font-size: 12.5px; font-weight: 700; color: var(--sub); min-width: 0; }
+  .ra-padrao input[type="text"] { font: inherit; font-size: 15px; color: var(--texto); background: var(--vidro-item); border: 1px solid var(--vidro-borda); border-radius: 12px; padding: 10px 12px; min-width: 0; width: 100%; box-sizing: border-box; }
+  .ra-padrao .ra-marcar { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; color: var(--texto); cursor: pointer; }
+  .ra-padrao .ra-marcar input { width: 20px; height: 20px; accent-color: var(--marca-azul, #106ebe); flex: none; }
+  .ra-padrao .ra-msg { grid-column: 1 / -1; min-height: 1em; }
+  @media (max-width: 520px) { .ra-padrao { grid-template-columns: 1fr; } }
   .ra-filtro { display: inline-flex; }
 
   /* tela de links */
@@ -221,7 +229,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const o = r.primeiro;
     const cab = el('h3', {}, iconeEl(r.selo || { icone: 'desconhecido' }), 'Origem', o ? seloLivre(r.selo) : null);
     if (!o) {
-      caixa.replaceChildren(cab, el('div', { class: 'ra-vazio', text: 'Ainda sem origem identificada. Ela aparece sozinha quando a cliente vem de um anúncio, de um link rastreado ou diz de onde veio ("vim pelo Instagram"). Se souber, marque aqui.' }), marcarOrigem(conversa, caixa, null));
+      caixa.replaceChildren(cab, el('div', { class: 'ra-vazio', text: 'Ainda sem origem identificada. Ela aparece sozinha quando a cliente vem de um anúncio, de um link rastreado, de uma rede social ou diz de onde veio ("vim pelo Instagram"); sem nada disso, fica a origem padrão. Se souber, marque aqui.' }), marcarOrigem(conversa, caixa, null));
       return;
     }
     const linha = (rot, v) => (v ? [el('dt', { text: rot }), el('dd', { text: v })] : []);
@@ -253,7 +261,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       ...linha('Clique do anúncio', o.ctwaClid ? 'registrado ✓ (vai para a API de Conversões)' : ''),
       ...linhaT('Clique do anúncio (Meta/Google)', o.fbclid && o.gclid ? 'fbclid · gclid' : o.fbclid ? 'fbclid' : 'gclid', o.fbclid || o.gclid ? 'registrado ✓' : ''),
       ...linha('Chegou em', quando(o.em)),
-      ...linha('Quem identificou', o.origemPor === 'automatico' ? 'Automático' : o.origemPor === 'ia' ? 'IA (pela conversa)' : 'Equipe'),
+      ...linha('Quem identificou', o.origemPor === 'automatico' ? 'Automático' : o.origemPor === 'ia' ? 'IA (pela conversa)' : o.origemPor === 'padrao' ? 'Padrão (sem sinal de onde veio)' : 'Equipe'),
       ...linha('Primeira mensagem', o.primeiraMensagem ? `“${o.primeiraMensagem.slice(0, 140)}”` : ''));
     filhos.push(dl);
     const ul = r.ultimo;
@@ -355,6 +363,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       /* rotas-celular: título no topo, como nas outras telas (antes a tela começava direto no formulário) */
       el('div', { class: 'ds-cab-tela' }, el('div', { class: 'ds-cab-txt' }, el('h1', { class: 'titulo-grande', text: 'Rastreamento e links' }),
         el('p', { text: 'Links que mostram de onde veio cada cliente: bio do Instagram, anúncio, site.' }))),
+      secaoPadrao(),
       el('section', { class: 'ra-painel', 'aria-label': 'Criar link rastreado' },
         el('h2', {}, 'Criar link', el('small', { text: 'Cada clique ganha um código curto que vai na mensagem do WhatsApp. Quando a cliente envia, a conversa fica ligada ao clique (com os dados do link e do anúncio).' })),
         form,
@@ -362,8 +371,46 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       el('section', { class: 'ra-painel', 'aria-label': 'Links' }, el('h2', { text: 'Seus links' }), lista)));
   }
 
+  /* origem-temperatura: origem padrão (sem anúncio, link, rede social nem o que a cliente escreveu: "Estabelecimento") */
+  const op = { dados: null, sec: null };
+  async function carregarPadrao() {
+    try { op.dados = await ui().api('/api/rastreio/origem-padrao'); } catch { op.dados = null; }
+    desenharPadrao();
+  }
+  function secaoPadrao() {
+    const el = ui().el;
+    op.sec = el('section', { class: 'ra-painel', 'aria-label': 'Origem padrão' });
+    desenharPadrao();
+    return op.sec;
+  }
+  function desenharPadrao() {
+    const u = ui(); const el = u.el; if (!op.sec) return;
+    const cab = el('h2', {}, 'Origem padrão', el('small', { text: 'Quando não dá para saber de onde a cliente veio (sem anúncio, link, rede social ou o que ela escreveu), a conversa fica com esta origem. Qualquer sinal que chegar depois passa por cima, e a equipe pode trocar na ficha.' }));
+    const d = op.dados;
+    if (!d) { op.sec.replaceChildren(cab, el('div', { class: 'ra-vazio', text: 'Carregando…' })); return; }
+    const travado = !d.podeEditar;
+    const nome = el('input', { type: 'text', maxlength: '40', value: d.config.nome || '', 'aria-label': 'Nome da origem padrão', placeholder: d.padrao?.nome || 'Estabelecimento' });
+    const liga = el('input', { type: 'checkbox' }); liga.checked = !!d.config.ligado;
+    nome.disabled = travado; liga.disabled = travado;
+    const msg = el('span', { class: 'ra-vazio ra-msg', role: 'status' });
+    const salvar = el('button', { type: 'button', class: 'ra-botao', text: 'Salvar' }); salvar.disabled = travado;
+    salvar.addEventListener('click', async () => {
+      const n = nome.value.trim();
+      if (n.length < 2) { msg.textContent = 'Escreva o nome da origem padrão.'; nome.focus(); return; }
+      salvar.disabled = true;
+      try {
+        const r = await u.api('/api/rastreio/origem-padrao', { method: 'PATCH', body: JSON.stringify({ nome: n, ligado: liga.checked }) });
+        op.dados = r; u.toast('Salvo ✓'); await carregarSelos(true); desenharPadrao();
+      } catch (x) { msg.textContent = x.message || 'Não deu para salvar agora.'; salvar.disabled = false; }
+    });
+    op.sec.replaceChildren(cab, el('div', { class: 'ra-padrao' },
+      el('label', {}, 'Nome', nome), salvar,
+      el('label', { class: 'ra-marcar' }, liga, el('span', { text: 'Preencher sozinho nas conversas sem origem' })),
+      travado ? el('span', { class: 'ra-vazio ra-msg', text: 'Só a gerência, a direção e a administração mudam a origem padrão.' }) : msg));
+  }
+
   window.SintoniaTelas.links = {
-    async desenhar(caixa) { estilo(); t.caixa = caixa; desenharLinks(); await carregarLinks(); },
+    async desenhar(caixa) { estilo(); t.caixa = caixa; desenharLinks(); carregarPadrao(); await carregarLinks(); },
   };
   window.SintoniaRastreio = {
     iconeEl, seloEl, passa, botaoFiltro, ficha, carregarSelos, opcoesFiltro, selo: (id) => s.selos[id],

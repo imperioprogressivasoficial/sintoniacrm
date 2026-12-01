@@ -139,18 +139,26 @@ describe.each(ambientes)('nota do lead ($nome)', (amb) => {
     expect((await t.nota.dasConversas([id])).get(id)).toMatchObject({ passo: 'Confirmar sábado 9h', quando: 'agora' });
   });
 
-  it('sem chave (ou Serena pausada) não chama a IA e nada aparece; com a reserva ligada, calor por regra', async () => {
+  it('sem chave (ou Serena pausada) não chama a IA, mas a temperatura por regra aparece na hora; com a regra desligada, nada', async () => {
     const t = await montar({ ia: false });
     const id = await conversa(t.repo, '5571999000005', 'Quero agendar, quanto custa?', t.agora());
-    await t.mensagem(id); t.passar(3 * MIN);
+    await t.mensagem(id);
+    // origem-temperatura: a regra calcula assim que a mensagem chega (sem esperar, sem IA).
+    expect((await t.nota.dasConversas([id])).get(id)).toMatchObject({ calor: 'quente', origem: 'regra', motivo: 'quer agendar', passo: 'Mandar horários livres' });
+    t.passar(3 * MIN);
+    await t.nota.tick();
+    expect(t.ia.chamadas).toHaveLength(0);
+    // Regra desligada (e a reserva antiga também): sem IA, nada novo é calculado.
+    await t.nota.alterarConfig({ regra: false }, 'Bruno');
+    const outra = await conversa(t.repo, '5571999000015', 'Quero agendar', t.agora());
+    await t.mensagem(outra); t.passar(3 * MIN);
     expect(await t.nota.tick()).toBe(0);
-    expect(t.ia.chamadas).toHaveLength(0);
-    expect((await t.nota.dasConversas([id])).size).toBe(0);
+    expect((await t.nota.dasConversas([outra])).size).toBe(0);
+    // A reserva antiga ("calor básico sem IA") ainda liga a regra quando a IA está desligada.
     await t.nota.alterarConfig({ reservaSemIa: true }, 'Bruno');
-    await t.mensagem(id); t.passar(3 * MIN);
+    await t.mensagem(outra); t.passar(3 * MIN);
     expect(await t.nota.tick()).toBe(1);
-    expect(t.ia.chamadas).toHaveLength(0);
-    expect((await t.nota.dasConversas([id])).get(id)).toMatchObject({ calor: 'quente', origem: 'regra' });
+    expect((await t.nota.dasConversas([outra])).get(outra)).toMatchObject({ calor: 'quente', origem: 'regra' });
   });
 
   it('nota desligada: não marca, não avalia e não mostra; grupo nunca é avaliado', async () => {

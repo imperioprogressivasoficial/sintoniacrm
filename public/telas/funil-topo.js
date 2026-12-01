@@ -51,7 +51,7 @@
   }
 
   // ---------- filtro ----------
-  const VAZIO = () => ({ meus: false, situacao: '', tarefas: '', excluidos: false, tags: [], tagsTodas: false, etapas: [], donas: [], nome: '', criadaDe: '', criadaAte: '', atualizadaDe: '', atualizadaAte: '', valorMin: '', valorMax: '', semRespostaHoras: '', conversa: '', campos: [], produtos: [], categorias: [], empresas: [] });
+  const VAZIO = () => ({ meus: false, situacao: '', tarefas: '', excluidos: false, tags: [], tagsTodas: false, etapas: [], donas: [], nome: '', criadaDe: '', criadaAte: '', atualizadaDe: '', atualizadaAte: '', valorMin: '', valorMax: '', semRespostaHoras: '', conversa: '', campos: [], produtos: [], categorias: [], empresas: [], calores: [] });
   const chaveFiltro = (funilId) => `sintonia.crm.filtro.${funilId || 'x'}`;
   function lerFiltro(funilId) { return { ...VAZIO(), ...lerJson(chaveFiltro(funilId), {}) }; }
   function gravarFiltro(s) { gravarLocal(chaveFiltro(s.funilId), vazio(s.filtro) ? null : JSON.stringify(s.filtro)); }
@@ -79,6 +79,8 @@
     /* produtos-lead: categorias dos produtos e empresa vinculada ao contato */
     if (f.categorias?.length) o.categorias = f.categorias;
     if (f.empresas?.length) o.empresas = f.empresas;
+    /* origem-temperatura: Quente / Morno / Frio */
+    if (f.calores?.length) o.calores = f.calores.filter((k) => ['quente', 'morno', 'frio'].includes(k));
     return Object.keys(o).length ? o : null;
   }
   const vazio = (f) => !paraServidor(f);
@@ -116,6 +118,7 @@
     for (const c of f.campos || []) if (String(c.valor ?? '').trim()) p.push({ rotulo: `${(s.camposFicha || []).find((x) => x.id === c.id)?.nome || 'Campo'}: ${c.rotulo || c.valor}`, tirar: () => { f.campos = f.campos.filter((x) => x !== c); } });
     for (const id of f.produtos || []) p.push({ rotulo: `Produto: ${(s.produtos || []).find((x) => x.id === id)?.nome || '…'}`, tirar: () => { f.produtos = f.produtos.filter((x) => x !== id); } });
     for (const c of f.categorias || []) p.push({ rotulo: `Categoria: ${c}`, tirar: () => { f.categorias = f.categorias.filter((x) => x !== c); } });
+    for (const k of f.calores || []) p.push({ rotulo: `Temperatura: ${window.SintoniaNotaLead?.NOME?.[k] || k}`, tirar: () => { f.calores = f.calores.filter((x) => x !== k); } }); /* origem-temperatura */
     for (const k of f.empresas || []) p.push({ rotulo: `Empresa: ${(s.empresasContato || []).find((x) => x.chave === k)?.nome || k.replace(/^(nome|cnpj):/, '')}`, tirar: () => { f.empresas = f.empresas.filter((x) => x !== k); } });
     if (s.origem) {
       const o = (window.SintoniaRastreio?.opcoesFiltro?.() || []).find((x) => x.valor === s.origem);
@@ -509,6 +512,13 @@
           (() => { const i = el('input', { inputmode: 'decimal', placeholder: 'De', value: r.valorMin ?? '', 'aria-label': 'Valor a partir de' }); i.addEventListener('input', () => { r.valorMin = i.value.trim(); }); return i; })(),
           (() => { const i = el('input', { inputmode: 'decimal', placeholder: 'Até', value: r.valorMax ?? '', 'aria-label': 'Valor até' }); i.addEventListener('input', () => { r.valorMax = i.value.trim(); }); return i; })())),
         escolha('Sem resposta há mais de', SEM_RESPOSTA, String(r.semRespostaHoras || ''), (v) => { r.semRespostaHoras = v; })));
+      /* origem-temperatura: temperatura do lead (Chama e gelo), só com a temperatura ligada no Pipeline */
+      const nl = window.SintoniaNotaLead;
+      if (!Array.isArray(r.calores)) r.calores = [];
+      if (nl?.ativo?.('pipeline') || r.calores.length) {
+        out.push(grupo('temperatura', 'Temperatura', el('div', { class: 'grupo' },
+          ...['quente', 'morno', 'frio'].map((k) => chip(nl?.NOME?.[k] || k, r.calores.includes(k), () => { r.calores = alterna(r.calores, k); }, nl?.iconeFiltro?.(k) || null)))));
+      }
       // Conversas
       out.push(grupo('conversas', 'Conversas', el('div', { class: 'grupo' },
         chip('Com conversa', r.conversa === 'com', () => { r.conversa = r.conversa === 'com' ? '' : 'com'; }),

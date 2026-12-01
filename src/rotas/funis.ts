@@ -37,7 +37,7 @@ export interface OpcoesRotasFunis {
   /** varios-negocios: com "vários negócios por cliente" ligado, a cliente aparece em cada coluna em que tem negócio. */
   negocios?: Negocios;
   /** nota-lead: nota, calor e próximo passo de cada cartão (ícone na foto, "Quente" e a caixinha do passo). */
-  notaLead?: { dasConversas(ids: string[]): Promise<Map<string, unknown>> };
+  notaLead?: { dasConversas(ids: string[]): Promise<Map<string, unknown>>; idsComCalor?(calores: string[]): Promise<string[] | undefined> };
 }
 
 const proibido = (msg: string) => Object.assign(new Error(msg), { statusCode: 403 });
@@ -162,6 +162,11 @@ export function registrarFunis(app: FastifyInstance, o: OpcoesRotasFunis): void 
     const f = lerFiltro(texto);
     if (!f) return { avancado: undefined, avisos: [] as string[] };
     const r = await funis.resolverFiltro(funilId, f, req.usuario?.id);
+    /* origem-temperatura: Quente / Morno / Frio no Pipeline (as conversas com aquela temperatura) */
+    if (f.calores.length && o.notaLead?.idsComCalor) {
+      const ids = await o.notaLead.idsComCalor(f.calores);
+      if (ids) r.filtro.comCalor = ids;
+    }
     return { avancado: r.filtro, avisos: r.avisos };
   }
   app.get('/api/funis/:id/quadro', async (req) => {

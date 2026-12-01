@@ -182,6 +182,8 @@ import { ArmazemRadarMemoria, ArmazemRadarPostgres } from './radar/armazem.js';
 import { juizClaude } from './radar/juiz.js';
 import { registrarRadar } from './radar/rotas.js';
 import { NotaLead } from './nota-lead/nota-lead.js'; /* nota-lead */
+import { RotinasUnicasMemoria, RotinasUnicasPostgres } from './util/rotina-unica.js'; /* origem-temperatura */
+import { ArmazemConfigOrigemMemoria, ArmazemConfigOrigemPostgres, ServicoOrigemPadrao } from './rastreio/origem-padrao.js'; /* origem-temperatura */
 import { ArmazemNotaMemoria, ArmazemNotaPostgres } from './nota-lead/armazem.js';
 import { avaliadorClaude } from './nota-lead/avaliador.js';
 import { registrarNotaLead } from './nota-lead/rotas.js';
@@ -736,8 +738,11 @@ const notaLead = new NotaLead({
   custoEstourou: (id) => guardaCusto.situacao(id) === 'estourou',
   finalizadas: (ids) => armazemNps.ultimasFinalizacoes(ids),
   negocio: () => identidade().nome,
+  rotinas: pool ? new RotinasUnicasPostgres(pool) : new RotinasUnicasMemoria() /* origem-temperatura */,
   log,
 });
+/* origem-temperatura: rodada inicial em silêncio (temperatura por regra de todas as conversas abertas, sem IA), uma vez só. */
+setTimeout(() => void notaLead.rodadaInicial({ pausaMs: 100 }).catch((e) => log('Temperatura: falha na rodada inicial', String(e))), 90_000).unref();
 observarEventos(repo, (e) => void notaLead.aoEvento(e).catch((e2) => log('Nota do lead: falha ao marcar', String(e2))));
 /* agendamento-padrao: a mensagem padrão "Agendamento confirmado" da equipe move para Agendado <unidade>, em silêncio */
 const leituras = pool ? new LeiturasPostgres(pool) : new LeiturasMemoria(); // também da lista (criarServidor)
@@ -825,8 +830,15 @@ const capi = new Capi({
   log,
 });
 observarEventos(repo, (e) => capi.aoEvento(e));
+/* origem-temperatura: origem padrão ("Estabelecimento") quando a conversa não tem sinal nenhum de onde veio */
+const origemPadrao = new ServicoOrigemPadrao({
+  empresaId: cfg.SINTONIA_EMPRESA_ID,
+  armazem: pool ? new ArmazemConfigOrigemPostgres(pool) : new ArmazemConfigOrigemMemoria(),
+  renomear: (empresaId, nome) => armazemRastreio.renomearPadrao(empresaId, nome),
+});
 const rastreio = new Rastreio({
   armazem: armazemRastreio,
+  configOrigem: () => origemPadrao.config(),
   empresaId: cfg.SINTONIA_EMPRESA_ID,
   capi,
   graph: () => ({ token: conexoes.get('metaAdsToken') ?? conexoes.get('capiToken'), versao: configCapiDe(conexoes).versao }),
@@ -1878,7 +1890,7 @@ const canaisOrigem = new CanaisOrigem({
   numeroGuardado: async (canalId) => (await armazemNumerosCanais?.ler(canalId))?.numero,
 });
 registrarRastreio(app, {
-  repo, rastreio, capi, conexoes, empresaId: cfg.SINTONIA_EMPRESA_ID, canais: canaisOrigem,
+  repo, rastreio, capi, conexoes, empresaId: cfg.SINTONIA_EMPRESA_ID, canais: canaisOrigem, origemPadrao /* origem-temperatura */,
   // marketing: Central de criativos (leads, agendamentos e vendas por anúncio; gasto vem da conta de anúncios nas Conexões).
   criativos: pool ? new FonteCriativosPostgres(pool) : new FonteCriativosMemoria(repo, armazemRastreio, { valor: (id) => funis.valor({ id } as never) }),
   precos: async () => (await armazemComercial.ler(cfg.SINTONIA_EMPRESA_ID)).cfg.precos,

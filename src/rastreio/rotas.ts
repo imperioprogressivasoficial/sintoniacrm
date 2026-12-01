@@ -7,6 +7,7 @@ import { zUnidade } from '../unidades.js';
 import type { Conexoes, ValoresConexao } from '../conexoes/conexoes.js';
 import type { Rastreio } from './rastreio.js';
 import type { CanaisOrigem } from './canais.js';
+import { CONFIG_ORIGEM_PADRAO, type ServicoOrigemPadrao } from './origem-padrao.js';
 import { EVENTOS_MENSAGEM, lerMapa, MAPA_PADRAO, VERSAO_PADRAO, type Capi, type ConfigCapi } from './capi.js';
 import type { EventoCapi } from './armazem.js';
 import { escopoDe } from '../auth/acesso.js';
@@ -28,6 +29,8 @@ export interface OpcoesRotasRastreio {
   fetchFn?: typeof fetch;
   /** origens-canais: descrição de cada canal no filtro (número da loja, @ do Instagram, página, conta de anúncios). */
   canais?: CanaisOrigem;
+  /** origem-temperatura: origem padrão quando não há sinal nenhum ("Estabelecimento"). */
+  origemPadrao?: ServicoOrigemPadrao;
 }
 
 /** Configuração da CAPI a partir das Conexões (lida a cada uso: muda na tela, vale na hora). */
@@ -211,6 +214,21 @@ export function registrarRastreio(app: FastifyInstance, o: OpcoesRotasRastreio):
     await o.rastreio.armazem.gravarOrigem(c.id, 'primeiro', nova, 'substituir');
     await o.rastreio.armazem.gravarOrigem(c.id, 'ultimo', nova, 'se_vazio');
     return { ok: true, selo: o.rastreio.selo(nova) };
+  });
+
+  // origem-temperatura: origem padrão (sem sinal nenhum). Toda a equipe lê; só a gestão muda.
+  app.get('/api/rastreio/origem-padrao', async (req) => ({
+    config: o.origemPadrao ? await o.origemPadrao.config() : { ...CONFIG_ORIGEM_PADRAO, ligado: false },
+    padrao: CONFIG_ORIGEM_PADRAO,
+    podeEditar: Boolean(o.origemPadrao) && (!req.usuario || ehGestor(req.usuario)),
+  }));
+  app.patch('/api/rastreio/origem-padrao', async (req) => {
+    if (!o.origemPadrao) throw Object.assign(new Error('Origem padrão indisponível.'), { statusCode: 404 });
+    if (req.usuario && !ehGestor(req.usuario)) throw proibido('Só a gerência, a direção e a administração mudam a origem padrão.');
+    const r = await o.origemPadrao.alterar(req.body ?? {}, req.usuario?.nome ?? 'teste').catch((e) => {
+      throw e instanceof z.ZodError ? primeiroErro(e) : e;
+    });
+    return { config: r.config, padrao: CONFIG_ORIGEM_PADRAO, podeEditar: true, renomeadas: r.renomeadas };
   });
 
   // origens-canais: rota leve para o filtro (toda a equipe lê; sem token nem segredo, só número, @ e nome).

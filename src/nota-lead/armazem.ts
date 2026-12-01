@@ -20,6 +20,14 @@ export interface ArmazemNota {
   marcarFeito(conversaId: string, em: Date, por: string): Promise<NotaLead | undefined>;
   /** Calor de cada conversa (filtro em memória). */
   calores(ids: string[]): Promise<Map<string, Calor>>;
+  /** origem-temperatura: conversas com estes calores (filtro do Pipeline). */
+  idsComCalor(empresaId: string, calores: Calor[]): Promise<string[]>;
+  /** origem-temperatura: notas cuja regra foi calculada antes de `antes` (passada periódica: esfriar com o tempo). */
+  paraRecalcular(empresaId: string, antes: Date, limite: number): Promise<string[]>;
+  /** Marca que a regra foi conferida agora (conversa fechada: não volta toda hora para a passada). */
+  tocarRegra(conversaId: string, em: Date): Promise<void>;
+  /** Conversas que já têm a parte da regra (rodada inicial pula). */
+  comRegra(ids: string[]): Promise<Set<string>>;
 }
 
 interface Linha {
@@ -97,6 +105,23 @@ export class ArmazemNotaMemoria implements ArmazemNota {
     }
     return m;
   }
+  async idsComCalor(empresaId: string, calores: Calor[]) {
+    return [...this.linhas.entries()].filter(([, l]) => l.empresaId === empresaId && l.nota && calores.includes(l.nota.calor)).map(([id]) => id);
+  }
+  async paraRecalcular(empresaId: string, antes: Date, limite: number) {
+    return [...this.linhas.entries()]
+      .filter(([, l]) => l.empresaId === empresaId && l.nota && (!l.nota.regraEm || l.nota.regraEm.getTime() < antes.getTime()))
+      .sort((a, b) => (a[1].nota!.regraEm?.getTime() ?? 0) - (b[1].nota!.regraEm?.getTime() ?? 0))
+      .slice(0, limite)
+      .map(([id]) => id);
+  }
+  async tocarRegra(conversaId: string, em: Date) {
+    const n = this.linhas.get(conversaId)?.nota;
+    if (n) n.regraEm = em;
+  }
+  async comRegra(ids: string[]) {
+    return new Set(ids.filter((id) => this.linhas.get(id)?.nota?.regraEm));
+  }
 }
 
 interface LinhaPg {
@@ -111,8 +136,15 @@ interface LinhaPg {
   passo_feito_por: string | null;
   origem: string;
   avaliada_em: Date;
+  regra_nota: number | null;
+  regra_motivo: string | null;
+  regra_em: Date | null;
+  resposta_min: number | null;
+  ia_nota: number | null;
+  ia_motivo: string | null;
+  ia_em: Date | null;
 }
-const COLUNAS = 'conversa_id, empresa_id, nota, calor, motivo, passo, passo_quando, passo_feito_em, passo_feito_por, origem, avaliada_em';
+const COLUNAS = 'conversa_id, empresa_id, nota, calor, motivo, passo, passo_quando, passo_feito_em, passo_feito_por, origem, avaliada_em, regra_nota, regra_motivo, regra_em, resposta_min, ia_nota, ia_motivo, ia_em';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function daLinha(r: LinhaPg): NotaLead {
@@ -128,6 +160,13 @@ function daLinha(r: LinhaPg): NotaLead {
     passoFeitoPor: r.passo_feito_por,
     origem: r.origem === 'regra' ? 'regra' : 'ia',
     avaliadaEm: r.avaliada_em,
+    regraNota: r.regra_nota,
+    regraMotivo: r.regra_motivo,
+    regraEm: r.regra_em,
+    respostaMin: r.resposta_min,
+    iaNota: r.ia_nota,
+    iaMotivo: r.ia_motivo,
+    iaEm: r.ia_em,
   };
 }
 
@@ -179,15 +218,19 @@ export class ArmazemNotaPostgres implements ArmazemNota {
   }
   async salvar(n: NotaLead, contarIa: { dia: string } | null) {
     await this.pool.query(
-      `insert into sintonia.notas_lead (conversa_id, empresa_id, nota, calor, motivo, passo, passo_quando, passo_feito_em, passo_feito_por, origem, avaliada_em, dia, avaliacoes_dia, atualizada_em)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::date, $13, now())
+      `insert into sintonia.notas_lead (conversa_id, empresa_id, nota, calor, motivo, passo, passo_quando, passo_feito_em, passo_feito_por, origem, avaliada_em, dia, avaliacoes_dia, atualizada_em,
+         regra_nota, regra_motivo, regra_em, resposta_min, ia_nota, ia_motivo, ia_em)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::date, $13, now(), $15, $16, $17, $18, $19, $20, $21)
        on conflict (conversa_id) do update set nota = excluded.nota, calor = excluded.calor, motivo = excluded.motivo, passo = excluded.passo,
          passo_quando = excluded.passo_quando, passo_feito_em = excluded.passo_feito_em, passo_feito_por = excluded.passo_feito_por,
          origem = excluded.origem, avaliada_em = excluded.avaliada_em, atualizada_em = now(),
+         regra_nota = excluded.regra_nota, regra_motivo = excluded.regra_motivo, regra_em = excluded.regra_em, resposta_min = excluded.resposta_min,
+         ia_nota = excluded.ia_nota, ia_motivo = excluded.ia_motivo, ia_em = excluded.ia_em,
          dia = case when $14 then excluded.dia else sintonia.notas_lead.dia end,
          avaliacoes_dia = case when not $14 then sintonia.notas_lead.avaliacoes_dia
                                when sintonia.notas_lead.dia = excluded.dia then sintonia.notas_lead.avaliacoes_dia + 1 else 1 end`,
-      [n.conversaId, n.empresaId, n.nota, n.calor, n.motivo, n.passo, n.passoQuando, n.passoFeitoEm, n.passoFeitoPor, n.origem, n.avaliadaEm, contarIa?.dia ?? null, contarIa ? 1 : 0, Boolean(contarIa)],
+      [n.conversaId, n.empresaId, n.nota, n.calor, n.motivo, n.passo, n.passoQuando, n.passoFeitoEm, n.passoFeitoPor, n.origem, n.avaliadaEm, contarIa?.dia ?? null, contarIa ? 1 : 0, Boolean(contarIa),
+        n.regraNota ?? null, n.regraMotivo ?? null, n.regraEm ?? null, n.respostaMin ?? null, n.iaNota ?? null, n.iaMotivo ?? null, n.iaEm ?? null],
     );
   }
   async avaliacoesNoDia(conversaId: string, dia: string) {
@@ -206,5 +249,27 @@ export class ArmazemNotaPostgres implements ArmazemNota {
   async calores(ids: string[]) {
     const m = await this.dasConversas(ids);
     return new Map([...m].map(([id, n]) => [id, n.calor]));
+  }
+  async idsComCalor(empresaId: string, calores: Calor[]) {
+    const { rows } = await this.pool.query<{ id: string }>('select conversa_id::text as id from sintonia.notas_lead where empresa_id = $1 and calor = any($2::text[]) and nota is not null', [empresaId, calores]);
+    return rows.map((r) => r.id);
+  }
+  async paraRecalcular(empresaId: string, antes: Date, limite: number) {
+    const { rows } = await this.pool.query<{ id: string }>(
+      `select conversa_id::text as id from sintonia.notas_lead where empresa_id = $1 and nota is not null and (regra_em is null or regra_em < $2)
+        order by regra_em nulls first limit $3`,
+      [empresaId, antes, limite],
+    );
+    return rows.map((r) => r.id);
+  }
+  async tocarRegra(conversaId: string, em: Date) {
+    if (!UUID.test(conversaId)) return;
+    await this.pool.query('update sintonia.notas_lead set regra_em = $2 where conversa_id = $1', [conversaId, em]);
+  }
+  async comRegra(ids: string[]) {
+    const validos = ids.filter((id) => UUID.test(id));
+    if (!validos.length) return new Set<string>();
+    const { rows } = await this.pool.query<{ id: string }>('select conversa_id::text as id from sintonia.notas_lead where conversa_id = any($1::uuid[]) and regra_em is not null', [validos]);
+    return new Set(rows.map((r) => r.id));
   }
 }
