@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 01:46 UTC (na Bahia -3h)
-commit: 546a485
-pacote sha256: b9666c5ee206bd758da74564ec893170e44de92563363b7d5b41412bbf3b4f9b
+data: 2026-12-01 01:55 UTC (na Bahia -3h)
+commit: 55d43a4
+pacote sha256: 5dadb40d7d1329924821f7a09b58aacbfce7b5939b4dcf28be13ee76878efb25
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-546a485.b64); pode apagar depois.
-observação: em cima do 915fa25. Entra: puxar para atualizar dentro da conversa.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-55d43a4.b64); pode apagar depois.
+observação: em cima do 546a485. Entra: Agendar sem unidade já no estilo Trinks.
