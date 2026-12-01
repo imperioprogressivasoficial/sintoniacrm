@@ -404,7 +404,7 @@
          que já veio, sem chamada nova); profissional que saiu porque não está livre no horário novo; tela de envio */
       calMes: null, diasVistos: new Map(), profSaiu: '', fase: '', envio: null,
       /* agendar-cliente: busca automática (esta conversa), busca manual e a cliente escolhida (esta conversa / outra pessoa) */
-      cli: { chave: '', estado: '', res: null, erro: '' }, busca: { termo: '', estado: '', res: null, erro: '', chave: '', api: false },
+      cliTodas: null, cli: { chave: '', estado: '', res: null, erro: '' }, busca: { termo: '', estado: '', res: null, erro: '', chave: '', api: false },
       escolha: null, outraEscolha: null, nova: { nasc: '', email: '' },
     });
   }
@@ -1148,6 +1148,36 @@
     }
     desenhar();
   }
+  /**
+   * dono 01/12 ("tem que ter o processo que mostra se achou a cliente ou não"): conversa sem unidade: procura o telefone
+   * dela em todas as unidades. Achou numa: a unidade passa a ser essa e o cadastro já vem escolhido. Não achou: avisa e
+   * pede a unidade para cadastrar como cliente nova.
+   */
+  async function buscarNasUnidades() {
+    if (!st.id || st.unidade || st.cliTodas) return;
+    const us = unidades();
+    if (!us.length) return;
+    const id = st.id;
+    st.cliTodas = { estado: 'carregando', erros: 0 };
+    desenhar();
+    for (const u of us) {
+      try {
+        const url = `/api/conversas/${encodeURIComponent(id)}/agenda-cliente?${new URLSearchParams({ unidade: u.id })}`;
+        const { j } = await pedir(url);
+        if (st.id !== id || st.unidade) return;
+        if (j?.escolhidaId != null || (j?.situacao === 'encontrada' && j.candidatas?.length)) {
+          st.cliTodas = { estado: 'achou', unidade: u.nome };
+          trocarUnidade(u.id, false); // busca de novo nessa unidade e já escolhe o cadastro
+          desenhar();
+          return;
+        }
+      } catch { st.cliTodas.erros++; }
+    }
+    if (st.id !== id || st.unidade) return;
+    st.cliTodas = { estado: 'nenhuma', erros: st.cliTodas.erros, nomes: us.map((u) => u.nome) };
+    desenhar();
+  }
+
   /** Telefone exato (ou vínculo) já vem escolhido; cliente nova conferida já começa o cadastro. Nome sozinho, nunca. */
   function escolherAuto(r) {
     if (st.escolha && !st.escolha.auto) return; // a atendente já escolheu
@@ -1379,7 +1409,21 @@
       const c = st.cli;
       const e = st.escolha;
       let topo = null;
-      if (!c.estado) topo = null; // sem agenda conectada: só o nome
+      if (!c.estado) {
+        // dono 01/12 ("aqui precisa ter a lupa de buscar e, se não achar, cadastrar"): a conversa sem unidade não buscava
+        // nada. Agora pede a unidade aqui mesmo (o cadastro é por unidade) e já busca pelo telefone.
+        if (!st.unidade) {
+          const t = st.cliTodas;
+          if (!t) setTimeout(() => void buscarNasUnidades(), 0);
+          const titulo = !t || t.estado === 'carregando'
+            ? `Procurando o telefone ${telBonito(telConversa())} em todas as unidades…`
+            : t.erros && t.erros >= (t.nomes || []).length ? 'Não deu para conferir o cadastro agora. Escolha a unidade:'
+            : `Cliente nova — não achei este telefone em nenhuma unidade (${(t.nomes || []).join(', ')}). Escolha a unidade para cadastrar:`;
+          topo = el('div', { class: `agf-achado${t && t.estado === 'nenhuma' ? ' agf-nova-cli' : ''}`, 'aria-live': 'polite' },
+            el('div', { class: 'agf-achado-t' }, el('span', { html: !t || t.estado === 'carregando' ? IC.lupa : IC.cliente, style: 'display:grid' }), el('span', { text: titulo })),
+            el('div', { class: 'agf-lista', role: 'radiogroup', 'aria-label': 'Unidade' }, ...unidades().map((u) => el('button', { type: 'button', class: 'agf-opcao', role: 'radio', 'aria-checked': 'false', onclick: () => { trocarUnidade(u.id); desenhar(); } }, el('span', {}, el('b', { text: u.nome }))))));
+        } else if (!agendaPronta()) topo = el('div', { class: 'agf-nota', text: `A agenda desta unidade ainda não está ligada (${pendencias().join(', ')}). Dá para seguir só com o nome.` });
+      }
       else if (c.estado === 'carregando') topo = cartaoAchado(null, { procurando: `Procurando ${sisNome ? noSistema(sisNome) : ''} pelo telefone…` });
       else if (c.estado === 'erro') topo = el('div', { class: 'agf-estado agf-mal', role: 'alert' }, el('span', { text: c.erro }), el('button', { type: 'button', class: 'agf-mini', text: 'Tentar de novo', onclick: () => void buscarCliente(true) }));
       else {
@@ -1399,7 +1443,9 @@
           e?.tipo === 'nova' ? campo('Nascimento (opcional)', 'agf-nova-nasc', { type: 'date' }, st.nova, 'nasc') : null,
           e?.tipo === 'nova' ? campo('E-mail (opcional)', 'agf-nova-email', { type: 'email', autocomplete: 'off', maxlength: '200', placeholder: 'nome@email.com' }, st.nova, 'email', true) : null);
       }
-      corpo = [topo, form, c.estado ? el('div', { class: 'agf-sec' }, el('span', { text: 'Não é ela? Busque' })) : null, c.estado ? caixaBusca : null, c.estado ? areaBusca : null];
+      const busca = Boolean(c.estado) || (st.unidade && agendaPronta());
+      corpo = [topo, form, busca ? el('div', { class: 'agf-sec' }, el('span', { text: c.estado ? 'Não é ela? Busque' : 'Buscar o cadastro' })) : null, busca ? caixaBusca : null, busca ? areaBusca : null,
+        busca && !c.estado && e?.tipo !== 'nova' ? el('button', { type: 'button', class: 'agf-link agf-link-nova', text: 'Cadastrar cliente nova', onclick: () => escolherNova(false, c.res) }) : null];
     }
     por(cabecalho('Para quem é?', true),
       el('div', { class: 'agf-quem' }, el('div', { class: 'agf-lista', role: 'radiogroup', 'aria-label': 'Para quem é o horário' }, ela, outra), ...corpo,
@@ -1569,6 +1615,7 @@
     st.confirmar = st.podeEnviar;
     if (op.outra) st.outra = true;
     desenhar();
+    if (!st.unidade) void buscarNasUnidades(); // dono 01/12: conversa sem unidade: procura a cliente em todas
     if (!dlg.open) dlg.showModal();
     form.scrollTop = 0; dlg.scrollTop = 0;
     if (op.outra) ir('cliente');
