@@ -15,7 +15,7 @@ import {
   type SessaoFerramentas,
 } from './ferramentas.js';
 import { completarNulos } from './ferramenta-base.js';
-import { FERRAMENTAS_CRM_ESCRITA, FERRAMENTAS_CRM_LEITURA } from './ferramentas-crm.js';
+import { acharTabela, FERRAMENTAS_CRM_ESCRITA, FERRAMENTAS_CRM_LEITURA } from './ferramentas-crm.js';
 import type { ServicosCrmIa } from './crm-ia.js';
 import { precosConhecidosDe, precosDoTexto, precosInventados, reais } from './guarda.js';
 import { conferirPassagem } from '../agentes-ia/passagem.js';
@@ -269,6 +269,7 @@ export class Agente {
           recusou: false,
         };
       }
+      if (escreve && crm) await tabelaSePerguntouPreco(p.mensagens, crm, acoes as AcaoArquivo[], jeito?.tabelas).catch(() => undefined); // dono 01/12
       return { texto: texto || textoPassagem(p.equipe), acoes, recusou: false };
     }
 
@@ -298,3 +299,27 @@ export class Agente {
 }
 
 export { PREFIXO_NOTA_IA };
+
+/* dono 01/12 ("perguntou valor, manda imediatamente isso"): a cliente perguntou preço e a resposta não levou a tabela:
+   o sistema junta a imagem da tabela (categoria tabela, em imagem; a de "quem já é cliente" da configuração, se houver).
+   Não repete se a mesma tabela já foi mandada nas últimas mensagens. */
+type AcaoArquivo = { tipo: string; origem?: string; id?: string; nome?: string; legenda?: string | null };
+const PERGUNTA_PRECO = /\b(valor(es)?|pre[cç]os?|quanto (custa|fica|é|e|sai|seria|ta|tá|está|esta)|qual (o|a) (valor|pre[cç]o|tabela)|tabela|or[cç]amento|investimento)\b/i;
+export async function tabelaSePerguntouPreco(
+  mensagens: Mensagem[],
+  crm: { documentos(): Promise<Array<{ id: string; nome: string; categoria: string; mimetype?: string }>> },
+  acoes: AcaoArquivo[],
+  tabelas?: { clienteNova: string; jaCliente: string },
+): Promise<void> {
+  if (acoes.some((a) => a.tipo === 'enviar_arquivo')) return;
+  let i = mensagens.length - 1;
+  const dela: string[] = [];
+  while (i >= 0 && mensagens[i]!.autor === 'cliente') dela.push(String(mensagens[i--]!.texto ?? ''));
+  if (!dela.length || !PERGUNTA_PRECO.test(dela.join(' '))) return;
+  const docs = (await crm.documentos()).filter((d) => /^image\//.test(d.mimetype ?? ''));
+  const d = (tabelas?.jaCliente && acharTabela(docs, tabelas.jaCliente)) || docs.find((x) => x.categoria === 'tabela');
+  if (!d) return;
+  const recentes = mensagens.slice(-30).filter((m) => m.autor !== 'cliente' && m.anexo);
+  if (recentes.some((m) => (m.anexo?.nomeArquivo ?? '').includes(d.nome) || (m.texto ?? '').includes(d.nome))) return;
+  acoes.push({ tipo: 'enviar_arquivo', origem: 'documento', id: d.id, nome: d.nome, legenda: null });
+}
