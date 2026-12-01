@@ -322,6 +322,16 @@
   .agf-eela svg { width: 16px; height: 16px; }
   .agf-eela:focus-visible, .agf-link:focus-visible { outline: 2px solid var(--agf-cor); outline-offset: 2px; }
   /* dono 01/12: "Não é nenhuma — cadastrar" ficava escondido: vira botão */
+  .agf-cal { margin-top: 10px; padding: 12px; border-radius: 16px; border: 1px solid var(--linha, #e6e9ef); background: var(--painel, #fff); }
+  .agf-cal-topo { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 15px; }
+  .agf-cal-nav { all: unset; cursor: pointer; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; font-size: 22px; font-weight: 700; color: var(--agf-cor); }
+  .agf-cal-nav[disabled] { opacity: .3; cursor: default; }
+  .agf-cal-grade { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+  .agf-cal-grade small { font-size: 11.5px; font-weight: 700; color: var(--sub); padding: 2px 0 4px; }
+  .agf-cal-dia { all: unset; cursor: pointer; height: 40px; display: grid; place-items: center; border-radius: 12px; font-size: 15px; font-weight: 600; color: var(--texto); }
+  .agf-cal-dia.hoje { box-shadow: inset 0 0 0 1.5px var(--agf-cor); }
+  .agf-cal-dia.sel { background: var(--agf-cor); color: #fff; }
+  .agf-cal-dia[disabled] { opacity: .3; cursor: default; }
   .agf-bola-disp { display: block; font-size: 11px; font-weight: 700; color: #0b7a52; margin-top: 1px; } html[data-tema="escuro"] .agf-bola-disp { color: #5ef0b8; }
   .agf-link.agf-link-nova { justify-self: stretch; justify-content: center; min-height: 44px; margin-top: 6px; padding: 0 14px; border-radius: 999px; color: #fff; background: var(--agf-cor); font-size: 14px; }
   .agf-link { all: unset; box-sizing: border-box; cursor: pointer; justify-self: start; min-height: 36px; display: inline-flex; align-items: center; font-size: 13.5px; font-weight: 700; color: var(--agf-cor); }
@@ -936,6 +946,29 @@
     }, el('span', { text: u.nome })))));
   }
   /** Dia e hora juntos, como no Trinks: dias em faixa e horários em pílulas (Manhã / Tarde / Noite). */
+  /** dono 01/12: calendário do mês (‹ mês ›), dias passados apagados; tocar no dia escolhe e fecha. */
+  function calendario(escolherDia) {
+    const [a, m] = (st.calMes || hoje().slice(0, 7)).split('-').map(Number);
+    const primeiro = new Date(a, m - 1, 1, 12);
+    const diasNoMes = new Date(a, m, 0, 12).getDate();
+    const mudar = (n) => { const d = new Date(a, m - 1 + n, 1, 12); st.calMes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; desenhar(); };
+    const mesAtual = hoje().slice(0, 7);
+    const titulo = maiuscula(primeiro.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }));
+    const cels = [];
+    for (let i = 0; i < primeiro.getDay(); i++) cels.push(el('span'));
+    for (let d = 1; d <= diasNoMes; d++) {
+      const v = `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const passado = v < hoje();
+      cels.push(el('button', { type: 'button', class: `agf-cal-dia${v === st.data ? ' sel' : ''}${v === hoje() ? ' hoje' : ''}`, disabled: passado ? true : null, 'aria-pressed': String(v === st.data), 'aria-label': diaLongo(v),
+        text: String(d), onclick: () => { st.calAberto = false; escolherDia(v); } }));
+    }
+    return el('div', { class: 'agf-cal', role: 'group', 'aria-label': 'Calendário' },
+      el('div', { class: 'agf-cal-topo' },
+        el('button', { type: 'button', class: 'agf-cal-nav', 'aria-label': 'Mês anterior', text: '‹', disabled: st.calMes <= mesAtual ? true : null, onclick: () => mudar(-1) }),
+        el('b', { text: titulo }),
+        el('button', { type: 'button', class: 'agf-cal-nav', 'aria-label': 'Próximo mês', text: '›', onclick: () => mudar(1) })),
+      el('div', { class: 'agf-cal-grade' }, ...['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((x) => el('small', { text: x })), ...cels));
+  }
   function paginaDiaHora() {
     const sv = servicoAtual();
     const partes = [cabecalho('Escolha dia e horário', true), passos('diahora')];
@@ -967,13 +1000,15 @@
           el('small', { text: i === 0 ? 'hoje' : DSEM[d.getDay()] }), el('b', { text: String(d.getDate()) }),
           v === st.data && st.ia.has('data') ? el('span', { class: 'agf-ia agf-ia-dia', text: '✦' }) : null);
       }), el('button', { type: 'button', class: 'agf-dia', id: 'agf-dia-outra', 'aria-pressed': String(fora), 'aria-label': fora ? `Outra data: ${diaLongo(st.data)}. Toque para trocar` : 'Escolher outra data',
-        onclick: () => { if (typeof outra.showPicker === 'function') { try { outra.showPicker(); return; } catch { /* segue */ } } outra.classList.remove('agf-data-oculta'); outra.removeAttribute('tabindex'); outra.focus(); } },
+        onclick: () => { st.calAberto = !st.calAberto; if (st.calAberto) st.calMes = (st.data || hoje()).slice(0, 7); desenhar(); } },
       fora ? el('small', { text: DSEM[meioDia(st.data).getDay()] }) : el('span', { html: IC.dia, style: 'display:grid' }),
       fora ? el('b', { text: String(meioDia(st.data).getDate()) }) : el('small', { text: 'outra' })), outra));
+    // dono 01/12 ("quando aperto em outra não aparece"): calendário do mês dentro da tela (no iPhone o seletor do sistema não abria).
+    if (st.calAberto) partes.push(calendario(escolherDia));
     // o que a IA entendeu sobre o horário
     const s = st.sug;
     const sit = situacaoPedida();
-    if (s?.hora && !st.outra && sit && sit !== 'sem-servico') {
+    if (s?.hora && s.hora >= '06:00' && !st.outra && sit && sit !== 'sem-servico') { // dono 01/12: "01:00" lido errado não aparece
       if (sit === 'outro-dia') {
         partes.push(el('div', { class: 'agf-ia-nota agf-ia-passo' }, el('span', { class: 'agf-ia', text: '✦ IA' }), el('span', { text: ` Ela pediu ${s.hora} em ${diaCurto(s.data)}.` }),
           s.data >= hoje() ? el('button', { type: 'button', class: 'agf-mini', text: 'Ver esse dia', onclick: () => { st.data = s.data; limparHora(); st.ia.add('data'); st.mexeu.delete('hora'); st.desejo.hora = s.hora; st.desejo.horaIa = true; desenhar(); void carregarHoras(); } }) : null));
