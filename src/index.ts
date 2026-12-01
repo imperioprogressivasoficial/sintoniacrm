@@ -1432,16 +1432,23 @@ app.get('/api/canais/finais', async () => {
   if (finaisCache && Date.now() - finaisCache.em < 5 * 60_000) return { finais: finaisCache.finais };
   const finais: Record<string, { fim: string; nome: string }> = {};
   const salvos = conexoes.numeros();
+  const lidos: Array<{ n: NumeroConectado; dig: string }> = [];
   for (const n of numeros) {
     const num = await numeroDoCanal(n).catch(() => null);
     const dig = String(num ?? '').replace(/\D/g, '');
-    if (dig.length < 4) continue;
-    /* dono 01/12: os chips terminam igual (…4595): mostra os 4 dígitos do MEIO (71 99975-4595 → 9975). */
+    if (dig.length >= 4) lidos.push({ n, dig });
+  }
+  /* dono 01/12: mostra o FINAL (…7816). Só quando dois chips terminam igual (…4595) esses dois mostram os 4 do MEIO
+     (71 99975-4595 → 9975), para dar para diferenciar. */
+  const vezes = new Map<string, number>();
+  for (const { dig } of lidos) vezes.set(dig.slice(-4), (vezes.get(dig.slice(-4)) ?? 0) + 1);
+  for (const { n, dig } of lidos) {
+    const fim = dig.slice(-4);
     const local = dig.length >= 10 ? dig.slice(-9) : '';
-    const meio = local.length === 9 ? local.slice(1, 5) : dig.slice(-4);
+    const rotulo = (vezes.get(fim) ?? 0) > 1 && local.length === 9 ? local.slice(1, 5) : fim;
     const i = salvos.findIndex((x) => x.canalId === n.canalId);
     const nome = (i >= 0 ? salvos[i]!.nome?.trim() || `WhatsApp ${i + 1}` : n.canal.tipo === 'meta' ? `Oficial ${unidadeDe(n.unidade).nomeApp}` : n.canalId);
-    finais[n.canalId] = { fim: meio, nome };
+    finais[n.canalId] = { fim: rotulo, nome };
   }
   finaisCache = { em: Date.now(), finais };
   return { finais };

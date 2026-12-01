@@ -45,6 +45,8 @@
     s.title = `Chegou pelo chip ${i.nome} (${i.fim})`;
     av.classList.add('chip-tem'); av.append(s);
   }
+  /** O mesmo rótulo do chip (final, ou o meio quando dois terminam igual) para o selinho de cada mensagem. */
+  function rotulo(canalId) { carregar(); return finais[canalId]?.fim || ''; }
   carregar();
-  window.SintoniaChip = { fim, topo, carregar };
+  window.SintoniaChip = { fim, topo, carregar, rotulo };
 })();

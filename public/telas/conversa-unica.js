@@ -312,7 +312,7 @@
     const meta = bal.querySelector(':scope .meta') || bal.querySelector('.meta');
     if (!meta || meta.querySelector('.cu-selo')) return;
     const whats = new Set((ms || []).filter((x) => x.canalId && redeDoCanal(x.canalId) === 'whatsapp').map((x) => x.canalId));
-    const fim = rede === 'whatsapp' && whats.size > 1 ? finalDe(o) : '';
+    const fim = rede === 'whatsapp' && whats.size > 1 ? window.SintoniaChip?.rotulo?.(m.canalId) || finalDe(o) : ''; // dono 01/12: o mesmo rótulo da foto
     const titulo = o ? `${o.rotulo}${o.detalhe ? ` · ${o.detalhe}` : ''}` : ({ instagram: 'Instagram', messenger: 'Messenger', tiktok: 'TikTok' })[rede] || 'WhatsApp';
     const s = el('span', { class: 'cu-selo', title: `Pelo ${titulo}` }, logo(rede, o?.oficial), fim ? el('small', { text: fim }) : null);
     s.dataset.canal = m.canalId;
