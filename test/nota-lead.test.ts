@@ -57,12 +57,15 @@ async function conversa(repo: Repositorio, telefone: string, texto: string, em: 
 }
 
 describe.each(ambientes)('nota do lead ($nome)', (amb) => {
-  const montar = async (o: { ia?: boolean; respostas?: Avaliacao[] } = {}) => {
+  /* Aqui o foco é a IA (espera, limite, Feito, filtro): a régua da data (regra) fica desligada, salvo `regra: true`
+     (ela tem os testes dela em test/origem-temperatura.test.ts). */
+  const montar = async (o: { ia?: boolean; respostas?: Avaliacao[]; regra?: boolean } = {}) => {
     const a = await amb.criar();
     let agora = new Date('2026-11-30T15:00:00Z');
     const ia = iaFalsa(o.respostas);
     let comChave = o.ia ?? true;
     const nota = new NotaLead({ empresaId: EMPRESA, armazem: a.armazem, repo: a.repo, avaliador: ia.avaliador, iaDisponivel: () => comChave, agora: () => agora });
+    if (!o.regra) await nota.alterarConfig({ regra: false }, 'teste');
     return {
       ...a, nota, ia,
       agora: () => agora,
@@ -140,17 +143,17 @@ describe.each(ambientes)('nota do lead ($nome)', (amb) => {
   });
 
   it('sem chave (ou Serena pausada) não chama a IA, mas a temperatura por regra aparece na hora; com a regra desligada, nada', async () => {
-    const t = await montar({ ia: false });
-    const id = await conversa(t.repo, '5571999000005', 'Quero agendar, quanto custa?', t.agora());
+    const t = await montar({ ia: false, regra: true });
+    const id = await conversa(t.repo, '5571999000005', 'Quero agendar amanhã, quanto custa?', t.agora());
     await t.mensagem(id);
     // origem-temperatura: a regra calcula assim que a mensagem chega (sem esperar, sem IA).
-    expect((await t.nota.dasConversas([id])).get(id)).toMatchObject({ calor: 'quente', origem: 'regra', motivo: 'quer agendar', passo: 'Mandar horários livres' });
+    expect((await t.nota.dasConversas([id])).get(id)).toMatchObject({ calor: 'quente', origem: 'regra', motivo: 'quer para amanhã', passo: 'Mandar horários livres' });
     t.passar(3 * MIN);
     await t.nota.tick();
     expect(t.ia.chamadas).toHaveLength(0);
     // Regra desligada (e a reserva antiga também): sem IA, nada novo é calculado.
     await t.nota.alterarConfig({ regra: false }, 'Bruno');
-    const outra = await conversa(t.repo, '5571999000015', 'Quero agendar', t.agora());
+    const outra = await conversa(t.repo, '5571999000015', 'Quero agendar hoje', t.agora());
     await t.mensagem(outra); t.passar(3 * MIN);
     expect(await t.nota.tick()).toBe(0);
     expect((await t.nota.dasConversas([outra])).size).toBe(0);
@@ -233,7 +236,9 @@ describe('nota do lead: peças', () => {
     expect(g.json()).toMatchObject({ config: { ligado: true, lista: true, pipeline: true, conversa: true, porDia: 6 }, iaLigada: true });
     expect((await app.inject({ method: 'PATCH', url: '/api/nota-lead/config', payload: { quente: 40, morno: 60 } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'PATCH', url: '/api/nota-lead/config', payload: { outro: 1 } })).statusCode).toBe(400);
-    expect((await app.inject({ method: 'PATCH', url: '/api/nota-lead/config', payload: { lista: false } })).json().config.lista).toBe(false);
+    expect((await app.inject({ method: 'PATCH', url: '/api/nota-lead/config', payload: { quente: 80, regra: false } })).json().config).toMatchObject({ quente: 80, regra: false });
+    // Mudar um campo não volta os outros ao padrão.
+    expect((await app.inject({ method: 'PATCH', url: '/api/nota-lead/config', payload: { lista: false } })).json().config).toMatchObject({ lista: false, quente: 80, regra: false });
     const id = await conversa(repo, '5571999000020', 'tem horário?', new Date());
     await nota.avaliar(id);
     const r = await app.inject({ method: 'POST', url: `/api/conversas/${id}/proximo-passo/feito` });

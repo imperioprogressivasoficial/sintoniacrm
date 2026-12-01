@@ -38,10 +38,12 @@ const Base = z.object({
    * da cliente, perguntas de preço/horário, dias sem responder, agendou, não quer. Com a IA, a IA refina.
    */
   regra: z.boolean().default(true),
-  /** A cliente responde a loja, em média, em até X minutos: esquenta. */
+  /** Antigo (01/12, 1ª regra): tempo de resposta. Hoje só aparece no título do ícone; fica para ler o que foi salvo. */
   respostaRapidaMin: z.number().int().min(1).max(24 * 60).default(15),
   /** Acima de X minutos (em média) é resposta lenta: esfria. Entre os dois, neutro. */
   respostaLentaMin: z.number().int().min(2).max(7 * 24 * 60).default(180),
+  /** dono 01/12 (régua da data): quer ser atendida em até X dias (ou "urgente") = quente. */
+  quenteDias: z.number().int().min(0).max(7).default(2),
   /** Horas sem a cliente escrever para no máximo morno. */
   mornoHoras: z.number().int().min(1).max(24 * 30).default(24),
   /** Dias sem a cliente escrever para ficar frio. */

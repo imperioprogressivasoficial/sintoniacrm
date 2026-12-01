@@ -61,6 +61,10 @@ export const CHAVE_RODADA_TEMPERATURA = 'temperatura-inicial:2026-12-01';
 const diaDe = (d: Date) => new Date(d.getTime() - 3 * 3600_000).toISOString().slice(0, 10);
 const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** Só as chaves que vieram no corpo (o `.partial()` do zod devolve as outras com o padrão). */
+export const soEnviados = <T extends object>(parse: T, bruto: unknown): Partial<T> =>
+  Object.fromEntries(Object.entries(parse).filter(([k]) => bruto !== null && typeof bruto === 'object' && Object.prototype.hasOwnProperty.call(bruto, k))) as Partial<T>;
+
 export type ResultadoAvaliacao = 'ia' | 'regra' | 'pulou' | 'limite' | 'sem_ia' | 'desligada';
 
 export interface ResumoRodada {
@@ -92,7 +96,8 @@ export class NotaLead {
   }
 
   async alterarConfig(bruto: unknown, por: string): Promise<TipoConfig> {
-    const alt = AlteracaoNota.parse(bruto);
+    // Só os campos que vieram: o zod preenche os padrões nos que faltam (e voltaria tudo ao padrão a cada mudança).
+    const alt = soEnviados(AlteracaoNota.parse(bruto), bruto);
     const nova = ConfigNota.parse({ ...(await this.o.armazem.config(this.o.empresaId)), ...alt });
     await this.o.armazem.gravarConfig(this.o.empresaId, nova, por, this.agora());
     this.cfg = undefined;
@@ -224,6 +229,11 @@ export class NotaLead {
     const mensagens = await this.o.repo.mensagens(conversa.id, MENSAGENS_REGRA);
     if (!mensagens.some((m) => m.autor === 'cliente')) return 'pulou';
     const regra = comRegra ? temperaturaPorRegra({ conversa, mensagens, agora, cfg }) : undefined;
+    // régua da data: Agendado/Finalizado não têm temperatura (já agendou): tira o ícone e não chama a IA.
+    if (comRegra && !regra) {
+      await this.o.armazem.apagar(conversa.id);
+      return 'pulou';
+    }
     let novaIa: Avaliacao | null = null;
     if (usarIa) novaIa = await this.o.avaliador!({ conversa, mensagens: mensagens.slice(-40), agora, negocio: this.o.negocio?.() }, { modelo: cfg.modelo });
     const antes = await this.o.armazem.obter(conversa.id);

@@ -106,7 +106,9 @@ export class ServicoOrigemPadrao {
   }
 
   async alterar(bruto: unknown, por: string): Promise<{ config: ConfigOrigem; renomeadas: number }> {
-    const alt = AlteracaoOrigem.parse(bruto);
+    // Só os campos que vieram (o `.partial()` do zod devolve os outros com o padrão).
+    const parse = AlteracaoOrigem.parse(bruto) as Record<string, unknown>;
+    const alt = Object.fromEntries(Object.entries(parse).filter(([k]) => bruto !== null && typeof bruto === 'object' && Object.prototype.hasOwnProperty.call(bruto, k)));
     const antes = await this.o.armazem.ler(this.o.empresaId);
     const nova = ConfigOrigem.parse({ ...antes, ...alt });
     await this.o.armazem.gravar(this.o.empresaId, nova, por);
