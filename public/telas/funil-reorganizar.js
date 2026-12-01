@@ -12,7 +12,7 @@
     silencio: I('<path d="M4 9v6h4l5 4V5L8 9Z"/><path d="m17 9 4 6M21 9l-4 6"/>'),
     mao: I('<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11.5V5a1.5 1.5 0 0 1 3 0v6.5"/><path d="M14 11.5V7a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-6 6h-.5a6 6 0 0 1-4.7-2.3L4 15.5a1.6 1.6 0 0 1 2.5-2L8 15"/>'),
   };
-  const NOMES = { entrada: 'Novo lead', em_conversa: 'Em atendimento', reagendar: 'Reagendar', sem_resposta: 'Sem resposta', agendada: 'Agendado', compareceu: 'Finalizado', perdida: 'Perdido' };
+  const NOMES = { entrada: 'Novo lead', em_conversa: 'Em atendimento', reagendar: 'Reagendar', sem_resposta: 'Follow up', agendada: 'Agendado', compareceu: 'Finalizado', perdida: 'Perdido' };
   const ORDEM = ['entrada', 'em_conversa', 'reagendar', 'sem_resposta', 'agendada', 'compareceu', 'perdida'];
   const CSS = `
   .fz { display: grid; gap: 14px; }
@@ -121,7 +121,7 @@
       cancelar?.addEventListener('click', () => { armado = false; desenhar(); });
       const linha = (icone, titulo, texto) => el('div', { class: 'fz-linha' }, el('span', { class: 'fz-ic', html: icone }), el('div', {}, el('h4', { text: titulo }), el('p', { text: texto })));
       corpo.replaceChildren(el('div', { class: 'fz' },
-        el('p', { class: 'fz-intro', text: 'A IA lê as conversas e coloca cada lead na etapa certa do funil Atendimento: Novo lead, Em atendimento, Reagendar, Sem resposta, Agendado, Finalizado ou Perdido.' }),
+        el('p', { class: 'fz-intro', text: 'A IA lê as conversas e coloca cada lead na etapa certa do funil Atendimento: Novo lead, Em atendimento, Reagendar, Follow up, Agendado, Finalizado ou Perdido.' }),
         el('section', { class: 'fz-cartao' },
           linha(IC.silencio, 'Em silêncio', 'Nenhuma mensagem vai para as clientes e nenhuma automação dispara. Só muda a etapa.'),
           linha(IC.ia, 'Primeiro a agenda, depois a IA', 'Horário marcado vai para o Agendado da unidade; pediu para remarcar vai para Reagendar. O resto a IA lê (conversas dos últimos 60 dias). Sem certeza, fica onde está.'),

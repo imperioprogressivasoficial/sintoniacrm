@@ -21,8 +21,9 @@
   #chat-aberto #modo:has(#modo-txt:empty) { visibility: hidden; }
 
   /* ---------- anel da marca nas fotos de cliente (lista, topo, ficha) ---------- */
-  :root { --cux-anel: linear-gradient(135deg, #0ffcbe 0%, #3aa0ff 58%, #106ebe 100%); }
-  html[data-tema="escuro"] { --cux-anel: linear-gradient(135deg, #0ffcbe 0%, #3aa0ff 100%); }
+  /* dono 01/12: "único contorno, tire o degradê": um fio só, de uma cor. */
+  :root { --cux-anel: #106ebe; }
+  html[data-tema="escuro"] { --cux-anel: #3aa0ff; }
   #itens .item > .avatar:has(> img), #c-avatar:has(> img), #f-avatar:has(> img) {
     --cux-fio: 2px; box-shadow: none !important; background: var(--cux-anel) !important; }
   /* números inteiros: com 1,75 px o computador (tela 1x) arredondava cada lado de um jeito e a foto parecia cortada */

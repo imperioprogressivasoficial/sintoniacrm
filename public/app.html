@@ -1754,7 +1754,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   const $ = (id) => document.getElementById(id);
   /* etapa-entrada: a "Entrada de leads" vem primeiro (filtros e escolha de etapa) */
   /* funil-atendimento: etapas do funil de atendimento (as antigas só têm nome, para o histórico) */
-  const ETAPAS = [['entrada','Novo lead'],['em_conversa','Em atendimento'],['reagendar','Reagendar'],['sem_resposta','Sem resposta'],['agendada','Agendado'],['compareceu','Finalizado'],['perdida','Perdido']];
+  const ETAPAS = [['entrada','Novo lead'],['em_conversa','Em atendimento'],['reagendar','Reagendar'],['sem_resposta','Follow up'],['agendada','Agendado'],['compareceu','Finalizado'],['perdida','Perdido']];
   const NOME_ETAPA = { ...Object.fromEntries(ETAPAS), novo_lead: 'Novo lead', interessada: 'Interessada', manutencao: 'Manutenção' };
   /* unidades: nomes das unidades vêm do cadastro (Empresa › Unidades, /api/unidades). Um único ponto para o app
      inteiro: UNIDADE[id] = nome e UNIDADES = lista na ordem do cadastro ({ id, nome, ativa }). As telas usam

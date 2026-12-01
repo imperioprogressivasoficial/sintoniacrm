@@ -36,7 +36,10 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   /* dono 30/11 (modelo 2 "Anel na foto"): esperando resposta = anel em volta da foto da cliente, na cor da espera,
      com o cronômetro pequeno embaixo da foto. A coluna da direita fica só com quem atende, horário e número. */
   #itens .avatar.ts-anel { --ts-anel: #106ebe; }
-  #itens .item > .avatar.ts-anel, #itens .item > .avatar.ts-anel:has(> img) { box-shadow: 0 0 0 2px var(--fundo, #fff), 0 0 0 4.5px var(--ts-anel) !important; }
+  /* dono 01/12: "único contorno": esperando, o fio da foto vira a cor da espera (não um segundo anel por fora) e o
+     cronômetro encosta nele, sem borda branca: foto e tempo num contorno só. */
+  #itens .item > .avatar.ts-anel { box-shadow: 0 0 0 2px var(--ts-anel) !important; }
+  #itens .item > .avatar.ts-anel:has(> img) { box-shadow: none !important; background: var(--ts-anel) !important; }
   #itens .avatar.ts-anel.amarelo { --ts-anel: #e08a00; }
   #itens .avatar.ts-anel.vermelho { --ts-anel: #d93025; }
   html[data-tema="escuro"] #itens .avatar.ts-anel { --ts-anel: #3aa0ff; }
@@ -45,7 +48,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   #itens .avatar.ts-anel { position: relative; overflow: visible; }
   #itens .avatar .ts-anel-t { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); z-index: 2; margin: 0; padding: 1px 5px 2px;
     border-radius: 999px; background: var(--ts-anel); color: #fff; font: 700 9.5px/1.15 var(--fonte, system-ui); font-variant-numeric: tabular-nums;
-    white-space: nowrap; box-shadow: 0 0 0 1.5px var(--fundo, #fff); pointer-events: none; }
+    white-space: nowrap; box-shadow: none; pointer-events: none; }
   #itens .avatar .ts-anel-t svg { display: none; }
   @media (max-width: 760px) { #itens .avatar .ts-anel-t { font-size: 10px; } }
   `;

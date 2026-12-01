@@ -27,7 +27,7 @@ const UNIDADES = () => [
 describe('funil de atendimento: regras do motor', () => {
   it('nomes novos e as etapas antigas valendo como a equivalente', () => {
     expect([NOME_ETAPA.entrada, NOME_ETAPA.em_conversa, NOME_ETAPA.reagendar, NOME_ETAPA.sem_resposta, NOME_ETAPA.agendada, NOME_ETAPA.compareceu, NOME_ETAPA.perdida]).toEqual([
-      'Novo lead', 'Em atendimento', 'Reagendar', 'Sem resposta', 'Agendado', 'Finalizado', 'Perdido',
+      'Novo lead', 'Em atendimento', 'Reagendar', 'Follow up', 'Agendado', 'Finalizado', 'Perdido',
     ]);
     expect(etapaDoFunil('novo_lead')).toBe('entrada');
     expect(etapaDoFunil('interessada')).toBe('em_conversa');
@@ -87,7 +87,7 @@ describe.each(ambientes)('funil de atendimento ($nome)', (amb) => {
   it('o funil tem as etapas novas, uma "Agendado" por unidade que agenda (Sumaré e Norte na Império)', async () => {
     const { como, gente, sistema, funis } = await montarFunis(amb, { unidadesQueAgendam: UNIDADES });
     const etapas = ((await como(gente.carla, 'GET', '/api/funis')).json() as Array<{ id: string; etapas: EtapaJson[] }>).find((f) => f.id === sistema.id)!.etapas;
-    expect(etapas.map((e) => e.nome)).toEqual(['Novo lead', 'Em atendimento', 'Reagendar', 'Sem resposta', 'Agendado Sumaré', 'Agendado Norte', 'Finalizado', 'Perdido']);
+    expect(etapas.map((e) => e.nome)).toEqual(['Novo lead', 'Em atendimento', 'Reagendar', 'Follow up', 'Agendado Sumaré', 'Agendado Norte', 'Finalizado', 'Perdido']);
     expect(etapas.filter((e) => e.chaveSistema === 'agendada').map((e) => e.unidade)).toEqual(['sumare', 'norte']);
     // Idempotente.
     expect(await funis.conferirAgendados()).toBe(0);
@@ -150,7 +150,7 @@ describe.each(ambientes)('funil de atendimento ($nome)', (amb) => {
     expect((await m.como(m.gente.admin, 'PUT', '/api/funis/regras', { semResposta: { minutos: 15 }, lojaRespondeu: { ligado: false } })).statusCode).toBe(200);
     const lida = (await m.como(m.gente.carla, 'GET', '/api/funis/regras')).json();
     expect(lida).toMatchObject({ podeEditar: false, regras: { semResposta: { minutos: 15 }, lojaRespondeu: { ligado: false } }, atualizadoPor: 'Bruno Batista' });
-    expect(lida.etapas.map((e: EtapaJson) => e.nome)).toContain('Sem resposta');
+    expect(lida.etapas.map((e: EtapaJson) => e.nome)).toContain('Follow up');
     const c = await m.conversa('norte', 'Cris');
     await m.escreve(c, 'Oi Cris!', true);
     expect((await m.buscar(c.id)).etapa).toBe('entrada');
@@ -344,7 +344,7 @@ describe.skipIf(!temPostgres)('migração 779 (postgres)', () => {
     // Tela: nomes novos, etapas antigas escondidas (no banco com "(antiga)"), Reagendar e Sem resposta criadas.
     m.reiniciar();
     const etapas = await m.funis.etapas(sistema);
-    expect(etapas.map((e) => e.nome)).toEqual(['Novo lead', 'Em atendimento', 'Reagendar', 'Sem resposta', 'Agendado', 'Finalizado', 'Perdido']);
+    expect(etapas.map((e) => e.nome)).toEqual(['Novo lead', 'Em atendimento', 'Reagendar', 'Follow up', 'Agendado', 'Finalizado', 'Perdido']);
     const guardadas = (await pool.query(`select nome from sintonia.tags where funil_id = $1 and chave_sistema in ('novo_lead','interessada','manutencao') order by ordem`, [sistema])).rows.map((r) => r.nome);
     expect(guardadas).toEqual(['Novo lead (antiga)', 'Interessada (antiga)', 'Manutenção (antiga)']);
     // Cada cartão está na etapa da conversa.

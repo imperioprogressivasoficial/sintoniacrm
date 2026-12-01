@@ -47,7 +47,7 @@ export const NOME_ETAPA: Record<Etapa, string> = {
   novo_lead: 'Novo lead',
   em_conversa: 'Em atendimento',
   reagendar: 'Reagendar',
-  sem_resposta: 'Sem resposta',
+  sem_resposta: 'Follow up', // dono 01/12: "mude a etapa sem resposta para follow up"
   interessada: 'Interessada',
   agendada: 'Agendado',
   compareceu: 'Finalizado',
