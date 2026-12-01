@@ -289,6 +289,43 @@
     .agf-linha { min-height: 54px; }
     .agf-cab { min-height: 70px; padding-top: 14px; padding-bottom: 14px; }
   }
+  /* agendar-cliente (dono 01/12): "Para quem é?" busca sozinha a cliente (telefone e nome) e mostra se é ela */
+  .agf-achado { display: grid; gap: 10px; padding: 12px; border-radius: 16px; border: 1px solid var(--linha); background: var(--entrada); }
+  .agf-achado-t { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; line-height: 1.3; }
+  .agf-achado-t svg { width: 20px; height: 20px; flex: none; }
+  .agf-achado-s { font-size: 12.5px; color: var(--sub); line-height: 1.4; margin-top: -6px; }
+  .agf-achado.agf-ok-cli { border-color: color-mix(in srgb, var(--agf-ok) 45%, transparent); background: color-mix(in srgb, var(--agf-ok) 7%, var(--entrada)); }
+  .agf-achado.agf-ok-cli .agf-achado-t { color: var(--agf-ok); }
+  .agf-achado.agf-varias .agf-achado-t { color: var(--agf-cor); }
+  .agf-achado.agf-nova-cli { border-color: color-mix(in srgb, #106ebe 40%, transparent); background: color-mix(in srgb, #106ebe 6%, var(--entrada)); }
+  .agf-achado.agf-nova-cli .agf-achado-t { color: #106ebe; }
+  html[data-tema="escuro"] .agf-achado.agf-nova-cli .agf-achado-t { color: #6cb8ff; }
+  .agf-achado.agf-aviso-cli { background: #fff8e6; border-color: #f5d27a; }
+  .agf-achado.agf-aviso-cli .agf-achado-t { color: #8a5a00; }
+  html[data-tema="escuro"] .agf-achado.agf-aviso-cli { background: color-mix(in srgb, #fbbf24 12%, transparent); border-color: color-mix(in srgb, #fbbf24 38%, transparent); }
+  html[data-tema="escuro"] .agf-achado.agf-aviso-cli .agf-achado-t { color: #fcd34d; }
+  .agf-achado.agf-buscando { border-style: dashed; color: var(--sub); }
+  .agf-achado.agf-buscando .agf-achado-t { color: var(--sub); font-weight: 600; }
+  .agf-cands { display: grid; gap: 8px; }
+  .agf-cand { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 14px; border: 1px solid var(--linha); background: var(--fundo); min-width: 0; }
+  html[data-tema="escuro"] .agf-cand { background: #0a2440; }
+  .agf-cand.agf-cand-sel { border: 2px solid var(--agf-ok); padding: 9px; }
+  .agf-cand > i { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 14px; color: var(--agf-cor); background: color-mix(in srgb, var(--agf-cor) 13%, transparent); }
+  .agf-cand-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .agf-cand-txt b { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; line-height: 1.3; }
+  .agf-cand-txt small { font-size: 12.5px; color: var(--sub); overflow-wrap: anywhere; }
+  .agf-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+  .agf-chip { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 18px; color: var(--sub); background: var(--agf-cinza); }
+  .agf-chip.agf-chip-forte { color: var(--agf-ok); background: color-mix(in srgb, var(--agf-ok) 14%, transparent); }
+  .agf-eela { all: unset; box-sizing: border-box; cursor: pointer; flex: none; min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 700; color: var(--agf-cor); border: 1.5px solid color-mix(in srgb, var(--agf-cor) 45%, transparent); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .agf-eela[aria-pressed="true"] { color: #fff; background: var(--agf-ok); border-color: var(--agf-ok); }
+  .agf-eela svg { width: 16px; height: 16px; }
+  .agf-eela:focus-visible, .agf-link:focus-visible { outline: 2px solid var(--agf-cor); outline-offset: 2px; }
+  .agf-link { all: unset; box-sizing: border-box; cursor: pointer; justify-self: start; min-height: 36px; display: inline-flex; align-items: center; font-size: 13.5px; font-weight: 700; color: var(--agf-cor); }
+  .agf-link:hover { text-decoration: underline; }
+  .agf-campo-fixo { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+  .agf-campo-fixo span { font-weight: 400; font-size: 15px; color: var(--sub); padding: 9px 0 2px; }
+  @media (max-width: 760px) { .agf-cand { flex-wrap: wrap; } .agf-cand .agf-eela { margin-left: 50px; } }
   @media (prefers-reduced-motion: reduce) { .agf-chave::after { transition: none; } }
   ` }));
 
@@ -307,6 +344,9 @@
       horas: { chave: '', estado: '', lista: [], erro: '' }, confirmar: true, podeEnviar: true, enviando: false, erro: '',
       sug: null, sugPedida: false, sugRefeita: false, sugListaFaltou: false, ia: new Set(), mexeu: new Set(), desejo: { servicoId: null, servicoNome: '', hora: '', horaIa: false },
       marcados: null, limite: null, termo: '', focar: null, verTodasCom: false, trilha: [],
+      /* agendar-cliente: busca automática (esta conversa), busca manual e a cliente escolhida (esta conversa / outra pessoa) */
+      cli: { chave: '', estado: '', res: null, erro: '' }, busca: { termo: '', estado: '', res: null, erro: '', chave: '', api: false },
+      escolha: null, outraEscolha: null, nova: { nasc: '', email: '' },
     });
   }
   zerar();
@@ -540,6 +580,10 @@
     st.ia.delete('servico'); st.ia.delete('hora'); st.ia.delete('unidade');
     if (pelaPessoa) st.mexeu.add('unidade');
     carregarCatalogo();
+    /* agendar-cliente: o cadastro é por unidade: confere de novo (a escolha manual de outra unidade não vale aqui) */
+    st.outraEscolha = null; st.busca = { termo: '', estado: '', res: null, erro: '', chave: '', api: false };
+    if (st.escolha && !st.escolha.auto) st.escolha = null;
+    void buscarCliente(true);
   }
   // ---------------------------------------------------------------- navegação: ficha ⇄ passo a passo (agendar-trinks)
   /** Os passos do Trinks (modelo 3). "Confirmar" é a própria ficha. */
@@ -580,7 +624,7 @@
   }
   function faltando() {
     const f = [];
-    if (!clienteOk()) f.push(st.outra ? 'nome da outra pessoa' : 'nome da cliente');
+    if (!clienteOk()) f.push(st.outra ? (st.outraEscolha ? 'nome da outra pessoa' : 'quem é a outra pessoa') : cliPrecisaEscolher() ? 'confirmar a cliente' : 'nome da cliente');
     if (!st.unidade) f.push('unidade');
     if (!st.servicoId) f.push('serviço');
     if (!st.data) f.push('dia');
@@ -589,8 +633,21 @@
   }
   const juntar = (l) => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}`);
   function clienteOk() {
-    if (!st.outra) return st.nome.trim().length >= 3;
+    if (!st.outra) {
+      if (st.escolha?.tipo === 'existente') return true;
+      if (cliPrecisaEscolher()) return false;
+      return st.nome.trim().length >= 3;
+    }
+    if (st.outraEscolha?.tipo === 'existente') return true;
+    if (!st.outraEscolha) return false;
     return st.outraDados.nome.trim().split(/\s+/).filter(Boolean).length >= 2;
+  }
+  /** agendar-cliente: a busca desta conversa ainda não deixou claro quem é (carregando, várias, não conferida). */
+  function cliPrecisaEscolher() {
+    if (st.escolha) return false;
+    const c = st.cli;
+    if (!c.estado || c.estado === 'erro') return false; // sem busca (sem agenda) ou erro: o jeito de antes (pelo telefone)
+    return true;
   }
   const nomeConversa = () => primeiroNome(ui()?.estado?.detalhe?.conversa?.nome) || primeiroNome(st.nome) || 'cliente';
 
@@ -705,7 +762,7 @@
     else if (st.horas.estado === 'erro') lHora = { v: 'Não carregou — toque para tentar de novo', d: st.horas.erro, falta: true };
     else if (st.horas.estado === 'ok' && !porHora().size) lHora = { v: 'Sem horário livre nesse dia', d: 'Toque para trocar o dia', falta: true };
     else lHora = { v: 'Escolher horário', falta: true };
-    const nomeCli = st.outra ? (st.outraDados.nome.trim() || 'Nome da outra pessoa') : (st.nome.trim() || 'Nome da cliente');
+    const lCli = linhaCliente();
     const falta = faltando();
     const permitido = st.podeEnviar;
     const sis = sistemaDaUnidade();
@@ -724,7 +781,7 @@
       el('div', { class: 'agf-sec' }, el('span', { text: 'Agendamento' }),
         sis.nome ? el('span', { class: 'agf-selo', title: `O horário é marcado direto ${noSistema(sis.nome)}` }, logo(sis.tipo, 18), el('span', { text: noSistema(sis.nome) })) : null),
       el('div', { class: 'agf-ficha' },
-        linha({ id: 'agf-l-cliente', ic: IC.cliente, k: st.outra ? 'Outra pessoa' : 'Cliente', v: nomeCli, d: st.outra ? `Marca no cadastro dela · conversa da ${nomeConversa()}` : '', s: 'trocar', falta: !clienteOk(), onclick: () => abrirPasso('cliente') }),
+        linha({ id: 'agf-l-cliente', ic: IC.cliente, k: st.outra ? 'Outra pessoa' : 'Cliente', ...lCli, s: 'trocar', falta: !clienteOk() && !lCli.espera, onclick: () => abrirPasso('cliente') }),
         nUni > 1 || !st.unidade ? linha({ id: 'agf-l-unidade', ic: IC.unidade, k: 'Unidade', v: nomeUnidade(st.unidade) || 'Escolher unidade', falta: !st.unidade, ia: st.ia.has('unidade'), onclick: () => abrirPasso('unidade') }) : null,
         linha({ id: 'agf-l-servico', ic: IC.servico, k: 'Serviço', ...lServ, ia: st.ia.has('servico') && Boolean(sv), desligada: !pronto, onclick: () => { if (c.servicos.estado === 'erro') { void carregarLista('servicos', true); } abrirPasso('servico', 'busca'); } }),
         linha({ id: 'agf-l-prof', ic: IC.prof, k: 'Profissional', v: profAtual()?.nome || 'Qualquer uma', desligada: !pronto, onclick: () => { if (c.profs.estado === 'erro') void carregarLista('profs', true); abrirPasso('prof'); } }),
@@ -932,38 +989,251 @@
     const dia = $(`agf-dia-${st.data}`) || (fora ? $('agf-dia-outra') : null);
     if (dia) { const faixa = dia.parentElement; const x = dia.offsetLeft - faixa.offsetLeft - 16; if (x > faixa.scrollLeft + faixa.clientWidth - dia.offsetWidth - 32 || x < faixa.scrollLeft) faixa.scrollLeft = Math.max(0, x); }
   }
+  // ---------------------------------------------------------------- agendar-cliente: quem é a cliente
+  /* dono 01/12: "não consigo buscar cliente pelo número e ele não busca sozinho". Ao abrir, a Sintonia procura pelo
+     telefone e pelo nome da conversa (base local primeiro; o Trinks só se precisar) e mostra no topo do passo:
+     encontrada ("É ela", já escolhida quando o telefone bate), várias (lista curta com o porquê) ou cliente nova (aí sim
+     o cadastro, que só é criado ao confirmar). Campo "Buscar por telefone ou nome" com resultado enquanto digita. */
+  const MOTIVO = { vinculo: 'usada antes nesta conversa', ja_agendou: 'já agendou por esta conversa', mesmo_telefone: 'mesmo telefone', nome_igual: 'mesmo nome', nome_parecido: 'nome parecido' };
+  const FORTES = new Set(['vinculo', 'ja_agendou', 'mesmo_telefone']);
+  const cliUrl = (q) => `/api/conversas/${encodeURIComponent(st.id)}/agenda-cliente?${new URLSearchParams({ unidade: st.unidade, ...(q || {}) })}`;
+  const telConversa = () => String(ui()?.estado?.detalhe?.conversa?.telefone || '');
+  function telBonito(t) {
+    const d = String(t || '').replace(/\D/g, '');
+    const n = d.startsWith('55') && d.length >= 12 ? d.slice(2) : d;
+    if (n.length === 11) return `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}`;
+    if (n.length === 10) return `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}`;
+    return t || '';
+  }
+  const dataBr = (v) => (v ? `${v.slice(8, 10)}/${v.slice(5, 7)}${v.slice(0, 4) !== String(new Date().getFullYear()) ? '/' + v.slice(2, 4) : ''}` : '');
+  async function buscarCliente(forcar) {
+    if (!st.id || !st.unidade || !agendaPronta()) { st.cli = { chave: '', estado: '', res: null, erro: '' }; return; }
+    const chave = `${st.id}|${st.unidade}`;
+    if (!forcar && st.cli.chave === chave && (st.cli.estado === 'carregando' || st.cli.estado === 'ok')) return;
+    st.cli = { chave, estado: 'carregando', res: null, erro: '' };
+    if (st.escolha?.auto || forcar) st.escolha = null;
+    desenhar();
+    try {
+      const { j } = await pedir(cliUrl());
+      if (st.cli.chave !== chave) return;
+      st.cli = { chave, estado: 'ok', res: j, erro: '' };
+      escolherAuto(j);
+    } catch (x) {
+      if (st.cli.chave !== chave) return;
+      st.cli = { chave, estado: 'erro', res: null, erro: fraseErro(x, 'o cadastro da cliente') };
+    }
+    desenhar();
+  }
+  /** Telefone exato (ou vínculo) já vem escolhido; cliente nova conferida já começa o cadastro. Nome sozinho, nunca. */
+  function escolherAuto(r) {
+    if (st.escolha && !st.escolha.auto) return; // a atendente já escolheu
+    const c = r.escolhidaId != null ? r.candidatas.find((x) => x.id === r.escolhidaId) : null;
+    if (c) st.escolha = { tipo: 'existente', id: c.id, nome: c.nome || '', tel: c.telefone || '', auto: true };
+    else if (r.situacao === 'nova') st.escolha = { tipo: 'nova', auto: true, conferido: true, mesmoTel: false };
+    else st.escolha = null;
+  }
+  const mesmoTelEm = (r) => Boolean(r?.candidatas?.some((c) => c.motivos.includes('mesmo_telefone')));
+  /** O que a linha "Cliente" da ficha mostra. */
+  function linhaCliente() {
+    const sis = sistemaDaUnidade().nome || 'sistema de agenda';
+    const no = noSistema(sis);
+    if (st.outra) {
+      const e = st.outraEscolha;
+      if (e?.tipo === 'existente') return { v: e.nome || 'Cadastro sem nome', d: `Cadastro ${no} ✓${e.tel ? ` · ${e.tel}` : ''} · conversa da ${nomeConversa()}` };
+      if (e?.tipo === 'nova') return { v: st.outraDados.nome.trim() || 'Nome da outra pessoa', d: `Cliente nova · cadastro criado ao agendar · conversa da ${nomeConversa()}` };
+      return { v: 'Quem é a outra pessoa?', d: 'Busque por telefone ou nome' };
+    }
+    const e = st.escolha;
+    if (e?.tipo === 'existente') return { v: e.nome || st.nome || 'Cadastro sem nome', d: `Cadastro ${no} ✓${e.tel ? ` · ${e.tel}` : ''}` };
+    if (e?.tipo === 'nova') return { v: st.nome.trim() || 'Nome da cliente', d: 'Cliente nova · cadastro criado ao agendar' };
+    const c = st.cli;
+    if (c.estado === 'carregando') return { v: st.nome.trim() || 'Cliente', d: 'Conferindo o cadastro…', espera: true };
+    if (c.estado === 'ok' && c.res?.situacao === 'varias') return { v: st.nome.trim() || 'Cliente', d: 'Mais de um cadastro possível — toque para escolher' };
+    if (c.estado === 'ok' && c.res?.situacao === 'nao_conferida') return { v: st.nome.trim() || 'Cliente', d: 'Não deu para conferir o cadastro — toque para ver' };
+    return { v: st.nome.trim() || 'Nome da cliente', d: '' };
+  }
+  const iniciaisCli = (nome) => { const p = String(nome || '').trim().split(/\s+/).filter(Boolean); return ((p[0]?.[0] || '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase() || '?'; };
+  /** Uma candidata: nome, telefone mascarado, visitas, por que apareceu e o botão "É ela". */
+  function linhaCandidata(c, sel, escolher) {
+    const info = [c.telefone, c.visitas ? `${c.visitas} visita${c.visitas > 1 ? 's' : ''} no ano` : ''].filter(Boolean).join(' · ');
+    const ultima = c.ultimaVisita ? `Última visita em ${dataBr(c.ultimaVisita)}` : '';
+    return el('div', { class: `agf-cand${sel ? ' agf-cand-sel' : ''}` },
+      el('i', { text: iniciaisCli(c.nome), 'aria-hidden': 'true' }),
+      el('span', { class: 'agf-cand-txt' }, el('b', { text: c.nome || 'Cadastro sem nome' }), info ? el('small', { text: info }) : null, ultima ? el('small', { text: ultima }) : null,
+        el('span', { class: 'agf-chips' }, ...c.motivos.map((m) => el('span', { class: `agf-chip${FORTES.has(m) ? ' agf-chip-forte' : ''}`, text: MOTIVO[m] || m })))),
+      el('button', { type: 'button', class: 'agf-eela', 'aria-pressed': String(sel), 'aria-label': `É ela: ${c.nome || 'cadastro sem nome'}`, onclick: () => escolher(c) },
+        sel ? el('span', { html: IC.ok, style: 'display:grid' }) : null, el('span', { text: 'É ela' })));
+  }
+  /** O cartão do topo: encontrada / várias / nova / não deu para conferir / procurando. */
+  function cartaoAchado(r, { selId, escolher, nova, procurando, outra }) {
+    const sis = r?.sistemaNome || sistemaDaUnidade().nome || 'sistema de agenda';
+    const no = noSistema(sis);
+    if (procurando) return el('div', { class: 'agf-achado agf-buscando', role: 'status' }, el('div', { class: 'agf-achado-t' }, el('span', { html: IC.lupa, style: 'display:grid' }), el('span', { text: procurando })));
+    if (!r) return null;
+    const cands = r.candidatas || [];
+    const lista = cands.length ? el('div', { class: 'agf-cands', role: 'list' }, ...cands.map((c) => linhaCandidata(c, c.id === selId, escolher))) : null;
+    const linkNova = nova ? el('button', { type: 'button', class: 'agf-link', text: cands.length ? (outra ? 'Não é nenhuma — cadastrar nova pessoa' : 'Não é nenhuma — cadastrar como cliente nova') : 'Cadastrar cliente nova', onclick: () => nova(mesmoTelEm(r)) }) : null;
+    if (r.situacao === 'encontrada') {
+      return el('section', { class: 'agf-achado agf-ok-cli', 'aria-label': 'Cliente encontrada' },
+        el('div', { class: 'agf-achado-t' }, el('span', { html: IC.ok, style: 'display:grid' }), el('span', { text: `Cliente encontrada ${no}` })),
+        el('div', { class: 'agf-achado-s', text: 'O agendamento usa este cadastro (não cria outro).' }), lista, linkNova);
+    }
+    if (r.situacao === 'varias') {
+      const so1 = cands.length === 1;
+      return el('section', { class: 'agf-achado agf-varias', 'aria-label': 'Cadastros possíveis' },
+        el('div', { class: 'agf-achado-t' }, el('span', { html: IC.grupo, style: 'display:grid' }), el('span', { text: so1 ? `Achei um cadastro parecido ${no}` : `Achei ${cands.length} cadastros possíveis ${no}` })),
+        el('div', { class: 'agf-achado-s', text: so1 ? 'O telefone não bate: confira se é ela antes de usar.' : 'Toque em “É ela” no cadastro certo.' }),
+        r.aviso ? el('div', { class: 'agf-achado-s', text: r.aviso }) : null, lista, linkNova);
+    }
+    if (r.situacao === 'nova') {
+      return el('section', { class: 'agf-achado agf-nova-cli', 'aria-label': 'Cliente nova' },
+        el('div', { class: 'agf-achado-t' }, el('span', { html: IC.cliente, style: 'display:grid' }), el('span', { text: outra ? 'Cliente nova — não encontrei cadastro com este telefone ou nome' : 'Cliente nova — não encontrei cadastro com este telefone ou nome' })),
+        el('div', { class: 'agf-achado-s', text: `O cadastro ${no} só é criado quando você confirmar o agendamento.` }), outra ? linkNova : null);
+    }
+    if (r.situacao === 'nao_conferida') {
+      return el('section', { class: 'agf-achado agf-aviso-cli', role: 'status', 'aria-label': 'Cadastro não conferido' },
+        el('div', { class: 'agf-achado-t' }, el('span', { html: IC.hora, style: 'display:grid' }), el('span', { text: r.aviso || `Nada na base da Sintonia. Conferindo ${no}…` })),
+        r.aviso ? el('div', { class: 'agf-achado-s', text: 'Busque pelo telefone ou nome antes de criar cadastro novo, para não duplicar.' }) : null,
+        nova ? el('button', { type: 'button', class: 'agf-link', text: 'Cadastrar como cliente nova mesmo assim', onclick: () => nova(mesmoTelEm(r)) }) : null);
+    }
+    return null;
+  }
+  // busca manual: base local enquanto digita; o sistema de agenda só depois de uma pausa, se a base não achou
+  let tBusca = 0, tApi = 0;
+  const digitos = (t) => t.replace(/\D/g, '').length;
+  const letras = (t) => semAcento(t).replace(/[^a-z]/g, '').length;
+  const termoCurto = (t) => digitos(t) < 8 && letras(t) < 3;
+  const termoCompleto = (t) => digitos(t) >= 10 || (digitos(t) >= 8 && Boolean(telConversa())) || letras(t) >= 4;
+  async function buscarManual(api) {
+    const termo = st.busca.termo.trim();
+    if (termoCurto(termo) || !st.id || !st.unidade) return;
+    const chave = `${st.id}|${st.unidade}|${st.outra ? 1 : 0}|${termo}|${api ? 1 : 0}`;
+    Object.assign(st.busca, { estado: 'carregando', chave, erro: '' });
+    pintarBusca?.();
+    try {
+      const { j } = await pedir(cliUrl({ q: termo, outra: st.outra ? '1' : '0', api: api ? '1' : '0' }));
+      if (st.busca.chave !== chave) return;
+      Object.assign(st.busca, { estado: 'ok', res: j, api });
+      if (!api && !j.candidatas.length && termoCompleto(termo)) { clearTimeout(tApi); tApi = setTimeout(() => { if (st.busca.termo.trim() === termo) void buscarManual(true); }, 900); }
+    } catch (x) {
+      if (st.busca.chave !== chave) return;
+      Object.assign(st.busca, { estado: 'erro', res: null, erro: fraseErro(x, 'a cliente') });
+    }
+    pintarBusca?.();
+  }
+  let pintarBusca = null;
+  function escolherExistente(c) {
+    const e = { tipo: 'existente', id: c.id, nome: c.nome || '', tel: c.telefone || '' };
+    if (st.outra) { st.outraEscolha = e; if (c.nome) st.outraDados.nome = c.nome; }
+    else { st.escolha = e; if (c.nome) st.nome = c.nome; }
+    st.erro = '';
+    desenhar();
+    $('agf-pronto')?.focus({ preventScroll: true });
+  }
+  function escolherNova(mesmoTel, r) {
+    const conferido = Boolean(r?.conferido);
+    if (st.outra) {
+      st.outraEscolha = { tipo: 'nova', conferido, mesmoTel };
+      const t = st.busca.termo.trim();
+      if (t && !st.outraDados.nome && !st.outraDados.tel) { if (digitos(t) >= 8) st.outraDados.tel = t; else st.outraDados.nome = t; }
+      st.focar = st.outraDados.nome ? 'agf-outra-tel' : 'agf-outra-nome';
+    } else {
+      st.escolha = { tipo: 'nova', conferido, mesmoTel };
+      st.focar = 'agf-nome';
+    }
+    st.erro = '';
+    desenhar();
+  }
   function paginaCliente() {
     const conv = ui()?.estado?.detalhe?.conversa;
     const nomeConv = conv?.nome || 'Esta cliente';
-    const ela = el('button', { type: 'button', class: 'agf-opcao', role: 'radio', 'aria-checked': String(!st.outra), 'aria-selected': String(!st.outra), onclick: () => { st.outra = false; desenhar(); } },
+    const ela = el('button', { type: 'button', class: 'agf-opcao', role: 'radio', 'aria-checked': String(!st.outra), 'aria-selected': String(!st.outra), onclick: () => { if (!st.outra) return; st.outra = false; st.busca = { termo: '', estado: '', res: null, erro: '', chave: '', api: false }; desenhar(); } },
       el('span', {}, el('b', { text: nomeConv }), el('small', { text: 'Esta conversa' })));
-    const outra = el('button', { type: 'button', class: 'agf-opcao', role: 'radio', 'aria-checked': String(st.outra), 'aria-selected': String(st.outra), onclick: () => { st.outra = true; desenhar(); setTimeout(() => $('agf-outra-nome')?.focus(), 30); } },
+    const outra = el('button', { type: 'button', class: 'agf-opcao', role: 'radio', 'aria-checked': String(st.outra), 'aria-selected': String(st.outra), onclick: () => { if (st.outra) return; st.outra = true; st.busca = { termo: '', estado: '', res: null, erro: '', chave: '', api: false }; st.focar = 'agf-busca-cli'; desenhar(); } },
       el('span', {}, el('b', { text: 'Outra pessoa' }), el('small', { text: 'Mãe, filha, amiga… marca no cadastro dela' })));
-    const campo = (rotulo, id, attrs, chave, largo) => {
-      const i = el('input', { id, ...attrs, value: st.outraDados[chave] || '' });
-      i.addEventListener('input', () => { st.outraDados[chave] = i.value; });
+    const campo = (rotulo, id, attrs, obj, chave, largo) => {
+      const i = el('input', { id, ...attrs, value: obj[chave] || '' });
+      i.addEventListener('input', () => { obj[chave] = i.value; });
       return el('label', { class: largo ? 'agf-largo' : null }, rotulo, i);
     };
+    // busca manual (as duas opções)
+    const sisNome = sistemaDaUnidade().nome;
+    const inBusca = el('input', { type: 'search', id: 'agf-busca-cli', placeholder: 'Buscar por telefone ou nome', 'aria-label': 'Buscar por telefone ou nome', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', inputmode: 'search', value: st.busca.termo });
+    const areaBusca = el('div', { class: 'agf-quem', 'aria-live': 'polite' });
+    const selAtual = () => (st.outra ? st.outraEscolha : st.escolha);
+    pintarBusca = () => {
+      if (!areaBusca.isConnected && st.pagina !== 'cliente') return;
+      const t = st.busca.termo.trim();
+      const b = st.busca;
+      let conteudo = null;
+      if (termoCurto(t)) conteudo = st.outra && !t ? el('div', { class: 'agf-nota', text: 'Digite o telefone ou o nome dela para ver se já tem cadastro.' }) : null;
+      else if (b.estado === 'erro') conteudo = el('div', { class: 'agf-estado agf-mal', role: 'alert' }, el('span', { text: b.erro }), el('button', { type: 'button', class: 'agf-mini', text: 'Tentar de novo', onclick: () => void buscarManual(true) }));
+      else if (b.res && b.chave.startsWith(`${st.id}|${st.unidade}|${st.outra ? 1 : 0}|${t}|`)) {
+        const r = b.res;
+        const sel = selAtual();
+        conteudo = cartaoAchado(r, { selId: sel?.tipo === 'existente' ? sel.id : null, escolher: escolherExistente, nova: (m) => escolherNova(m, r), outra: st.outra,
+          procurando: b.estado === 'carregando' && !r.candidatas.length ? `Procurando “${t}”…` : !r.candidatas.length && !b.api && r.situacao !== 'vazia' && termoCompleto(t) ? `Nada na base da Sintonia. Conferindo ${sisNome ? noSistema(sisNome) : 'no sistema'}…` : '' });
+        if (!r.candidatas.length && !b.api && !termoCompleto(t)) conteudo = el('div', { class: 'agf-nota' }, el('span', { text: 'Nada na base da Sintonia ainda. ' }), el('button', { type: 'button', class: 'agf-link', text: `Procurar ${sisNome ? noSistema(sisNome) : 'no sistema'}`, onclick: () => void buscarManual(true) }));
+      } else if (b.estado === 'carregando') conteudo = cartaoAchado(null, { procurando: `Procurando “${t}”…` });
+      areaBusca.replaceChildren(...[conteudo].filter(Boolean));
+    };
+    inBusca.addEventListener('input', () => {
+      st.busca.termo = inBusca.value; clearTimeout(tBusca); clearTimeout(tApi);
+      if (termoCurto(inBusca.value.trim())) { st.busca.res = null; st.busca.estado = ''; st.busca.chave = ''; pintarBusca(); return; }
+      tBusca = setTimeout(() => void buscarManual(false), 300);
+    });
+    inBusca.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(tBusca); clearTimeout(tApi); void buscarManual(true); } });
+    const caixaBusca = el('label', { class: 'agf-busca' }, el('span', { html: IC.lupa, style: 'display:grid' }), inBusca);
+
     let corpo;
     if (st.outra) {
-      corpo = el('div', { class: 'agf-campos' },
-        campo('Nome completo dela', 'agf-outra-nome', { autocomplete: 'off', maxlength: '120', placeholder: 'Nome e sobrenome' }, 'nome', true),
-        campo('Telefone (opcional)', 'agf-outra-tel', { type: 'tel', inputmode: 'tel', autocomplete: 'off', maxlength: '30', placeholder: '(71) 99999-9999' }, 'tel'),
-        campo('Nascimento (opcional)', 'agf-outra-nasc', { type: 'date' }, 'nasc'),
-        campo('E-mail (opcional)', 'agf-outra-email', { type: 'email', autocomplete: 'off', maxlength: '200', placeholder: 'nome@email.com' }, 'email', true));
+      const e = st.outraEscolha;
+      corpo = [caixaBusca, areaBusca,
+        e?.tipo === 'existente' ? cartaoAchado({ situacao: 'encontrada', sistemaNome: sisNome, candidatas: [{ id: e.id, nome: e.nome, telefone: e.tel, motivos: [], visitas: null, ultimaVisita: null }] }, { selId: e.id, escolher: () => {} }) : null,
+        e?.tipo === 'nova' ? el('div', { class: 'agf-achado agf-nova-cli' }, el('div', { class: 'agf-achado-t' }, el('span', { html: IC.cliente, style: 'display:grid' }), el('span', { text: 'Cadastro novo da outra pessoa' })),
+          el('div', { class: 'agf-achado-s', text: `O cadastro ${sisNome ? noSistema(sisNome) : ''} só é criado quando você confirmar o agendamento.` }),
+          el('div', { class: 'agf-campos' },
+            campo('Nome completo dela', 'agf-outra-nome', { autocomplete: 'off', maxlength: '120', placeholder: 'Nome e sobrenome' }, st.outraDados, 'nome', true),
+            campo('Telefone (opcional)', 'agf-outra-tel', { type: 'tel', inputmode: 'tel', autocomplete: 'off', maxlength: '30', placeholder: '(71) 99999-9999' }, st.outraDados, 'tel'),
+            campo('Nascimento (opcional)', 'agf-outra-nasc', { type: 'date' }, st.outraDados, 'nasc'),
+            campo('E-mail (opcional)', 'agf-outra-email', { type: 'email', autocomplete: 'off', maxlength: '200', placeholder: 'nome@email.com' }, st.outraDados, 'email', true))) : null];
     } else {
-      const i = el('input', { id: 'agf-nome', autocomplete: 'off', maxlength: '120', value: st.nome });
-      i.addEventListener('input', () => { st.nome = i.value; });
-      corpo = el('div', { class: 'agf-campos' }, el('label', { class: 'agf-largo' }, 'Nome no cadastro da agenda', i));
+      const c = st.cli;
+      const e = st.escolha;
+      let topo = null;
+      if (!c.estado) topo = null; // sem agenda conectada: só o nome
+      else if (c.estado === 'carregando') topo = cartaoAchado(null, { procurando: `Procurando ${sisNome ? noSistema(sisNome) : ''} pelo telefone e pelo nome…` });
+      else if (c.estado === 'erro') topo = el('div', { class: 'agf-estado agf-mal', role: 'alert' }, el('span', { text: c.erro }), el('button', { type: 'button', class: 'agf-mini', text: 'Tentar de novo', onclick: () => void buscarCliente(true) }));
+      else {
+        const r = c.res;
+        // a escolhida de uma busca manual aparece também
+        const r2 = e?.tipo === 'existente' && !r.candidatas.some((x) => x.id === e.id) ? { ...r, situacao: 'encontrada', candidatas: [{ id: e.id, nome: e.nome, telefone: e.tel, motivos: [], visitas: null, ultimaVisita: null }, ...r.candidatas] } : r;
+        topo = cartaoAchado(r2, { selId: e?.tipo === 'existente' ? e.id : null, escolher: escolherExistente, nova: (m) => escolherNova(m, r), outra: false });
+        if (r.situacao === 'nao_conferida') topo.append(el('button', { type: 'button', class: 'agf-link', text: 'Tentar conferir de novo', onclick: () => void buscarCliente(true) }));
+      }
+      let form = null;
+      if (e?.tipo === 'nova' || !c.estado || c.estado === 'erro') {
+        const i = el('input', { id: 'agf-nome', autocomplete: 'off', maxlength: '120', value: st.nome });
+        i.addEventListener('input', () => { st.nome = i.value; });
+        form = el('div', { class: 'agf-campos' },
+          el('label', { class: 'agf-largo' }, e?.tipo === 'nova' ? 'Nome completo' : 'Nome no cadastro da agenda', i),
+          e?.tipo === 'nova' ? el('div', { class: 'agf-campo-fixo' }, 'Telefone', el('span', { text: telBonito(telConversa()) + ' (o da conversa)' })) : null,
+          e?.tipo === 'nova' ? campo('Nascimento (opcional)', 'agf-nova-nasc', { type: 'date' }, st.nova, 'nasc') : null,
+          e?.tipo === 'nova' ? campo('E-mail (opcional)', 'agf-nova-email', { type: 'email', autocomplete: 'off', maxlength: '200', placeholder: 'nome@email.com' }, st.nova, 'email', true) : null);
+      }
+      corpo = [topo, form, c.estado ? el('div', { class: 'agf-sec' }, el('span', { text: 'Não é ela? Busque' })) : null, c.estado ? caixaBusca : null, c.estado ? areaBusca : null];
     }
     por(cabecalho('Para quem é?', true),
-      el('div', { class: 'agf-quem' }, el('div', { class: 'agf-lista', role: 'radiogroup', 'aria-label': 'Para quem é o horário' }, ela, outra), corpo,
+      el('div', { class: 'agf-quem' }, el('div', { class: 'agf-lista', role: 'radiogroup', 'aria-label': 'Para quem é o horário' }, ela, outra), ...corpo,
         st.erro ? el('div', { class: 'agf-erro', role: 'alert', text: st.erro }) : null),
-      el('div', { class: 'rodape' }, el('button', { type: 'button', class: 'botao agf-ok', text: 'Pronto', onclick: () => {
+      el('div', { class: 'rodape' }, el('button', { type: 'button', class: 'botao agf-ok', id: 'agf-pronto', text: 'Pronto', onclick: () => {
+        if (st.outra && !st.outraEscolha) { st.erro = 'Busque a outra pessoa pelo telefone ou nome e escolha o cadastro, ou cadastre como nova.'; desenhar(); $('agf-busca-cli')?.focus(); return; }
         if (st.outra && !clienteOk()) { st.erro = 'Informe o nome completo da outra pessoa (nome e sobrenome).'; desenhar(); $('agf-outra-nome')?.focus(); return; }
+        if (!st.outra && cliPrecisaEscolher()) { st.erro = st.cli.estado === 'carregando' ? 'Ainda conferindo o cadastro. Um instante.' : 'Toque em “É ela” no cadastro certo, ou cadastre como cliente nova.'; desenhar(); return; }
         if (!st.outra && !clienteOk()) { st.erro = 'Informe o nome da cliente (pelo menos 3 letras).'; desenhar(); $('agf-nome')?.focus(); return; }
         voltar('agf-l-cliente');
       } })));
+    pintarBusca();
   }
 
   function desenhar() {
@@ -991,10 +1261,24 @@
     const u = ui(); if (!u) return;
     const corpo = {
       unidade: st.unidade, servicoId: Number(st.servicoId), profissionalId: st.horaProfId, data: st.data, hora: st.hora,
-      nomeCliente: (st.outra ? st.outraDados.nome : st.nome).trim(), enviarConfirmacao: Boolean(st.confirmar && st.podeEnviar),
+      nomeCliente: (st.outra ? (st.outraEscolha?.tipo === 'existente' ? st.outraEscolha.nome || st.outraDados.nome || 'Outra pessoa' : st.outraDados.nome) : (st.escolha?.tipo === 'existente' ? st.escolha.nome || st.nome || 'Cliente' : st.nome)).trim(), enviarConfirmacao: Boolean(st.confirmar && st.podeEnviar),
       ...(u.estado?.eu?.nome ? { atendente: u.estado.eu.nome } : {}),
     };
-    if (st.outra) {
+    /* agendar-cliente: o cadastro confirmado no "Para quem é?" (existente = esse id, nunca cria outro; nova = cria agora) */
+    const esc = st.outra ? st.outraEscolha : st.escolha;
+    if (esc?.tipo === 'existente') corpo.cliente = { tipo: 'existente', id: esc.id };
+    else if (esc?.tipo === 'nova') {
+      corpo.cliente = { tipo: 'nova', conferido: Boolean(esc.conferido), mesmoTelefoneVisto: Boolean(esc.mesmoTel) };
+      if (!st.outra) {
+        if (st.nova.nasc) corpo.cliente.dataNascimento = st.nova.nasc;
+        if (st.nova.email.trim()) {
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(st.nova.email.trim())) { st.erro = 'Esse e-mail não parece certo. Corrija ou apague.'; desenhar(); return; }
+          corpo.cliente.email = st.nova.email.trim();
+        }
+      }
+    }
+    if (st.outra && esc?.tipo === 'existente') corpo.paraOutra = {};
+    else if (st.outra) {
       const o = st.outraDados, p = {};
       if (o.tel.trim()) p.telefone = o.tel.trim();
       if (o.nasc) p.dataNascimento = o.nasc;
@@ -1014,6 +1298,14 @@
       u.toast(`Agendado ✓ ${quando}${st.outra ? ` para ${primeiroNome(corpo.nomeCliente)}` : ''}`);
       await u.atualizar?.();
     } catch (x) {
+      if (x.codigo === 'cliente_existe' || x.codigo === 'cliente_desconhecida') {
+        /* agendar-cliente: já existe cadastro com este telefone (ou o escolhido sumiu): volta para conferir quem é */
+        st.erro = x.message || 'Confira quem é a cliente antes de agendar.';
+        if (st.outra) { st.outraEscolha = null; if (st.outraDados.tel) { st.busca.termo = st.outraDados.tel; } }
+        else { st.escolha = null; void buscarCliente(true); }
+        st.enviando = false; ir('cliente'); if (st.outra && st.busca.termo) void buscarManual(true);
+        return;
+      }
       st.erro = x.status === 409 ? 'Esse horário acabou de ser ocupado. Escolha outro.' : x.message || 'Não deu para agendar agora.';
       if (x.status === 409) { limparHora(); void carregarHoras(true); }
     } finally {
@@ -1042,7 +1334,7 @@
     form.scrollTop = 0; dlg.scrollTop = 0;
     if (op.outra) ir('cliente');
     else $('agf-titulo')?.focus({ preventScroll: true }); // sem anel de foco na 1ª linha ao abrir
-    if (agendaPronta()) carregarCatalogo();
+    if (agendaPronta()) { carregarCatalogo(); void buscarCliente(); } /* agendar-cliente: já confere quem é ao abrir */
     void pedirSugestao();
     const topo = window.SintoniaTelas?.agendaTopo;
     if (topo?.marcados) topo.marcados(c.id).then((m) => { if (st.id === c.id) { st.marcados = m; if (st.pagina === 'ficha') desenhar(); } }).catch(() => {});

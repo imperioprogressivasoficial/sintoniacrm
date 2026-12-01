@@ -1818,7 +1818,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
       if (await window.SintoniaDisputa.recusa(j, url)) return api(url, opcoes);
       throw Object.assign(new Error(j.erro || 'A IA está atendendo esta cliente até agendar.'), { status: r.status, cancelado: true });
     }
-    if (!r.ok) throw Object.assign(new Error(j.erro || 'Algo deu errado'), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(j.erro || 'Algo deu errado'), { status: r.status, codigo: j.codigo /* agendar-cliente: o código do erro (ex.: cliente_existe) */ });
     return j;
   };
   const post = (url, corpo) => api(url, { method: 'POST', body: JSON.stringify(corpo ?? {}) });

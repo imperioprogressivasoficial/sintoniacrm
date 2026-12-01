@@ -148,7 +148,7 @@ export interface ArmazemImportacaoTrinks {
   /** Cria a ficha ou só preenche o que está vazio. */
   preencherFicha(empresaId: string, telefone: string, dados: DadosFicha, quem: string): Promise<'novo' | 'atualizado' | 'igual'>;
   /** Liga o cliente do Trinks (unidade + id) ao telefone. true = a mesma pessoa já estava em outra unidade e esta ligação é nova. */
-  ligarCliente(empresaId: string, unidade: string, clienteId: number, telefone: string | null): Promise<boolean>;
+  ligarCliente(empresaId: string, unidade: string, clienteId: number, telefone: string | null, /** agendar-cliente: nome no cadastro do Trinks */ nome?: string | null): Promise<boolean>;
   /** Grava visitas concluídas (sem repetir) e tira as que deixaram de ser (cancelada depois). Devolve quantas são novas. */
   gravarVisitas(empresaId: string, unidade: string, concluidas: VisitaTrinks[], naoConcluidas: number[]): Promise<number>;
   apagarVisitasAntes(empresaId: string, dia: string): Promise<void>;
@@ -474,15 +474,16 @@ export class ImportadorTrinks {
         const tel = telefoneDoCliente(c);
         if (!tel) {
           r.semTelefone++;
-          await this.o.armazem.ligarCliente(e, unidade, c.id, null);
+          await this.o.armazem.ligarCliente(e, unidade, c.id, null, dadosDoCliente(c, hoje).nome ?? null);
           continue;
         }
         const telefone = await this.o.armazem.telefoneSalvo(e, tel);
-        const res = await this.o.armazem.preencherFicha(e, telefone, dadosDoCliente(c, hoje), QUEM_IMPORTA);
+        const dados = dadosDoCliente(c, hoje);
+        const res = await this.o.armazem.preencherFicha(e, telefone, dados, QUEM_IMPORTA);
         if (res === 'novo') r.novos++;
         else if (res === 'atualizado') r.atualizados++;
         else r.iguais++;
-        if (await this.o.armazem.ligarCliente(e, unidade, c.id, telefone)) r.juntados++;
+        if (await this.o.armazem.ligarCliente(e, unidade, c.id, telefone, dados.nome ?? null)) r.juntados++;
       } catch {
         r.erros++;
       }
@@ -561,8 +562,11 @@ export class ArmazemImportacaoTrinksMemoria implements ArmazemImportacaoTrinks {
     await this.fichas.salvar(empresaId, atual, quem);
     return 'atualizado' as const;
   }
-  async ligarCliente(empresaId: string, unidade: string, clienteId: number, telefone: string | null) {
+  /** agendar-cliente: empresa|unidade|clienteId → nome no Trinks */
+  readonly nomes = new Map<string, string>();
+  async ligarCliente(empresaId: string, unidade: string, clienteId: number, telefone: string | null, nome?: string | null) {
     const k = `${empresaId}|${unidade}|${clienteId}`;
+    if (nome) this.nomes.set(k, nome);
     const nova = !this.clientes.has(k) || this.clientes.get(k) !== telefone;
     const outra =
       telefone !== null &&
@@ -727,13 +731,14 @@ export class ArmazemImportacaoTrinksPostgres implements ArmazemImportacaoTrinks 
     return rows[0].novo ? ('novo' as const) : ('atualizado' as const);
   }
 
-  async ligarCliente(empresaId: string, unidade: string, clienteId: number, telefone: string | null) {
+  async ligarCliente(empresaId: string, unidade: string, clienteId: number, telefone: string | null, nome?: string | null) {
     const { rows } = await this.pool.query<{ antes: string | null; existia: boolean }>(
       `with antes as (select telefone from sintonia.trinks_clientes where empresa_id = $1 and unidade = $2 and cliente_id = $3)
-       insert into sintonia.trinks_clientes (empresa_id, unidade, cliente_id, telefone) values ($1, $2, $3, $4)
-       on conflict (empresa_id, unidade, cliente_id) do update set telefone = excluded.telefone, atualizado_em = now()
+       insert into sintonia.trinks_clientes (empresa_id, unidade, cliente_id, telefone, nome) values ($1, $2, $3, $4, $5)
+       on conflict (empresa_id, unidade, cliente_id) do update set telefone = excluded.telefone,
+         nome = coalesce(excluded.nome, trinks_clientes.nome), atualizado_em = now()
        returning (select telefone from antes) as antes, exists (select 1 from antes) as existia`,
-      [empresaId, unidade, clienteId, telefone],
+      [empresaId, unidade, clienteId, telefone, nome ?? null],
     );
     if (!telefone || (rows[0]?.existia && rows[0].antes === telefone)) return false;
     const { rows: outras } = await this.pool.query<{ outra: boolean; mesma: boolean }>(

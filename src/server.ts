@@ -50,6 +50,8 @@ import { registrarProtecao, type OpcoesProtecao } from './seguranca/protecao.js'
 import { CacheLid } from './channels/lid-cache.js'; /* aud-numeros */
 import { lembrarServicos, registrarSugestaoAgendamento } from './agenda/sugestao-agendamento.js'; /* agendar-ficha */
 import { ErroAgenda } from './agenda/sistema.js'; /* agendar-ficha: erro do sistema de agenda com frase clara */
+import { BaseClientesAgendaMemoria, variantesTelefone, type BaseClientesAgenda } from './agenda/cliente-agenda.js'; /* agendar-cliente */
+import { registrarClienteAgenda } from './agenda/cliente-agenda-rotas.js'; /* agendar-cliente */
 import { CHIPS, ListaConversasMemoria, type FiltroLista, type ListaConversas, type SeloLeve } from './conversa/lista-filtrada.js'; /* filtros-servidor */
 
 export interface DependenciasServidor {
@@ -74,6 +76,8 @@ export interface DependenciasServidor {
   };
   /** Agenda do salão (Trinks, Avec ou AppBarber, por unidade): habilita o botão "Agendar" dentro do CRM. */
   agenda?: Agenda;
+  /** agendar-cliente: base local de clientes do sistema de agenda (busca do "Para quem é?" e vínculo conversa ↔ cadastro). */
+  clientesAgenda?: BaseClientesAgenda;
   agora?: () => Date;
   log?: (msg: string, extra?: unknown) => void;
   /** Login. Sem ele, a API fica aberta (só para teste local). */
@@ -969,6 +973,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
   // Unidade do cadastro; a agenda dela diz se agenda (Conexões › Agenda).
   const UnidadeQ = zUnidade();
 
+  const clientesAgenda: BaseClientesAgenda = d.clientesAgenda ?? new BaseClientesAgendaMemoria(); /* agendar-cliente */
   function exigeAgenda(): Agenda {
     if (!d.agenda) throw Object.assign(new Error('Agenda não configurada (Conexões › Agenda)'), { statusCode: 501 });
     return d.agenda;
@@ -1055,6 +1060,27 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     atendente: z.string().min(1).optional(),
     /** Envia a confirmação padrão para a cliente pelo WhatsApp. */
     enviarConfirmacao: z.boolean().default(true),
+    /*
+     * agendar-cliente: a cliente que a equipe confirmou no "Para quem é?":
+     * - existente: o id do cadastro que a busca mostrou ("É ela"); o agendamento usa esse cadastro, nunca cria outro;
+     * - nova: "Cliente nova — não encontrei cadastro": o cadastro só é criado agora, na confirmação.
+     *   `mesmoTelefoneVisto`: a equipe viu cadastros com o mesmo telefone e disse que é outra pessoa (mãe e filha).
+     *   `conferido`: a busca já conferiu o telefone no sistema (não precisa gastar outra consulta).
+     * Sem `cliente`: o jeito de antes (vínculo, id guardado ou telefone; sem cadastro, cria).
+     */
+    cliente: z
+      .discriminatedUnion('tipo', [
+        z.object({ tipo: z.literal('existente'), id: z.number().int().positive() }),
+        z.object({
+          tipo: z.literal('nova'),
+          mesmoTelefoneVisto: z.boolean().default(false),
+          conferido: z.boolean().default(false),
+          /* dados opcionais do cadastro novo da cliente da conversa (outra pessoa manda em paraOutra) */
+          dataNascimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          email: z.string().trim().toLowerCase().email().max(200).optional(),
+        }),
+      ])
+      .optional(),
     /* reagendar: o horário é de OUTRA pessoa (nomeCliente = nome completo dela). Marca no cadastro dela; o da dona não muda. */
     paraOutra: z
       .object({
@@ -1076,15 +1102,40 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     try {
       /* reagendar: para outra pessoa, a mesma regra da IA (para_outra_pessoa): procura pelo telefone dela; sem telefone,
          pelo nome (só se houver um cadastro só com esse nome); senão cria com os dados dela. */
-      const { paraOutra, ...pedido } = b;
+      const { paraOutra, cliente, ...pedido } = b;
       let outra: { paraOutraPessoa: { telefone?: string }; clienteId?: number; extrasCliente?: { dataNascimento?: string; email?: string } } | undefined;
+      /* agendar-cliente: cadastro escolhido na busca. Só vale um id que a Sintonia conhece (base local, vínculo ou o já
+         usado nesta conversa): ninguém agenda num id qualquer. */
+      let escolha: { clienteId?: number; criarNova?: { conferirTelefone: boolean }; extrasCliente?: { dataNascimento?: string; email?: string } } = {};
+      if (cliente) {
+        const { tipo } = agendaDaUnidade(exigeAgenda(), b.unidade);
+        const empresaId = conversa.empresaId || process.env.SINTONIA_EMPRESA_ID || 'imperio';
+        if (cliente.tipo === 'existente') {
+          const conhecido =
+            (await clientesAgenda.porId(empresaId, b.unidade, tipo, cliente.id).catch(() => null)) ||
+            (await clientesAgenda.vinculo(empresaId, conversa.id, b.unidade, tipo).catch(() => null))?.clienteId === cliente.id ||
+            (tipo === 'trinks' && conversa.trinksClienteId === cliente.id);
+          if (!conhecido) return reply.code(400).send({ erro: 'Não achei esse cadastro. Busque a cliente de novo.', codigo: 'cliente_desconhecida' });
+          escolha = { clienteId: cliente.id };
+        } else {
+          // Cliente nova: com o mesmo telefone já na base e a equipe sem ter visto, não cria duplicado.
+          const tel = paraOutra ? paraOutra.telefone : conversa.telefone;
+          if (tel && !cliente.mesmoTelefoneVisto) {
+            const ja = await clientesAgenda.porTelefone(empresaId, b.unidade, tipo, variantesTelefone(tel)).catch(() => []);
+            if (ja.length)
+              return reply.code(409).send({ erro: `Já existe cadastro com este telefone${ja[0]!.nome ? ` (${ja[0]!.nome})` : ''}. Confira quem é antes de agendar.`, codigo: 'cliente_existe' });
+          }
+          const extras = { ...(cliente.dataNascimento ? { dataNascimento: cliente.dataNascimento } : {}), ...(cliente.email ? { email: cliente.email } : {}) };
+          escolha = { criarNova: { conferirTelefone: !cliente.conferido && !cliente.mesmoTelefoneVisto }, ...(!paraOutra && Object.keys(extras).length ? { extrasCliente: extras } : {}) };
+        }
+      }
       if (paraOutra) {
         const nome = b.nomeCliente.trim();
-        if (nome.split(/\s+/).length < 2) return reply.code(400).send({ erro: 'Informe o nome completo da outra pessoa.' });
+        if (cliente?.tipo !== 'existente' && nome.split(/\s+/).length < 2) return reply.code(400).send({ erro: 'Informe o nome completo da outra pessoa.' });
         const tel = paraOutra.telefone ? normalizarCelular(paraOutra.telefone) : null;
         if (paraOutra.telefone && !tel) return reply.code(400).send({ erro: 'Esse telefone não parece um celular válido (com DDD).' });
         let clienteId: number | undefined;
-        if (!tel) {
+        if (!tel && !cliente) {
           const { sistema, local } = agendaDaUnidade(exigeAgenda(), b.unidade);
           const achados = sistema.buscarClientesPorNome ? (await sistema.buscarClientesPorNome(local, nome).catch(() => [])).filter((x) => mesmoNome(x.nome, nome)) : [];
           if (achados.length === 1) clienteId = achados[0]!.id;
@@ -1095,7 +1146,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
       const r = await agendar(
         exigeAgenda(),
         conversa,
-        { ...pedido, ...(outra ?? {}), origem: `${atendente} pelo CRM` },
+        { ...pedido, ...(outra ?? {}), ...escolha, origem: `${atendente} pelo CRM` },
         agora(),
       );
       await d.sintonia.equipeAgendou(conversa.id, { tipo: 'agendou', agendamento: r.agendamento, clienteTrinksId: r.clienteTrinksId, ...(outra ? { paraOutraPessoa: true } : {}) }, atendente, req.usuario);
@@ -1106,12 +1157,14 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
       return { ok: true, agendamentoId: r.agendamento.trinksId, valor: r.valor, confirmacao };
     } catch (e) {
       if (e instanceof ErroAgendamento) {
-        return reply.code(e.codigo === 'horario_ocupado' ? 409 : 400).send({ erro: e.message, codigo: e.codigo });
+        return reply.code(e.codigo === 'horario_ocupado' || e.codigo === 'cliente_existe' ? 409 : 400).send({ erro: e.message, codigo: e.codigo });
       }
       throw e;
     }
   });
 
+  /* agendar-cliente: busca da cliente no "Para quem é?" (base local primeiro, depois o sistema de agenda) */
+  registrarClienteAgenda(app, { base: clientesAgenda, fonte: exigeAgenda, conversaVisivel, empresaId: process.env.SINTONIA_EMPRESA_ID || 'imperio' });
   /* reagendar: horários marcados da cliente e "Reagendar" pela equipe (topo da conversa) */
   registrarSugestaoAgendamento(app, { repo: d.repo, conversaVisivel, agora }); /* agendar-ficha: "A IA entendeu da conversa" */
   registrarRemarcarEquipe(app, { agenda: () => d.agenda, sintonia: d.sintonia, conversaVisivel, nomeDe, ...(d.protecao?.auditoria ? { auditoria: d.protecao.auditoria } : {}), empresaId: process.env.SINTONIA_EMPRESA_ID || 'imperio', agora, log });

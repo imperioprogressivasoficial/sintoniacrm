@@ -9,6 +9,7 @@ import { GuardaAgendaPostgres } from './agenda/guarda-agenda.js'; // trinks-limi
 import { AgendasDasUnidades, unidadesAgenda } from './agenda/unidades-agenda.js';
 import { AgendaExterna } from './agenda/agenda-externa.js';
 import { ArmazemEspelhoMemoria, ArmazemEspelhoPostgres, definirEspelho, EspelhoAgenda } from './agenda/espelho.js'; /* serena-regras */
+import { BaseClientesAgendaMemoria, BaseClientesAgendaPostgres, definirBaseClientesAgenda } from './agenda/cliente-agenda.js'; /* agendar-cliente */
 import { Agente } from './ai/agente.js';
 /* ia-completa: a IA faz tudo (CRM, remarcar/cancelar, ouvir/ver), com travas de segurança e a tela de estado */
 import { ArmazemTarefasIaMemoria, ArmazemTarefasIaPostgres, montarCrmIa } from './ai/crm-ia.js';
@@ -1268,7 +1269,11 @@ const acoesMensagem = criarAcoesMensagem({
   ia: { claude, modelo: cfg.SINTONIA_MODELO, ligada: () => iaLigada },
   log,
 });
+/* agendar-cliente: base local de clientes da agenda (busca do "Para quem é?") e vínculo conversa ↔ cadastro (Agendar e IA). */
+const clientesAgenda = pool ? new BaseClientesAgendaPostgres(pool) : new BaseClientesAgendaMemoria();
+definirBaseClientesAgenda(clientesAgenda);
 const app = criarServidor({
+  clientesAgenda,
   disputa /* disputa */,
   acoesMensagem /* menu-mensagem */,
   /* banco-seguranca: auditoria das ações sensíveis, LGPD (exportar/apagar dados de cliente) e CSP (SINTONIA_CSP) */
