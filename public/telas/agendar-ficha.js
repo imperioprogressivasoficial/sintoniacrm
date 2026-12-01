@@ -555,8 +555,12 @@
 
   // ---------------------------------------------------------------- marca do sistema de agenda (laranja só no Trinks)
   function sistemaDaUnidade() {
-    if (!st.unidade) return { tipo: '', nome: '' };
-    const { u } = infoAgenda();
+    const { ag, u } = infoAgenda();
+    /* dono 01/12: conversa ainda sem unidade: se as unidades da empresa agendam pelo Trinks, já mostra no estilo Trinks */
+    if (!st.unidade) {
+      const sist = (ag.unidades || []).map((x) => x.sistema || 'trinks').filter((x) => x !== 'nenhum');
+      return !sist.length || sist.every((x) => x === 'trinks') ? { tipo: 'trinks', nome: 'Trinks' } : { tipo: '', nome: '' };
+    }
     if (!u) return { tipo: 'trinks', nome: 'Trinks' }; // sem a lista nova: as unidades antigas agendam pelo Trinks
     if (u.sistema === 'nenhum') return { tipo: 'nenhum', nome: '' };
     const tipo = u.sistema || 'trinks';
