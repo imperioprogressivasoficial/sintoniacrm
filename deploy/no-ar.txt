@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 20:00 UTC (na Bahia -3h)
-commit: 3dd7d55
-pacote sha256: ad83aee9233d587d73073cd9281d941953dc6a53ec22aadbde4d7cf0c3567eff
+data: 2026-12-01 20:08 UTC (na Bahia -3h)
+commit: eeecd93
+pacote sha256: e69a447d9770971834e1967ff296768b2d3d87d94bd5abf77b185b4b40bdd45e
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-3dd7d55.b64); pode apagar depois.
-observação: em cima do 6a78de7. Entra: recontagem diária dos "Agendamento confirmado" de hoje (rodou: 17 a mais).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-eeecd93.b64); pode apagar depois.
+observação: em cima do 3dd7d55. Entra: /restart (e /reiniciar) reinicia o atendimento de teste e a IA esquece o horário já marcado.
