@@ -152,7 +152,7 @@ import { registrarPerdas } from './perdas/rotas.js';
 import { ArmazemRegrasFunilMemoria, ArmazemRegrasFunilPostgres, FonteRegrasFunilMemoria, FonteRegrasFunilPostgres, RegrasFunil } from './funis/regras-funil.js';
 import { registrarRegrasFunil } from './funis/regras-rotas.js';
 import { ArmazemPresencaMemoria, ArmazemPresencaPostgres, PresencaAgenda } from './funis/presenca-agenda.js'; // trinks-presenca
-import { ArmazemReorganizarMemoria, ArmazemReorganizarPostgres, FonteReorganizarMemoria, FonteReorganizarPostgres, IaReorganizar, Reorganizar } from './funis/reorganizar.js'; // reorganizar-funil
+import { ArmazemReorganizarMemoria, ArmazemReorganizarPostgres, FonteReorganizarMemoria, FonteReorganizarPostgres, horariosDasConversas, IaReorganizar, Reorganizar } from './funis/reorganizar.js'; // reorganizar-funil
 import { registrarReorganizar } from './funis/reorganizar-rotas.js'; // reorganizar-funil
 import { AgendamentoMensagem, reconhecerAgendamento } from './funis/agendamento-mensagem.js'; // agendamento-padrao
 import { ConfirmacaoPresenca } from './funis/confirmacao-presenca.js'; // confirmacao-presenca
@@ -1644,11 +1644,12 @@ registrarPosVenda(app, { posVenda, repo }); /* pos-venda */
 registrarPerdas(app, { perdas }); /* perdas-saude */
 registrarRegrasFunil(app, { regras: regrasFunil, funis }); /* funil-atendimento */
 /* reorganizar-funil: a IA lê as conversas e põe cada uma na etapa certa, em silêncio (Pipeline › ⋯ › Reorganizar com a IA). */
+const fonteReorganizar = pool ? new FonteReorganizarPostgres(pool, repo) : new FonteReorganizarMemoria(repo, async () => [], (id) => (armazemDemo as ArmazemDemoMemoria).ehConversaDemo(id));
 const reorganizar = new Reorganizar({
   empresaId: cfg.SINTONIA_EMPRESA_ID,
   repo,
   funis,
-  fonte: pool ? new FonteReorganizarPostgres(pool, repo) : new FonteReorganizarMemoria(repo, async () => [], (id) => (armazemDemo as ArmazemDemoMemoria).ehConversaDemo(id)),
+  fonte: fonteReorganizar,
   armazem: armazemReorganizar,
   ia: new IaReorganizar(claude, () => 'claude-sonnet-5-5'),
   iaLigada: () => iaLigada,
@@ -1668,6 +1669,8 @@ if (producao && pool)
       void reorganizar
         .rodarUmaVez()
         .then(() => reorganizar.rodarUmaVez('dono:2026-12-01', 'Bruno (pedido)'))
+        // dono 01/12 (noite): "leia todas as conversas, conversa por conversa, com as datas de quem agendou".
+        .then(() => reorganizar.rodarUmaVez('dono:2026-12-01-datas', 'Bruno (pedido)'))
         .catch((e) => log('Reorganização do funil: falhou', String((e as Error)?.message ?? e).slice(0, 200))),
     60_000,
   ).unref();
@@ -1755,6 +1758,8 @@ registrarExtras(app, { repo, empresaId: cfg.SINTONIA_EMPRESA_ID, relatorios: ext
 /* empresa-conta: o Comercial (e Desempenho, Análises, Plano, Criativos) lê os preços de Empresa › Produtos e serviços */
 registrarProdutosLead(app, { repo, servico: produtosLead, empresaId: cfg.SINTONIA_EMPRESA_ID });
 funis.ligarFiltros({
+  // dono 01/12: data do horário marcado no cartão do Agendado/Confirmação.
+  horarios: (ids) => horariosDasConversas(fonteReorganizar, cfg.SINTONIA_EMPRESA_ID, ids, new Date()),
   conversasComProdutos: (f) => produtosLead.conversasComFiltro(cfg.SINTONIA_EMPRESA_ID, f),
   telefonesDasEmpresas: (chaves) => extras.leads.telefonesDasEmpresas(chaves),
 });

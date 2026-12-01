@@ -226,6 +226,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   /* cartão do lead: nome, valor, origem, quem atende, situação da última mensagem */
   .fn-cartao { content-visibility: auto; contain-intrinsic-size: auto 104px; }
   .fn-l2 { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--sub); }
+  .fn-horario { display: inline-flex; align-items: center; gap: 5px; margin-top: 3px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #106ebe; background: rgba(16,110,190,.1); font-variant-numeric: tabular-nums; width: fit-content; }
   .fn-valor { font-weight: 800; color: var(--texto); font-variant-numeric: tabular-nums; flex: none; }
   .fn-valor.fn-vazio-v { font-weight: 600; color: var(--sub); }
   .fn-origem { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -877,6 +878,16 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     if (u.autor === 'cliente') return el('span', { class: 'fn-situacao ' + (ms > DIA ? 'vermelho' : 'ambar'), title: 'A última mensagem é da cliente' }, el('i'), el('span', { text: `Sem resposta ${haTexto(u.em) === 'agora' ? 'agora' : haTexto(u.em)}` }));
     return el('span', { class: 'fn-situacao ok' }, el('span', { text: `Respondida ${haTexto(u.em)}` }));
   }
+  /** dono 01/12: "📅 seg., 14/12 · 19:00" no cartão de quem está agendada. */
+  function horarioEl(h) {
+    const d = new Date(h.inicio);
+    if (Number.isNaN(d.getTime())) return null;
+    const tz = { timeZone: 'America/Bahia' };
+    const dia = d.toLocaleDateString('pt-BR', { ...tz, weekday: 'short', day: '2-digit', month: '2-digit' }).replace(/\.,?/, ',');
+    const hora = d.toLocaleTimeString('pt-BR', { ...tz, hour: '2-digit', minute: '2-digit' });
+    return s.ui.el('div', { class: 'fn-horario', title: 'Horário marcado' }, s.ui.el('span', { 'aria-hidden': 'true', text: '📅' }), s.ui.el('span', { text: `${dia} · ${hora}` }));
+  }
+
   function cartaoEl(cartao, etapaId) {
     const selo = window.SintoniaRastreio?.selo(cartao.conversaId);
     const campos = T() ? T().config().cartao : ['valor', 'origem', 'situacao', 'responsavel'];
@@ -909,6 +920,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       s.ui.avatar({ id: cartao.conversaId, nome: cartao.nome, telefone: cartao.telefone }),
       el('div', { class: 'fn-corpo' },
         el('div', { class: 'fn-nome' }, el('span', { text: nome })),
+        cartao.horario ? horarioEl(cartao.horario) : null, /* dono 01/12: data do horário marcado */
         l2.length ? el('div', { class: 'fn-l2' }, ...l2) : null,
         extras.length ? el('div', { class: 'fn-linha2' }, ...extras) : null,
         tem('tags') && (cartao.tags || []).length ? el('div', { class: 'fn-tags' }, ...cartao.tags.slice(0, 3).map(tagEl)) : null,

@@ -78,6 +78,9 @@ function movidaAMao(s: Sinais, desde: Date, funilSistemaId?: string): boolean {
   );
 }
 
+/** Eventos que trazem um horário marcado (dados.inicio). O "repetido" não conta no Dashboard, mas guarda a data. */
+const TIPOS_HORARIO = new Set<string>(['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_mensagem_repetido', 'presenca_pedida']);
+
 /** Horário marcado pela frente (o mais próximo), que não foi cancelado, remarcado nem pedido para remarcar. */
 export function horarioFuturo(s: Sinais, agora: Date, unidadePadrao: string): { inicio: Date; unidade: string } | undefined {
   const t = agora.getTime();
@@ -93,7 +96,7 @@ export function horarioFuturo(s: Sinais, agora: Date, unidadePadrao: string): { 
   const remarcar = new Set(s.confirmacoes.filter((x) => x.status === 'remarcar').map((x) => chaveHora(x.inicio)));
   const candidatos: Array<{ inicio: Date; unidade: string }> = [];
   for (const e of s.eventos) {
-    if (e.tipo !== 'agendamento_ia' && e.tipo !== 'agendamento_equipe' && e.tipo !== 'agendamento_mensagem' && e.tipo !== 'presenca_pedida') continue; /* agendamento-padrao, confirmacao-presenca */
+    if (!TIPOS_HORARIO.has(e.tipo)) continue; /* agendamento-padrao, confirmacao-presenca; dono 01/12: horário lido pela reorganização */
     const inicio = dataDe(e.dados?.inicio);
     if (!inicio || inicio.getTime() <= t) continue;
     const k = chaveHora(inicio);
@@ -113,7 +116,7 @@ export function horarioFuturo(s: Sinais, agora: Date, unidadePadrao: string): { 
 
 /** Pediu para remarcar (confirmação) ou cancelou, depois do último horário marcado. */
 export function pediuRemarcar(s: Sinais): boolean {
-  const ultimoAg = Math.max(0, ...s.eventos.filter((e) => e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem' || e.tipo === 'presenca_pedida').map((e) => e.em.getTime()));
+  const ultimoAg = Math.max(0, ...s.eventos.filter((e) => TIPOS_HORARIO.has(e.tipo)).map((e) => e.em.getTime()));
   const sinal = s.eventos.some(
     (e) => e.em.getTime() >= ultimoAg && ((e.tipo === 'confirmacao' && e.dados?.status === 'remarcar') || ((e.tipo === 'ia_acao' || e.tipo === 'serena_acao') && e.dados?.acao === 'cancelou')),
   );
@@ -152,6 +155,8 @@ export const RespostaIaReorganizar = z.object({
   etapa: z.enum(ETAPAS_IA).describe('Etapa em que a cliente está agora'),
   motivo_perda: z.string().nullable().describe('Só em perdida: o id do motivo da lista; senão null'),
   unidade: z.string().nullable().describe('Só em agendada: o id da unidade do horário; senão null'),
+  horario: z.string().nullable().describe('Em agendada (ou compareceu): dia e hora do horário combinado, "dd/mm hh:mm"; senão null'),
+  combinado_em: z.string().nullable().describe('Em agendada: "dd/mm hh:mm" da mensagem em que o horário ficou combinado/confirmado; senão null'),
   confianca: z.enum(['alta', 'media', 'baixa']).describe('alta = está claro; media = provável; baixa = não dá para saber'),
   porque: z.string().describe('Uma frase curta, sem nomes nem telefones'),
 });
@@ -167,7 +172,7 @@ Etapas:
 - em_conversa: a conversa está andando (a cliente respondeu há pouco, ou escreveu por último e espera a loja).
 - sem_resposta: a loja respondeu ou perguntou por último e a cliente não responde há mais de 60 minutos, sem ter dito que não quer.
 - reagendar: a cliente pediu para remarcar, disse que não vai conseguir ir, cancelou ou faltou, e ainda não tem horário novo.
-- agendada: tem horário combinado que ainda vai acontecer. Diga a unidade (id da lista) quando der para saber.
+- agendada: tem horário combinado que ainda vai acontecer. Diga a unidade (id da lista) quando der para saber, o dia e a hora do horário em "horario" ("dd/mm hh:mm") e em "combinado_em" a data e hora da mensagem em que ficou combinado (ex.: a mensagem "Agendamento confirmado" da loja, ou o "ok, fechado" da cliente).
 - compareceu: já foi atendida: o horário passou e há sinal de que veio (agradeceu, elogiou, pagou, mandou foto do resultado, a loja falou do atendimento feito).
 - perdida: disse que não quer, foi para outro lugar, achou caro e encerrou, ou não tem interesse. Escolha o motivo (id da lista).
 Na dúvida, confianca = baixa (nada muda). Escreva "porque" em português simples, numa frase, sem nomes nem telefones.`;
@@ -246,6 +251,10 @@ export interface ResumoReorganizacao {
   ficaram: { semCerteza: number; antigas: number; movidasAMao: number; semIa: number; mudaramDurante: number; erros: number };
   /** A IA parou (chave/créditos): o que aconteceu, em palavras simples. */
   iaParou: string | null;
+  /** dono 01/12: horários combinados que a IA leu na conversa e foram anotados (data no cartão). */
+  comData?: number;
+  /** Desses, quantos viraram agendamento contado (no dia em que foi combinado). */
+  contadosNoDia?: number;
 }
 
 export interface Rodada {
@@ -325,7 +334,7 @@ export interface FonteReorganizar {
 
 /** confirmacao-presenca: para onde a reorganização pode tirar quem está em Confirmação. */
 const SAI_DA_CONFIRMACAO = new Set<Etapa>(['reagendar', 'compareceu', 'perdida']);
-const TIPOS_AGENDA = new Set(['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'presenca_pedida', 'confirmacao']);
+const TIPOS_AGENDA = new Set(['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_mensagem_repetido', 'presenca_pedida', 'confirmacao']);
 const ehSinal = (e: Evento, desde: Date) =>
   TIPOS_AGENDA.has(e.tipo) ||
   ((e.tipo === 'ia_acao' || e.tipo === 'serena_acao') && (e.dados?.acao === 'cancelou' || e.dados?.acao === 'remarcou')) ||
@@ -366,7 +375,7 @@ export class FonteReorganizarPostgres implements FonteReorganizar {
     const ev = await this.pool.query<{ conversa_id: string; tipo: Evento['tipo']; unidade: string | null; em: Date; dados: Record<string, unknown> | null }>(
       `select conversa_id::text, tipo, unidade, em, dados from sintonia.eventos
         where conversa_id = any($1::uuid[])
-          and (tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'presenca_pedida', 'confirmacao')
+          and (tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_mensagem_repetido', 'presenca_pedida', 'confirmacao')
                or (tipo in ('ia_acao', 'serena_acao') and dados->>'acao' in ('cancelou', 'remarcou'))
                or (tipo in ('etapa_mudou', 'etapa_movida') and em >= $2))
         order by em`,
@@ -509,14 +518,18 @@ export class Reorganizar {
     const conversas = (await this.o.fonte.conversas(this.o.empresaId)).filter((c) => c.empresaId === this.o.empresaId && !c.arquivadaEm && !ehGrupo(c.telefone));
     r.total = conversas.length;
     const desdeManual = new Date(agora.getTime() - MANUAL_HORAS * 60 * MIN);
-    const paraIa: Array<{ c: Conversa; s: Sinais }> = [];
+    const paraIa: Array<{ c: Conversa; s: Sinais; soAnotar?: boolean }> = [];
     for (let i = 0; i < conversas.length; i += 200) {
       const lote = conversas.slice(i, i + 200);
       const sinais = await this.o.fonte.sinais(this.o.empresaId, lote.map((c) => c.id), desdeManual);
       for (const c of lote) {
         const s = sinais.get(c.id) ?? { eventos: [], confirmacoes: [] };
         const d = decidirSemIa(c, s, agora, { funilSistemaId: funil.id });
-        if (d.tipo === 'manual') r.ficaram.movidasAMao++;
+        if (d.tipo === 'manual') {
+          r.ficaram.movidasAMao++;
+          // dono 01/12: a equipe pôs em Agendado à mão e não há horário registrado: a IA só lê a data (não move).
+          if ((c.etapa === 'agendada' || c.etapa === 'confirmacao') && !horarioFuturo(s, agora, c.unidade) && ultimaAtividade(c) >= agora.getTime() - JANELA_IA_DIAS * DIA) paraIa.push({ c, s, soAnotar: true });
+        }
         else if (d.tipo === 'antiga' || d.tipo === 'sem_mensagem') r.ficaram.antigas++;
         else if (d.tipo === 'ia') paraIa.push({ c, s });
         else await this.aplicar(r, c, d.etapa, { pela: 'regra', regra: d.regra, ...(d.unidade ? { unidade: d.unidade } : {}) });
@@ -526,7 +539,7 @@ export class Reorganizar {
     return r;
   }
 
-  private async passarIa(r: ResumoReorganizacao, fila: Array<{ c: Conversa; s: Sinais }>, agora: Date): Promise<void> {
+  private async passarIa(r: ResumoReorganizacao, fila: Array<{ c: Conversa; s: Sinais; soAnotar?: boolean }>, agora: Date): Promise<void> {
     if (!fila.length) return;
     if (!this.o.ia || !this.o.iaLigada()) {
       r.ficaram.semIa += fila.length;
@@ -540,7 +553,7 @@ export class Reorganizar {
     let i = 0;
     const trabalhar = async () => {
       while (i < fila.length) {
-        const { c, s } = fila[i++]!;
+        const { c, s, soAnotar } = fila[i++]!;
         if (parou) {
           r.ficaram.semIa++;
           continue;
@@ -561,12 +574,17 @@ export class Reorganizar {
           const resp = await this.o.ia!.classificar({ linhas, agora, etapaAtual: etapaDoFunil(c.etapa), horariosPassados, unidades, motivos });
           errosSeguidos = 0;
           if (resp.confianca === 'baixa') {
-            r.ficaram.semCerteza++;
+            if (!soAnotar) r.ficaram.semCerteza++;
+            continue;
+          }
+          if (soAnotar) {
+            if (resp.etapa === 'agendada') await this.anotarHorario(r, c, s, resp, resp.unidade && unidades.some((u) => u.id === resp.unidade) ? resp.unidade : undefined, msgs, agora).catch(() => undefined);
             continue;
           }
           const unidade = resp.etapa === 'agendada' && resp.unidade && unidades.some((u) => u.id === resp.unidade) ? resp.unidade : undefined;
           const perda = resp.etapa === 'perdida' ? escolherMotivo(motivos, resp.motivo_perda, resp.porque) : undefined;
           await this.aplicar(r, c, resp.etapa, { pela: 'ia', confianca: resp.confianca, porque: resp.porque.slice(0, 200), ...(unidade ? { unidade } : {}), ...(perda ? { perda } : {}) });
+          if (resp.etapa === 'agendada') await this.anotarHorario(r, c, s, resp, unidade, msgs, agora).catch(() => undefined);
         } catch (e) {
           if (falhaDaChave(e)) {
             if (!parou) r.iaParou = 'A IA parou no meio (chave ou créditos da IA). O que faltou ficou onde estava.';
@@ -583,6 +601,31 @@ export class Reorganizar {
       }
     };
     await Promise.all(Array.from({ length: Math.max(1, Math.min(this.o.paralelo ?? PARALELO, PARALELO)) }, trabalhar));
+  }
+
+  /**
+   * dono 01/12 ("coloque as datas dos que foram agendados"): a IA leu o dia e a hora combinados na conversa e não há
+   * registro desse horário: grava o agendamento (data no cartão, Agendado → Finalizado quando passar, Dashboard no dia
+   * em que foi combinado). Se a conversa já teve agendamento contado nas 24 h antes, grava como repetido (não conta 2x).
+   */
+  private async anotarHorario(r: ResumoReorganizacao, c: Conversa, s: Sinais, resp: RespostaIaReorganizar, unidade: string | undefined, msgs: Mensagem[], agora: Date): Promise<void> {
+    const inicio = lerDiaHora(resp.horario, agora, 'futuro');
+    if (!inicio || inicio.getTime() <= agora.getTime()) return;
+    if (s.eventos.some((e) => TIPOS_HORARIO.has(e.tipo) && dataDe(e.dados?.inicio) && chaveHora(dataDe(e.dados?.inicio)!) === chaveHora(inicio))) return;
+    const ultimaDaLoja = [...msgs].reverse().find((m) => m.autor === 'equipe' || m.autor === 'ia')?.em;
+    const combinado = lerDiaHora(resp.combinado_em, agora, 'passado') ?? ultimaDaLoja ?? agora;
+    const desde = combinado.getTime() - DIA;
+    const jaContado = s.eventos.some((e) => (e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem') && e.em.getTime() >= desde);
+    const un = unidade ?? c.unidade;
+    await this.o.repo.registrarEvento({
+      tipo: jaContado ? 'agendamento_mensagem_repetido' : 'agendamento_mensagem',
+      conversaId: c.id,
+      unidade: un,
+      em: combinado,
+      dados: { inicio: inicio.toISOString(), unidade: un, retroativo: true, origem: MOTIVO_REORGANIZACAO, silencio: true, atendente: POR },
+    });
+    r.comData = (r.comData ?? 0) + 1;
+    if (!jaContado) r.contadosNoDia = (r.contadosNoDia ?? 0) + 1;
   }
 
   /** Move em silêncio, sob a trava; confere de novo se a conversa não mudou enquanto a IA lia. */
@@ -625,6 +668,35 @@ export class Reorganizar {
     else if (res === 'erro') r.ficaram.erros++;
     else r.ficaram.mudaramDurante++;
   }
+}
+
+/** dono 01/12: próximo horário marcado de cada conversa (data no cartão do Agendado/Confirmação), pelos mesmos sinais. */
+export async function horariosDasConversas(fonte: FonteReorganizar, empresaId: string, ids: string[], agora: Date): Promise<Map<string, { inicio: Date; unidade: string | null }>> {
+  const r = new Map<string, { inicio: Date; unidade: string | null }>();
+  if (!ids.length) return r;
+  const sinais = await fonte.sinais(empresaId, ids, agora);
+  for (const id of ids) {
+    const h = horarioFuturo(sinais.get(id) ?? { eventos: [], confirmacoes: [] }, agora, '');
+    if (h) r.set(id, { inicio: h.inicio, unidade: h.unidade || null });
+  }
+  return r;
+}
+
+/** "dd/mm hh:mm" (ou "dd/mm/aaaa hh:mm") no relógio da Bahia. Sem ano: o mais perto de agora para o lado pedido. */
+export function lerDiaHora(t: string | null | undefined, agora: Date, lado: 'futuro' | 'passado'): Date | undefined {
+  const m = /(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\D+(\d{1,2})[:h](\d{2})?/.exec(String(t ?? ''));
+  if (!m) return undefined;
+  const [dia, mes, hora, min] = [Number(m[1]), Number(m[2]), Number(m[4]), Number(m[5] ?? 0)];
+  if (dia < 1 || dia > 31 || mes < 1 || mes > 12 || hora > 23 || min > 59) return undefined;
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  const em = (ano: number) => new Date(`${ano}-${p2(mes)}-${p2(dia)}T${p2(hora)}:${p2(min)}:00-03:00`);
+  const anoAgora = Number(dataISO(agora).slice(0, 4));
+  if (m[3]) return em(m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]));
+  let d = em(anoAgora);
+  const t0 = agora.getTime();
+  if (lado === 'futuro' && d.getTime() < t0 - 60 * DIA) d = em(anoAgora + 1);
+  if (lado === 'passado' && d.getTime() > t0 + DIA) d = em(anoAgora - 1);
+  return Number.isNaN(d.getTime()) ? undefined : d;
 }
 
 /** Motivo da perda da lista da empresa (o que a IA disse; senão "Outro" com a frase; senão o 1º). */

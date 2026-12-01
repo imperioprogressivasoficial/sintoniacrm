@@ -95,6 +95,8 @@ export interface Cartao {
   valor: number | null;
   /** Quando a conversa (o lead) foi criada. */
   criadaEm?: Date;
+  /** dono 01/12: próximo horário marcado (cartões de Agendado e Confirmação). */
+  horario?: { inicio: Date; unidade: string | null };
 }
 
 /** Resultado da busca do quadro (lista que aparece debaixo do campo). */
@@ -806,6 +808,8 @@ export interface OpcoesFunis {
    * Com duas ou mais, o funil do sistema tem uma etapa de agendado por unidade; com uma ou nenhuma, só "Agendado".
    */
   unidadesQueAgendam?: () => Array<{ id: string; nome: string }>;
+  /** dono 01/12: próximo horário marcado de cada conversa (para mostrar a data no cartão). */
+  horarios?: (conversaIds: string[]) => Promise<Map<string, { inicio: Date; unidade: string | null }>>;
 }
 
 function validarNomeFunil(bruto: string): string {
@@ -838,7 +842,8 @@ export class Funis implements DelegadoEtapas {
   }
 
   /** produtos-lead: liga os filtros que dependem de outros módulos (produtos vinculados e empresa do contato). */
-  ligarFiltros(f: Pick<OpcoesFunis, 'conversasComProdutos' | 'telefonesDasEmpresas'>): void {
+  ligarFiltros(f: Pick<OpcoesFunis, 'conversasComProdutos' | 'telefonesDasEmpresas' | 'horarios'>): void {
+    if (f.horarios) this.o.horarios = f.horarios;
     if (f.conversasComProdutos) this.o.conversasComProdutos = f.conversasComProdutos;
     if (f.telefonesDasEmpresas) this.o.telefonesDasEmpresas = f.telefonesDasEmpresas;
   }
@@ -1296,12 +1301,17 @@ export class Funis implements DelegadoEtapas {
     const etapas = (await this.etapas(funilId)).filter((e) => !filtro.etapaId || e.id === filtro.etapaId);
     const { totais, paradas, valores, linhas } = await this.o.armazem.quadro(funilId, filtro);
     const tags = await this.o.tags.dasConversas(linhas.map((l) => l.conversaId));
+    const comHorario = linhas.filter((l) => l.etapa === 'agendada' || l.etapa === 'confirmacao').map((l) => l.conversaId);
+    const horarios = comHorario.length && this.o.horarios ? await this.o.horarios(comHorario).catch(() => new Map()) : new Map<string, { inicio: Date; unidade: string | null }>();
     return {
       funil,
       colunas: etapas.map((e) => {
         const cartoes = linhas
           .filter((l) => l.tagId === e.id)
-          .map(({ tagId: _t, ...l }): Cartao => ({ ...l, tags: (tags.get(l.conversaId) ?? []).filter((t) => !t.funilId) }));
+          .map(({ tagId: _t, ...l }): Cartao => {
+            const h = horarios.get(l.conversaId);
+            return { ...l, tags: (tags.get(l.conversaId) ?? []).filter((t) => !t.funilId), ...(h ? { horario: h } : {}) };
+          });
         const total = totais.get(e.id) ?? 0;
         const ultimo = cartoes.at(-1);
         return {

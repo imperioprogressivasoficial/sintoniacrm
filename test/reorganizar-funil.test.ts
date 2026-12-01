@@ -35,11 +35,13 @@ class IaFalsa implements ClassificadorReorganizar {
     this.pedidos.push(p);
     if (this.erro) throw this.erro;
     const t = p.linhas.join('\n');
-    if (/achei caro/i.test(t)) return { etapa: 'perdida', motivo_perda: 'preco', unidade: null, confianca: 'alta', porque: 'Achou caro e desistiu.' };
-    if (/talvez/i.test(t)) return { etapa: 'perdida', motivo_perda: null, unidade: null, confianca: 'baixa', porque: 'Não dá para saber.' };
-    if (/amei o resultado/i.test(t)) return { etapa: 'compareceu', motivo_perda: null, unidade: null, confianca: 'alta', porque: 'Já foi atendida.' };
-    if (p.linhas.at(-1)?.includes('Loja:')) return { etapa: 'sem_resposta', motivo_perda: null, unidade: null, confianca: 'media', porque: 'A cliente sumiu.' };
-    return { etapa: 'em_conversa', motivo_perda: null, unidade: null, confianca: 'alta', porque: 'Conversa andando.' };
+    const marcado = /^\[(\d\d\/\d\d \d\d:\d\d)\] Loja: Fechado para (\d\d\/\d\d \d\d:\d\d)/m.exec(t);
+    if (marcado) return { etapa: 'agendada', motivo_perda: null, unidade: 'sumare', horario: marcado[2]!, combinado_em: marcado[1]!, confianca: 'alta', porque: 'Horário combinado.' };
+    if (/achei caro/i.test(t)) return { etapa: 'perdida', motivo_perda: 'preco', unidade: null, horario: null, combinado_em: null, confianca: 'alta', porque: 'Achou caro e desistiu.' };
+    if (/talvez/i.test(t)) return { etapa: 'perdida', motivo_perda: null, unidade: null, horario: null, combinado_em: null, confianca: 'baixa', porque: 'Não dá para saber.' };
+    if (/amei o resultado/i.test(t)) return { etapa: 'compareceu', motivo_perda: null, unidade: null, horario: null, combinado_em: null, confianca: 'alta', porque: 'Já foi atendida.' };
+    if (p.linhas.at(-1)?.includes('Loja:')) return { etapa: 'sem_resposta', motivo_perda: null, unidade: null, horario: null, combinado_em: null, confianca: 'media', porque: 'A cliente sumiu.' };
+    return { etapa: 'em_conversa', motivo_perda: null, unidade: null, horario: null, combinado_em: null, confianca: 'alta', porque: 'Conversa andando.' };
   }
 }
 
@@ -72,6 +74,18 @@ describe('reorganizar: regras certas (sem IA)', () => {
     expect(falhaDaChave(Object.assign(new Error('Your credit balance is too low'), { status: 400 }))).toBe(true);
     expect(falhaDaChave(Object.assign(new Error('IA bloqueada'), { name: 'IaBloqueada' }))).toBe(true);
     expect(falhaDaChave(Object.assign(new Error('x'), { status: 529 }))).toBe(false);
+  });
+});
+
+describe('dono 01/12: lerDiaHora', () => {
+  it('"dd/mm hh:mm" na Bahia, ano pelo lado pedido', async () => {
+    const { lerDiaHora } = await import('../src/funis/reorganizar.js');
+    const agora = new Date('2026-12-01T20:00:00Z');
+    expect(lerDiaHora('14/12 19:00', agora, 'futuro')!.toISOString()).toBe('2026-12-14T22:00:00.000Z');
+    expect(lerDiaHora('05/01 9h', agora, 'futuro')!.toISOString()).toBe('2027-01-05T12:00:00.000Z');
+    expect(lerDiaHora('30/11 10:30', agora, 'passado')!.toISOString()).toBe('2026-11-30T13:30:00.000Z');
+    expect(lerDiaHora(null, agora, 'futuro')).toBeUndefined();
+    expect(lerDiaHora('amanhã', agora, 'futuro')).toBeUndefined();
   });
 });
 
@@ -260,5 +274,37 @@ describe.each(ambientes)('reorganizar o pipeline com a IA ($nome)', (amb) => {
     expect((await m.buscar(c.id)).etapa).toBe('agendada');
     const agSumare = (await m.funis.etapas(m.sistema.id)).find((e) => e.chaveSistema === 'agendada' && e.unidade === 'sumare')!.id;
     expect((await etapaTag(c.id)).id).toBe(agSumare);
+  });
+
+  it('dono 01/12: horário combinado na conversa vira agendamento com data (no cartão), conta no dia em que foi combinado e não duplica', async () => {
+    const { m, r, fala } = await montar(new IaFalsa());
+    const c = await m.conversa('norte', 'Eva');
+    await fala(c, 'Quero marcar sábado às 15h');
+    const p2 = (n: number) => String(n).padStart(2, '0');
+    const alvo = new Date(m.relogio.t.getTime() + 3 * DIA);
+    const bahia = new Date(alvo.getTime() - 3 * 3600_000);
+    const dm = `${p2(bahia.getUTCDate())}/${p2(bahia.getUTCMonth() + 1)} 15:00`;
+    await fala(c, `Fechado para ${dm}! Agendamento confirmado.`, true);
+    m.avancar(120);
+    const enviados = m.enviados.length;
+    const resumo = (await r.rodarUmaVez('d1'))!;
+    expect((await m.buscar(c.id)).etapa).toBe('agendada');
+    expect(resumo.comData).toBe(1);
+    expect(resumo.contadosNoDia).toBe(1);
+    const evs = (await m.repo.eventosEntre(new Date(0), new Date(8.64e15))).filter((e) => e.conversaId === c.id && e.tipo.startsWith('agendamento_mensagem'));
+    expect(evs).toHaveLength(1);
+    expect(evs[0]!.tipo).toBe('agendamento_mensagem');
+    expect(new Date(String(evs[0]!.dados!.inicio)).getUTCHours()).toBe(18); // 15:00 na Bahia
+    expect(m.enviados.length).toBe(enviados); // em silêncio
+    // Cartão do Agendado mostra a data.
+    const { horariosDasConversas } = await import('../src/funis/reorganizar.js');
+    const fonte = m.pool ? new FonteReorganizarPostgres(m.pool, m.repo) : new FonteReorganizarMemoria(m.repo);
+    m.funis.ligarFiltros({ horarios: (ids) => horariosDasConversas(fonte, 'imperio', ids, m.relogio.t) });
+    const q = (await m.como(m.gente.admin, 'GET', `/api/funis/${m.sistema.id}/quadro?limite=50`)).json() as { colunas: Array<{ cartoes: Array<{ conversaId: string; horario?: { inicio: string } }> }> };
+    const cartao = q.colunas.flatMap((x) => x.cartoes).find((x) => x.conversaId === c.id);
+    expect(new Date(cartao!.horario!.inicio).getTime()).toBe(new Date(String(evs[0]!.dados!.inicio)).getTime());
+    // De novo: já tem o horário (regra certa), não grava outro.
+    await r.rodarUmaVez('d2');
+    expect((await m.repo.eventosEntre(new Date(0), new Date(8.64e15))).filter((e) => e.conversaId === c.id && e.tipo.startsWith('agendamento_mensagem'))).toHaveLength(1);
   });
 });
