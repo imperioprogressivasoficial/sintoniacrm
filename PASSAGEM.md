@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 (2a1b172 no ar): rastreio-agendado (808: Schedule/OrderCreated na CAPI, webhook lead.agendou, Central de Criativos) e origem-temperatura (807: origem padrão Estabelecimento, temperatura por regra, rodada inicial). Falta o dono conectar dataset "Pixel - Agendamento" e contas de anúncios. A juntar: clientes-menu.
+
 - 01/12 (2f5e7e5 no ar): notificações simples + som (claude/notificacoes-simples). A juntar: rastreio-agendado (808), origem-temperatura (807); rodando: clientes-menu (809).
 
 - 01/12 (89e9014 no ar): histórico na conversa (claude/historico-conversa, 804) e "Agendamento confirmado" (claude/agendamento-padrao; evento agendamento_mensagem, sem agendamento_equipe — não conta nos relatórios ainda). Agentes rodando: origem-temperatura (807), rastreio-agendado (808), clientes-menu (809); notificacoes-simples pronto para juntar.

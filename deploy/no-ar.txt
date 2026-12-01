@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 17:05 UTC (na Bahia -3h)
-commit: 2f5e7e5
-pacote sha256: d8bdd1a27830870454b058d2de64f8d4d0f1db4b860a837a3558ac260ab23edc
+data: 2026-12-01 17:21 UTC (na Bahia -3h)
+commit: 2a1b172
+pacote sha256: e9dc5b47ffeacd73e7cb6bfd8ec1ac7cdbc2110b77b9b4fa900f403192f531cf
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-2f5e7e5.b64); pode apagar depois.
-observação: em cima do 89e9014. Entra: notificações simples (título Sintonia, frases curtas, sem Urgente/nomes) e som novo.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-2a1b172.b64); pode apagar depois.
+observação: em cima do 2f5e7e5. Entra: evento Agendado para a Meta + Central de Criativos (808) e origem/temperatura automáticas (807).
