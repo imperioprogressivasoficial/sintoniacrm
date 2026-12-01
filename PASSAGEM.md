@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 (36e0f93 no ar): push de espera em modo Resumo (padrão para todos): 1 push agrupado (tag espera-resumo), intervalo 20 min, 3/h, 15/dia, sem insistente; gestão só no forte; lead_parado entra no resumo. Preferências em Configurações › Notificações.
+
 - 01/12 (915fa25 no ar): Agendar estilo Trinks (faixa laranja, cartão da IA, ficha "no Trinks", passo a passo), só public/telas/agendar-ficha.js. Avec/AppBarber em azul.
 
 - 01/12 (58fbfaa no ar): espera = anel na foto + cronômetro embaixo (espera-selo.js anel); toast de notificações removido (notificacoes.js); chip mostra 4 dígitos do meio (71 99975-4595 → 9975).
