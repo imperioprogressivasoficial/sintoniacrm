@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 (89e9014 no ar): histórico na conversa (claude/historico-conversa, 804) e "Agendamento confirmado" (claude/agendamento-padrao; evento agendamento_mensagem, sem agendamento_equipe — não conta nos relatórios ainda). Agentes rodando: origem-temperatura (807), rastreio-agendado (808), clientes-menu (809); notificacoes-simples pronto para juntar.
+
 - 01/12 (1fc44af no ar): "Sem resposta" virou "Follow up" (805); contorno único na foto; Kanban arrasta com o mouse. Reorganização extra rodou: 205 lidas, 50 movidas, 0 erro. Em andamento (agentes): claude/historico-conversa (linhas de etapa/ligação na conversa) e claude/agendamento-padrao ("Agendamento confirmado" move para Agendado em silêncio + finalizar atendimento; migração 806).
 
 - 01/12 (7968438 no ar): Reorganizar com a IA roda uma vez a mais (chave "dono:2026-12-01") 1 min depois de subir, em silêncio. Chip: rótulo = final (…7816); o meio só quando dois terminam igual (9975/9946). Pedido pendente: etapa "Sem resposta" → "Follow up"; histórico na conversa (mudou etapa, ligação). Custo/automático diário do Reorganizar: aguardando o dono escolher a IA e o horário.
