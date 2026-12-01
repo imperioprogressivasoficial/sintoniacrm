@@ -2,7 +2,7 @@ import type { Conversa, Mensagem, UnidadeId } from '../domain.js';
 import { horaDoSistema } from '../agenda/agenda-externa.js';
 import { agendaDaUnidade } from '../agenda/agendar.js';
 import type { ClienteAgenda, FonteAgenda } from '../agenda/sistema.js';
-import { vinculoDaConversa } from '../agenda/cliente-agenda.js';
+import { baseClientesAtiva, variantesTelefone, vinculoDaConversa } from '../agenda/cliente-agenda.js';
 import { unidadeDe, unidadesComAgenda } from '../unidades.js';
 import { dataISO, DIA, horaHHmm, MIN, nomeDiaSemana } from '../util/tempo.js';
 
@@ -152,6 +152,22 @@ async function consultar(fonte: FonteAgenda, c: Conversa, agora: Date, nomePerfi
       }
     } catch {
       /* unidade sem agenda */
+    }
+  }
+  // 0,5) dono 01/12 ("ela já consulta o número naquela unidade e na outra para saber se já é da casa"): a base de clientes
+  // do sistema de agenda guardada aqui (importação do Trinks e quem a Sintonia já viu), nas unidades todas, sem gastar
+  // consulta e sem depender do Trinks responder. Só telefone igual e um cadastro só (mãe e filha: deixa para a consulta).
+  const base = baseClientesAtiva();
+  for (const u of achada || !base ? [] : unidades) {
+    try {
+      const { tipo } = agendaDaUnidade(fonte, u);
+      const achados = await base!.porTelefone(c.empresaId, u, tipo, variantesTelefone(c.telefone));
+      if (achados.length === 1 && achados[0]!.id) {
+        achada = { unidade: u, cliente: { id: achados[0]!.id, nome: achados[0]!.nome ?? null } as ClienteAgenda, por: 'telefone' };
+        break;
+      }
+    } catch {
+      /* unidade sem agenda ou base fora: segue para a consulta */
     }
   }
   // 1) Pelo telefone do WhatsApp (ou o id que a conversa já guardou, na unidade dela).

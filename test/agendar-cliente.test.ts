@@ -294,6 +294,16 @@ describe('agendar-cliente: agendar pela ficha', () => {
     expect(k).toMatchObject({ conhecida: true, clienteId: 20, por: 'vinculo' });
   });
 
+  it('dono 01/12: a IA reconhece a cliente da casa pela base guardada (em qualquer unidade), sem consultar o Trinks', async () => {
+    const { ag, base, repo, conversa } = montar();
+    const c = await conversa();
+    base.semear('imperio', 'sumare', 'trinks', { id: 33, nome: 'Esther Souza', telefone: TEL }); // cadastro na OUTRA unidade
+    const antes = ag.consultas.telefone;
+    const k = await conhecerCliente(ag.api, (await repo.buscarConversa(c.id))!, quinta(10), { forcar: true });
+    expect(k).toMatchObject({ conhecida: true, clienteId: 33, unidade: 'sumare', por: 'telefone' });
+    expect(ag.consultas.telefone).toBe(antes);
+  });
+
   it('id que a Sintonia não conhece é recusado', async () => {
     const { app, ag, conversa, pedido } = montar();
     const c = await conversa();
