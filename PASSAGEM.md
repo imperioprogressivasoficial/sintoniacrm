@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 20:30 UTC: no ar 50d81a2 (Agendar finaliza o atendimento: AgendamentoMensagem.finalizarAgendado via aoAgendarPeloCrm). Reorganização com datas rodou: 290 conversas, 58 movidas (41 Agendado, 9 em conversa, 5 sem resposta, 2 perdida, 1 finalizado), 219 já certas, 12 sem certeza, 1 erro. Agente em claude/agendar-fluxo refazendo a tela Agendar (calendário, profissional por último, animação).
+
 - 01/12 20:20 UTC: no ar 8cbe140. Reorganização anota horário combinado (IA devolve horario/combinado_em → evento agendamento_mensagem retroativo, ou _repetido se já contado em 24 h); cartão do Agendado/Confirmação mostra a data (Funis.o.horarios = horariosDasConversas). Rodada "dono:2026-12-01-datas" roda 1 min após subir.
 
 - 01/12 20:12 UTC: no ar c2cf0b8. Preço = tabela fixa: migração 815 limpou do agente do estúdio "Nunca dar preço sem perguntar o comprimento" / "resultado garantido" / padrão "depende do comprimento"; executor e Agente mandam a tabela e trocam "depende do comprimento" pela frase da tabela fixa (semPrecoPorComprimento). Próxima migração livre: 816.
