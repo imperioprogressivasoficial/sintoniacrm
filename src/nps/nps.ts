@@ -33,6 +33,8 @@ import {
 export interface SintoniaParaNps {
   comConversa<T>(conversaId: string, fn: (c: Conversa) => Promise<T>): Promise<T | undefined>;
   enviarAutomatico(c: Conversa, texto: string, autorNome: string): Promise<string>;
+  /** ia-so-aqui: finalizar encerra a Serena "só nesta conversa" (devolve true se havia). */
+  encerrarSerenaSoAqui?(c: Conversa, motivo: 'finalizou', por?: { id?: string | null; nome: string }): Promise<boolean>;
 }
 
 /** O que as automações oferecem (src/automacoes): os dois gatilhos novos. */
@@ -138,6 +140,8 @@ export class Nps {
         porNome: por.nome,
         em: agora,
       };
+      // ia-so-aqui: atendimento finalizado = a Serena "só nesta conversa" sai (volta a valer a pausa geral).
+      if (await this.o.sintonia().encerrarSerenaSoAqui?.(c, 'finalizou', por)) await this.o.repo.salvarConversa(c);
       // Uma pesquisa antiga sem resposta não concorre com a nova.
       await this.o.armazem.fecharAbertas(c.id, 'expirada', 'outro atendimento foi finalizado');
       await this.o.armazem.salvarFinalizacao(finalizacao);

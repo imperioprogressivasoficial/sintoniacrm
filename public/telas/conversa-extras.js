@@ -434,7 +434,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const iniciais = (nomeResp === 'Você' ? (eu.nome || 'Eu') : nomeResp).split(/\s+/).filter(Boolean).map((x) => x[0]).slice(0, 2).join('').toUpperCase() || '·';
     const av = el('span', { class: 'ia2-av', text: c.responsavelId ? iniciais : '—' });
     if (c.responsavelId && window.SintoniaFotos?.url?.(c.responsavelId)) { const im = el('img', { alt: '', src: window.SintoniaFotos.url(c.responsavelId), decoding: 'async' }); im.onerror = () => im.remove(); av.replaceChildren(im); }
-    const explicacao = c.modo === 'ia' ? (window.SintoniaSerenaChave?.pausada?.() ? 'Serena pausada: a equipe atende esta conversa' /* serena-chave */ : 'A IA responde e agenda sozinha') : c.responsavelId ? (c.modo === 'copiloto' ? 'A IA só sugere; a pessoa envia' : 'Sem ajuda automática da IA') : 'Quem responder primeiro fica com ela';
+    const sc = window.SintoniaSerenaChave;
+    const explicacao = c.modo === 'ia' ? (sc?.soAqui?.(c) ? 'Serena atendendo só esta conversa' /* ia-so-aqui */ : sc?.pausada?.() ? 'Serena pausada: a equipe atende esta conversa' /* serena-chave */ : 'A IA responde e agenda sozinha') : c.responsavelId ? (c.modo === 'copiloto' ? 'A IA só sugere; a pessoa envia' : 'Sem ajuda automática da IA') : 'Quem responder primeiro fica com ela';
     const assumir = async () => {
       if (jaEu) { fechar(); return; }
       if (bloqueado) { toast('Esta conversa já tem responsável. Peça para a gerente transferir para você.'); return; }
@@ -446,7 +447,10 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const botaoResp = minha ? null : perm.transferir && c.responsavelId ? el('button', { type: 'button', class: 'ia2-bt', text: 'Transferir', onclick: () => { fechar(); ui.abrirTransferir(); } })
       : !bloqueado ? el('button', { type: 'button', class: 'ia2-bt', text: 'Assumir', onclick: assumir }) : null;
     const seg = el('div', { class: 'ia2-seg', role: 'group', 'aria-label': 'Quem responde' },
-      el('button', { type: 'button', 'aria-pressed': String(c.modo === 'ia'), html: IC2.ia + '<span>IA atende</span>', onclick: async () => { if (c.modo === 'ia') { fechar(); return; } fechar(); await ui.mudarModo('ia'); toast('A IA está atendendo esta conversa.'); } }),
+      el('button', { type: 'button', 'aria-pressed': String(c.modo === 'ia'), html: IC2.ia + '<span>IA atende</span>', onclick: async () => {
+        /* ia-so-aqui: Serena pausada para todos: pergunta antes e liga só nesta conversa */
+        if (sc?.pausada?.() && !sc.soAqui?.(c)) { fechar(); if (await sc.perguntarSoAqui?.()) { await ui.mudarModo('ia', { soAqui: true }); toast('Serena atendendo só esta conversa.'); } return; }
+        if (c.modo === 'ia') { fechar(); return; } fechar(); await ui.mudarModo('ia'); toast('A IA está atendendo esta conversa.'); } }),
       el('button', { type: 'button', 'aria-pressed': String(jaEu), 'aria-disabled': String(Boolean(bloqueado)), html: IC2.eu + '<span>Eu atendo</span>', onclick: assumir }));
     const blocoQuem = el('div', { class: 'ia2-ilha' },
       el('div', { class: 'ia2-resp', role: 'status' }, av, el('span', {}, el('small', { text: 'Responsável' }), el('b', { text: nomeResp }), el('em', { text: explicacao })), botaoResp), seg);

@@ -30,6 +30,8 @@ export interface LinhaConversa {
   responder_por: { canalId: string; endereco: string } | null;
   juntada_em: string | null;
   sugestao_juntar: { conversaId: string; nome?: string; telefone: string; em: string; recusadaEm?: string } | null;
+  /** ia-so-aqui (opcional: consultas antigas não trazem). */
+  ia_liberada?: { porId?: string | null; porNome?: string; em?: string } | null;
   criada_em: Date;
   atualizada_em: Date;
 }
@@ -40,6 +42,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** conversa-unica: a sugestão de juntar gravada em JSON (datas em texto). */
 function sugestaoDa(j: NonNullable<LinhaConversa['sugestao_juntar']>): NonNullable<Conversa['sugestaoJuntar']> {
   return { conversaId: j.conversaId, telefone: j.telefone, em: new Date(j.em), ...(j.nome ? { nome: j.nome } : {}), ...(j.recusadaEm ? { recusadaEm: new Date(j.recusadaEm) } : {}) };
+}
+
+/** ia-so-aqui: o que fica gravado (só no modo IA). */
+export function iaLiberadaParaGuardar(c: Conversa): string | null {
+  return c.modo === 'ia' && c.iaLiberada ? JSON.stringify({ porId: c.iaLiberada.porId, porNome: c.iaLiberada.porNome, em: c.iaLiberada.em.toISOString() }) : null;
 }
 
 export function paraConversa(l: LinhaConversa): Conversa {
@@ -67,6 +74,7 @@ export function paraConversa(l: LinhaConversa): Conversa {
     ...(l.responder_por ? { responderPor: l.responder_por } : {}),
     ...(l.juntada_em ? { juntadaEm: l.juntada_em } : {}),
     ...(l.sugestao_juntar ? { sugestaoJuntar: sugestaoDa(l.sugestao_juntar) } : {}),
+    ...(l.ia_liberada?.em && l.modo === 'ia' ? { iaLiberada: { porId: l.ia_liberada.porId ?? null, porNome: String(l.ia_liberada.porNome ?? 'Equipe').slice(0, 120), em: new Date(l.ia_liberada.em) } } : {}) /* ia-so-aqui */,
     criadaEm: l.criada_em,
     atualizadaEm: l.atualizada_em,
   };
@@ -74,7 +82,7 @@ export function paraConversa(l: LinhaConversa): Conversa {
 
 export const COLUNAS_CONVERSA = `id, empresa_id, unidade, canal_id, telefone, nome, modo, etapa, trinks_cliente_id, pausa_ia_ate,
   ultima_mensagem_cliente, ultima_mensagem_equipe, ultima_mensagem_ia, etiquetas, resumo, responsavel_id, responsavel_nome, arquivada_em, arquivada_motivo,
-  canais, responder_por, juntada_em, sugestao_juntar, criada_em, atualizada_em`;
+  canais, responder_por, juntada_em, sugestao_juntar, ia_liberada, criada_em, atualizada_em`;
 
 /** Mensagem com os dados da mídia (sem o arquivo). */
 interface LinhaMensagem {
@@ -207,7 +215,7 @@ export class RepositorioPostgres implements Repositorio {
          ultima_mensagem_cliente = $7, ultima_mensagem_equipe = $8, ultima_mensagem_ia = $9,
          etiquetas = $10, resumo = $11, atualizada_em = $12, canal_id = $13,
          responsavel_id = $14, responsavel_nome = $15,
-         canais = $16, responder_por = $17, sugestao_juntar = $18
+         canais = $16, responder_por = $17, sugestao_juntar = $18, ia_liberada = $19
        where id = $1`,
       [
         c.id,
@@ -229,6 +237,9 @@ export class RepositorioPostgres implements Repositorio {
         c.canais?.length ? JSON.stringify(c.canais) : null,
         c.responderPor ? JSON.stringify(c.responderPor) : null,
         c.sugestaoJuntar ? JSON.stringify(c.sugestaoJuntar) : null,
+        /* ia-so-aqui: a Serena "só nesta conversa" só existe no modo IA: qualquer troca de modo (equipe, copiloto, a IA
+           passando para a equipe, bot, automação) encerra a liberação. */
+        iaLiberadaParaGuardar(c),
       ],
     );
   }

@@ -55,6 +55,8 @@ import { CHIPS, ListaConversasMemoria, type FiltroLista, type ListaConversas, ty
 export interface DependenciasServidor {
   sintonia: Sintonia;
   repo: Repositorio;
+  /** ia-so-aqui: a Serena está pausada (chave geral)? Com ela pausada, "IA atende" + `soAqui` liga a Serena só na conversa. */
+  serenaPausada?: () => boolean;
   /** `status`: vistos (entregue, lida, áudio ouvido) do evento messages.update. */
   evolution?: { canal: CanalWhatsApp; token?: string; status?: (lista: StatusRecebido[]) => Promise<unknown> };
   /** Histórico de ligações (tela Ligações) e o evento CALL do WhatsApp (Evolution). */
@@ -743,13 +745,23 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     return { ok: await d.sintonia.marcarLida(c.id) };
   });
 
-  const Modo = z.object({ modo: z.enum(['ia', 'copiloto', 'humano']) });
+  /* ia-so-aqui: `soAqui: true` com "IA atende" e a Serena pausada = ligar a Serena só nesta conversa (precisa de login;
+     quem pode mudar o modo é quem vê a conversa, como antes). Fica na auditoria e no histórico da conversa. */
+  const Modo = z.object({ modo: z.enum(['ia', 'copiloto', 'humano']), soAqui: z.boolean().optional() });
   app.post('/api/conversas/:id/modo', async (req) => {
-    const modo = Modo.parse(req.body).modo;
+    const { modo, soAqui: pediuSoAqui } = Modo.parse(req.body);
     const c = await conversaVisivel(req);
+    const soAqui = Boolean(pediuSoAqui && modo === 'ia' && d.serenaPausada?.());
+    if (soAqui && !req.usuario) throw Object.assign(new Error('Faça login para continuar.'), { statusCode: 401 });
     await d.disputa?.antesDeMudarModo(c, modo, req.usuario); /* disputa: trava da IA e "devolver para a IA" */
-    await d.sintonia.mudarModo(c.id, modo);
-    return { ok: true };
+    const por = req.usuario ? { id: req.usuario.id, nome: req.usuario.nome } : { nome: nomeDe(req, 'Equipe') };
+    await d.sintonia.mudarModo(c.id, modo, { ...(soAqui ? { liberarSerena: por } : {}), por });
+    if (soAqui) {
+      await d.protecao?.auditoria
+        ?.registrar({ empresaId: c.empresaId, acao: 'serena_so_nesta_conversa', autorId: req.usuario!.id, autorNome: req.usuario!.nome, papel: req.usuario!.papel ?? null, alvo: `conversa:${c.id}`, detalhe: { conversaId: c.id }, ip: req.ip, em: agora() })
+        .catch(() => undefined);
+    }
+    return { ok: true, soAqui };
   });
 
   /*

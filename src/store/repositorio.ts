@@ -72,6 +72,8 @@ export type TipoEvento =
   | 'negocio'
   /** agendamento-padrao: a equipe mandou a mensagem padrão "Agendamento confirmado" (dados: data, hora, inicio, duracaoMin, unidade, servico, profissional, silencio, movida, de). Nenhum gatilho lê. */
   | 'agendamento_mensagem'
+  /** ia-so-aqui: Serena ligada só nesta conversa com a pausa geral (dados.acao: ligou | encerrou; porId, porNome, motivo). Vira linha no histórico. */
+  | 'serena_liberada'
   | 'falha';
 
 export interface Evento {
@@ -378,9 +380,11 @@ export class RepositorioMemoria implements Repositorio {
   async salvarConversa(c: Conversa) {
     // trocar-numero: o arquivo da empresa só muda por arquivarConversas (e por mensagem nova), como no Postgres.
     const atual = this.conversas.get(c.id);
-    const { arquivadaEm: _a, arquivadaMotivo: _m, juntadaEm: _j, ...resto } = c;
+    const { arquivadaEm: _a, arquivadaMotivo: _m, juntadaEm: _j, iaLiberada: _l, ...resto } = c;
     this.conversas.set(c.id, {
       ...resto,
+      /* ia-so-aqui: a liberação da Serena só existe no modo IA (como no Postgres) */
+      ...(c.modo === 'ia' && c.iaLiberada ? { iaLiberada: { ...c.iaLiberada } } : {}),
       ...(atual?.arquivadaEm ? { arquivadaEm: atual.arquivadaEm, arquivadaMotivo: atual.arquivadaMotivo } : {}),
       /* conversa-unica: a junção só muda por marcarJuntada (como no Postgres) */
       ...(atual?.juntadaEm ? { juntadaEm: atual.juntadaEm } : {}),

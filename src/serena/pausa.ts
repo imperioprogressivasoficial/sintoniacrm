@@ -19,6 +19,13 @@ import { bahia, DIA, MIN, HORA, partesBahia } from '../util/tempo.js';
  *
  * Ao ligar de novo: conversas no modo IA com a última mensagem da cliente sem resposta há menos de 30 min recebem
  * resposta; as mais antigas ficam com a equipe (não responder alguém horas depois).
+ *
+ * ia-so-aqui (dono 01/12): exceção por conversa. Com a Serena pausada, uma pessoa escolhe "IA atende" numa conversa e
+ * confirma "Ligar só aqui": a Serena responde SÓ as mensagens dessa conversa (inclusive a que estava sem resposta).
+ * Todo o resto continua pausado, também nessa conversa: follow-ups, lembretes, cadências, remarcar sozinha, agentes do
+ * estúdio, cobertura do "Disponível", "IA atende primeiro" e retomada das outras conversas. A liberação acaba quando a
+ * conversa sai do modo IA (Eu atendo, Copiloto, a IA passando para a equipe, bot, automação), é finalizada, uma pessoa
+ * assume ou recebe a conversa, ou a pausa acaba (aí vale o normal). Uma liberação de antes de uma pausa nova não vale.
  */
 
 /** Quanto tempo depois da mensagem da cliente a Serena ainda responde quando volta da pausa. */
@@ -261,6 +268,11 @@ export class ChaveSerena {
     };
   }
 
+  /** ia-so-aqui: a Serena está pausada, mas alguém a ligou só nesta conversa (e a liberação vale para esta pausa). */
+  liberadaNesta(c: Pick<Conversa, 'modo' | 'iaLiberada'>): boolean {
+    return liberadaNesta(c, this.atual());
+  }
+
   /**
    * A mensagem da cliente chegou durante a última pausa e já passou de 30 min: a Serena não responde mais
    * (fica com a equipe). A próxima mensagem da cliente volta ao normal.
@@ -340,6 +352,22 @@ export class ChaveSerena {
   }
 }
 
+// ---------------------------------------------------------------- ia-so-aqui: Serena só nesta conversa
+
+/**
+ * A conversa tem a Serena ligada só para ela? Só com a pausa em vigor, no modo IA, e se a liberação foi feita durante
+ * esta pausa (uma liberação esquecida de uma pausa anterior não reabre a conversa numa pausa nova).
+ */
+export function liberadaNesta(c: Pick<Conversa, 'modo' | 'iaLiberada'>, pausa: Pick<PausaSerena, 'pausada' | 'em'>): boolean {
+  if (!pausa.pausada || c.modo !== 'ia' || !c.iaLiberada) return false;
+  const em = c.iaLiberada.em instanceof Date ? c.iaLiberada.em.getTime() : NaN;
+  if (Number.isNaN(em)) return false;
+  return !pausa.em || em >= pausa.em.getTime();
+}
+
+/** Por que a liberação acabou (linha no histórico da conversa). */
+export type FimLiberacao = 'eu_atendo' | 'copiloto' | 'finalizou' | 'assumiu' | 'transferiu' | 'equipe' | 'serena_ligada';
+
 // ---------------------------------------------------------------- textos e retomada
 
 /** Aviso para a equipe: "Fulana pausou a Serena até 15h", "Fulana ligou a Serena de novo", "A pausa acabou". */
@@ -376,12 +404,18 @@ export function conversasParaRetomar<C extends Pick<Conversa, 'id' | 'modo' | 'u
  * O portão único da IA no atendimento: `iaAtiva()` = tem a chave da IA E a Serena não está pausada.
  * Usado onde antes se olhava só a chave (iaLigada / iaDisponivel / temIa).
  */
-export function portaoIa(o: { chave: Pick<ChaveSerena, 'pausada'>; temChaveGeral: () => boolean; temIaPara?: (c: Conversa) => Promise<boolean> }) {
+export function portaoIa(o: { chave: Pick<ChaveSerena, 'pausada'> & Partial<Pick<ChaveSerena, 'liberadaNesta'>>; temChaveGeral: () => boolean; temIaPara?: (c: Conversa) => Promise<boolean> }) {
   const iaAtiva = () => o.temChaveGeral() && !o.chave.pausada();
   return {
     iaAtiva,
     /** Há IA para esta conversa agora (chave geral ou do agente dela) e a Serena não está pausada. */
     iaPara: async (c: Conversa): Promise<boolean> => !o.chave.pausada() && (o.temIaPara ? await o.temIaPara(c) : o.temChaveGeral()),
+    /**
+     * ia-so-aqui: só para RESPONDER a cliente (Sintonia.iaDisponivel): como `iaPara`, mas a conversa com a Serena
+     * ligada só para ela passa mesmo com a pausa. Nada mais usa este portão (follow-ups, cobertura etc. seguem `iaPara`/`iaAtiva`).
+     */
+    iaParaResposta: async (c: Conversa): Promise<boolean> =>
+      (!o.chave.pausada() || Boolean(o.chave.liberadaNesta?.(c))) && (o.temIaPara ? await o.temIaPara(c) : o.temChaveGeral()),
     /** Modo em que a conversa nova nasce: o padrão da empresa com IA ativa; pausada ou sem chave, "Minha resposta". */
     modoNovo: async (padrao: () => Promise<ModoAtendimento>): Promise<ModoAtendimento> => (iaAtiva() ? padrao() : 'humano'),
     /** Envolve o "IA atende primeiro": pausada, não escolhe agente (a conversa nasce com a equipe). */

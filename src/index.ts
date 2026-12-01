@@ -486,7 +486,7 @@ const notificador = new Notificador({
   push: { chaves: chavesPush, enviador: enviadorWebPush, assunto: `mailto:${process.env.VAPID_EMAIL || cfg.ADMIN_EMAIL || 'suporte@example.com'}` },
   // Cliente esperando: sem alerta enquanto um bot ou um follow-up conduz a conversa (criados mais abaixo).
   automacaoAtiva: async (id) => (await armazemBots.ativasDaConversa(id)).length > 0 || Boolean((await followup.seloDaConversa(id)).cadencia),
-  serenaPausada: () => chaveSerena.pausada() /* serena-chave: modo IA também avisa "cliente esperando" */,
+  serenaPausada: (c) => chaveSerena.pausada() && !(c && chaveSerena.liberadaNesta(c)) /* serena-chave: modo IA também avisa "cliente esperando" (ia-so-aqui: menos a conversa com a Serena ligada só para ela) */,
   log,
 });
 observarEventos(repo, (e) => notificador.aoEvento(e));
@@ -997,8 +997,8 @@ const sintonia = new Sintonia({
   modoInicial: modoInicialAgentes,
   /* robustez: sem chave da IA, a IA não é chamada e a conversa nova nasce com a equipe.
      serena-chave: o mesmo com a Serena pausada; e quem escreveu durante a pausa e esperou mais de 30 min fica com a equipe. */
-  iaDisponivel: (c) => portao.iaPara(c),
-  respostaVencida: (c, agora) => chaveSerena.respostaVencida(c, agora),
+  iaDisponivel: (c) => portao.iaParaResposta(c) /* ia-so-aqui: a conversa com a Serena ligada só para ela responde */,
+  respostaVencida: (c, agora) => !chaveSerena.liberadaNesta(c) && chaveSerena.respostaVencida(c, agora),
   log,
   trava,
   midias,
@@ -1269,6 +1269,7 @@ const acoesMensagem = criarAcoesMensagem({
   log,
 });
 const app = criarServidor({
+  serenaPausada: () => chaveSerena.pausada() /* ia-so-aqui */,
   disputa /* disputa */,
   acoesMensagem /* menu-mensagem */,
   /* banco-seguranca: auditoria das ações sensíveis, LGPD (exportar/apagar dados de cliente) e CSP (SINTONIA_CSP) */
@@ -1455,7 +1456,21 @@ chaveSerena.aoMudar(async (m) => {
   const a = avisoDaMudanca(m, agora);
   // notificacoes2: pausar/ligar a Serena atualiza um aviso só (o estado mais novo), em vez de um aviso por mudança.
   await notificador.avisarEquipe({ ...a, chave: 'serena-chave', agrupar: true, vista: 'ia' }).catch((e) => log('Falha ao avisar a equipe da chave da Serena', String(e)));
-  if (m.tipo === 'pausou' || !iaLigada) return;
+  if (m.tipo === 'pausou') return;
+  // ia-so-aqui: a pausa acabou: as conversas com a Serena "só aqui" voltam ao normal (a liberação sai; linha no histórico).
+  void (async () => {
+    const ids = pool
+      ? (await pool.query<{ id: string }>(`select id from sintonia.conversas where empresa_id = $1 and ia_liberada is not null`, [cfg.SINTONIA_EMPRESA_ID])).rows.map((r) => r.id)
+      : (await repo.listarConversas({ empresaId: cfg.SINTONIA_EMPRESA_ID })).filter((c) => c.iaLiberada).map((c) => c.id);
+    for (const id of ids) {
+      await sintonia
+        .comConversa(id, async (c) => {
+          if (await sintonia.encerrarSerenaSoAqui(c, 'serena_ligada', m.tipo === 'ligou' ? m.por : undefined)) await repo.salvarConversa(c);
+        })
+        .catch((e) => log('Falha ao encerrar a Serena só nesta conversa', String(e)));
+    }
+  })().catch((e) => log('Falha ao encerrar as conversas com a Serena só aqui', String(e)));
+  if (!iaLigada) return;
   // Ao voltar: só as conversas no modo IA com a cliente esperando há menos de 30 min (por trás, sem segurar a tela).
   void (async () => {
     const lista = pool

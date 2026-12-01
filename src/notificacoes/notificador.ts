@@ -32,7 +32,7 @@ export interface OpcoesNotificador {
   /** conversa-extra: quem silenciou a conversa agora (sem push, sem vibração para essas pessoas). */
   silenciaram?: (conversaId: string, agora: Date) => Promise<Set<string>>;
   /** serena-chave: Serena pausada: conversa no modo IA com cliente esperando também avisa a equipe. */
-  serenaPausada?: () => boolean;
+  serenaPausada?: (c?: Conversa) => boolean;
 }
 
 /** Item da faixa "clientes esperando" do app. */
@@ -431,7 +431,7 @@ export class Notificador {
       if (c.empresaId !== this.o.empresaId) continue;
       const regra = this.regraDaUnidade(regras, c.unidade);
       // serena-chave: com a Serena pausada, quem está no modo IA também está esperando a equipe.
-      const s = avaliarEspera(c.modo === 'ia' && this.o.serenaPausada?.() ? { ...c, modo: 'copiloto' } : c, regra, agora);
+      const s = avaliarEspera(c.modo === 'ia' && this.o.serenaPausada?.(c) ? { ...c, modo: 'copiloto' } : c, regra, agora);
       if (!s.nivel || !s.desde) continue;
       // Bot ou follow-up conduzindo a conversa: ninguém precisa correr.
       if (this.o.automacaoAtiva && (await this.o.automacaoAtiva(c.id).catch(() => false))) continue;

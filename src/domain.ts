@@ -175,8 +175,20 @@ export interface Conversa {
   juntadaEm?: string;
   /** conversa-unica: "Juntar com a conversa de Fulana?" (a cliente informou um telefone que bate com outra conversa). */
   sugestaoJuntar?: SugestaoJuntar;
+  /**
+   * ia-so-aqui: com a Serena pausada (chave geral), alguém ligou a Serena só nesta conversa. Só vale no modo IA
+   * (fora dele o repositório apaga) e enquanto durar a pausa que já estava em vigor (ver serena/pausa.ts).
+   */
+  iaLiberada?: LiberacaoSerena;
   criadaEm: Date;
   atualizadaEm: Date;
+}
+
+/** ia-so-aqui: quem ligou a Serena só nesta conversa e quando. */
+export interface LiberacaoSerena {
+  porId: string | null;
+  porNome: string;
+  em: Date;
 }
 
 /** conversa-unica: um canal da conversa. */
