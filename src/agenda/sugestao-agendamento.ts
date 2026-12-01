@@ -96,6 +96,9 @@ export function acharData(texto: string, base: Date): string | null {
     if (ignorar(m.index)) continue;
     const dia = Number(m[1]), mes = Number(m[2]);
     let ano = m[3] ? Number(m[3].length === 2 ? `20${m[3]}` : m[3]) : p.ano;
+    // dono 01/12 (Lilian: "06/09/97" virou setembro de 2097): data com ano que não é este nem o próximo é nascimento ou
+    // coisa passada, não horário a marcar.
+    if (m[3] && (ano < p.ano || ano > p.ano + 1)) continue;
     let d = dataValida(ano, mes, dia);
     if (d && !m[3] && d < doisMesesAtras) { ano += 1; d = dataValida(ano, mes, dia); } // "15/01" dito em novembro = janeiro que vem
     if (d) achados.push({ i: m.index, data: d });
@@ -236,7 +239,7 @@ export function sugerirAgendamento(o: { mensagens: MensagemParaSugestao[]; agora
   const conta = (m: MensagemParaSugestao) => fonte.set(m, (fonte.get(m) ?? 0) + 1);
   for (const m of recentes) {
     if (m.autor !== 'cliente' || !m.texto?.trim()) continue;
-    if (!data) { const d = acharData(m.texto, m.em); if (d && d >= hoje) { data = d; conta(m); } }
+    if (!data) { const d = acharData(m.texto, m.em); if (d && d >= hoje && d <= maisDias(o.agora, 366)) { data = d; conta(m); } }
     if (!hora) { const h = acharHora(m.texto); if (h) { hora = h; conta(m); } }
     if (!unidade) { const u = acharUnidade(m.texto, o.unidades); if (u) { unidade = u; conta(m); } }
     if (data && hora && unidade) break;

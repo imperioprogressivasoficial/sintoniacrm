@@ -31,6 +31,20 @@ describe('acharData', () => {
     expect(acharData('30 de novembro', DOMINGO)).toBe('2026-11-30');
     expect(acharData('15/01', DOMINGO)).toBe('2027-01-15'); // janeiro já passou este ano → o que vem
     expect(acharData('nasci em 12/03/1990', DOMINGO)).toBeNull();
+    // dono 01/12 (Lilian): dados da cliente nova numa mensagem só; o nascimento não vira horário em 2097.
+    expect(acharData('Lilian de Jesus\nJesuslili 8794@iCloud.com\n06/09/97', DOMINGO)).toBeNull();
+    expect(acharData('04/12/2026', DOMINGO)).toBe('2026-12-04');
+  });
+  it('dono 01/12: a sugestão fica com o "Dia 04/12" e ignora o nascimento mandado depois', () => {
+    const r = sugerirAgendamento({
+      agora: DOMINGO,
+      unidades: UNIDADES,
+      mensagens: [
+        { autor: 'cliente', texto: 'Dia 04/12', em: new Date(DOMINGO.getTime() - 60_000) },
+        { autor: 'cliente', texto: 'Lilian de Jesus\nJesuslili 8794@iCloud.com\n06/09/97', em: DOMINGO },
+      ] as MensagemParaSugestao[],
+    });
+    expect(r?.data).toBe('2026-12-04');
   });
   it('hoje, amanhã, depois de amanhã (a partir do dia em que ela escreveu)', () => {
     expect(acharData('consigo hoje', DOMINGO)).toBe('2026-11-29');
