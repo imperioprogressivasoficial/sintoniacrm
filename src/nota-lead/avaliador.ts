@@ -24,7 +24,7 @@ export interface PedidoAvaliacao {
 export type Avaliador = (p: PedidoAvaliacao, opcoes: { modelo: string }) => Promise<Avaliacao | null>;
 
 const Resposta = z.object({
-  nota: z.number().int().min(0).max(100).describe('Chance de a cliente fechar (agendar/comprar) logo: 0 = nenhuma, 100 = já decidida'),
+  nota: z.number().int().min(0).max(100).describe('Urgência pela data que a cliente quer: até 2 dias/urgente = 70-100; sem data ou ainda nesta semana = 40-69; semana que vem em diante, não quer ou parou de responder = 0-39'),
   motivo: z.string().describe('2 a 4 palavras, em português simples, dizendo o que a cliente quer agora. Ex.: "quer agendar", "achou caro", "sumiu"'),
   passo: z.string().describe('O próximo passo da equipe, curto (até 6 palavras), começando com verbo. Ex.: "Mandar horários de sábado", "Cobrar resposta amanhã 10h"'),
   quando: z.enum(QUANDOS).describe('Quando fazer o passo'),
@@ -32,7 +32,10 @@ const Resposta = z.object({
 
 const INSTRUCOES = `Você ajuda a equipe de vendas de uma empresa a priorizar conversas de WhatsApp.
 Leia a conversa e dê:
-- nota de 0 a 100: chance de a cliente fechar logo. Pergunta de preço, dia ou horário, "quero agendar" = alta. "Vou pensar", "vou ver com meu marido" = média. Sumiu há dias, só agradeceu, disse não = baixa.
+- nota de 0 a 100, pela régua da DATA em que a cliente quer ser atendida (a mesma do sistema):
+  quer em até 2 dias (hoje, amanhã, depois de amanhã) ou com urgência = alta (70 a 100);
+  não disse a data ainda, ou disse um dia mais longe mas ainda desta semana (até domingo) = média (40 a 69);
+  quer na semana que vem ou mais longe (quanto mais longe, menor), disse não, ou parou de responder a loja = baixa (0 a 39).
 - motivo: 2 a 4 palavras simples (ex.: "quer agendar", "achou caro").
 - passo: o próximo passo da equipe, curto, começando com verbo, sem nome da cliente (ex.: "Mandar horários de sábado").
 - quando: agora, hoje, amanha, esta_semana ou sem_pressa.

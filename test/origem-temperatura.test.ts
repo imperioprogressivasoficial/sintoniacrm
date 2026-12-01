@@ -3,7 +3,7 @@ import { ListaConversasMemoria, ListaConversasPostgres, type ContextoLista } fro
 import type { Conversa } from '../src/domain.js';
 import { ArmazemNotaMemoria, ArmazemNotaPostgres, type ArmazemNota } from '../src/nota-lead/armazem.js';
 import { NotaLead } from '../src/nota-lead/nota-lead.js';
-import { combinar, tempoMedioResposta, temperaturaPorRegra } from '../src/nota-lead/temperatura.js';
+import { combinar, quandoQuerNoTexto, tempoMedioResposta, temperaturaPorRegra } from '../src/nota-lead/temperatura.js';
 import { CONFIG_NOTA_PADRAO, normalizarConfig } from '../src/nota-lead/tipos.js';
 import { ArmazemRastreioMemoria, ArmazemRastreioPostgres, type ArmazemRastreio } from '../src/rastreio/armazem.js';
 import { ArmazemConfigOrigemMemoria, ArmazemConfigOrigemPostgres, ServicoOrigemPadrao } from '../src/rastreio/origem-padrao.js';
@@ -16,7 +16,8 @@ import { poolDeTeste, temPostgres } from './repos.js';
 
 /*
  * origem-temperatura (dono 01/12): origem automática (sem sinal = "Estabelecimento", editável; a mão vence) e
- * temperatura automática por regra (responde rápido esquenta, sumiu esfria, agendou é quente, "não quero" é frio),
+ * temperatura automática pela régua da DATA (quer em até 2 dias/urgente = quente; sem data ou nesta semana = morno;
+ * mais longe, não quer ou parou de responder = frio),
  * com a IA refinando quando existe; filtro Quente/Morno/Frio na lista e no Pipeline; rodada inicial em silêncio.
  */
 
@@ -24,80 +25,114 @@ const EMPRESA = 'imperio';
 const MIN = 60_000;
 const HORA = 60 * MIN;
 const DIA = 24 * HORA;
+/** Terça-feira 01/12/2026, 12h na Bahia. */
 const AGORA = new Date('2026-12-01T15:00:00Z');
+/** Segunda-feira 30/11/2026, 12h na Bahia. */
+const SEGUNDA = new Date(AGORA.getTime() - DIA);
 
 type Autor = 'cliente' | 'equipe' | 'ia';
-/** Mensagens a partir de [autor, texto, minutos antes de AGORA]. */
-const msgs = (...l: Array<[Autor, string, number]>) => l.map(([autor, texto, antes]) => ({ autor, texto, em: new Date(AGORA.getTime() - antes * MIN) }));
-const regra = (l: ReturnType<typeof msgs>, etapa: Conversa['etapa'] = 'em_conversa') => temperaturaPorRegra({ conversa: { etapa }, mensagens: l, agora: AGORA, cfg: CONFIG_NOTA_PADRAO })!;
+/** Mensagens a partir de [autor, texto, minutos antes de `ref`]. */
+const msgsEm = (ref: Date, ...l: Array<[Autor, string, number]>) => l.map(([autor, texto, antes]) => ({ autor, texto, em: new Date(ref.getTime() - antes * MIN) }));
+const msgs = (...l: Array<[Autor, string, number]>) => msgsEm(AGORA, ...l);
+const regraEm = (agora: Date, l: ReturnType<typeof msgs>, etapa: Conversa['etapa'] = 'em_conversa') => temperaturaPorRegra({ conversa: { etapa }, mensagens: l, agora, cfg: CONFIG_NOTA_PADRAO });
+const regra = (l: ReturnType<typeof msgs>, etapa: Conversa['etapa'] = 'em_conversa') => regraEm(AGORA, l, etapa)!;
 const calor = (nota: number) => (nota >= CONFIG_NOTA_PADRAO.quente ? 'quente' : nota >= CONFIG_NOTA_PADRAO.morno ? 'morno' : 'frio');
+/** Só a cliente escreveu agora (na terça), esperando resposta. */
+const disse = (texto: string) => regra(msgs(['cliente', texto, 1]));
 
-describe('temperatura por regra (sem IA)', () => {
-  it('mede o tempo médio que a cliente leva para responder a loja', () => {
+describe('régua da data (sem IA): quente = quer em até 2 dias ou urgente', () => {
+  it('hoje, amanhã, depois de amanhã, quinta dita na terça e urgência = quente', () => {
+    expect(disse('tem horário pra hoje?')).toMatchObject({ calor: 'quente', motivo: 'quer com urgência' });
+    expect(disse('consigo hoje à tarde?')).toMatchObject({ calor: 'quente', motivo: 'quer para hoje', diasAte: 0 });
+    expect(disse('quero fazer amanhã de manhã')).toMatchObject({ calor: 'quente', motivo: 'quer para amanhã', diasAte: 1 });
+    expect(disse('pode ser depois de amanhã?')).toMatchObject({ calor: 'quente', diasAte: 2 });
+    expect(disse('tem vaga na quinta?')).toMatchObject({ calor: 'quente', motivo: 'quer quinta', diasAte: 2 });
+    expect(disse('é urgente, preciso o quanto antes')).toMatchObject({ calor: 'quente', motivo: 'quer com urgência' });
+    expect(disse('dia 03/12 dá?')).toMatchObject({ calor: 'quente', motivo: 'quer dia 03/12' });
+    expect(disse('quero no dia 3')).toMatchObject({ calor: 'quente', diasAte: 2 });
+    // Quanto mais perto, maior a nota dentro do quente.
+    expect(disse('consigo hoje à tarde?').nota).toBeGreaterThan(disse('tem vaga na quinta?').nota);
+  });
+
+  it('sexta dita na segunda, data ainda nesta semana ou sem data = morno', () => {
+    expect(regraEm(SEGUNDA, msgsEm(SEGUNDA, ['cliente', 'quero na sexta', 1]))).toMatchObject({ calor: 'morno', motivo: 'quer sexta', diasAte: 4 });
+    expect(disse('dá no sábado?')).toMatchObject({ calor: 'morno', motivo: 'quer sábado', diasAte: 4 });
+    expect(disse('dia 05/12')).toMatchObject({ calor: 'morno', diasAte: 4 });
+    expect(disse('Oi, quanto custa a progressiva?')).toMatchObject({ calor: 'morno', motivo: 'sem data ainda', passo: 'Perguntar o melhor dia' });
+    expect(disse('oi')).toMatchObject({ calor: 'morno', motivo: 'sem data ainda' });
+    // "amanhã te falo" é sobre responder, não sobre a data; "segunda vez" não é dia da semana.
+    expect(disse('amanhã te falo')).toMatchObject({ calor: 'morno', motivo: 'sem data ainda' });
+    expect(disse('é a segunda vez que faço')).toMatchObject({ motivo: 'sem data ainda' });
+  });
+
+  it('semana que vem em diante = frio (quanto mais longe, mais frio)', () => {
+    const semana = disse('só semana que vem');
+    expect(semana).toMatchObject({ calor: 'frio', motivo: 'quer semana que vem' });
+    const mes = disse('pensei em fazer mês que vem');
+    expect(mes).toMatchObject({ calor: 'frio', motivo: 'quer mês que vem' });
+    expect(mes.nota).toBeLessThan(semana.nota);
+    expect(disse('sábado da semana que vem')).toMatchObject({ calor: 'frio', diasAte: 11 });
+    expect(disse('daqui a 10 dias')).toMatchObject({ calor: 'frio', diasAte: 10 });
+    expect(disse('só em fevereiro')).toMatchObject({ calor: 'frio', motivo: 'quer em fevereiro' });
+  });
+
+  it('não está respondendo esfria até frio, mesmo com data perto', () => {
+    const base = (minSemResposta: number) => regra(msgs(['cliente', 'quero amanhã', minSemResposta + 5], ['equipe', 'Temos 9h ou 14h, qual prefere?', minSemResposta]));
+    expect(base(60)).toMatchObject({ calor: 'quente' });
+    expect(base(30 * 60)).toMatchObject({ calor: 'morno', motivo: 'sem responder há 30 h' });
+    expect(base(4 * 24 * 60)).toMatchObject({ calor: 'frio', motivo: 'sem responder há 4 dias' });
+    // Ela escreveu por último (a loja que não respondeu): não é ela que sumiu; "amanhã" (de ontem) é hoje = quente.
+    expect(regra(msgs(['cliente', 'quero amanhã', 30 * 60]))).toMatchObject({ calor: 'quente', diasAte: 0, passo: 'Mandar horários livres' });
+  });
+
+  it('se aproxima com o tempo: "sábado" dito na segunda é morno; na quinta vira quente; passou sem agendar volta a morno', () => {
+    const conversa = msgsEm(SEGUNDA, ['cliente', 'quero fazer no sábado', 1]);
+    const em = (dias: number) => regraEm(new Date(SEGUNDA.getTime() + dias * DIA), conversa)!;
+    expect(em(0)).toMatchObject({ calor: 'morno', diasAte: 5 });
+    expect(em(2)).toMatchObject({ calor: 'morno', diasAte: 3 });
+    expect(em(3)).toMatchObject({ calor: 'quente', diasAte: 2, motivo: 'quer sábado' });
+    expect(em(5)).toMatchObject({ calor: 'quente', diasAte: 0 });
+    expect(em(6)).toMatchObject({ calor: 'morno', motivo: 'a data passou (sábado)' });
+  });
+
+  it('Agendado/Finalizado ficam sem temperatura (já agendou); "não quero" e Perdido = frio', () => {
+    expect(regraEm(AGORA, msgs(['cliente', 'quero amanhã', 5]), 'agendada')).toBeUndefined();
+    expect(regraEm(AGORA, msgs(['cliente', 'quero amanhã', 5]), 'compareceu')).toBeUndefined();
+    expect(regra(msgs(['cliente', 'quero amanhã', 30], ['equipe', 'Temos 9h', 25], ['cliente', 'não tenho interesse, obrigada', 2]))).toMatchObject({ calor: 'frio', motivo: 'não quer', quando: 'sem_pressa' });
+    expect(regra(msgs(['cliente', 'quero amanhã', 3]), 'perdida')).toMatchObject({ calor: 'frio', motivo: 'perdido' });
+    expect(regraEm(AGORA, msgs(['equipe', 'Oi!', 3]))).toBeUndefined();
+  });
+
+  it('lê a data nas mensagens dela (a mais nova manda), no fuso da Bahia', () => {
+    const terca = Math.floor((AGORA.getTime() - 3 * HORA) / DIA);
+    expect(quandoQuerNoTexto('quinta-feira de manhã', terca)).toMatchObject({ dia: terca + 2, rotulo: 'quinta' });
+    expect(quandoQuerNoTexto('na segunda que vem', terca)).toMatchObject({ dia: terca + 6 });
+    expect(quandoQuerNoTexto('fim de semana', terca)).toMatchObject({ dia: terca + 4 });
+    expect(quandoQuerNoTexto('fim do mês', terca)).toMatchObject({ dia: terca + 30 });
+    expect(quandoQuerNoTexto('dia 2', terca)).toMatchObject({ dia: terca + 1 });
+    expect(quandoQuerNoTexto('quanto custa?', terca)).toBeUndefined();
+    // 23h de segunda na Bahia (02h de terça em UTC) ainda é segunda: "amanhã" = terça.
+    const segunda23 = new Date('2026-12-01T02:00:00Z');
+    expect(regraEm(AGORA, [{ autor: 'cliente', texto: 'amanhã pode?', em: segunda23 }])).toMatchObject({ diasAte: 0, calor: 'quente' });
+    expect(regra(msgs(['cliente', 'quero sábado', 60], ['equipe', 'Sábado está cheio', 50], ['cliente', 'então amanhã', 40]))).toMatchObject({ motivo: 'quer para amanhã' });
+  });
+
+  it('a IA segue a mesma régua: só refina a nota dentro da faixa do calor da regra', () => {
+    const morno = disse('oi');
+    expect(combinar(morno, { nota: 95, motivo: 'quer agendar', em: AGORA })).toEqual({ nota: morno.max, motivo: 'sem data ainda', deIa: true });
+    expect(calor(combinar(morno, { nota: 5, motivo: 'sumiu', em: AGORA })!.nota)).toBe('morno');
+    const quente = disse('quero amanhã');
+    expect(combinar(quente, { nota: 99, motivo: 'x', em: AGORA })).toMatchObject({ nota: 99, motivo: 'quer para amanhã' });
+    expect(combinar(undefined, { nota: 20, motivo: 'x', em: AGORA })).toEqual({ nota: 20, motivo: 'x', deIa: true });
+    expect(combinar(undefined, undefined)).toBeUndefined();
+  });
+
+  it('tempo médio de resposta (só informação) e configuração que não quebra', () => {
     expect(tempoMedioResposta(msgs(['cliente', 'oi', 100], ['equipe', 'olá!', 90], ['cliente', 'tudo bem', 86], ['equipe', 'sim', 60], ['cliente', 'ok', 54]))).toBe(5);
-    expect(tempoMedioResposta(msgs(['cliente', 'oi', 10]))).toBeUndefined();
-  });
-
-  it('responde rápido esquenta; demora para responder esfria', () => {
-    const rapida = regra(msgs(['cliente', 'oi', 40], ['equipe', 'Olá! Como posso ajudar?', 38], ['cliente', 'queria saber da progressiva', 35], ['equipe', 'Claro! É cabelo longo?', 30], ['cliente', 'é sim, até a cintura', 27]));
-    expect(rapida).toMatchObject({ motivo: 'responde rápido', respostaMin: 3 });
-    expect(calor(rapida.nota)).toBe('quente');
-    const lenta = regra(msgs(['cliente', 'oi', 20 * 60], ['equipe', 'Olá! Como posso ajudar?', 19 * 60], ['cliente', 'queria saber da progressiva', 11 * 60], ['equipe', 'Claro! É para quando?', 10 * 60], ['cliente', 'ainda não sei', 2 * 60]));
-    expect(lenta).toMatchObject({ motivo: 'demora a responder', respostaMin: 480 });
-    expect(calor(lenta.nota)).toBe('morno');
-    expect(lenta.nota).toBeLessThan(rapida.nota);
-  });
-
-  it('perguntar preço, horário ou disponibilidade esquenta', () => {
-    expect(regra(msgs(['cliente', 'Oi, quanto custa a progressiva?', 3]))).toMatchObject({ motivo: 'perguntou preço', passo: 'Mandar o valor', quando: 'agora' });
-    expect(calor(regra(msgs(['cliente', 'Oi, quanto custa a progressiva?', 3])).nota)).toBe('quente');
-    expect(regra(msgs(['cliente', 'tem horário amanhã de manhã?', 3])).motivo).toBe('perguntou horário');
-    expect(regra(msgs(['cliente', 'quero agendar', 3])).motivo).toBe('quer agendar');
-    expect(calor(regra(msgs(['cliente', 'oi', 3])).nota)).toBe('morno');
-  });
-
-  it('sumiu esfria com o tempo: morno depois de 1 dia, frio depois de 3', () => {
-    const base = (min: number) => regra(msgs(['cliente', 'quanto custa?', min + 5], ['equipe', 'R$ 200', min]));
-    expect(calor(base(60).nota)).toBe('quente');
-    expect(calor(base(30 * 60).nota)).toBe('morno');
-    expect(base(30 * 60).motivo).toBe('esfriou');
-    const sumiu = base(4 * 24 * 60);
-    expect(calor(sumiu.nota)).toBe('frio');
-    expect(sumiu.motivo).toBe('sumiu há 4 dias');
-    expect(sumiu.teto).toBeDefined();
-  });
-
-  it('agendou = quente (mesmo dias depois); disse que não quer ou Perdido = frio', () => {
-    const agendou = regra(msgs(['cliente', 'ok, até sábado', 5 * 24 * 60], ['equipe', 'Combinado!', 5 * 24 * 60 - 2]), 'agendada');
-    expect(calor(agendou.nota)).toBe('quente');
-    expect(agendou).toMatchObject({ motivo: 'agendou', passo: 'Confirmar o horário' });
-    const naoQuer = regra(msgs(['cliente', 'quanto custa?', 30], ['equipe', 'R$ 200', 25], ['cliente', 'não tenho interesse, obrigada', 2]));
-    expect(calor(naoQuer.nota)).toBe('frio');
-    expect(naoQuer.motivo).toBe('não quer');
-    expect(calor(regra(msgs(['cliente', 'quanto custa?', 3]), 'perdida').nota)).toBe('frio');
-    // "obrigada" sozinho é educação, não é "não quero".
-    expect(regra(msgs(['cliente', 'quanto custa?', 10], ['equipe', 'R$ 200', 8], ['cliente', 'ah sim, obrigada!', 5])).motivo).not.toBe('não quer');
-    expect(temperaturaPorRegra({ conversa: { etapa: 'entrada' }, mensagens: msgs(['equipe', 'Oi!', 3]), agora: AGORA, cfg: CONFIG_NOTA_PADRAO })).toBeUndefined();
-  });
-
-  it('a IA refina: avaliada depois da última mensagem vale a nota dela; os fatos fortes valem por cima', () => {
-    const r = regra(msgs(['cliente', 'oi', 3]));
-    const ultima = new Date(AGORA.getTime() - 3 * MIN);
-    expect(combinar(r, { nota: 88, motivo: 'quer agendar', em: AGORA }, ultima)).toEqual({ nota: 88, motivo: 'quer agendar', deIa: true });
-    // Mensagem nova depois da IA: meio a meio, com o motivo da regra.
-    expect(combinar(r, { nota: 88, motivo: 'quer agendar', em: new Date(ultima.getTime() - MIN) }, ultima)).toMatchObject({ nota: Math.round((88 + r.nota) / 2), deIa: true });
-    // Sumiu há 5 dias: a IA (antiga) dizia 90, a regra limita a frio.
-    const sumiu = regra(msgs(['cliente', 'quanto custa?', 5 * 24 * 60], ['equipe', 'R$ 200', 5 * 24 * 60 - 3]));
-    const c = combinar(sumiu, { nota: 90, motivo: 'quer agendar', em: new Date(AGORA.getTime() - 5 * DIA) }, new Date(AGORA.getTime() - 5 * DIA))!;
-    expect(calor(c.nota)).toBe('frio');
-    expect(c).toMatchObject({ motivo: 'sumiu há 5 dias', deIa: false });
-    expect(combinar(undefined, undefined, undefined)).toBeUndefined();
-  });
-
-  it('configuração: limites inválidos voltam ao padrão', () => {
-    expect(normalizarConfig({})).toMatchObject({ regra: true, respostaRapidaMin: 15, respostaLentaMin: 180, mornoHoras: 24, frioDias: 3 });
-    expect(normalizarConfig({ respostaRapidaMin: 300, respostaLentaMin: 60 })).toMatchObject({ respostaRapidaMin: 15, respostaLentaMin: 180 });
+    expect(normalizarConfig({})).toMatchObject({ regra: true, quenteDias: 2, mornoHoras: 24, frioDias: 3 });
+    expect(normalizarConfig({ quenteDias: 99 })).toMatchObject({ quenteDias: 2 });
     expect(normalizarConfig({ mornoHoras: 100, frioDias: 2 })).toMatchObject({ mornoHoras: 24, frioDias: 3 });
+    expect(temperaturaPorRegra({ conversa: { etapa: 'em_conversa' }, mensagens: msgs(['cliente', 'quero daqui a 3 dias', 1]), agora: AGORA, cfg: { ...CONFIG_NOTA_PADRAO, quenteDias: 3 } })).toMatchObject({ calor: 'quente' });
   });
 });
 
@@ -124,13 +159,13 @@ const ambNota: Array<{ nome: string; criar(): Promise<AmbNota> }> = [
 ];
 
 describe.each(ambNota)('temperatura automática ($nome)', (amb) => {
-  const montar = async (o: { ia?: boolean } = {}) => {
+  const montar = async (o: { ia?: boolean; inicio?: Date } = {}) => {
     const a = await amb.criar();
-    let agora = new Date(AGORA);
+    let agora = new Date(o.inicio ?? AGORA);
     const chamadas: string[] = [];
     const nota = new NotaLead({
       empresaId: EMPRESA, armazem: a.armazem, repo: a.repo, rotinas: a.rotinas, agora: () => agora,
-      avaliador: async (p) => { chamadas.push(p.conversa.id); return { nota: 20, motivo: 'só curiosa', passo: 'Esperar', quando: 'sem_pressa' }; },
+      avaliador: async (p) => { chamadas.push(p.conversa.id); return { nota: 100, motivo: 'animada', passo: 'Mandar horários', quando: 'agora' }; },
       iaDisponivel: () => o.ia ?? false,
     });
     let tel = 0;
@@ -146,82 +181,102 @@ describe.each(ambNota)('temperatura automática ($nome)', (amb) => {
       await a.repo.salvarConversa({ ...c, etapa, ...(ultimaCliente ? { ultimaMensagemCliente: ultimaCliente } : {}), atualizadaEm: agora });
       return c.id;
     };
-    return { ...a, nota, chamadas, conversa, agora: () => agora, passar: (ms: number) => { agora = new Date(agora.getTime() + ms); } };
+    const ver = async (id: string) => (await nota.dasConversas([id])).get(id);
+    return { ...a, nota, chamadas, conversa, ver, agora: () => agora, passar: (ms: number) => { agora = new Date(agora.getTime() + ms); } };
   };
 
   it('rodada inicial (uma vez só, sem IA): todas as conversas abertas ganham temperatura; o filtro "Quente" traz as certas', async () => {
     const t = await montar({ ia: true });
-    const rapida = await t.conversa('Rápida', [['cliente', 'oi', 30], ['equipe', 'Olá!', 28], ['cliente', 'tudo bem?', 25], ['equipe', 'Tudo! E você?', 20], ['cliente', 'tudo ótimo', 18]]);
-    const preco = await t.conversa('Preço', [['cliente', 'quanto custa a escova?', 10]]);
-    const agendou = await t.conversa('Agendou', [['cliente', 'fechado, sábado 9h', 6 * 24 * 60]], 'agendada');
-    const sumiu = await t.conversa('Sumiu', [['cliente', 'quanto custa?', 6 * 24 * 60], ['equipe', 'R$ 150', 6 * 24 * 60 - 5]]);
+    const amanha = await t.conversa('Amanhã', [['cliente', 'oi, tem horário amanhã?', 10]]);
+    const urgente = await t.conversa('Urgente', [['cliente', 'preciso urgente, tem pra hoje?', 5]]);
+    const semData = await t.conversa('Sem data', [['cliente', 'quanto custa a escova?', 10]]);
+    const sabado = await t.conversa('Sábado', [['cliente', 'quero no sábado', 10]]);
+    const longe = await t.conversa('Longe', [['cliente', 'só mês que vem', 10]]);
+    const sumiu = await t.conversa('Sumiu', [['cliente', 'quero amanhã', 6 * 24 * 60], ['equipe', 'Temos 9h', 6 * 24 * 60 - 5]]);
     const naoQuer = await t.conversa('Não quer', [['cliente', 'quanto custa?', 60], ['equipe', 'R$ 150', 55], ['cliente', 'não quero mais, obrigada', 50]]);
-    const lenta = await t.conversa('Lenta', [['cliente', 'oi', 20 * 60], ['equipe', 'Olá!', 19 * 60], ['cliente', 'tudo bem?', 11 * 60], ['equipe', 'Tudo!', 10 * 60], ['cliente', 'ok', 2 * 60]]);
+    const agendou = await t.conversa('Agendou', [['cliente', 'fechado, sábado 9h', 60]], 'agendada');
     const soLoja = await t.conversa('Só a loja', [['equipe', 'Oi! Temos promoção', 10]]);
     const grupo = (await t.repo.buscarOuCriarConversa({ empresaId: EMPRESA, unidade: 'norte', canalId: 'teste-norte', telefone: '120363012345678901-1600000000', nome: 'Grupo', agora: t.agora() })).conversa.id;
-    await t.repo.adicionarMensagem({ conversaId: grupo, autor: 'cliente', texto: 'quanto custa?', em: t.agora() });
+    await t.repo.adicionarMensagem({ conversaId: grupo, autor: 'cliente', texto: 'tem pra hoje?', em: t.agora() });
 
     const r = await t.nota.rodadaInicial();
-    expect(r).toMatchObject({ conversas: 6, calculadas: 6, quente: 3, morno: 1, frio: 2 });
+    expect(r).toMatchObject({ conversas: 8, calculadas: 7, quente: 2, morno: 2, frio: 3 });
     expect(t.chamadas).toHaveLength(0); // sem custo de IA
     expect(await t.nota.rodadaInicial()).toBeUndefined(); // uma vez só
-    const notas = await t.nota.dasConversas([rapida, preco, agendou, sumiu, naoQuer, lenta, soLoja, grupo]);
-    expect(Object.fromEntries([...notas].map(([id, n]) => [id, n.calor]))).toEqual({ [rapida]: 'quente', [preco]: 'quente', [agendou]: 'quente', [sumiu]: 'frio', [naoQuer]: 'frio', [lenta]: 'morno' });
-    expect(notas.get(rapida)).toMatchObject({ origem: 'regra', motivo: 'responde rápido', respostaMin: 3 });
-    expect(notas.get(sumiu)!.motivo).toBe('sumiu há 6 dias');
+    const notas = await t.nota.dasConversas([amanha, urgente, semData, sabado, longe, sumiu, naoQuer, agendou, soLoja, grupo]);
+    expect(Object.fromEntries([...notas].map(([id, n]) => [id, n.calor]))).toEqual({ [amanha]: 'quente', [urgente]: 'quente', [semData]: 'morno', [sabado]: 'morno', [longe]: 'frio', [sumiu]: 'frio', [naoQuer]: 'frio' });
+    expect(notas.get(amanha)).toMatchObject({ origem: 'regra', motivo: 'quer para amanhã', passo: 'Mandar horários livres' });
+    expect(notas.get(sumiu)!.motivo).toBe('sem responder há 6 dias');
 
     // Filtro "Quente" da lista (servidor): exatamente as quentes.
     const lista = t.lista(t.nota);
     const ctx: ContextoLista = { escopo: { empresaId: EMPRESA } };
     const so = async (calores: string[]) => (await lista.pagina({ chip: 'todas', calores }, ctx, 50)).conversas.map((c) => c.id).sort();
-    expect(await so(['quente'])).toEqual([rapida, preco, agendou].sort());
-    expect(await so(['frio'])).toEqual([sumiu, naoQuer].sort());
-    expect((await lista.contagens({}, ctx)).calores).toEqual({ quente: 3, morno: 1, frio: 2 });
-    // Pipeline: as ids de cada temperatura.
-    expect((await t.nota.idsComCalor(['quente']))!.sort()).toEqual([rapida, preco, agendou].sort());
+    expect(await so(['quente'])).toEqual([amanha, urgente].sort());
+    expect(await so(['frio'])).toEqual([longe, sumiu, naoQuer].sort());
+    expect((await lista.contagens({}, ctx)).calores).toEqual({ quente: 2, morno: 2, frio: 3 });
+    expect((await t.nota.idsComCalor(['quente']))!.sort()).toEqual([amanha, urgente].sort());
     expect(await t.nota.idsComCalor(['nada'])).toBeUndefined();
   });
 
-  it('recalcula quando chega mensagem (sem IA) e esfria com o tempo na passada periódica', async () => {
-    const t = await montar();
+  it('auto-atualiza: a cada mensagem e na passada periódica (a data se aproxima; quem não responde esfria)', async () => {
+    const t = await montar({ inicio: SEGUNDA });
     const id = await t.conversa('Mary', [['cliente', 'oi', 1]]);
     await t.nota.aoEvento({ tipo: 'mensagem_cliente', conversaId: id, em: t.agora() });
-    expect((await t.nota.dasConversas([id])).get(id)).toMatchObject({ calor: 'morno', origem: 'regra' });
-    await t.repo.adicionarMensagem({ conversaId: id, autor: 'cliente', texto: 'quanto custa a progressiva?', em: t.agora() });
+    expect(await t.ver(id)).toMatchObject({ calor: 'morno', motivo: 'sem data ainda', origem: 'regra' });
+    // Segunda: "sábado" = morno.
+    await t.repo.adicionarMensagem({ conversaId: id, autor: 'cliente', texto: 'queria fazer no sábado', em: t.agora() });
     await t.nota.aoEvento({ tipo: 'mensagem_cliente', conversaId: id, em: t.agora() });
-    expect((await t.nota.dasConversas([id])).get(id)).toMatchObject({ calor: 'quente', motivo: 'perguntou preço', passo: 'Mandar o valor' });
+    expect(await t.ver(id)).toMatchObject({ calor: 'morno', motivo: 'quer sábado' });
     t.passar(MIN);
-    await t.repo.adicionarMensagem({ conversaId: id, autor: 'equipe', texto: 'R$ 200, quer agendar?', em: t.agora() });
-    await t.nota.aoEvento({ tipo: 'equipe_respondeu', conversaId: id, em: t.agora() });
-    // 2 dias sem ela responder: morno; 4 dias: frio (a passada roda sozinha no relógio, a cada 5 min).
-    t.passar(2 * DIA);
-    await t.nota.tick();
-    expect((await t.nota.dasConversas([id])).get(id)).toMatchObject({ calor: 'morno', motivo: 'esfriou' });
-    t.passar(2 * DIA);
-    await t.nota.tick();
-    expect((await t.nota.dasConversas([id])).get(id)).toMatchObject({ calor: 'frio', motivo: 'sumiu há 4 dias' });
-    // Ela volta perguntando horário: esquenta na hora.
-    await t.repo.adicionarMensagem({ conversaId: id, autor: 'cliente', texto: 'tem horário sábado?', em: t.agora() });
+    await t.repo.adicionarMensagem({ conversaId: id, autor: 'equipe', texto: 'Sábado temos 9h!', em: t.agora() });
+    await t.repo.adicionarMensagem({ conversaId: id, autor: 'cliente', texto: 'ótimo, vou ver o horário', em: new Date(t.agora().getTime() + MIN) });
+    t.passar(2 * MIN);
     await t.nota.aoEvento({ tipo: 'mensagem_cliente', conversaId: id, em: t.agora() });
-    expect((await t.nota.dasConversas([id])).get(id)!.calor).toBe('quente');
+    // Quinta: o sábado chegou perto (2 dias) = quente, sem mensagem nova (passada periódica).
+    t.passar(3 * DIA);
+    await t.nota.tick();
+    expect(await t.ver(id)).toMatchObject({ calor: 'quente', motivo: 'quer sábado' });
+    // A loja manda os horários e ela some: 2 dias depois, frio... o sábado passou.
+    await t.repo.adicionarMensagem({ conversaId: id, autor: 'equipe', texto: 'Confirmo sábado 9h?', em: t.agora() });
+    await t.nota.aoEvento({ tipo: 'equipe_respondeu', conversaId: id, em: t.agora() });
+    t.passar(30 * HORA);
+    await t.nota.tick();
+    expect(await t.ver(id)).toMatchObject({ calor: 'morno', motivo: 'sem responder há 30 h' });
+    t.passar(3 * DIA);
+    await t.nota.tick();
+    expect(await t.ver(id)).toMatchObject({ calor: 'frio' });
+    // Ela volta pedindo urgência: quente na hora.
+    await t.repo.adicionarMensagem({ conversaId: id, autor: 'cliente', texto: 'desculpa a demora! tem pra hoje?', em: t.agora() });
+    await t.nota.aoEvento({ tipo: 'mensagem_cliente', conversaId: id, em: t.agora() });
+    expect(await t.ver(id)).toMatchObject({ calor: 'quente', motivo: 'quer com urgência' });
   });
 
-  it('com a IA: ela refina a nota (e não é chamada a cada mensagem, só depois da espera)', async () => {
+  it('agendou: o ícone some; com a IA, ela só refina dentro da faixa da régua', async () => {
     const t = await montar({ ia: true });
     const id = await t.conversa('Mary', [['cliente', 'quanto custa?', 0]]);
     await t.nota.aoEvento({ tipo: 'mensagem_cliente', conversaId: id, em: t.agora() });
     expect(t.chamadas).toHaveLength(0);
-    expect((await t.nota.dasConversas([id])).get(id)).toMatchObject({ calor: 'quente', origem: 'regra' });
+    expect(await t.ver(id)).toMatchObject({ calor: 'morno', origem: 'regra' });
     t.passar(3 * MIN);
     await t.nota.tick();
     expect(t.chamadas).toHaveLength(1);
-    // A IA leu e achou só curiosidade (20): vale a IA, que releu a conversa depois da última mensagem.
-    expect((await t.nota.dasConversas([id])).get(id)).toMatchObject({ calor: 'frio', nota: 20, origem: 'ia', motivo: 'só curiosa' });
+    // A IA deu 100, mas sem data a régua diz morno: a nota fica no topo do morno.
+    expect(await t.ver(id)).toMatchObject({ calor: 'morno', nota: CONFIG_NOTA_PADRAO.quente - 1, origem: 'ia', motivo: 'sem data ainda', passo: 'Mandar horários' });
+    // Agendou: sem temperatura (e sem chamar a IA de novo).
+    const c = (await t.repo.buscarConversa(id))!;
+    await t.repo.salvarConversa({ ...c, etapa: 'agendada' });
+    await t.nota.aoEvento({ tipo: 'equipe_respondeu', conversaId: id, em: t.agora() });
+    t.passar(3 * MIN);
+    await t.nota.tick();
+    expect(await t.ver(id)).toBeUndefined();
+    expect(t.chamadas).toHaveLength(1);
+    expect(await t.nota.idsComCalor(['morno'])).toEqual([]);
   });
 
   it('temperatura desligada: nada aparece e o filtro não filtra', async () => {
     const t = await montar();
-    const id = await t.conversa('Mary', [['cliente', 'quanto custa?', 1]]);
+    const id = await t.conversa('Mary', [['cliente', 'quero amanhã', 1]]);
     await t.nota.alterarConfig({ ligado: false }, 'Bruno');
     await t.nota.aoEvento({ tipo: 'mensagem_cliente', conversaId: id, em: t.agora() });
     expect(await t.nota.rodadaInicial()).toBeUndefined();
@@ -233,7 +288,7 @@ describe.each(ambNota)('temperatura automática ($nome)', (amb) => {
 // ------------------------------------------------------------------ Pipeline: filtro Quente/Morno/Frio
 
 describe.each(ambientesFunis)('Pipeline: filtro de temperatura ($nome)', (amb) => {
-  it('"Só quente" traz só as quentes (e a pílula some quando desliga)', async () => {
+  it('"Só quente" traz só quem quer em até 2 dias', async () => {
     let nota!: NotaLead;
     const m = await montarFunis(amb, {
       notaLead: (repo, pool) => {
@@ -242,9 +297,9 @@ describe.each(ambientesFunis)('Pipeline: filtro de temperatura ($nome)', (amb) =
       },
     });
     if (m.pool) await m.pool.query('truncate sintonia.notas_lead_config');
-    const ana = await m.conversa('norte', 'Ana', 'Oi, quanto custa a progressiva?');
-    const bia = await m.conversa('norte', 'Bianca', 'oi');
-    const cris = await m.conversa('norte', 'Cristina', 'não tenho interesse');
+    const ana = await m.conversa('norte', 'Ana', 'Oi, tem horário amanhã?');
+    const bia = await m.conversa('norte', 'Bianca', 'oi, quanto custa?');
+    const cris = await m.conversa('norte', 'Cristina', 'só mês que vem');
     for (const c of [ana, bia, cris]) await nota.recalcularRegra(c.id);
     const quadro = async (filtro: unknown) => {
       const r = await m.como(m.gente.admin, 'GET', `/api/funis/${m.sistema.id}/quadro?limite=50&filtro=${encodeURIComponent(JSON.stringify(filtro))}`);
@@ -255,7 +310,7 @@ describe.each(ambientesFunis)('Pipeline: filtro de temperatura ($nome)', (amb) =
     expect((await quadro({ calores: ['quente'] })).map((c) => c.nome)).toEqual(['Ana']);
     expect((await quadro({ calores: ['frio'] })).map((c) => c.nome)).toEqual(['Cristina']);
     expect((await quadro({ calores: ['quente', 'morno'] })).map((c) => c.nome)).toEqual(['Ana', 'Bianca']);
-    // O cartão traz a temperatura (Chama e gelo).
+    // O cartão traz a temperatura (fogo, termômetro, gelo).
     expect((await quadro({})).map((c) => [c.nome, c.nota?.calor])).toEqual([['Ana', 'quente'], ['Bianca', 'morno'], ['Cristina', 'frio']]);
     expect((await m.como(m.gente.admin, 'GET', `/api/funis/${m.sistema.id}/quadro?filtro=${encodeURIComponent('{"calores":["fervendo"]}')}`)).statusCode).toBe(400);
   });
@@ -344,6 +399,8 @@ describe.each(ambOrigem)('origem automática ($nome)', (amb) => {
     const d = await t.nova();
     await t.chega(d, 'Oi');
     expect(await t.selo(d)).toBeUndefined();
+    // Mudar só o nome não religa (antes o zod voltava os outros campos ao padrão).
+    expect((await t.servico.alterar({ nome: 'Loja' }, 'Bruno')).config).toEqual({ nome: 'Loja', ligado: false });
   });
 
   it('conversas antigas sem origem: palpite, rede social ou a padrão; grupo fica de fora; a que tinha não muda', async () => {

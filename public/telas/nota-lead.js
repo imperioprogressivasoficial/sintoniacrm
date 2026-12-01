@@ -1,5 +1,6 @@
 /* nota-lead (dono 30/11, modelo 4 "Chama e gelo"): a nota do lead e o próximo passo, dados pela IA.
- * - Lista de Conversas: só um ícone pequeno no cantinho da foto (chama = quente, chama vazada = morno, floco = frio).
+ * - Lista de Conversas: só um ícone pequeno no cantinho da foto (chama = quente, termômetro = morno, floco = frio).
+ *   dono 01/12: morno é TERMÔMETRO (não fogo); o calor segue a régua da data em que a cliente quer (src/nota-lead/temperatura.ts).
  * - Pipeline: o mesmo ícone na foto, a palavra "Quente/Morno/Frio" no topo do cartão e o próximo passo como caixinha
  *   de marcar ("Próximo passo · hoje"). Marcar = Feito (some).
  * - Conversa aberta: "Quente · quer agendar" debaixo do nome e a faixa fixa "Próximo passo: …" com o botão Feito.
@@ -15,7 +16,8 @@
   const PATH_CHAMA = 'M12 21.5c4.1 0 7-2.8 7-6.7 0-3.6-2.4-5.7-3.9-8.8-.5 2.1-1.5 3.3-2.8 3.9.3-2.9-.9-6-3.6-7.9.2 3.6-3.7 6-3.7 11.4 0 4.6 2.9 8.1 7 8.1Z';
   const SVG = {
     quente: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATH_CHAMA}" fill="currentColor"/><path d="M12 19.5c1.9 0 3.2-1.2 3.2-3 0-1.7-1.2-2.6-1.9-4-.3 1-.8 1.5-1.4 1.8.1-1.3-.5-2.7-1.7-3.5 0 1.6-1.7 2.7-1.7 5.2 0 2.1 1.6 3.5 3.5 3.5Z" fill="#fff" opacity=".55"/></svg>`,
-    morno: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${PATH_CHAMA}"/></svg>`,
+    /* dono 01/12: termômetro (traço 1.8, pontas arredondadas) */
+    morno: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 13.8V5a2.5 2.5 0 0 0-5 0v8.8a4.5 4.5 0 1 0 5 0Z"/><path d="M12 9v7"/><circle cx="12" cy="17" r="1.6" fill="currentColor"/></svg>',
     frio: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.6 4.6 12 6.1l2.4-1.5M9.6 19.4 12 17.9l2.4 1.5M3.9 10.6l2.5-.1.1-2.5M20.1 13.4l-2.5.1-.1 2.5M3.9 13.4l2.5.1.1 2.5M20.1 10.6l-2.5-.1-.1-2.5"/></svg>',
     fixar: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5Z"/><path d="M12 14v6"/></svg>',
     check: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
@@ -126,9 +128,11 @@
 
   /* origem-temperatura: "responde em ~5 min" e de onde veio (regra ou IA) no título do ícone */
   const tempo = (m) => (m < 60 ? `${Math.max(1, Math.round(m))} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} dias`);
+  /* dono 01/12: o motivo curto da régua da data ("quer para amanhã", "sem data ainda", "sem responder há 3 dias") */
   function rotulo(n) {
-    return [`${NOME[n.calor]} · nota ${n.nota}`, n.motivo, n.respostaMin != null ? `responde em ~${tempo(n.respostaMin)}` : '', n.origem === 'regra' ? 'pela regra' : 'pela IA'].filter(Boolean).join(' · ');
+    return [NOME[n.calor], n.motivo, n.origem === 'ia' ? 'nota da IA' : ''].filter(Boolean).join(' · ');
   }
+
   function marca(n) {
     const s = h('span', 'nl-marca nl-cor-' + n.calor);
     s.setAttribute('role', 'img'); s.setAttribute('aria-label', rotulo(n)); s.title = rotulo(n);
@@ -272,7 +276,7 @@
     const icones = el('span', { class: 'nl-cfg-icones', 'aria-hidden': 'true' }, ...['quente', 'morno', 'frio'].map((k) => el('i', { class: 'nl-cor-' + k, html: SVG[k] })));
     cx.append(el('div', { class: 'iax-opcao', style: 'border-bottom:0' },
       el('span', { class: 'iax-txt' }, el('b', {}, el('span', { text: 'Temperatura do lead' }), icones),
-        el('span', { text: 'Temperatura de cada conversa (quente, morno ou frio) e o próximo passo. Calcula sozinha pelo jeito que a cliente conversa (rapidez para responder, se pergunta preço ou horário, se sumiu) e a IA refina quando está ligada.' }))));
+        el('span', { text: 'Temperatura de cada conversa e o próximo passo. Quente (fogo): quer ser atendida logo, em até 2 dias ou com urgência. Morno (termômetro): ainda sem data, ou ainda nesta semana. Frio (gelo): mais longe, não quer ou parou de responder. Atualiza sozinha a cada mensagem e com o passar dos dias; a IA refina quando está ligada.' }))));
     carregar(true)?.then((r) => {
       cx.removeAttribute('aria-busy');
       if (!r) { cx.append(el('div', { class: 'nl-cfg-linha' }, el('span', { text: 'Não deu para carregar agora.' }))); return; }
@@ -316,9 +320,8 @@
       linha('No Pipeline', 'Ícone na foto, “Quente” e o próximo passo no cartão.', chave('pipeline', 'Mostrar no Pipeline')),
       linha('Na conversa aberta', '“Quente · quer agendar” e a faixa do próximo passo.', chave('conversa', 'Mostrar na conversa aberta')),
       el('div', { class: 'nl-cfg-tit', text: 'Temperatura automática (sem IA)' }),
-      linha('Calcular sozinha', 'Pelo jeito que a cliente conversa. Não gasta créditos e funciona mesmo sem a IA.', chave('regra', 'Temperatura automática sem IA')),
-      linha('Responde rápido até', 'Tempo médio que ela leva para responder a loja: esquenta.', escolha('respostaRapidaMin', 'Responde rápido até', [[5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min'], [60, '1 hora']])),
-      linha('Demora para responder acima de', 'Esfria.', escolha('respostaLentaMin', 'Demora para responder acima de', [[60, '1 hora'], [120, '2 horas'], [180, '3 horas'], [360, '6 horas'], [720, '12 horas'], [1440, '1 dia']])),
+      linha('Calcular sozinha', 'Pela data em que a cliente quer ser atendida e se ela está respondendo. Não gasta créditos e funciona mesmo sem a IA.', chave('regra', 'Temperatura automática sem IA')),
+      linha('Quente quando quer em até', 'Pela data que a cliente disse ("amanhã", "quinta", "dia 5") ou se pediu urgência. Sem data ou ainda nesta semana: morno. Semana que vem em diante: frio.', escolha('quenteDias', 'Quente quando quer em até', [[0, 'Só hoje'], [1, '1 dia'], [2, '2 dias'], [3, '3 dias']])),
       linha('Sem responder, vira morno depois de', null, escolha('mornoHoras', 'Sem responder, vira morno depois de', [[6, '6 horas'], [12, '12 horas'], [24, '1 dia'], [48, '2 dias']])),
       linha('Sem responder, vira frio depois de', null, escolha('frioDias', 'Sem responder, vira frio depois de', [[2, '2 dias'], [3, '3 dias'], [5, '5 dias'], [7, '7 dias'], [15, '15 dias'], [30, '30 dias']])),
       el('div', { class: 'nl-cfg-tit', text: 'Nota e IA' }),

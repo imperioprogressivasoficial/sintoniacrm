@@ -28,6 +28,8 @@ export interface ArmazemNota {
   tocarRegra(conversaId: string, em: Date): Promise<void>;
   /** Conversas que já têm a parte da regra (rodada inicial pula). */
   comRegra(ids: string[]): Promise<Set<string>>;
+  /** Tira a temperatura (ex.: já agendou). Mantém a conta de avaliações do dia. */
+  apagar(conversaId: string): Promise<void>;
 }
 
 interface Linha {
@@ -121,6 +123,10 @@ export class ArmazemNotaMemoria implements ArmazemNota {
   }
   async comRegra(ids: string[]) {
     return new Set(ids.filter((id) => this.linhas.get(id)?.nota?.regraEm));
+  }
+  async apagar(conversaId: string) {
+    const l = this.linhas.get(conversaId);
+    if (l) l.nota = undefined;
   }
 }
 
@@ -271,5 +277,13 @@ export class ArmazemNotaPostgres implements ArmazemNota {
     if (!validos.length) return new Set<string>();
     const { rows } = await this.pool.query<{ id: string }>('select conversa_id::text as id from sintonia.notas_lead where conversa_id = any($1::uuid[]) and regra_em is not null', [validos]);
     return new Set(rows.map((r) => r.id));
+  }
+  async apagar(conversaId: string) {
+    if (!UUID.test(conversaId)) return;
+    await this.pool.query(
+      `update sintonia.notas_lead set nota = null, calor = null, motivo = null, passo = null, passo_quando = null, regra_nota = null, regra_motivo = null,
+         regra_em = now(), ia_nota = null, ia_motivo = null, ia_em = null, atualizada_em = now() where conversa_id = $1 and nota is not null`,
+      [conversaId],
+    );
   }
 }
