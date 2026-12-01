@@ -101,7 +101,7 @@ export class CanaisOrigem {
       saida.push({ icone: 'facebook', canalId: fb.canalId, ...(nome ? { descricao: nome } : {}) });
     }
     // Anúncio (Meta): o nome da conta de anúncios (Conexões › Meta Ads).
-    const act = c.get('metaAdsConta')?.replace(/\D/g, '');
+    const act = c.get('metaAdsConta')?.split(',')[0]?.replace(/\D/g, ''); // rastreio-agendado: várias contas: a primeira
     const tokenAds = c.get('metaAdsToken') ?? c.get('capiToken');
     if (act) {
       const nome = tokenAds ? await this.lembrar(`act:${act}`, async () => (await this.json<{ name?: string }>(`${GRAPH_FACEBOOK}/act_${act}?fields=name`, tokenAds)).name) : undefined;

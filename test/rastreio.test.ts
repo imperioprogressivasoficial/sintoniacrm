@@ -316,7 +316,9 @@ describe.each(ambientes)('Origem do lead e CAPI ($nome)', (amb) => {
     await x.capi.tick();
     const nomes = x.enviosCapi().map((e) => (e.corpo!.data as Array<{ event_name: string; event_id: string }>)[0]!);
     expect(nomes.map((e) => e.event_name).sort()).toEqual(['LeadSubmitted', 'OrderCreated', 'Purchase', 'QualifiedLead']);
-    expect(nomes.find((e) => e.event_name === 'OrderCreated')!.event_id).toBe(`sintonia-agendada-${c.id}`);
+    // rastreio-agendado: um por agendamento (movido à mão, sem horário: o dia em que agendou).
+    expect(nomes.find((e) => e.event_name === 'OrderCreated')!.event_id).toBe(`sintonia-agendada-${c.id}-m20261106`);
+    expect(nomes.find((e) => e.event_name === 'Purchase')!.event_id).toBe(`sintonia-compareceu-${c.id}-20261106`);
     const compra = x.enviosCapi().map((e) => (e.corpo!.data as Array<Record<string, unknown>>)[0]!).find((e) => e.event_name === 'Purchase')!;
     expect(compra.custom_data).toEqual({ currency: 'BRL', value: 350 });
     const registro = await x.armazem.eventosCapi(10);
@@ -368,7 +370,7 @@ describe.each(ambientes)('Origem do lead e CAPI ($nome)', (amb) => {
 
     await x.capi.ocioso();
     const ev = (x.enviosCapi()[0]!.corpo!.data as Array<Record<string, unknown>>)[0]!;
-    expect(ev).toMatchObject({ event_name: 'Lead', action_source: 'system_generated', event_id: `sintonia-lead-${c.id}`, custom_data: { content_name: 'Progressiva Nov' } });
+    expect(ev).toMatchObject({ event_name: 'Lead', action_source: 'chat', event_id: `sintonia-lead-${c.id}`, custom_data: { content_name: 'Progressiva Nov' } });
     const ud = ev.user_data as Record<string, unknown>;
     expect(ud.ph).toEqual([sha256('5571977776666')]);
     expect(ud.em).toEqual([sha256('marina@exemplo.com')]);
@@ -398,10 +400,13 @@ describe.each(ambientes)('Origem do lead e CAPI ($nome)', (amb) => {
     expect(x.enviosCapi()).toHaveLength(0);
     expect(await x.armazem.eventosCapi(10)).toHaveLength(0);
 
+    // rastreio-agendado: com "só anúncio e link", a conversa orgânica não vai para a Meta.
     const y = await montar(amb);
+    await y.conexoes.salvar({ capiTodos: '0' }, 'teste');
     await y.receber({ telefone: '5571911112222', texto: 'Oi, quanto é a progressiva?' });
     const org = await y.conversa('5571911112222');
     await etapa(y.repo, org.id, 'agendada', y.relogio.t);
+    await y.capi.ocioso();
     await y.capi.tick();
     expect(y.enviosCapi()).toHaveLength(0);
   });
@@ -444,7 +449,10 @@ describe.each(ambientes)('Origem do lead e CAPI ($nome)', (amb) => {
     expect(JSON.stringify(put.json())).not.toContain('TOKEN-CAPI');
     const r = await x.app.inject({ method: 'POST', url: '/api/rastreio/capi/teste' });
     expect(r.json().ok).toBe(true);
-    expect(x.enviosCapi()[0]!.corpo).toMatchObject({ test_event_code: 'TEST12345', data: [{ event_name: 'Lead', action_source: 'system_generated' }] });
+    // rastreio-agendado: o teste padrão é o Agendado (Schedule); dá para escolher o Lead.
+    expect(x.enviosCapi()[0]!.corpo).toMatchObject({ test_event_code: 'TEST12345', data: [{ event_name: 'Schedule', action_source: 'chat', custom_data: { currency: 'BRL', value: 100 } }] });
+    expect((await x.app.inject({ method: 'POST', url: '/api/rastreio/capi/teste', payload: { evento: 'lead' } })).json().ok).toBe(true);
+    expect(x.enviosCapi()[1]!.corpo).toMatchObject({ data: [{ event_name: 'Lead', action_source: 'chat' }] });
   });
 
   it('evento personalizado por etapa de funil (etapa_movida)', async () => {
@@ -456,8 +464,8 @@ describe.each(ambientes)('Origem do lead e CAPI ($nome)', (amb) => {
     await new Promise((r) => setTimeout(r, 30));
     await x.capi.ocioso();
     const ev = x.enviosCapi().map((e) => (e.corpo!.data as Array<Record<string, unknown>>)[0]!).find((e) => e.event_name === 'AvaliacaoMarcada')!;
-    // Nome fora da lista de business messaging: vai pelo caminho do telefone (system_generated).
-    expect(ev).toMatchObject({ action_source: 'system_generated', event_id: `sintonia-etapa:etapa-avaliacao-${c.id}` });
+    // Nome fora da lista de business messaging: vai pelo caminho do telefone (chat).
+    expect(ev).toMatchObject({ action_source: 'chat', event_id: `sintonia-etapa:etapa-avaliacao-${c.id}` });
   });
 });
 

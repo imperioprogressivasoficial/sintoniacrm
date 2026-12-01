@@ -68,6 +68,17 @@ export async function verificarDataset(o: { token: string; dataset: string; vers
   return { nome: String(j.name ?? `Dataset ${o.dataset}`) };
 }
 
+/**
+ * rastreio-agendado: várias contas de anúncios (uma por unidade, por exemplo), separadas por vírgula, espaço ou
+ * linha. Cada uma aceita "act_123", "123" ou o endereço do Gerenciador. Devolve só os números, sem repetir.
+ */
+export function contasDeAnuncios(entrada: string | undefined): string[] {
+  const t = String(entrada ?? '').trim();
+  if (!t) return [];
+  const partes = t.split(/[\s,;]+/).map(numeroDaConta).filter(Boolean);
+  return [...new Set(partes)];
+}
+
 const n = (v: unknown) => {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
@@ -78,7 +89,7 @@ const n = (v: unknown) => {
  * e o texto de cada criativo. Segue a paginação até 1.000 anúncios.
  */
 export async function lerInsights(c: ContaAnuncios, desde: string, ate: string, fetchFn: Fetch = fetch): Promise<InsightAnuncio[]> {
-  const campos = 'ad_id,ad_name,adset_name,campaign_id,campaign_name,spend,impressions,inline_link_clicks,clicks';
+  const campos = 'ad_id,ad_name,adset_name,campaign_id,campaign_name,spend,impressions,inline_link_clicks,clicks,account_currency';
   let url: string | undefined =
     `${base(c)}/act_${c.conta}/insights?level=ad&fields=${encodeURIComponent(campos)}&time_range=${encodeURIComponent(JSON.stringify({ since: desde, until: ate }))}&limit=200&${tok(c)}`;
   const saida: InsightAnuncio[] = [];
@@ -95,6 +106,7 @@ export async function lerInsights(c: ContaAnuncios, desde: string, ate: string, 
         gasto: n(r.spend),
         impressoes: n(r.impressions),
         cliques: n(r.inline_link_clicks ?? r.clicks),
+        ...(r.account_currency ? { moeda: String(r.account_currency) } : {}),
       });
     }
     const prox = (j.paging as { next?: string } | undefined)?.next;
