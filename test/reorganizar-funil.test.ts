@@ -221,6 +221,11 @@ describe.each(ambientes)('reorganizar o pipeline com a IA ($nome)', (amb) => {
     expect(g2.ultima.chave).toMatch(/^manual:/);
     expect(g2.ultima.resumo).toMatchObject({ situacao: 'pronta', por: 'Bruno Batista' });
     expect(m.enviados.length).toBe(enviadosAntes);
+    // dono 01/12: uma chave nova roda uma vez a mais (e só uma), sem disparar nada.
+    const extra = (await r.rodarUmaVez('dono:teste', 'Bruno'))!;
+    expect(extra.situacao).toBe('pronta');
+    expect(await r.rodarUmaVez('dono:teste', 'Bruno')).toBeUndefined();
+    expect(m.enviados.length).toBe(enviadosAntes);
   });
 
   it('a chave da IA falha: para na hora, o resto fica onde estava, e as regras certas valem', async () => {

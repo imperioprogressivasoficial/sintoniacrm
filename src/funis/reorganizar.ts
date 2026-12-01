@@ -32,7 +32,7 @@ const DIA = 24 * 60 * MIN;
 const JANELA_IA_DIAS = 60;
 const MANUAL_HORAS = 12;
 const PARALELO = 3;
-const MENSAGENS_IA = 30;
+const MENSAGENS_IA = 60; // dono 01/12: "veja mensagem por mensagem": a IA lê mais da conversa
 
 // ---------------------------------------------------------------- sinais e regras certas
 
@@ -450,11 +450,11 @@ export class Reorganizar {
     return { ...r, rodandoAgora: Boolean(this.rodando) && r.resumo.situacao === 'rodando' };
   }
 
-  /** Ao subir o servidor: a rodada automática, uma vez só por empresa (mesmo com vários servidores). */
-  async rodarUmaVez(): Promise<ResumoReorganizacao | undefined> {
+  /** Ao subir o servidor: a rodada automática, uma vez só por empresa e por chave (mesmo com vários servidores). */
+  async rodarUmaVez(chave: string = CHAVE_INICIAL, por = 'Sistema'): Promise<ResumoReorganizacao | undefined> {
     if (this.rodando) return undefined;
-    const resumo = resumoVazio(CHAVE_INICIAL, 'Sistema', this.agora());
-    if (!(await this.o.armazem.reservar(this.o.empresaId, CHAVE_INICIAL, this.agora(), resumo))) return undefined;
+    const resumo = resumoVazio(chave, por, this.agora());
+    if (!(await this.o.armazem.reservar(this.o.empresaId, chave, this.agora(), resumo))) return undefined;
     return this.executar(resumo);
   }
 

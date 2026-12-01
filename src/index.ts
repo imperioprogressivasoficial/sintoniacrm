@@ -1471,7 +1471,16 @@ const reorganizar = new Reorganizar({
 });
 registrarReorganizar(app, { reorganizar });
 // Em produção, uma vez só (marcada no banco), em segundo plano, um minuto depois de subir.
-if (producao && pool) setTimeout(() => void reorganizar.rodarUmaVez().catch((e) => log('Reorganização do funil: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 60_000).unref();
+// dono 01/12 ("veja mensagem por mensagem e mova os leads para as etapas certas, sem mandar mensagem"): mais uma rodada, uma vez só.
+if (producao && pool)
+  setTimeout(
+    () =>
+      void reorganizar
+        .rodarUmaVez()
+        .then(() => reorganizar.rodarUmaVez('dono:2026-12-01', 'Bruno (pedido)'))
+        .catch((e) => log('Reorganização do funil: falhou', String((e as Error)?.message ?? e).slice(0, 200))),
+    60_000,
+  ).unref();
 /* importar-trinks: Clientes › Do Trinks. Lê a base toda de clientes do Trinks e preenche a ficha do contato, em silêncio
    (sem conversa, sem mensagem, sem automação). Em produção a primeira roda sozinha uma vez; "Manter sincronizado" puxa de madrugada. */
 const unidadesTrinks = () =>
