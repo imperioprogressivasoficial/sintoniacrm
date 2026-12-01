@@ -188,6 +188,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
 
   .fn-fantasma { position: fixed; z-index: 1000; pointer-events: none; margin: 0; transform: rotate(2.5deg) scale(1.03); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.4), 0 26px 54px rgba(7, 29, 51,.42) !important; opacity: .97; }
   .fn-arrastando, .fn-arrastando * { cursor: grabbing !important; }
+  /* dono 01/12: arrastar o fundo do quadro com o mouse rola para o lado (os cartões continuam arrastando entre etapas) */
+  @media (hover: hover) and (pointer: fine) { .fn-quadro { cursor: grab; } .fn-quadro .fn-cartao, .fn-quadro button, .fn-quadro a, .fn-quadro input { cursor: pointer; } }
+  .fn-puxando, .fn-puxando * { cursor: grabbing !important; user-select: none !important; }
   .fn-arrastando .fn-quadro { scroll-snap-type: none !important; }
 
   .fn-nova-etapa { all: unset; cursor: pointer; width: 220px; flex: none; align-self: flex-start; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; height: 56px; border-radius: 22px;
@@ -535,6 +538,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     s.botaoFiltros = el('button', { class: 'fn-filtros-bt', type: 'button', title: 'Filtrar por origem, atendente, unidade, etiqueta ou período', onclick: abrirFiltros },
       el('span', { html: SVG.filtro, style: 'display:grid' }), el('span', { text: 'Filtros' }), s.qtdFiltros);
     s.quadro = el('div', { class: 'fn-quadro' });
+    ligarPuxarQuadro(s.quadro); // dono 01/12: no computador, segurar e arrastar o fundo do Kanban vai para o lado
     s.listaEl = el('div', { class: 'ft-lista', hidden: '', 'aria-label': 'Lista de leads' }); // crm-topo: vista Lista
     s.cel = el('div', { class: 'fc', hidden: '' }); // pipeline-celular: o CRM do celular (/telas/funil-celular.js)
     s.focoEl = el('div', { class: 'fm-foco', hidden: '', 'aria-label': 'Foco: um lead por vez' }); // pipeline-modos: modo Foco no computador
@@ -945,6 +949,36 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   };
 
   // ---------- arrastar e soltar (pointer events: mouse arrasta direto; toque segura ~0,35 s) ----------
+  /** dono 01/12: "no computador não consigo arrastar o Kanban para o lado com o mouse". Segurar o botão esquerdo no
+   *  fundo do quadro (fora de cartão, botão ou campo) e arrastar rola para o lado; a roda do mouse em cima do fundo
+   *  (fora da lista de cartões) também. Só mouse: no celular o dedo já rola. */
+  function ligarPuxarQuadro(q) {
+    const fora = (t) => !t.closest('.fn-cartao, button, a, input, select, textarea, label, [contenteditable], [role="button"], [role="option"]');
+    let p = null;
+    q.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || !fora(e.target)) return;
+      p = { x: e.clientX, esq: q.scrollLeft, id: e.pointerId, moveu: false };
+    });
+    q.addEventListener('pointermove', (e) => {
+      if (!p || e.pointerId !== p.id) return;
+      const dx = e.clientX - p.x;
+      if (!p.moveu && Math.abs(dx) < 4) return;
+      if (!p.moveu) { p.moveu = true; try { q.setPointerCapture(p.id); } catch { /* sem captura */ } document.documentElement.classList.add('fn-puxando'); }
+      q.scrollLeft = p.esq - dx;
+    });
+    const soltar = () => { if (!p) return; if (p.moveu) { try { q.releasePointerCapture(p.id); } catch { /* já solto */ } } p = null; document.documentElement.classList.remove('fn-puxando'); };
+    q.addEventListener('pointerup', soltar);
+    q.addEventListener('pointercancel', soltar);
+    q.addEventListener('lostpointercapture', soltar);
+    q.addEventListener('wheel', (e) => {
+      if (e.shiftKey || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      // Em cima de uma lista que rola para baixo, a roda continua descendo a lista.
+      for (let n = e.target; n && n !== q; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) return;
+      if (q.scrollWidth <= q.clientWidth) return;
+      q.scrollLeft += e.deltaY; e.preventDefault();
+    }, { passive: false });
+  }
+
   function apertar(e, no, id) {
     if (s.arrasto || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('.fn-mais')) return;
     const a = { id, no, pid: e.pointerId, tipo: e.pointerType, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, timer: null };
