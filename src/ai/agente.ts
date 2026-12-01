@@ -275,8 +275,8 @@ export class Agente {
           recusou: false,
         };
       }
-      if (escreve && crm) await tabelaSePerguntouPreco(p.mensagens, crm, acoes as AcaoArquivo[], jeito?.tabelas).catch(() => undefined); // dono 01/12
-      return { texto: texto || textoPassagem(p.equipe), acoes, recusou: false };
+      const comTabela = escreve && crm ? await tabelaSePerguntouPreco(p.mensagens, crm, acoes as AcaoArquivo[], jeito?.tabelas).catch(() => false) : false; // dono 01/12
+      return { texto: (comTabela ? semPrecoPorComprimento(texto) : texto) || textoPassagem(p.equipe), acoes, recusou: false };
     }
 
     return {
@@ -316,16 +316,25 @@ export async function tabelaSePerguntouPreco(
   crm: { documentos(): Promise<Array<{ id: string; nome: string; categoria: string; mimetype?: string }>> },
   acoes: AcaoArquivo[],
   tabelas?: { clienteNova: string; jaCliente: string },
-): Promise<void> {
-  if (acoes.some((a) => a.tipo === 'enviar_arquivo')) return;
+): Promise<boolean> {
   let i = mensagens.length - 1;
   const dela: string[] = [];
   while (i >= 0 && mensagens[i]!.autor === 'cliente') dela.push(String(mensagens[i--]!.texto ?? ''));
-  if (!dela.length || !PERGUNTA_PRECO.test(dela.join(' '))) return;
+  if (!dela.length || !PERGUNTA_PRECO.test(dela.join(' '))) return false;
+  if (acoes.some((a) => a.tipo === 'enviar_arquivo')) return true;
   const docs = (await crm.documentos()).filter((d) => /^image\//.test(d.mimetype ?? ''));
   const d = (tabelas?.jaCliente && acharTabela(docs, tabelas.jaCliente)) || docs.find((x) => x.categoria === 'tabela');
-  if (!d) return;
+  if (!d) return false;
   const recentes = mensagens.slice(-30).filter((m) => m.autor !== 'cliente' && m.anexo);
-  if (recentes.some((m) => (m.anexo?.nomeArquivo ?? '').includes(d.nome) || (m.texto ?? '').includes(d.nome))) return;
+  if (recentes.some((m) => (m.anexo?.nomeArquivo ?? '').includes(d.nome) || (m.texto ?? '').includes(d.nome))) return true;
   acoes.push({ tipo: 'enviar_arquivo', origem: 'documento', id: d.id, nome: d.nome, legenda: null });
+  return true;
+}
+
+/** dono 01/12 ("o valor não depende disso; a gente trabalha com valores fixos"): se a IA ainda respondeu preço com
+ *  "depende do comprimento" / "bate no ombro?", a resposta vira a frase da tabela fixa (a imagem vai junto). */
+const PRECO_POR_COMPRIMENTO = /depende d[oa] (comprimento|tamanho|volume|tipo)|comprimento do (seu )?cabelo|bate no ombro|meio das costas|na cintura\?/i;
+export const FRASE_TABELA_FIXA = 'Aqui trabalhamos com valores fixos. Segue nossa tabela do Liso Infinito 😊';
+export function semPrecoPorComprimento(texto: string): string {
+  return PRECO_POR_COMPRIMENTO.test(texto) ? FRASE_TABELA_FIXA : texto;
 }

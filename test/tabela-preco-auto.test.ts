@@ -37,3 +37,11 @@ describe('confirmação da unidade (Jeito de atender) no Agendar', () => {
     expect(t).toContain('[OUTRO]');
   });
 });
+
+describe('dono 01/12: preço é tabela fixa, não depende do comprimento', () => {
+  it('"depende do comprimento" vira a frase da tabela fixa; o resto fica igual', async () => {
+    const { semPrecoPorComprimento, FRASE_TABELA_FIXA } = await import('../src/ai/agente.js');
+    expect(semPrecoPorComprimento('Ana Maria, o valor depende do comprimento do seu cabelo. Ele bate no ombro, no meio das costas ou na cintura?')).toBe(FRASE_TABELA_FIXA);
+    expect(semPrecoPorComprimento('Segue nossa tabela 😊')).toBe('Segue nossa tabela 😊');
+  });
+});

@@ -2,7 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ClienteClaude, PedidoAgente, RespostaAgente } from '../ai/agente.js';
-import { blocoClienteConhecida, conferirPrecos, TEXTO_PASSAGEM, textoPassagem, ultimasDaCliente } from '../ai/agente.js';
+import { blocoClienteConhecida, conferirPrecos, semPrecoPorComprimento, tabelaSePerguntouPreco, TEXTO_PASSAGEM, textoPassagem, ultimasDaCliente } from '../ai/agente.js';
 import {
   type AcaoAgente,
   type Agenda,
@@ -247,7 +247,12 @@ export class ExecutorAgentes {
         if (escreve && permitidas.has('passar_para_humano')) res.acoes.push({ tipo: 'passar_para_humano', motivo: 'A IA citou um valor que não está no sistema; a equipe confirma o preço.' });
         return res;
       }
-      res.texto = responde ? texto || TEXTO_PASSAGEM : '';
+      // dono 01/12: perguntou valor → a tabela (imagem) vai junto, e "depende do comprimento" vira a frase da tabela fixa.
+      const comTabela =
+        responde && escreve && crm && !simulacao
+          ? await tabelaSePerguntouPreco(p.mensagens, crm, res.acoes as never, (await this.d.jeito?.().catch(() => undefined))?.tabelas).catch(() => false)
+          : false;
+      res.texto = responde ? (comTabela ? semPrecoPorComprimento(texto) : texto) || TEXTO_PASSAGEM : '';
       return res;
     }
     res.texto = responde ? TEXTO_PASSAGEM : '';

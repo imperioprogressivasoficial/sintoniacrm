@@ -178,13 +178,13 @@ export function modeloImperio(): Pick<AgenteIa, 'nome' | 'avatar' | 'criatividad
       },
       regras: {
         sempre: ['Sempre oferecer um horário concreto no fim da resposta', 'Sempre perguntar o nome se ainda não souber'],
-        nunca: ['Nunca dar preço sem perguntar o comprimento do cabelo', 'Nunca prometer resultado garantido'],
+        nunca: ['Nunca dizer que o preço depende do comprimento: os valores são fixos, da tabela'],
       },
       padroes: [
-        { situacao: 'Preço', resposta: 'O valor depende do comprimento do seu cabelo. Ele bate no ombro, no meio das costas ou na cintura?' },
+        { situacao: 'Preço', resposta: 'Aqui trabalhamos com valores fixos. Segue nossa tabela do Liso Infinito 😊' },
         { situacao: 'Gestante', resposta: 'Para gestantes e lactantes temos uma opção sem formol. Posso te explicar?' },
       ],
-      exemplos: [{ cliente: 'quanto é a progressiva?', resposta: 'Oi! 😊 O valor depende do comprimento. Seu cabelo bate no ombro, no meio das costas ou na cintura?' }],
+      exemplos: [{ cliente: 'quanto é a progressiva?', resposta: 'Oi! 😊 Aqui trabalhamos com valores fixos. Segue nossa tabela do Liso Infinito.' }],
     }),
   };
 }
