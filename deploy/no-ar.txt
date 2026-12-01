@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 21:00 UTC (na Bahia -3h)
-commit: adf5140
-pacote sha256: 15ed3b54ab47602c5cd86337b6df79e3892fdaebbdc7849057670f4f9455b935
+data: 2026-12-01 20:41 UTC (na Bahia -3h)
+commit: fb2c10e
+pacote sha256: 034f83a81658a05600da991a6d35281739ddaa2cee8a8eb3a3b8defecd1b3867
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-adf5140.b64); pode apagar depois.
-observação: em cima do 11b48f1. Entra: tela Agendar nova (calendário do mês, profissional por último, Agendando no Trinks / Agendado!) e catálogo de serviços da agenda no contexto da Serena.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-fb2c10e.b64); pode apagar depois.
+observação: em cima do adf5140. Entra: reorganização não devolve Agendado/Confirmação/Finalizado/Perdido para Em atendimento/Follow up; correção única rodou (1 conversa voltou para Finalizado, 0 follow-ups a cancelar).
