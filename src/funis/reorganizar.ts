@@ -93,7 +93,7 @@ export function horarioFuturo(s: Sinais, agora: Date, unidadePadrao: string): { 
   const remarcar = new Set(s.confirmacoes.filter((x) => x.status === 'remarcar').map((x) => chaveHora(x.inicio)));
   const candidatos: Array<{ inicio: Date; unidade: string }> = [];
   for (const e of s.eventos) {
-    if (e.tipo !== 'agendamento_ia' && e.tipo !== 'agendamento_equipe') continue;
+    if (e.tipo !== 'agendamento_ia' && e.tipo !== 'agendamento_equipe' && e.tipo !== 'agendamento_mensagem') continue; /* agendamento-padrao */
     const inicio = dataDe(e.dados?.inicio);
     if (!inicio || inicio.getTime() <= t) continue;
     const k = chaveHora(inicio);
@@ -113,7 +113,7 @@ export function horarioFuturo(s: Sinais, agora: Date, unidadePadrao: string): { 
 
 /** Pediu para remarcar (confirmação) ou cancelou, depois do último horário marcado. */
 export function pediuRemarcar(s: Sinais): boolean {
-  const ultimoAg = Math.max(0, ...s.eventos.filter((e) => e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe').map((e) => e.em.getTime()));
+  const ultimoAg = Math.max(0, ...s.eventos.filter((e) => e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem').map((e) => e.em.getTime()));
   const sinal = s.eventos.some(
     (e) => e.em.getTime() >= ultimoAg && ((e.tipo === 'confirmacao' && e.dados?.status === 'remarcar') || ((e.tipo === 'ia_acao' || e.tipo === 'serena_acao') && e.dados?.acao === 'cancelou')),
   );
@@ -323,7 +323,7 @@ export interface FonteReorganizar {
   sinais(empresaId: string, conversaIds: string[], movidasDesde: Date): Promise<Map<string, Sinais>>;
 }
 
-const TIPOS_AGENDA = new Set(['agendamento_ia', 'agendamento_equipe', 'confirmacao']);
+const TIPOS_AGENDA = new Set(['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'confirmacao']);
 const ehSinal = (e: Evento, desde: Date) =>
   TIPOS_AGENDA.has(e.tipo) ||
   ((e.tipo === 'ia_acao' || e.tipo === 'serena_acao') && (e.dados?.acao === 'cancelou' || e.dados?.acao === 'remarcou')) ||
@@ -364,7 +364,7 @@ export class FonteReorganizarPostgres implements FonteReorganizar {
     const ev = await this.pool.query<{ conversa_id: string; tipo: Evento['tipo']; unidade: string | null; em: Date; dados: Record<string, unknown> | null }>(
       `select conversa_id::text, tipo, unidade, em, dados from sintonia.eventos
         where conversa_id = any($1::uuid[])
-          and (tipo in ('agendamento_ia', 'agendamento_equipe', 'confirmacao')
+          and (tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'confirmacao')
                or (tipo in ('ia_acao', 'serena_acao') and dados->>'acao' in ('cancelou', 'remarcou'))
                or (tipo in ('etapa_mudou', 'etapa_movida') and em >= $2))
         order by em`,

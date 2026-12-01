@@ -243,6 +243,12 @@ export interface GanchosSintonia {
   mensagemCliente?(c: Conversa, m: { texto: string; idExterno: string; primeira: boolean }): Promise<void>;
   /** Alguém da equipe respondeu (pelo CRM ou pelo celular da loja). */
   equipeRespondeu?(c: Conversa): Promise<void>;
+  /**
+   * agendamento-padrao: mensagem NOVA da equipe para a cliente (pelo CRM ou pelo celular da loja), já gravada e SOB a
+   * trava da conversa (não pede a trava de novo). O histórico importado não passa aqui. Chamado depois do evento
+   * "equipe_respondeu" e do gancho equipeRespondeu (o que eles param já parou; o que nasce aqui fica).
+   */
+  mensagemEquipe?(c: Conversa, m: { texto: string; em: Date }): Promise<void>;
   /** etapa-entrada: a loja respondeu (equipe ou a própria IA; mensagens de automação não contam). Tira da "Entrada de leads". */
   lojaRespondeu?(c: Conversa, por: 'equipe' | 'ia'): Promise<void>;
   /** Objetivo do "fluxo de IA" em vigor para a conversa: vai como instrução extra para a IA. */
@@ -433,6 +439,7 @@ export class Sintonia {
         await this.d.repo.salvarConversa(conversa);
         await this.evento('equipe_respondeu', conversa);
         await this.gancho('equipeRespondeu', () => this.d.ganchos?.equipeRespondeu?.(conversa));
+        if (msg.texto) await this.gancho('mensagemEquipe', () => this.d.ganchos?.mensagemEquipe?.(conversa, { texto: msg.texto, em: msg.em })); /* agendamento-padrao */
         return false;
       }
 
@@ -783,7 +790,7 @@ export class Sintonia {
       ? await this.enviarCom(c, texto, (n, para) => (n.canal.enviarCitando ? n.canal.enviarCitando(n.canalId, para, texto, citada) : n.canal.enviarTexto(n.canalId, para, texto)), { eco: { autor: 'equipe', autorNome: atendente }, equipe: true })
       : await this.enviarCom(c, texto, (n, para) => n.canal.enviarTexto(n.canalId, para, texto), { eco: { autor: 'equipe', autorNome: atendente }, equipe: true });
     await this.d.repo.adicionarMensagem({ ...(opcoes.id ? { id: opcoes.id } : {}), conversaId: c.id, autor: 'equipe', autorNome: atendente, texto, em: agora, idExterno: id, canalId: via.n.canalId });
-    await this.depoisDoEnvioDaEquipe(c, agora, atendente, espera, regras, quem);
+    await this.depoisDoEnvioDaEquipe(c, agora, atendente, espera, regras, quem, texto);
     return true;
   }
 
@@ -817,7 +824,7 @@ export class Sintonia {
       if (midia.tipo === 'audio') anexo.voz = true;
       await this.d.repo.adicionarMensagem({ id: mensagemId, conversaId: c.id, autor: 'equipe', autorNome: atendente, texto, em: agora, idExterno: id, anexo, canalId: n.canalId });
       await this.d.repo.guardarMidia(mensagemId, { conteudo: midia.conteudo });
-      await this.depoisDoEnvioDaEquipe(c, agora, atendente, espera, regras, quem);
+      await this.depoisDoEnvioDaEquipe(c, agora, atendente, espera, regras, quem, legenda);
       return { mensagemId };
     });
     if (!feito) throw Object.assign(new Error('Conversa não encontrada'), { statusCode: 404 });
@@ -849,7 +856,7 @@ export class Sintonia {
         equipe: true,
       });
       await this.d.repo.adicionarMensagem({ conversaId: c.id, autor: 'equipe', autorNome: atendente, texto, em: agora, idExterno: id, canalId: n.canalId });
-      await this.depoisDoEnvioDaEquipe(c, agora, atendente, espera, regras, quem);
+      await this.depoisDoEnvioDaEquipe(c, agora, atendente, espera, regras, quem, texto);
       return { texto };
     });
     if (!feito) throw Object.assign(new Error('Conversa não encontrada'), { statusCode: 404 });
@@ -908,7 +915,7 @@ export class Sintonia {
     return n;
   }
 
-  private async depoisDoEnvioDaEquipe(c: Conversa, agora: Date, atendente: string, espera: number | undefined, regras: RegrasAtendimento, quem?: Quem): Promise<void> {
+  private async depoisDoEnvioDaEquipe(c: Conversa, agora: Date, atendente: string, espera: number | undefined, regras: RegrasAtendimento, quem?: Quem, texto?: string): Promise<void> {
     Object.assign(c, equipeAtuou(c, agora, regras), { ultimaMensagemEquipe: agora, atualizadaEm: agora });
     if (quem) await this.donaPelaPrimeiraResposta(c, quem);
     await this.primeiraResposta(c, 'equipe');
@@ -918,6 +925,7 @@ export class Sintonia {
     await this.programarFollowups(c, agora);
     await this.evento('equipe_respondeu', c, { atendente, atendenteId: quem?.id, tempoRespostaMs: espera });
     await this.gancho('equipeRespondeu', () => this.d.ganchos?.equipeRespondeu?.(c));
+    if (texto) await this.gancho('mensagemEquipe', () => this.d.ganchos?.mensagemEquipe?.(c, { texto, em: agora })); /* agendamento-padrao */
   }
 
   /** Nome da cliente editado na ficha: vale para a lista, a busca e o que a IA vê. */
