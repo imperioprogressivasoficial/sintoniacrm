@@ -232,7 +232,7 @@ export interface OpcoesAgendamentoMensagem {
   empresaId: string;
   config: () => Promise<ConfigAgendamentoMensagem>;
   funis: Pick<Funis, 'moverNoSistema'>;
-  repo: Pick<Repositorio, 'registrarEvento' | 'salvarConversa' | 'cancelarTarefas'>;
+  repo: Pick<Repositorio, 'registrarEvento' | 'salvarConversa' | 'cancelarTarefas'> & Partial<Pick<Repositorio, 'eventosEntre'>>;
   /** Unidades da empresa (nomes para achar no texto). */
   unidades: () => UnidadeParaReconhecer[];
   /**
@@ -357,7 +357,11 @@ export class AgendamentoMensagem {
     if (m.atendenteId) dados.atendenteId = m.atendenteId;
     // dono 01/12: já estava em Agendado (o agendamento já foi contado, ex.: pelo Agendar da Sintonia ou outra confirmação):
     // registra como repetido, para não contar duas vezes nos relatórios nem mandar outro evento para a Meta.
-    await this.o.repo.registrarEvento({ tipo: temHorario(etapaAntes) ? 'agendamento_mensagem_repetido' : 'agendamento_mensagem', conversaId: c.id, unidade: c.unidade, em: agora, dados });
+    // dono 01/12 ("cada mensagem de agendamento confirmado conta"): só não conta se ESTA conversa já teve um agendamento
+    // registrado nas últimas 24 h (Agendar da Sintonia, IA ou outra confirmação): aí é a mesma marcação repetida.
+    const recentes = temHorario(etapaAntes) ? ((await this.o.repo.eventosEntre?.(new Date(agora.getTime() - 24 * 3600_000), agora).catch(() => [])) ?? []) : [];
+    const jaContado = recentes.some((e) => e.conversaId === c.id && (e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem'));
+    await this.o.repo.registrarEvento({ tipo: jaContado ? 'agendamento_mensagem_repetido' : 'agendamento_mensagem', conversaId: c.id, unidade: c.unidade, em: agora, dados });
     return mudou ? 'movida' : 'igual';
   }
 }
