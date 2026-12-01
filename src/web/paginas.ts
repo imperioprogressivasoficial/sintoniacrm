@@ -119,6 +119,7 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   '/telas/economia-ia.js': { arquivo: 'telas/economia-ia.js', tipo: 'text/javascript; charset=utf-8' }, // calculadora
   '/telas/ia-estado.js': { arquivo: 'telas/ia-estado.js', tipo: 'text/javascript; charset=utf-8' } /* ia-completa */,
   '/telas/conversa-extras.js': { arquivo: 'telas/conversa-extras.js', tipo: 'text/javascript; charset=utf-8' },
+  '/telas/anuncio-na-conversa.js': { arquivo: 'telas/anuncio-na-conversa.js', tipo: 'text/javascript; charset=utf-8' }, /* dono 01/12: criativo do anúncio na conversa */
   '/telas/icones.js': { arquivo: 'telas/icones.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/conversa-ux.js': { arquivo: 'telas/conversa-ux.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/chat-ia.js': { arquivo: 'telas/chat-ia.js', tipo: 'text/javascript; charset=utf-8' },

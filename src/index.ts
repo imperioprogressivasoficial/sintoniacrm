@@ -827,6 +827,28 @@ async function desfazerReorganizacaoDe01(): Promise<void> {
   log('Correção da reorganização de 01/12', { olhadas: evs.length, voltaram, followupsCancelados: cancelados });
   await rotinas.marcar(nome, { olhadas: evs.length, voltaram, cancelados });
 }
+/* dono 01/12 ("remova a usuária Laís"): desativa o acesso dela uma vez (ela sai na hora; o histórico fica). Só se houver
+   exatamente uma pessoa ativa com esse primeiro nome e ela não for a última administradora. */
+async function removerLais(): Promise<void> {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'remover-usuaria-lais-2026-12-01';
+  if (await rotinas.feita(nome)) return;
+  const sem = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const todos = await contas.listarUsuarios(cfg.SINTONIA_EMPRESA_ID);
+  const achadas = todos.filter((u) => u.ativo && sem(u.nome).split(/\s+/)[0] === 'lais');
+  if (achadas.length !== 1 || achadas[0]!.papel === 'admin') {
+    log('Remover a usuária Laís: não removida', { achadas: achadas.length, admin: achadas[0]?.papel === 'admin' });
+    await rotinas.marcar(nome, { achadas: achadas.length, removida: false });
+    return;
+  }
+  const u = achadas[0]!;
+  await contas.atualizarUsuario(u.id, { ativo: false });
+  await contas.encerrarSessoesDe(u.id);
+  log('Remover a usuária Laís: acesso desativado', { usuario: u.id });
+  await rotinas.marcar(nome, { removida: true, usuario: u.id });
+}
+setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
 /* confirmacao-presenca: a mensagem padrão "Podemos confirmar sua presença?" da equipe → etapa Confirmação (em silêncio);
