@@ -322,6 +322,7 @@
   .agf-eela svg { width: 16px; height: 16px; }
   .agf-eela:focus-visible, .agf-link:focus-visible { outline: 2px solid var(--agf-cor); outline-offset: 2px; }
   /* dono 01/12: "Não é nenhuma — cadastrar" ficava escondido: vira botão */
+  .agf-bola-disp { display: block; font-size: 11px; font-weight: 700; color: #0b7a52; margin-top: 1px; } html[data-tema="escuro"] .agf-bola-disp { color: #5ef0b8; }
   .agf-link.agf-link-nova { justify-self: stretch; justify-content: center; min-height: 44px; margin-top: 6px; padding: 0 14px; border-radius: 999px; color: #fff; background: var(--agf-cor); font-size: 14px; }
   .agf-link { all: unset; box-sizing: border-box; cursor: pointer; justify-self: start; min-height: 36px; display: inline-flex; align-items: center; font-size: 13.5px; font-weight: 700; color: var(--agf-cor); }
   .agf-link:hover { text-decoration: underline; }
@@ -476,6 +477,28 @@
     if (st.hora && !opcoesDaHora(st.hora).some((o) => o.profissionalId === st.horaProfId)) { const o = opcoesDaHora(st.hora)[0]; if (o) { st.horaProfId = o.profissionalId; st.horaProf = o.profissional || ''; } else limparHora(); }
     aplicarDesejoHora();
     desenhar();
+  }
+  /* dono 01/12 ("só quem estiver com horário disponível; tem que avisar quem tem"): os horários do dia de TODAS as
+     profissionais (sem filtrar pela escolhida), para a tela da profissional mostrar só quem tem horário. */
+  st.disp = { chave: '', estado: '', porProf: new Map(), erro: '' };
+  async function carregarDisp() {
+    if (!st.disp) st.disp = { chave: '', estado: '', porProf: new Map(), erro: '' };
+    if (!st.servicoId || !st.data || !agendaPronta()) { st.disp = { chave: '', estado: '', porProf: new Map(), erro: '' }; return; }
+    const chave = [st.unidade, st.servicoId, st.data].join('|');
+    if (st.disp.chave === chave && st.disp.estado !== 'erro') return;
+    st.disp = { chave, estado: 'carregando', porProf: new Map(), erro: '' };
+    try {
+      const q = new URLSearchParams({ unidade: st.unidade, data: st.data, servicoId: String(st.servicoId) });
+      const { j: l } = await pedir('/api/agenda/horarios?' + q);
+      if (st.disp.chave !== chave) return;
+      const m = new Map();
+      for (const p of Array.isArray(l) ? l : []) if (p?.horarios?.length) m.set(String(p.profissionalId), p.horarios.length);
+      st.disp = { chave, estado: 'ok', porProf: m, erro: '' };
+    } catch (x) {
+      if (st.disp.chave !== chave) return;
+      st.disp = { chave, estado: 'erro', porProf: new Map(), erro: fraseErro(x, 'os horários') };
+    }
+    if (st.pagina === 'prof') desenhar();
   }
   /** hora → [{ profissionalId, profissional }] */
   function porHora() {
@@ -877,16 +900,26 @@
   }
   const iniciais = (nome) => { const p = String(nome || '').trim().split(/\s+/).filter(Boolean); return ((p[0]?.[0] || '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase() || '?'; };
   function paginaProf() {
-    const lista = cat().profs.lista;
+    void carregarDisp();
+    const d = st.disp || { estado: '', porProf: new Map() };
+    const comDisp = d.estado === 'ok';
+    // Com os horários do dia: só quem tem horário (a escolhida aparece sempre), quem tem mais primeiro.
+    const todas = cat().profs.lista;
+    const lista = comDisp ? todas.filter((x) => d.porProf.has(String(x.id)) || String(x.id) === String(st.profId)).sort((a, b) => (d.porProf.get(String(b.id)) || 0) - (d.porProf.get(String(a.id)) || 0)) : todas;
+    const semHorario = comDisp ? todas.length - lista.length : 0;
+    const qtd = (p) => (comDisp && p.id !== '' ? d.porProf.get(String(p.id)) || 0 : null);
     const curto = (n) => { const pn = primeiroNome(n); const p = String(n).trim().split(/\s+/); return lista.filter((x) => primeiroNome(x.nome) === pn).length > 1 && p.length > 1 ? `${pn} ${p[p.length - 1][0]}.` : pn; };
     const depois = () => seguir(horaFalta() ? 'diahora' : 'ficha', 'agf-l-prof');
     paginaLista({
-      titulo: 'Escolha a profissional', passo: 'prof', classe: 'agf-bolas', tipo: 'prof', tipoUsados: 'profissionais', c: cat().profs, oque: 'as profissionais', placeholder: 'Buscar profissional',
-      vazio: 'Nenhuma profissional com agenda nesta unidade. Fica “Qualquer uma”.', valor: st.profId, qualquer: 'Qualquer uma', max: MAX_BOLAS,
-      item: (p, sel) => el('button', { type: 'button', class: 'agf-bola', 'aria-selected': String(sel), 'aria-label': p.id === '' ? 'Qualquer uma' : p.nome, title: p.id === '' ? 'Qualquer uma' : p.nome },
-        p.id === '' ? el('i', { html: IC.grupo }) : el('i', { text: iniciais(p.nome) }), el('span', { text: p.id === '' ? 'Qualquer' : curto(p.nome) })),
+      titulo: 'Escolha a profissional', passo: 'prof', classe: 'agf-bolas', tipo: 'prof', tipoUsados: 'profissionais', c: { ...cat().profs, lista }, oque: 'as profissionais', placeholder: 'Buscar profissional',
+      vazio: comDisp ? `Ninguém com horário livre em ${diaLongo(st.data).toLowerCase()} para este serviço. Escolha outro dia em "Dia e hora".` : 'Nenhuma profissional com agenda nesta unidade. Fica “Qualquer uma”.', valor: st.profId, qualquer: 'Qualquer uma', max: MAX_BOLAS,
+      item: (p, sel) => el('button', { type: 'button', class: 'agf-bola', 'aria-selected': String(sel), 'aria-label': p.id === '' ? 'Qualquer uma' : `${p.nome}${qtd(p) != null ? ` · ${qtd(p)} horários livres` : ''}`, title: p.id === '' ? 'Qualquer uma' : p.nome },
+        p.id === '' ? el('i', { html: IC.grupo }) : el('i', { text: iniciais(p.nome) }), el('span', { text: p.id === '' ? 'Qualquer' : curto(p.nome) }),
+        qtd(p) != null ? el('small', { class: 'agf-bola-disp', text: qtd(p) ? `${qtd(p)} horário${qtd(p) > 1 ? 's' : ''}` : 'sem horário' }) : null),
       recarregar: () => void carregarLista('profs', true),
-      rodape: rodapePasso(true, depois),
+      rodape: el('div', {}, d.estado === 'carregando' ? el('div', { class: 'agf-nota', 'aria-live': 'polite', text: 'Vendo quem tem horário livre…' }) : null,
+        comDisp && semHorario ? el('div', { class: 'agf-nota', text: `${semHorario} profissional${semHorario > 1 ? 'is' : ''} sem horário livre em ${diaLongo(st.data).toLowerCase()} não aparece${semHorario > 1 ? 'm' : ''} aqui.` }) : null,
+        rodapePasso(true, depois)),
       escolher: (p) => {
         const novo = p ? String(p.id) : '';
         if (p) lembrar('prof', p.nome);
