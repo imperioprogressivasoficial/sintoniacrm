@@ -90,11 +90,12 @@ async function montar(inicio = bahia(2026, 11, 5, 14) /* quinta 14h, loja aberta
 }
 
 describe('Texto do resumo', () => {
-  it('quem espera há mais tempo primeiro, no máximo 4 nomes e "e mais N"; urgente com alerta forte', () => {
-    expect(textoResumoEspera([{ nome: 'Reis', minutos: 9, nivel: 1 }, { nome: 'Mary', minutos: 22, nivel: 1 }])).toEqual({ titulo: '2 clientes esperando resposta', texto: 'Mary há 22 min, Reis há 9 min' });
-    const dez = Array.from({ length: 10 }, (_, i) => ({ nome: `C${i}`, minutos: i + 5, nivel: 1 as const }));
-    expect(textoResumoEspera(dez)).toEqual({ titulo: '10 clientes esperando resposta', texto: 'C9 há 14 min, C8 há 13 min, C7 há 12 min, C6 há 11 min e mais 6' });
-    expect(textoResumoEspera([{ nome: 'Ana', minutos: 75, nivel: 2 }]).titulo).toBe('Urgente: Ana espera resposta há 1 h 15');
+  it('notificacoes-simples: curto e calmo, título "Sintonia", sem "Urgente" e sem lista de nomes', () => {
+    expect(textoResumoEspera([{ nome: 'Ana' }])).toEqual({ titulo: 'Sintonia', texto: 'Nova mensagem de Ana' });
+    expect(textoResumoEspera([{ nome: 'Ana' }], { responsavel: false })).toEqual({ titulo: 'Sintonia', texto: 'Ana aguardando resposta' });
+    expect(textoResumoEspera([{ nome: 'Reis' }, { nome: 'Mary' }])).toEqual({ titulo: 'Sintonia', texto: '2 clientes aguardando resposta' });
+    const dez = Array.from({ length: 10 }, (_, i) => ({ nome: `C${i}` }));
+    expect(textoResumoEspera(dez)).toEqual({ titulo: 'Sintonia', texto: '10 clientes aguardando resposta' });
   });
   it('padrão novo das preferências: resumo, 20 min, 3 por hora, 15 por dia, sem insistente', () => {
     expect(PREFERENCIAS_PADRAO.espera).toMatchObject({ modo: 'resumo', intervaloMin: 20, maxHora: 3, maxDia: 15, insistente: false });
@@ -108,8 +109,9 @@ describe('Push de espera controlado (modo resumo)', () => {
     await avancar(6);
     const carla = espDe(gente.carla);
     expect(carla).toHaveLength(1);
-    expect(carla[0]!.carga).toMatchObject({ etiqueta: 'espera-resumo', titulo: '10 clientes esperando resposta', vista: 'conversas', vibrar: true });
-    expect(String(carla[0]!.carga.texto)).toMatch(/^Cliente 0 há \d+ min, Cliente 1 há \d+ min, .* e mais 6$/);
+    // notificacoes-simples: frase curta, sem nomes; tocar abre a lista "Esperando".
+    expect(carla[0]!.carga).toMatchObject({ etiqueta: 'espera-resumo', titulo: 'Sintonia', texto: '10 clientes aguardando resposta', vista: 'esperando', vibrar: true });
+    expect(carla[0]!.carga.conversaId).toBeUndefined();
     expect(carla[0]!.carga.insistente).toBeUndefined();
     expect(espDe(gente.bia)).toHaveLength(1); // a outra da unidade também recebe UM
     expect(espDe(gente.gerente)).toHaveLength(0); // gestão só no alerta forte
@@ -191,12 +193,12 @@ describe('Push de espera controlado (modo resumo)', () => {
     await avancar(10); // 16 min: forte
     expect(espDe(gente.gerente)).toHaveLength(1);
     expect(espDe(gente.gerente)[0]!.carga).toMatchObject({ etiqueta: 'espera-resumo', conversaId: c.id });
-    expect(espDe(gente.gerente)[0]!.carga.titulo).toMatch(/^Urgente: Rosa espera resposta há 1[56] min$/);
+    expect(espDe(gente.gerente)[0]!.carga).toMatchObject({ titulo: 'Sintonia', texto: 'Rosa aguardando resposta' });
+    expect(espDe(gente.carla)[0]!.carga).toMatchObject({ titulo: 'Sintonia', texto: 'Nova mensagem de Rosa' });
     expect(espDe(gente.admin)).toHaveLength(1);
-    expect(espDe(gente.carla)).toHaveLength(1); // forte para a unidade espera o intervalo (20 min desde o último)
+    // notificacoes-simples: a mesma cliente passar para o alerta forte não toca de novo para quem já foi avisada.
     await avancar(10);
-    expect(espDe(gente.carla)).toHaveLength(2);
-    expect(espDe(gente.carla)[1]!.carga.titulo).toMatch(/^Urgente: Rosa espera resposta há 2\d min$/);
+    expect(espDe(gente.carla)).toHaveLength(1);
 
     // Lead parado em Novo lead (um bot conduz, então não está em "esperando"): vai para o sino e entra no resumo.
     const lead = await esperando('5571988600002', 'Vera');
@@ -207,10 +209,10 @@ describe('Push de espera controlado (modo resumo)', () => {
     expect(pushes.slice(antes).filter((p) => p.carga.tipo === 'lead_parado')).toHaveLength(0); // sem push separado
     expect((await armazem.listar(gente.gerente.id, relogio.t, 50)).some((n) => n.tipo === 'lead_parado')).toBe(true); // no sino da gerência
     await avancar(20);
+    expect(espDe(gente.carla)).toHaveLength(2);
     const ultimo = espDe(gente.carla).at(-1)!;
-    expect(ultimo.carga.titulo).toBe('Urgente: 2 clientes esperando resposta');
-    expect(String(ultimo.carga.texto)).toContain('Vera há');
-    expect(espDe(gente.gerente).some((p) => String(p.carga.texto).includes('Vera'))).toBe(false); // gerência: só o forte
+    expect(ultimo.carga).toMatchObject({ titulo: 'Sintonia', texto: '2 clientes aguardando resposta', vista: 'esperando' });
+    expect(espDe(gente.gerente)).toHaveLength(1); // gerência: só o forte (a Vera não entra)
   });
 
   it('fora do horário da loja nada; "não perturbe" e silêncio da pessoa: nada para ela', async () => {
@@ -243,6 +245,6 @@ describe('Push de espera controlado (modo resumo)', () => {
     await avancar(10); // forte: um por cliente de novo, agora insistente
     const fortes = espDe(gente.carla).slice(3);
     expect(fortes).toHaveLength(3);
-    expect(fortes.every((p) => p.carga.insistente === true && String(p.carga.titulo).startsWith('Urgente'))).toBe(true);
+    expect(fortes.every((p) => p.carga.insistente === true && p.carga.titulo === 'Sintonia' && / aguardando resposta$/.test(String(p.carga.texto)))).toBe(true);
   });
 });

@@ -150,7 +150,7 @@ describe.each(ambientes)('Notificações ($nome)', (amb) => {
     await sintonia.definirResponsavel(c.id, { id: gente.carla.id, nome: gente.carla.nome }, { id: gente.gerente.id, nome: gente.gerente.nome }, 'transferiu');
     await notificador.ocioso();
     const t = (await de(gente.carla))[0]!;
-    expect(t).toMatchObject({ tipo: 'transferida', titulo: 'Conversa passada para você' });
+    expect(t).toMatchObject({ tipo: 'transferida', titulo: 'Conversa com Marina passada para você' });
     expect(t.texto).toContain('Gil Norte');
     expect((await de(gente.bia)).filter((n) => !n.lidaEm)).toHaveLength(0);
 
@@ -173,7 +173,7 @@ describe.each(ambientes)('Notificações ($nome)', (amb) => {
     await notificador.ocioso();
     const ag = (u: Usuario) => de(u).then((l) => l.filter((n) => n.tipo === 'agenda_mudou'));
     expect(await ag(gente.bia)).toHaveLength(1); // dona
-    expect((await ag(gente.bia))[0]).toMatchObject({ titulo: 'Marina quer remarcar' });
+    expect((await ag(gente.bia))[0]).toMatchObject({ titulo: 'Marina pediu para remarcar' });
     expect(await ag(gente.admin)).toHaveLength(1); // gestão
     expect(await ag(gente.carla)).toHaveLength(0);
     expect(await ag(gente.rita)).toHaveLength(0); // outra unidade
@@ -187,7 +187,7 @@ describe.each(ambientes)('Notificações ($nome)', (amb) => {
     await notificador.ocioso();
     const baixas = (u: Usuario) => de(u).then((l) => l.filter((n) => n.tipo === 'nps_baixa'));
     expect(await baixas(gente.admin)).toHaveLength(1);
-    expect((await baixas(gente.admin))[0]).toMatchObject({ titulo: 'Nota 4 de Marina' });
+    expect((await baixas(gente.admin))[0]).toMatchObject({ titulo: 'Nota 4 na pesquisa de Marina' });
     expect(await baixas(gente.gerente)).toHaveLength(1);
     expect(await baixas(gente.carla)).toHaveLength(0);
     expect(await baixas(gente.rita)).toHaveLength(0);
@@ -248,7 +248,7 @@ describe.each(ambientes)('Notificações ($nome)', (amb) => {
     }
     // O celular troca o aviso no lugar (mesma etiqueta), em vez de empilhar dois.
     expect(pushes.map((p) => p.carga.etiqueta)).toEqual(['grupo-serena-chave', 'grupo-serena-chave']);
-    expect(pushes[1]!.carga).toMatchObject({ titulo: 'Bruno ligou a Serena de novo', texto: 'A Serena voltou a atender.' });
+    expect(pushes[1]!.carga).toMatchObject({ titulo: 'Sintonia', texto: 'Bruno ligou a Serena de novo' });
   });
 
   it('cliente esperando sai do sino de todo mundo quando alguém responde ou a conversa para de esperar', async () => {
@@ -397,7 +397,7 @@ describe.each(ambientes)('Notificações ($nome)', (amb) => {
     await pediu('5571988000005', 'Joana');
     await pediu('5571988000006', 'Paula', 'sumare'); // outra unidade: Carla não recebe
     expect(pushes).toHaveLength(1);
-    expect(pushes[0]!.carga).toMatchObject({ titulo: 'A IA passou Joana para a equipe' });
+    expect(pushes[0]!.carga).toMatchObject({ titulo: 'Sintonia', texto: 'A IA passou Joana para a equipe' });
 
     // Preferências: sem "A IA passou para a equipe", nada chega.
     const pref = await como(gente.carla, 'PUT', '/api/notificacoes/preferencias', { tipos: { ia_equipe: false } });

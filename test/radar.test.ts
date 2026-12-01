@@ -181,7 +181,7 @@ for (const a of ambientes) {
       expect(d.historico.map((h) => h.tipo)).toEqual(['disparou', 'entrou']);
       const av = await m.avisos(m.gente.carla);
       expect(av).toHaveLength(1);
-      expect(av[0]).toMatchObject({ conversaId: c.id, titulo: 'Radar: aconteceu com Marina Souza' });
+      expect(av[0]).toMatchObject({ conversaId: c.id, titulo: 'Radar: novidade na conversa com Marina Souza' });
       expect(await m.avisos(m.gente.admin)).toHaveLength(0); // só quem colocou
 
       // Disparou uma vez só: mensagem nova não dispara de novo.

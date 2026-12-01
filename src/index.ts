@@ -871,7 +871,8 @@ const disputa = new Disputa({
   avisar: async (c, l, segundos) => {
     const nome = c.nome?.trim() || `+${c.telefone}`;
     for (const u of await quemPodePuxar(c)) {
-      await notificador.avisarPessoa(u.id, { tipo: 'lead_parado', titulo: `Lead novo — ${segundos} s para puxar`, texto: `${nome} acabou de chamar. Quem puxar primeiro fica com o atendimento.`, conversaId: c.id, chave: `disputa:${l.id}` }).catch(() => false);
+      /* notificacoes-simples: frase curta e calma (sem contagem regressiva no título) */
+      await notificador.avisarPessoa(u.id, { tipo: 'lead_parado', titulo: `Novo lead disponível: ${nome}`, texto: `Quem puxar primeiro (em até ${segundos} s) fica com o atendimento.`, conversaId: c.id, chave: `disputa:${l.id}` }).catch(() => false);
     }
   },
   agendar: (quando, fn) => void setTimeout(fn, Math.max(0, quando.getTime() - Date.now()) + 500).unref(),

@@ -5,6 +5,9 @@
  * que recarrega sozinha quando /saude voltar.
  * A carga do push vem do servidor (src/notificacoes/notificador.ts): { id, titulo, texto, conversaId?, vista?, etiqueta, silenciosa?, tipo?, vibrar?, insistente? }.
  * Cada mensagem nova da cliente chega com a etiqueta da conversa e renotify: o celular apita de novo sem empilhar avisos.
+ * notificacoes-simples: o título é sempre "Sintonia" e o corpo uma frase curta. Som: notificação de Web Push não aceita
+ * som próprio em nenhum navegador (a opção "sound" da especificação nunca foi implementada; iPhone e Android usam o som de
+ * notificação do aparelho, e o modo silencioso dele vale). O som da Sintonia toca dentro do app aberto (/telas/alertas.js).
  */
 const CACHE = 'sintonia-atualizando-v1';
 const PAGINA = '/atualizando.html';
@@ -55,7 +58,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(navegar(e));
 });
 
-const destino = (d) => (d && d.conversaId ? `/app#conversa=${d.conversaId}` : d && d.vista ? `/app#vista=${d.vista}` : '/app');
+/* notificacoes-simples: "3 clientes aguardando resposta" (vista "esperando") abre Conversas no filtro Esperando. */
+const destino = (d) => (d && d.conversaId ? `/app#conversa=${d.conversaId}` : d && d.vista === 'esperando' ? '/app/conversas#esperando=1' : d && d.vista ? `/app#vista=${d.vista}` : '/app');
 
 self.addEventListener('push', (e) => {
   let d = {};

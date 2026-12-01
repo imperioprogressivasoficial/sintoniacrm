@@ -276,7 +276,7 @@ describe.each(ambientes)('funil de atendimento ($nome)', (amb) => {
     const carla = await armazem.listar(m.gente.carla.id, m.relogio.t, 20);
     const gerente = await armazem.listar(m.gente.gerenteNorte.id, m.relogio.t, 20);
     const rita = await armazem.listar(m.gente.rita.id, m.relogio.t, 20);
-    expect(carla.map((x: { titulo: string }) => x.titulo)).toEqual(['Vera está esperando em Novo lead']);
+    expect(carla.map((x: { titulo: string }) => x.titulo)).toEqual(['Novo lead sem resposta: Vera']);
     expect(gerente).toHaveLength(1);
     expect(rita).toHaveLength(0); // outra unidade
   });

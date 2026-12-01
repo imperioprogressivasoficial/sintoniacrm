@@ -121,7 +121,7 @@ describe.each(ambientes)('Rodízio automático de leads ($nome)', (amb) => {
     // Quem recebeu é avisada (sino + push) e a conversa mostra de onde veio a dona.
     const avisosCarla = (await m.armazem.listar(gente.carla.id, m.relogio.t, 50)).filter((n) => n.tipo === 'transferida');
     expect(avisosCarla).toHaveLength(1);
-    expect(avisosCarla[0]).toMatchObject({ titulo: 'Lead novo para você: Cliente 3', conversaId: c2.id });
+    expect(avisosCarla[0]).toMatchObject({ titulo: 'Novo lead para você: Cliente 3', conversaId: c2.id });
     expect(m.pushes.some((p) => p.endpoint.endsWith(gente.carla.id) && p.carga.conversaId === c2.id)).toBe(true);
     const msgs = await m.repo.mensagens(c2.id);
     expect(msgs.find((x) => x.autor === 'sistema')?.texto).toBe('Rodízio automático: conversa passada para Carla Lima (vez no rodízio).');
@@ -250,13 +250,13 @@ describe('Prazo de resposta (SLA) por etapa e primeira resposta', () => {
     expect(await esperas(g.carla)).toHaveLength(0);
     await avancar(2); // 3 min: passou o prazo da primeira resposta (2 min)
     const [aviso] = await esperas(g.carla);
-    expect(aviso).toMatchObject({ titulo: 'Prazo estourou: Cliente 1' });
-    expect(aviso!.texto).toContain('prazo da primeira resposta: 2 min');
+    expect(aviso).toMatchObject({ titulo: 'Cliente 1 aguardando resposta' });
+    expect(aviso!.texto).toContain('Prazo da primeira resposta: 2 min');
     expect(await esperas(g.gerente)).toHaveLength(0);
     const faixa = (await m.como(g.carla, 'GET', '/api/espera')).json().itens[0];
     expect(faixa).toMatchObject({ nivel: 1, prazoMin: 2, escalaMin: 12, prazo: 'primeira resposta' });
     await avancar(10); // 13 min: 2 + 10 (intervalo da escalada) → gerência
-    expect((await esperas(g.gerente))[0]).toMatchObject({ titulo: expect.stringContaining('Urgente') });
+    expect((await esperas(g.gerente))[0]).toMatchObject({ titulo: 'Cliente 1 aguardando resposta' });
   });
 });
 
