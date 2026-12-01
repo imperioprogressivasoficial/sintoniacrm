@@ -19,7 +19,7 @@ import type { Evento, Repositorio } from '../store/repositorio.js';
  * Configurações › Atendimento › Histórico na conversa.
  */
 
-export type TipoItem = 'etapa' | 'perda' | 'negocio' | 'ligacao' | 'ligacao_perdida' | 'responsavel';
+export type TipoItem = 'etapa' | 'perda' | 'negocio' | 'ligacao' | 'ligacao_perdida' | 'responsavel' | 'serena';
 
 export interface ItemHistorico {
   /** Estável entre uma leitura e outra (a tela usa para não repetir a linha). */
@@ -71,7 +71,7 @@ export interface DadosHistorico {
 }
 
 /** Tipos de evento que viram linha (ou ajudam a montar uma). */
-export const TIPOS_EVENTO = ['etapa_movida', 'etapa_mudou', 'etapa_reorganizada', 'negocio', 'transferencia'] as const;
+export const TIPOS_EVENTO = ['etapa_movida', 'etapa_mudou', 'etapa_reorganizada', 'negocio', 'transferencia', 'serena_liberada' /* ia-so-aqui */] as const;
 
 /** Resultados que a tela registra com "📞 Fulana ligou: …" (já são mensagem do sistema na conversa). */
 const RESULTADOS_COM_MENSAGEM = new Set(['atendeu', 'nao_atendeu', 'agendou', 'caixa_postal']);
@@ -267,6 +267,25 @@ export function montarHistorico(d: DadosHistorico): ItemHistorico[] {
       else texto = `Passou para ${p}${por && por !== para ? ` (por ${primeiroNome(por)})` : ''}`;
       add('responsavel', e.em, texto, `${str(dd.paraId) || 'ninguem'}`);
     }
+  }
+
+  // ia-so-aqui: "Bruno ligou a Serena só nesta conversa" e quando ela voltou a ficar pausada aqui.
+  for (const e of eventos) {
+    if (e.tipo !== 'serena_liberada') continue;
+    const dd = e.dados ?? {};
+    const p = primeiroNome(str(dd.porNome));
+    if (str(dd.acao) === 'ligou') {
+      add('serena', e.em, `${p || 'Alguém da equipe'} ligou a Serena só nesta conversa`, 'ligou');
+      continue;
+    }
+    const motivo = str(dd.motivo);
+    const texto =
+      motivo === 'finalizou' ? 'Atendimento finalizado: a Serena voltou a ficar pausada nesta conversa'
+      : motivo === 'assumiu' || motivo === 'transferiu' ? 'A equipe assumiu: a Serena voltou a ficar pausada nesta conversa'
+      : motivo === 'equipe' ? 'A Serena passou a conversa para a equipe e voltou a ficar pausada aqui'
+      : motivo === 'serena_ligada' ? 'A pausa da Serena acabou: ela atende esta conversa como as outras'
+      : `${p || 'A equipe'} desligou a Serena nesta conversa`;
+    add('serena', e.em, texto, `fim:${motivo}`);
   }
 
   if (cfg.ligacoes) {

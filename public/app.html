@@ -2610,10 +2610,10 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
   // quem responde: o chip de baixo abre a folha "IA" (quem atende + ajuda para escrever), em conversa-extras.js
   $('modo').addEventListener('click', () => window.SintoniaConversa?.abrirMenuIa?.());
-  async function mudarModo(modo) {
+  async function mudarModo(modo, extra /* ia-so-aqui: { soAqui: true } = Serena ligada só nesta conversa */) {
     if (!estado.aberta) return;
     if (modo !== 'humano' && !estado.situacao.iaLigada) toast('A IA ainda não foi ligada: ela começa a responder quando a chave for configurada.');
-    await post(`/api/conversas/${estado.aberta}/modo`, { modo }).catch((x) => toast(x.message));
+    await post(`/api/conversas/${estado.aberta}/modo`, { modo, ...(extra || {}) }).catch((x) => toast(x.message));
     estado.assinatura = ''; await atualizar();
   }
   /** Rótulo do chip: quem está atendendo esta conversa agora. */

@@ -20,6 +20,7 @@
   .hc-linha.t-perda .hc-ic, .hc-linha.t-ligacao_perdida .hc-ic { background: linear-gradient(135deg, #d93636, #f26b6b); }
   .hc-linha.t-ligacao .hc-ic { background: linear-gradient(135deg, #15803d, #22c55e); }
   .hc-linha.t-responsavel .hc-ic { background: linear-gradient(135deg, #0a8f7a, #14b8a6); }
+  .hc-linha.t-serena .hc-ic { background: linear-gradient(135deg, #106ebe, #3aa0ff); } /* ia-so-aqui */
   .hc-linha .hc-tx { min-width: 0; overflow-wrap: anywhere; }
   .hc-linha .hc-hora { flex: none; font-size: 11px; color: var(--sub); font-variant-numeric: tabular-nums; margin-left: 2px; }
   html[data-tema="escuro"] .hc-linha .hc-ic { box-shadow: 0 0 0 1px rgba(255,255,255,.08); }
@@ -53,6 +54,7 @@
     ligacao: P('<path d="M6.5 3.8h2.6l1.4 4-2 1.3a11 11 0 0 0 6.4 6.4l1.3-2 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 6a2 2 0 0 1 2-2.2Z"/>'),
     ligacao_perdida: P('<path d="M6.5 3.8h2.6l1.4 4-2 1.3a11 11 0 0 0 6.4 6.4l1.3-2 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 6a2 2 0 0 1 2-2.2Z"/><path d="m15 3 5 5M20 3l-5 5"/>'),
     responsavel: P('<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 11h5M19 8.5 21.5 11 19 13.5"/>'),
+    serena: P('<path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9Z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8Z"/>'), /* ia-so-aqui */
     fechar: P('<path d="M6 6l12 12M18 6 6 18"/>'),
   };
   const el = (tag, props = {}, ...filhos) => {

@@ -184,12 +184,23 @@ export interface Conversa {
   /** contato-equipe: quem moveu (id e nome). */
   equipePor?: string;
   equipePorNome?: string;
+  /**
+   * ia-so-aqui: com a Serena pausada (chave geral), alguém ligou a Serena só nesta conversa. Só vale no modo IA
+   * (fora dele o repositório apaga) e enquanto durar a pausa que já estava em vigor (ver serena/pausa.ts).
+   */
+  iaLiberada?: LiberacaoSerena;
   criadaEm: Date;
   atualizadaEm: Date;
 }
 
 /** contato-equipe: a conversa é de alguém da equipe (fica na aba Equipe, sem nada automático). */
 export const ehContatoEquipe = (c: Pick<Conversa, 'equipeEm'> | undefined | null): boolean => Boolean(c?.equipeEm);
+/** ia-so-aqui: quem ligou a Serena só nesta conversa e quando. */
+export interface LiberacaoSerena {
+  porId: string | null;
+  porNome: string;
+  em: Date;
+}
 
 /** conversa-unica: um canal da conversa. */
 export interface CanalDaConversa {

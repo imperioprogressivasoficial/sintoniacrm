@@ -3,6 +3,7 @@
  *   estado(), pausada(), carregar(),
  *   chave({ tamanho: 'grande' | 'pequena' }) → elemento da chave (Inteligência e Serena), que se atualiza sozinho,
  *   rotuloChip(c), dataChip(c) → chip de baixo da conversa ("Serena pausada · equipe atende").
+ *   soAqui(c), perguntarSoAqui() → ia-so-aqui: a Serena ligada só nesta conversa (exceção da pausa, feita por uma pessoa).
  * }
  * Também põe a faixa "Serena pausada até 15h — a equipe atende tudo. [Ligar]" no topo de Conversas.
  * O estado vem de GET /api/ia/pausa (todo mundo vê; só a gestão muda com PUT). Confere de novo a cada 30 s com a
@@ -122,6 +123,8 @@
   .modo[data-m="pausada"] i { background: #e0a100 !important; box-shadow: none !important; }
   .linha-compor .modo[data-m="pausada"] { box-shadow: inset 0 0 0 1px rgba(224,161,0,.55); }
   @media (min-width: 761px) { #chat-aberto .linha-compor .modo[data-m="pausada"] { max-width: 320px; } }
+  /* ia-so-aqui: "Serena atendendo só esta conversa" usa o visual normal da IA atendendo (ela está atendendo). */
+  @media (min-width: 761px) { #chat-aberto .linha-compor .modo[data-m="ia"] { max-width: 340px; } }
   `;
   if (!document.getElementById('sc-css')) document.head.append(el('style', { id: 'sc-css', text: CSS }));
 
@@ -314,14 +317,28 @@
 
   // ---------------------------------------------------------------- chip da conversa
   // No celular o chip é estreito: "Serena pausada" (a faixa e a folha do chip explicam o resto).
-  const rotuloChip = (c) => (c && c.modo === 'ia' && pausada() ? (matchMedia('(max-width: 760px)').matches ? 'Serena pausada' : 'Serena pausada · equipe atende') : null);
-  const dataChip = (c) => (c && c.modo === 'ia' && pausada() ? 'pausada' : c?.modo);
+  /* ia-so-aqui: com a pausa, a conversa em que alguém ligou a Serena só para ela (o servidor só manda iaLiberada no modo IA). */
+  const soAqui = (c) => Boolean(c && c.modo === 'ia' && c.iaLiberada && pausada());
+  const rotuloChip = (c) => {
+    if (!c || c.modo !== 'ia' || !pausada()) return null;
+    const celular = matchMedia('(max-width: 760px)').matches;
+    if (soAqui(c)) return celular ? 'Serena só aqui' : 'Serena atendendo só esta conversa';
+    return celular ? 'Serena pausada' : 'Serena pausada · equipe atende';
+  };
+  const dataChip = (c) => (c && c.modo === 'ia' && pausada() && !soAqui(c) ? 'pausada' : c?.modo);
+  /** ia-so-aqui: "A Serena está pausada para todas as conversas. Ligar só para esta conversa?" → true/false. */
+  const perguntarSoAqui = () => {
+    const titulo = 'Ligar a Serena só aqui?';
+    const texto = 'A Serena está pausada para todas as conversas. Ligar só para esta conversa? Ela responde esta cliente agora; as outras conversas continuam pausadas.';
+    if (!window.SintoniaPergunta) return Promise.resolve(confirm(`${titulo}\n\n${texto}`));
+    return window.SintoniaPergunta({ titulo, texto, ok: 'Ligar só aqui', cancelar: 'Cancelar', imagem: '/serena.jpg' });
+  };
   function chip() {
     const c = ui()?.estado?.detalhe?.conversa;
     const b = document.getElementById('modo');
     const t = document.getElementById('modo-txt');
     if (!c || !b || !t || c.modo !== 'ia') return;
-    b.title = pausada() ? 'Serena pausada: a equipe atende esta conversa. Toque para ver as opções.' : b.title;
+    b.title = soAqui(c) ? 'Serena atendendo só esta conversa (ela continua pausada nas outras). Toque para ver as opções.' : pausada() ? 'Serena pausada: a equipe atende esta conversa. Toque para ver as opções.' : b.title;
     b.dataset.m = dataChip(c);
     t.textContent = rotuloChip(c) || 'IA atendendo';
   }
@@ -332,7 +349,7 @@
     chip();
   }
 
-  window.SintoniaSerenaChave = { estado: () => (est ? { ...est } : null), pausada, carregar, chave, rotuloChip, dataChip };
+  window.SintoniaSerenaChave = { estado: () => (est ? { ...est } : null), pausada, carregar, chave, rotuloChip, dataChip, soAqui, perguntarSoAqui };
 
   carregar();
   setInterval(() => { if (document.visibilityState !== 'hidden') carregar(); }, 30_000);

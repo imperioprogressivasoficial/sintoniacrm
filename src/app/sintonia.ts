@@ -1006,14 +1006,36 @@ export class Sintonia {
     return Boolean(trocou);
   }
 
-  async mudarModo(conversaId: string, modo: ModoAtendimento): Promise<void> {
+  /**
+   * Muda quem atende a conversa. ia-so-aqui: `liberarSerena` (só com modo 'ia', a rota confere a pausa e a pessoa) liga a
+   * Serena só nesta conversa; sair do modo IA encerra a liberação. Com o modo IA, a IA responde logo o que estiver sem
+   * resposta (a mensagem da cliente de 1 hora atrás também).
+   */
+  async mudarModo(conversaId: string, modo: ModoAtendimento, o: { liberarSerena?: { id?: string | null; nome: string }; por?: { id?: string | null; nome: string } } = {}): Promise<void> {
     const existe = await this.mutar(conversaId, async (c) => {
       c.modo = modo;
       c.pausaIaAte = undefined;
+      if (modo === 'ia' && o.liberarSerena) {
+        c.iaLiberada = { porId: o.liberarSerena.id ?? null, porNome: o.liberarSerena.nome.slice(0, 120), em: this.agora() };
+        await this.evento('serena_liberada', c, { acao: 'ligou', porId: c.iaLiberada.porId, porNome: c.iaLiberada.porNome });
+      } else if (modo !== 'ia' && c.iaLiberada) {
+        await this.encerrarSerenaSoAqui(c, modo === 'copiloto' ? 'copiloto' : 'eu_atendo', o.por);
+      }
       await this.d.repo.salvarConversa(c);
       return true;
     });
     if (existe && modo !== 'humano') await this.processar(conversaId);
+  }
+
+  /**
+   * ia-so-aqui: a Serena deixa de atender só esta conversa (sob a trava; quem chama grava a conversa). A linha do
+   * histórico diz por quê. Sem liberação, não faz nada.
+   */
+  async encerrarSerenaSoAqui(c: Conversa, motivo: import('../serena/pausa.js').FimLiberacao, por?: { id?: string | null; nome: string }): Promise<boolean> {
+    if (!c.iaLiberada) return false;
+    c.iaLiberada = undefined;
+    await this.evento('serena_liberada', c, { acao: 'encerrou', motivo, porId: por?.id ?? null, porNome: por?.nome ?? null }).catch((e) => this.log('Falha ao registrar o fim da Serena só nesta conversa', String(e)));
+    return true;
   }
 
   /**
@@ -1111,6 +1133,8 @@ export class Sintonia {
     motivo: string,
   ): Promise<void> {
     const de = c.responsavelId ? { id: c.responsavelId, nome: c.responsavelNome } : null;
+    // ia-so-aqui: uma pessoa assumiu ou recebeu a conversa: a Serena "só nesta conversa" sai (volta a valer a pausa).
+    if (para && c.iaLiberada) await this.encerrarSerenaSoAqui(c, motivo === 'transferiu' ? 'transferiu' : 'assumiu', por);
     c.responsavelId = para?.id;
     c.responsavelNome = para?.nome;
     await this.evento('transferencia', c, {
@@ -1948,6 +1972,7 @@ export class Sintonia {
       }
       if (a.tipo === 'passar_para_humano') {
         c.modo = 'humano';
+        await this.encerrarSerenaSoAqui(c, 'equipe'); /* ia-so-aqui: a IA passou para a equipe */
         if (!c.etiquetas.includes('precisa da equipe')) c.etiquetas.push('precisa da equipe');
         await this.d.repo.cancelarTarefas(c.id, ['reavaliar', ...FOLLOWUPS]);
         await this.evento('passou_para_humano', c, { motivo: a.motivo });
