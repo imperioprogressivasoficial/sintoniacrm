@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 01/12 (58fbfaa no ar): espera = anel na foto + cronômetro embaixo (espera-selo.js anel); toast de notificações removido (notificacoes.js); chip mostra 4 dígitos do meio (71 99975-4595 → 9975).
+
 - 30/11 (0b66abe no ar): chip-final (modelo 5). Dono conectou 2º chip pelo QR (canal sintonia-cpvi9n1); disse que NÃO quer o modo "Só receber". Pendente decisão: botão "Conectar com Facebook" (Embedded Signup/Tech Provider) para API oficial.
 
 - 30/11 (c0a3db3 no ar): vários negócios (src/negocios/*, desligado por padrão). Fase 3 do plano concluída. Próximo: fase 4 (cobrança recorrente, várias empresas, central de ajuda, ligações IA, Google Agenda, cópia do banco fora) — várias dependem do dono.
