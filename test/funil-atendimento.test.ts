@@ -341,10 +341,10 @@ describe.skipIf(!temPostgres)('migração 779 (postgres)', () => {
     expect(novos).toHaveLength(4);
     expect((await pool.query(`select count(*)::int as n from sintonia.eventos`)).rows[0].n).toBe(eventosAntes + 4);
 
-    // Tela: nomes novos, etapas antigas escondidas (no banco com "(antiga)"), Reagendar e Sem resposta criadas.
+    // Tela: nomes novos, etapas antigas escondidas (no banco com "(antiga)"), Reagendar e Sem resposta criadas (a 779 sozinha; a 805 renomeia para Follow up).
     m.reiniciar();
     const etapas = await m.funis.etapas(sistema);
-    expect(etapas.map((e) => e.nome)).toEqual(['Novo lead', 'Em atendimento', 'Reagendar', 'Follow up', 'Agendado', 'Finalizado', 'Perdido']);
+    expect(etapas.map((e) => e.nome)).toEqual(['Novo lead', 'Em atendimento', 'Reagendar', 'Sem resposta', 'Agendado', 'Finalizado', 'Perdido']);
     const guardadas = (await pool.query(`select nome from sintonia.tags where funil_id = $1 and chave_sistema in ('novo_lead','interessada','manutencao') order by ordem`, [sistema])).rows.map((r) => r.nome);
     expect(guardadas).toEqual(['Novo lead (antiga)', 'Interessada (antiga)', 'Manutenção (antiga)']);
     // Cada cartão está na etapa da conversa.
