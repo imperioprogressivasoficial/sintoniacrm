@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 01:16 UTC (na Bahia -3h)
-commit: aaa6638
-pacote sha256: 5771aaa890dec63d684f9ea88728c37b943d4a24b1695a25b650252c13d0c920
+data: 2026-12-01 01:44 UTC (na Bahia -3h)
+commit: 915fa25
+pacote sha256: 48789ba7d6656f50a5ed82ff244408f1dbfe0633be239820d9081fc3eac973c6
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-aaa6638.b64); pode apagar depois.
-observação: em cima do 25a2bdc. Entra: Agendar volta ao azul, aviso do Trinks compacto, radar em bolinha degradê.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-915fa25.b64); pode apagar depois.
+observação: em cima do aaa6638. Entra: Agendar no estilo Trinks (modelos 1+3+5 + cartão da IA).
