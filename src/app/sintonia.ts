@@ -2002,6 +2002,7 @@ export class Sintonia {
         if (!c.etiquetas.includes('precisa da equipe')) c.etiquetas.push('precisa da equipe');
         await this.d.repo.cancelarTarefas(c.id, ['reavaliar', ...FOLLOWUPS]);
         await this.evento('passou_para_humano', c, { motivo: a.motivo });
+        this.log('A IA passou a conversa para a equipe', { conversa: c.id, motivo: a.motivo.slice(0, 200) }); // dono 01/12: diagnóstico
         await this.d.avisarEquipe?.(`A IA passou a conversa com ${nomeOuTelefone(c.nome, c.telefone)} (${unidadeDe(c.unidade).nome}) para a equipe. Motivo: ${a.motivo}`, c);
       }
     }

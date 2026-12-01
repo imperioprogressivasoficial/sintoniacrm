@@ -331,6 +331,8 @@ export async function executarFerramenta(
     if (DA_AGENDA.has(nome) && unidade) anotarAgenda(unidade, true, null, ctx.agora);
     return { conteudo: JSON.stringify(r), erro: false };
   } catch (e) {
+    // dono 01/12 ("por que você não agendou?"): o motivo de a ferramenta não ter feito fica no registro (sem dado pessoal).
+    console.log(`${new Date().toISOString()} Ferramenta da IA não fez`, { ferramenta: nome, tipo: (e as Error)?.constructor?.name ?? 'erro', motivo: String((e as Error)?.message ?? e).replace(/\d{8,}/g, '…').slice(0, 200) });
     if (e instanceof z.ZodError) {
       return { conteudo: `Parâmetros inválidos: ${e.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`, erro: true };
     }
