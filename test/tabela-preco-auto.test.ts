@@ -24,3 +24,16 @@ describe('tabela quando perguntam preço', () => {
     expect(a3).toEqual([]);
   });
 });
+
+import { preencherConfirmacao } from '../src/agenda/agendar.js';
+describe('confirmação da unidade (Jeito de atender) no Agendar', () => {
+  it('troca os colchetes pelos dados do agendamento', () => {
+    const r = { valor: 0, clienteTrinksId: 1, agendamento: { trinksId: 9, unidade: 'norte', servico: 'Progressiva', profissional: 'Ana', inicio: new Date('2026-12-14T22:00:00Z'), duracaoMin: 180 } };
+    const t = preencherConfirmacao('Agendamento confirmado 👑\nData: [DATA] ([dia da semana])\nHorário: [HORÁRIO]\nUnidade: [UNIDADE]\nOi [Primeiro Nome], chegue 10 min antes. [OUTRO]', 'Cleide Maria', r as never);
+    expect(t).toContain('Data: 14/12 (segunda-feira)');
+    expect(t).toContain('Horário: 19:00');
+    expect(t).toContain('Unidade: Salvador Norte Shopping');
+    expect(t).toContain('Oi Cleide,');
+    expect(t).toContain('[OUTRO]');
+  });
+});

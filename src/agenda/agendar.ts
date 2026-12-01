@@ -202,6 +202,33 @@ export async function horariosLivres(
     .filter((p) => p.horarios.length > 0);
 }
 
+/**
+ * dono 01/12 ("não recebi a mensagem modelo de agendamento confirmado com nome da unidade e as orientações"): a
+ * confirmação da unidade escrita em Jeito de atender › Mensagens prontas, com os colchetes trocados pelos dados do
+ * agendamento. [NOME] [PRIMEIRO NOME] [DATA] [DIA] [DIA DA SEMANA] [HORÁRIO] [HORA] [SERVIÇO] [PROFISSIONAL] [UNIDADE] [ENDEREÇO].
+ */
+export function preencherConfirmacao(modelo: string, nome: string | undefined, r: ResultadoAgendamento): string {
+  const a = r.agendamento;
+  const u = unidadeDe(a.unidade);
+  const sem = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+  const dia = dataISO(a.inicio).split('-').reverse().slice(0, 2).join('/');
+  const semana = a.inicio.toLocaleDateString('pt-BR', { weekday: 'long', timeZone: 'America/Bahia' });
+  const valores: Record<string, string> = {
+    'NOME': nome?.trim() || '',
+    'PRIMEIRO NOME': nome?.trim().split(/\s+/)[0] || '',
+    'DATA': dia,
+    'DIA': dia,
+    'DIA DA SEMANA': semana,
+    'HORARIO': horaHHmm(a.inicio),
+    'HORA': horaHHmm(a.inicio),
+    'SERVICO': a.servico,
+    'PROFISSIONAL': a.profissional ?? '',
+    'UNIDADE': u.nome,
+    'ENDERECO': (u as { endereco?: string }).endereco ?? '',
+  };
+  return modelo.replace(/\[([^\]]{2,30})\]/g, (todo, chave: string) => (sem(chave) in valores ? valores[sem(chave)]! : todo)).trim();
+}
+
 /** Mensagem de confirmação padrão que a atendente pode mandar ao agendar pelo botão. */
 export function textoConfirmacao(nome: string | undefined, r: ResultadoAgendamento): string {
   const a = r.agendamento;

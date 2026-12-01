@@ -37,7 +37,7 @@ import { registrarArquivadasNumero } from './conversa/arquivadas-numero.js'; /* 
 import { registrarContatoEquipe, type OpcoesContatoEquipe } from './contato-equipe/contato-equipe.js'; /* contato-equipe */
 import { registrarWebhooksSociais, type OpcoesWebhooksSociais } from './conexoes/sociais.js';
 import { registrarRotasMidia } from './web/midias.js';
-import { agendar, agendaDaUnidade, ErroAgendamento, horariosLivres, textoConfirmacao } from './agenda/agendar.js';
+import { agendar, agendaDaUnidade, ErroAgendamento, horariosLivres, textoConfirmacao, preencherConfirmacao } from './agenda/agendar.js';
 import { registrarRemarcarEquipe } from './agenda/remarcar-equipe.js'; /* reagendar */
 import { mesmoNome } from './ai/cliente-conhecida.js'; /* reagendar: agendar para outra pessoa */
 import { normalizarCelular } from './util/telefone.js'; /* reagendar */
@@ -146,6 +146,8 @@ export interface DependenciasServidor {
   selosTodos?: () => Promise<Record<string, SeloLeve>>;
   /** nota-lead: nota, calor e próximo passo de cada conversa (src/nota-lead); calor para o filtro em memória. */
   notaLead?: { dasConversas(ids: string[]): Promise<Map<string, NotaVisivel>>; calores(ids: string[]): Promise<Map<string, string>> };
+  /** dono 01/12: a confirmação da unidade escrita em Jeito de atender (texto com colchetes) ou null. */
+  confirmacaoDaUnidade?: (unidade: string) => Promise<string | null>;
   gestao?: Partial<Pick<OpcoesGestao, 'tags' | 'empresa' | 'base' | 'painel' | 'simularIa' | 'iaLigada' | 'tagsDaIa' | 'jeito'>> /* serena-config: jeito */;
   /** robustez: histórico ao conectar em lotes no banco (src/app/historico.ts). Ausente = importa em memória, como antes. */
   /** puxar-historico: busca na Evolution tudo o que ela guardou do número (src/app/puxar-historico.ts). */
@@ -1167,9 +1169,13 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
         agora(),
       );
       await d.sintonia.equipeAgendou(conversa.id, { tipo: 'agendou', agendamento: r.agendamento, clienteTrinksId: r.clienteTrinksId, ...(outra ? { paraOutraPessoa: true } : {}) }, atendente, req.usuario);
-      const confirmacao = outra
-        ? textoConfirmacao(conversa.nome ?? undefined, r).replace(/Seu horário está confirmado:/, `O horário de ${b.nomeCliente.trim().split(/\s+/)[0]} está confirmado:`)
-        : textoConfirmacao(conversa.nome ?? b.nomeCliente, r);
+      // dono 01/12: com a confirmação da unidade escrita em Jeito de atender, vai ela (nome da unidade e orientações).
+      const modelo = await d.confirmacaoDaUnidade?.(r.agendamento.unidade).catch(() => null);
+      const confirmacao = modelo
+        ? preencherConfirmacao(modelo, outra ? b.nomeCliente : (conversa.nome ?? b.nomeCliente), r)
+        : outra
+          ? textoConfirmacao(conversa.nome ?? undefined, r).replace(/Seu horário está confirmado:/, `O horário de ${b.nomeCliente.trim().split(/\s+/)[0]} está confirmado:`)
+          : textoConfirmacao(conversa.nome ?? b.nomeCliente, r);
       if (b.enviarConfirmacao) await d.sintonia.equipeEnviou(conversa.id, confirmacao, atendente, req.usuario);
       return { ok: true, agendamentoId: r.agendamento.trinksId, valor: r.valor, confirmacao };
     } catch (e) {

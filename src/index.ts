@@ -1303,6 +1303,7 @@ const acoesMensagem = criarAcoesMensagem({
 const clientesAgenda = pool ? new BaseClientesAgendaPostgres(pool) : new BaseClientesAgendaMemoria();
 definirBaseClientesAgenda(clientesAgenda);
 const app = criarServidor({
+  confirmacaoDaUnidade: async (u) => (await jeitoAtender.atual()).mensagens.confirmacao.find((c) => c.unidade === u && c.texto.trim())?.texto ?? null /* dono 01/12 */,
   serenaPausada: () => chaveSerena.pausada() /* ia-so-aqui */,
   clientesAgenda,
   disputa /* disputa */,
