@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 06:04 UTC (03:04 na Bahia)
-commit: 974bbd9
-pacote sha256: 17eabf3469d821cb469fd8c60890c65da1b7acb95f55b4e2c25aa080f41721cb
+data: 2026-12-02 12:52 UTC (09:52 na Bahia)
+commit: 82a557e
+pacote sha256: 969d915b5cc2aec066764008ce574987a831eec6266ecf6228c644c80a774caf
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-974bbd9.b64); pode apagar depois.
-observação: em cima do 27934ed (que montou /docker/rainha-fotos-atendentes só leitura para gravar as fotos de Tássia e Thaise; Juliana não está ativa na Sintonia). Este tira a montagem; o código é o mesmo.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-82a557e.b64); pode apagar depois.
+observação: em cima do 974bbd9. Entra: histórico detalhado do Trinks (PR #2, migração 819 aplicada) e a importação completa uma vez, depois que a diária em andamento terminar (andamento no registro a cada 30 min).

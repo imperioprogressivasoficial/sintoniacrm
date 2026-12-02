@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 12:52 UTC: no ar 82a557e (PR #2 histórico-trinks mesclado, migração 819). Importação completa do Trinks (rotina importacao-trinks-detalhe-2026-12-02-completa) começa quando a diária que estava no passo 5/6 terminar; segue a cota do segundo plano (129 chamadas/dia de 10 mil/mês) e espera sozinha. Andamento no registro: 'Importação completa do Trinks (detalhe): andamento'. Antes: Norte 6950 visitas, Sumaré 8339, 0 com detalhe; chamadas no mês 461 gente + 187 fundo. Chip 7816 desligado há 61 min às 12:44 UTC.
+
 - 02/12 06:04 UTC: no ar 974bbd9. Fotos do Espaço Rainha gravadas: Tássia (28 KB) e Thaise (10 KB); Juliana não tem cadastro ativo; Natália e Andreza não têm foto lá. A montagem da pasta das fotos saiu do compose.
 
 - 02/12 05:58 UTC: no ar 575cb0b. Comanda sem conversa agora conta (venda_externa com dados.semConversa/empresaId/telefone; antes voltava 'sem_conversa' e se perdia). /api/comercial/resumo: para a gestão, vendido/comparecimentos/ticket/porDia/metas de valor saem das comandas (vendasReaisDoPeriodo em index.ts, aplicarVendasReais em comercial/calculo.ts; fonte 'comandas', hoje, porUnidade, desde); agendamentos do mês = contarAgendamentosDoMes. Meta de valor da equipe = R$ 600.000 (rotina meta-valor-600mil-2026-12). Falta: a ponte reenviar as comandas de dezembro desde o dia 1 (mesmo idExterno não duplica).
