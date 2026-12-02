@@ -527,6 +527,15 @@ for (const amb of ambientes) {
       if (!t.pool) expect(msg?.dados).toMatchObject({ atendente: 'Carla Lima', atendenteId: t.gente.carla.id });
       else expect(msg?.dados).toMatchObject({ atendente: 'Carla Lima' });
       expect(t.enviados.length).toBe(antes); // nenhuma mensagem
+      // Comanda fechada (valor pago real): na conversa achada pelo telefone, uma vez só; sem conversa, não cria.
+      const fc = { idExterno: 'c-1', origem: 'espaco-rainha', telefone: '5571988550001', unidade: '240643', total: 269.9, itens: [{ nome: 'Ultra Liss', tipo: 'servico', quantidade: 1, valor: 269.9 }], fechadoEm: '2026-12-03T13:40:00-03:00' };
+      expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', { ...fc, simular: true })).json()).toMatchObject({ resultado: 'registrado', simulado: true });
+      expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', fc)).json()).toMatchObject({ resultado: 'registrado', conversaId: r1.json().conversaId });
+      expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', fc)).json().resultado).toBe('ja_existia');
+      expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', { ...fc, idExterno: 'c-2', telefone: '5571900000000' })).json().resultado).toBe('sem_conversa');
+      const vendas = (await t.repo.eventosEntre(new Date(0), new Date(8.64e15))).filter((e) => e.tipo === 'venda_externa');
+      expect(vendas).toHaveLength(1);
+      expect(vendas[0]!.dados).toMatchObject({ total: 269.9, externo: true });
       // Unidade desconhecida e chave sem escopo.
       expect((await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, idExterno: '900002', unidade: '999' })).statusCode).toBe(400);
       const { chave: soLer } = await t.novaChave(['agendamentos:ler']);

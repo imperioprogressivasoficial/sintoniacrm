@@ -50,6 +50,8 @@ describe('Central de criativos: cálculo por criativo', () => {
 
   it('valor da venda: cartão, depois os agendamentos que compareceram, depois todos', () => {
     expect(valorDaVenda(lead('x', anuncio('1'), { valorCartao: 80, agendamentos: [{ valor: 10, servico: null, compareceu: true }] }), [])).toBe(80);
+    // ponte-rainha: o valor pago de verdade (comanda fechada) vale mais que tudo, até que o valor padrão.
+    expect(valorDaVenda(lead('x', anuncio('1'), { valorCartao: 80, vendasReais: [199.9, 70] }), [], 500)).toBe(269.9);
     expect(valorDaVenda(lead('x', anuncio('1'), { agendamentos: [{ valor: 10, servico: null, compareceu: true }, { valor: 99, servico: null, compareceu: false }] }), [])).toBe(10);
     expect(valorDaVenda(lead('x', anuncio('1'), { agendamentos: [{ valor: 40, servico: null, compareceu: false }] }), [])).toBe(40);
     expect(valorDaVenda(lead('x', anuncio('1')), [], undefined)).toBeNull();

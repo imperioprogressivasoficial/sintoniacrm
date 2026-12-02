@@ -76,6 +76,8 @@ export type TipoEvento =
   | 'presenca_pedida'
   /** dono 01/12: a confirmação chegou com a conversa JÁ em Agendado (o agendamento já foi contado): não conta de novo. */
   | 'agendamento_mensagem_repetido'
+  /** ponte-rainha (dono 02/12): comanda fechada no sistema da loja (Espaço Rainha), com o valor pago de verdade. */
+  | 'venda_externa'
   /** ia-so-aqui: Serena ligada só nesta conversa com a pausa geral (dados.acao: ligou | encerrou; porId, porNome, motivo). Vira linha no histórico. */
   | 'serena_liberada'
   | 'falha';

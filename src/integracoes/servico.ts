@@ -148,6 +148,19 @@ export const AgendamentoExterno = z.object({
 });
 /** Sem quem marcou: vazio ou "Usuário desconhecido (iPhone)" (mandada do celular, sem saber quem). */
 const semAtendente = (a: unknown) => !a || /^usu[aá]rio desconhecido/i.test(String(a));
+/** ponte-rainha (dono 02/12): comanda fechada no sistema da loja, com o valor pago de verdade (Central de criativos). */
+export const FechamentoExterno = z.object({
+  idExterno: z.string().trim().min(1).max(120),
+  origem: z.string().trim().min(1).max(40).default('espaco-rainha'),
+  telefone: z.string().trim().min(8).max(30),
+  unidade: z.string().trim().min(1).max(40).nullish(),
+  total: z.number().min(0).max(1_000_000),
+  itens: z.array(z.object({ nome: z.string().trim().max(160), tipo: z.string().trim().max(40).nullish(), quantidade: z.number().min(0).max(1000).nullish(), valor: z.number().min(0).max(1_000_000).nullish() })).max(100).default([]),
+  fechadoEm: z.string().datetime({ offset: true }),
+  simular: z.boolean().optional(),
+});
+export type ResultadoFechamento = { resultado: 'registrado' | 'ja_existia' | 'sem_conversa'; conversaId: string | null; simulado?: true };
+
 export type ResultadoExterno = { resultado: 'criado' | 'repetido' | 'atualizado' | 'ja_existia'; conversaId: string | null; atendenteId: string | null; simulado?: true; unidade?: string; atendente?: string | null };
 
 export const FiltroTarefas = z.object({
@@ -418,6 +431,33 @@ export class ServicoApi {
     await this.o.repo.registrarEvento({ tipo, conversaId: conversa.id, unidade, em: marcadoEm, dados });
     if (!this.o.pool) this.externosMemoria.set(d.idExterno, { conversaId: conversa.id, dados });
     return { resultado: recentes.length ? 'repetido' : 'criado', conversaId: conversa.id, atendenteId: quem?.id ?? null };
+  }
+
+  /**
+   * Comanda fechada (valor pago real) na conversa da cliente, achada pelo telefone. Não cria conversa (sem conversa,
+   * não há criativo a quem dar a venda). Não manda nada e não dispara nada. Mesmo idExterno não conta duas vezes.
+   */
+  async registrarFechamentoExterno(ctx: Contexto, d: z.infer<typeof FechamentoExterno>): Promise<ResultadoFechamento> {
+    const telefone = this.telefoneValido(d.telefone);
+    const unidade = d.unidade ? this.unidadeExterna(d.unidade) : undefined;
+    const idExterno = `comanda:${d.idExterno}`;
+    if (this.o.pool) {
+      const { rows } = await this.o.pool.query<{ conversa_id: string }>(
+        `select e.conversa_id::text from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
+          where c.empresa_id = $1 and e.tipo = 'venda_externa' and e.dados->>'idExterno' = $2 limit 1`,
+        [ctx.empresaId, idExterno],
+      );
+      if (rows[0]) return { resultado: 'ja_existia', conversaId: rows[0].conversa_id, ...(d.simular ? { simulado: true as const } : {}) };
+    } else if (this.externosMemoria.has(idExterno)) {
+      return { resultado: 'ja_existia', conversaId: this.externosMemoria.get(idExterno)!.conversaId, ...(d.simular ? { simulado: true as const } : {}) };
+    }
+    const conversa = (await this.conversasDa(ctx)).filter((c) => c.telefone === telefone).sort((a, b) => Number(b.unidade === unidade) - Number(a.unidade === unidade) || b.atualizadaEm.getTime() - a.atualizadaEm.getTime())[0];
+    if (!conversa) return { resultado: 'sem_conversa', conversaId: null, ...(d.simular ? { simulado: true as const } : {}) };
+    if (d.simular) return { resultado: 'registrado', conversaId: conversa.id, simulado: true };
+    const dados = { externo: true, origem: d.origem, idExterno, total: Math.round(d.total * 100) / 100, itens: d.itens.slice(0, 100), ...(unidade ? { unidade } : {}) };
+    await this.o.repo.registrarEvento({ tipo: 'venda_externa', conversaId: conversa.id, unidade: unidade ?? conversa.unidade, em: new Date(d.fechadoEm), dados });
+    if (!this.o.pool) this.externosMemoria.set(idExterno, { conversaId: conversa.id, dados });
+    return { resultado: 'registrado', conversaId: conversa.id };
   }
 
   private unidadeExterna(u: string): UnidadeId {

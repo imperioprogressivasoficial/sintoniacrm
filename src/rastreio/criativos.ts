@@ -38,6 +38,8 @@ export interface LeadCriativo {
    * confirmação), um por horário (tabela agendamentos_rastreio). Ausente = 0.
    */
   agendamentosRastreio?: number;
+  /** ponte-rainha: valores pagos de verdade (comandas fechadas, evento venda_externa) depois da chegada. */
+  vendasReais?: number[];
 }
 
 /** Quantos agendamentos a lead fez: o maior entre os registrados, os da conversa e "passou por Agendado" (1). */
@@ -138,6 +140,9 @@ export function campanhaDe(o: Origem): { chave: string; nome: string } | null {
 
 /** Valor de uma venda: o do cartão; senão o dos agendamentos que compareceram (ou de todos); senão o valor padrão. */
 export function valorDaVenda(l: LeadCriativo, precos: ConfigComercial['precos'], valorPadrao?: number): number | null {
+  // ponte-rainha: o que foi pago de verdade (comanda fechada) vale mais que cartão, agendamento ou valor padrão.
+  const real = (l.vendasReais ?? []).reduce((s, v) => s + v, 0);
+  if (real > 0) return centavos(real);
   if (typeof l.valorCartao === 'number' && l.valorCartao > 0) return l.valorCartao;
   const comp = l.agendamentos.filter((a) => a.compareceu);
   const base = comp.length ? comp : l.agendamentos;
@@ -194,7 +199,7 @@ export function resumirCriativos(leads: LeadCriativo[], o: OpcoesResumo = {}): R
     c.leads++;
     if (!c.primeiraLead || x.em < c.primeiraLead) c.primeiraLead = x.em;
     if (!c.ultimaLead || x.em > c.ultimaLead) c.ultimaLead = x.em;
-    const vendeu = l.compareceu || l.ganho || l.agendamentos.some((a) => a.compareceu);
+    const vendeu = l.compareceu || l.ganho || l.agendamentos.some((a) => a.compareceu) || Boolean(l.vendasReais?.length);
     const nAg = agendamentosDaLead(l);
     if (nAg > 0) c.agendaram++;
     c.agendamentos += nAg;
@@ -333,7 +338,8 @@ export class FonteCriativosPostgres implements FonteCriativos {
               coalesce((select json_agg(json_build_object('dados', x.dados, 'em', x.em) order by x.em)
                           from sintonia.eventos x where x.conversa_id = c.id and x.tipo = any($${params.length + 3}::text[]) and x.em >= o.em), '[]'::json) as agendamentos,
               (select min(x.em) from sintonia.eventos x where x.conversa_id = c.id and x.tipo = 'etapa_mudou' and x.dados->>'para' = 'compareceu') as compareceu_em,
-              (select count(*)::int from sintonia.agendamentos_rastreio ar where ar.conversa_id = c.id and ar.em >= o.em) as agendamentos_rastreio
+              (select count(*)::int from sintonia.agendamentos_rastreio ar where ar.conversa_id = c.id and ar.em >= o.em) as agendamentos_rastreio,
+              coalesce((select json_agg((x.dados->>'total')::numeric) from sintonia.eventos x where x.conversa_id = c.id and x.tipo = 'venda_externa' and x.em >= o.em and x.dados ? 'total'), '[]'::json) as vendas_reais
          from sintonia.origens_lead o
          join sintonia.conversas c on c.id = o.conversa_id
          left join sintonia.cartao_valores v on v.conversa_id = c.id
@@ -359,6 +365,7 @@ export class FonteCriativosPostgres implements FonteCriativos {
         ganho: Boolean(r.ganho),
         valorCartao: r.valor_cartao === null || r.valor_cartao === undefined ? null : Number(r.valor_cartao),
         agendamentosRastreio: Number(r.agendamentos_rastreio ?? 0),
+        vendasReais: ((r.vendas_reais as unknown[]) ?? []).map(Number).filter((v) => Number.isFinite(v) && v > 0),
       };
     });
   }
@@ -422,6 +429,7 @@ export class FonteCriativosMemoria implements FonteCriativos {
         ganho: (await this.extra.ganho?.(id)) ?? false,
         valorCartao: (await this.extra.valor?.(id)) ?? null,
         agendamentosRastreio: (await this.armazem.agendamentosDe(id, 1000)).filter((a) => a.em >= o.em).length,
+        vendasReais: dela.filter((e) => e.tipo === 'venda_externa' && e.em >= o.em).map((e) => Number(e.dados?.total)).filter((v) => Number.isFinite(v) && v > 0),
       });
     }
     return saida;
