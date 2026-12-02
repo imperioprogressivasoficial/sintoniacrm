@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 23:15 UTC (20:15 na Bahia)
-commit: cafb847
-pacote sha256: f1b95a6bd94f1e479d847085c8d3ab4fae4798cff614a9b0539a55113426ade3
+data: 2026-12-02 23:13 UTC (20:13 na Bahia)
+commit: 2986281
+pacote sha256: 09f565d38b8d4683807e13f09c430875c4794e0e1d3f75d452efc9d3d79a5030
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-cafb847.b64); pode apagar depois.
-observação: em cima do e51c106. Entra: trava de preço (com a tabela, mensagem com lista de valores vira a frase "a partir de R$ 199,90").
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-2986281.b64); pode apagar depois.
+observação: em cima do cafb847 (d646ed3 entrou junto). Entra: meta do mês = todos os agendamentos MARCADOS no mês (Sintonia e recepção), cliente único no mês, sem cancelados/faltas. Dezembro até agora: 195.

@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 23:13 UTC: no ar 2986281. Dono escolheu: meta = todos marcados no mês (Sintonia + recepção), pela data de MARCAÇÃO, cliente único no mês (contarAgendamentosDoMes porMarcacao). Isso substitui o pedido da manhã (data do atendimento). Dezembro até 02/12: 195 (Norte 80, Sumaré 110, 5 sem unidade).
+
 - 02/12 23:15 UTC: no ar cafb847. agente.ts semPrecoPorComprimento: mensagem com 2+ preços (ou preço + Essencial/Ultra Liss/Transformação) vira FRASE_TABELA_FIXA quando a tabela vai junto.
 
 - 02/12 23:04 UTC: no ar e51c106. Meta de dezembro: Trinks 826 válidos (Norte 410, Sumaré 416) x Sintonia 633 (vem da ponte). Hoje bate (81). Pedido à ponte (session_01HxkLZ3AstFiGNGCb64MPZ7): reenviar dezembro todo com status e mandar mudanças de status. Depois, conferir de novo.
