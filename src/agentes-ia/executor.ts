@@ -255,9 +255,9 @@ export class ExecutorAgentes {
       // dono 01/12: perguntou valor → a tabela (imagem) vai junto, e "depende do comprimento" vira a frase da tabela fixa.
       const comTabela =
         responde && escreve && crm && !simulacao
-          ? await tabelaSePerguntouPreco(p.mensagens, crm, res.acoes as never, (await this.d.jeito?.().catch(() => undefined))?.tabelas).catch(() => false)
+          ? await tabelaSePerguntouPreco(p.mensagens, crm, res.acoes as never, (await this.d.jeito?.().catch(() => undefined))?.tabelas, texto).catch(() => false as const)
           : false;
-      res.texto = responde ? (comTabela ? semPrecoPorComprimento(texto) : texto) || TEXTO_PASSAGEM : '';
+      res.texto = responde ? (comTabela === 'pergunta' ? semPrecoPorComprimento(texto) : texto) || TEXTO_PASSAGEM : '';
       return res;
     }
     res.texto = responde ? TEXTO_PASSAGEM : '';

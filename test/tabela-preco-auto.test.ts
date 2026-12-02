@@ -12,6 +12,15 @@ describe('tabela quando perguntam preço', () => {
     await tabelaSePerguntouPreco([msg('ia', 'Oi!'), msg('cliente', 'E o valor'), msg('cliente', 'Sabe informar')], crm, acoes);
     expect(acoes).toEqual([{ tipo: 'enviar_arquivo', origem: 'documento', id: 'd1', nome: 'Tabela Liso Infinito', legenda: null }]);
   });
+  it('dono 02/12: ela cita o valor do anúncio, ou a resposta fala de preço: a tabela vai junto (sem trocar a resposta)', async () => {
+    const a1: Array<{ tipo: string; id?: string }> = [];
+    expect(await tabelaSePerguntouPreco([msg('cliente', 'Vim pelo anúncio e quero agendar minha transformação por R$599,99!')], crm, a1)).toBe('preco');
+    expect(a1).toHaveLength(1);
+    const a2: Array<{ tipo: string; id?: string }> = [];
+    expect(await tabelaSePerguntouPreco([msg('cliente', 'Quero agendar')], crm, a2, undefined, 'A Transformação está em R$ 599,90.')).toBe('preco');
+    expect(a2).toHaveLength(1);
+    expect(await tabelaSePerguntouPreco([msg('cliente', 'Quanto custa?')], crm, [])).toBe('pergunta');
+  });
   it('não perguntou preço, já mandou arquivo, ou a tabela acabou de ir: nada', async () => {
     const a1: Array<{ tipo: string }> = [];
     await tabelaSePerguntouPreco([msg('cliente', 'Tem horário amanhã?')], crm, a1);

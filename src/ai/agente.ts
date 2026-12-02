@@ -281,8 +281,8 @@ export class Agente {
           recusou: false,
         };
       }
-      const comTabela = escreve && crm ? await tabelaSePerguntouPreco(p.mensagens, crm, acoes as AcaoArquivo[], jeito?.tabelas).catch(() => false) : false; // dono 01/12
-      return { texto: (comTabela ? semPrecoPorComprimento(texto) : texto) || textoPassagem(p.equipe), acoes, recusou: false };
+      const comTabela = escreve && crm ? await tabelaSePerguntouPreco(p.mensagens, crm, acoes as AcaoArquivo[], jeito?.tabelas, texto).catch(() => false as const) : false; // dono 01/12
+      return { texto: (comTabela === 'pergunta' ? semPrecoPorComprimento(texto) : texto) || textoPassagem(p.equipe), acoes, recusou: false };
     }
 
     return {
@@ -322,19 +322,26 @@ export async function tabelaSePerguntouPreco(
   crm: { documentos(): Promise<Array<{ id: string; nome: string; categoria: string; mimetype?: string }>> },
   acoes: AcaoArquivo[],
   tabelas?: { clienteNova: string; jaCliente: string },
-): Promise<boolean> {
+  resposta?: string,
+): Promise<false | 'pergunta' | 'preco'> {
   let i = mensagens.length - 1;
   const dela: string[] = [];
   while (i >= 0 && mensagens[i]!.autor === 'cliente') dela.push(String(mensagens[i--]!.texto ?? ''));
-  if (!dela.length || !PERGUNTA_PRECO.test(dela.join(' '))) return false;
-  if (acoes.some((a) => a.tipo === 'enviar_arquivo')) return true;
+  if (!dela.length) return false;
+  /* dono 02/12 ("por que não mandou foto da tabela?"): também quando ela já chega citando um valor (anúncio) ou quando
+     a resposta fala de preço; aí a resposta pode confirmar o valor que ela citou, e a tabela vai junto. */
+  const pergunta = PERGUNTA_PRECO.test(dela.join(' '));
+  const falaPreco = /R\$\s*\d/.test(dela.join(' ')) || (resposta ? /R\$\s*\d/.test(resposta) : false);
+  if (!pergunta && !falaPreco) return false;
+  const tipo = pergunta ? 'pergunta' : 'preco';
+  if (acoes.some((a) => a.tipo === 'enviar_arquivo')) return tipo;
   const docs = (await crm.documentos()).filter((d) => /^image\//.test(d.mimetype ?? ''));
   const d = (tabelas?.jaCliente && acharTabela(docs, tabelas.jaCliente)) || docs.find((x) => x.categoria === 'tabela');
   if (!d) return false;
   const recentes = mensagens.slice(-30).filter((m) => m.autor !== 'cliente' && m.anexo);
-  if (recentes.some((m) => (m.anexo?.nomeArquivo ?? '').includes(d.nome) || (m.texto ?? '').includes(d.nome))) return true;
+  if (recentes.some((m) => (m.anexo?.nomeArquivo ?? '').includes(d.nome) || (m.texto ?? '').includes(d.nome))) return tipo;
   acoes.push({ tipo: 'enviar_arquivo', origem: 'documento', id: d.id, nome: d.nome, legenda: null });
-  return true;
+  return tipo;
 }
 
 /** dono 01/12 ("o valor não depende disso; a gente trabalha com valores fixos"): se a IA ainda respondeu preço com
