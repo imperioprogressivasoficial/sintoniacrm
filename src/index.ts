@@ -1418,6 +1418,35 @@ setTimeout(() => void (async () => {
   log('Fotos da equipe', rows.map((r) => `${r.nome.split(/\s+/)[0]} (${r.papel}${r.ativo ? '' : ', desativada'}): ${r.foto ? `foto ${r.kb} KB de ${r.foto.toISOString()}` : 'sem foto'}`));
   await rotinas.marcar(nome, { n: rows.length });
 })().catch((e) => log('Fotos da equipe: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 30_000).unref();
+/* dono 02/12 ("apaga lais"): apaga de vez o cadastro da Laís (já desativada). Uma vez, só se houver exatamente uma pessoa
+   desativada com esse primeiro nome e não for administradora. Cópia do cadastro (sem senha) e da foto antes; as conversas
+   em que ela era a responsável ficam sem responsável. O histórico das conversas (nomes nas mensagens) continua. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'apagar-usuaria-lais-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const sem = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  const achadas = (await contas.listarUsuarios(cfg.SINTONIA_EMPRESA_ID)).filter((u) => !u.ativo && sem(u.nome).split(/\s+/)[0] === 'lais');
+  if (achadas.length !== 1 || achadas[0]!.papel === 'admin') {
+    log('Apagar a Laís: não apagada', { achadas: achadas.length });
+    await rotinas.marcar(nome, { apagada: false });
+    return;
+  }
+  const u = achadas[0]!;
+  await pool.query(`create table if not exists sintonia.backup_usuarios_apagados (id bigserial primary key, linha jsonb not null, foto bytea, foto_tipo text, criado_em timestamptz not null default now())`);
+  await pool.query(
+    `insert into sintonia.backup_usuarios_apagados (linha, foto, foto_tipo)
+     select to_jsonb(x) - 'senha_hash', f.conteudo, f.tipo from sintonia.usuarios x left join sintonia.usuario_fotos f on f.usuario_id = x.id where x.id = $1`,
+    [u.id],
+  );
+  const conversas = (await pool.query(`update sintonia.conversas set responsavel_id = null, responsavel_nome = null where responsavel_id = $1`, [u.id]).catch(async () =>
+    pool!.query(`update sintonia.conversas set responsavel_id = null where responsavel_id = $1`, [u.id]))).rowCount ?? 0;
+  await contas.encerrarSessoesDe(u.id).catch(() => undefined);
+  const apagada = await contas.apagarUsuario(u.id);
+  log('Apagar a Laís', { apagada, conversasSemResponsavel: conversas });
+  await rotinas.marcar(nome, { apagada, conversas });
+})().catch((e) => log('Apagar a Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 35_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
