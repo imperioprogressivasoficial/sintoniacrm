@@ -66,6 +66,20 @@ export interface ContextoLista {
   radarIds?: string[];
   /** Selo de origem por conversa (para o filtro e as contagens de Origem). */
   selos?: Record<string, SeloLeve>;
+  /**
+   * dono 02/12: com a Serena pausada, "IA atendendo" são só as conversas com a Serena ligada só para elas
+   * (ligada durante esta pausa). `desde` = início da pausa (null = sem data). Ausente = Serena ligada.
+   */
+  soAqui?: { desde: Date | null };
+}
+
+/** dono 02/12: a IA está atendendo esta conversa agora? (com pausa, só "Serena só aqui"). */
+export function iaAtendendo(c: Pick<Conversa, 'modo' | 'iaLiberada'>, ctx: Pick<ContextoLista, 'soAqui'>): boolean {
+  if (c.modo !== 'ia') return false;
+  if (!ctx.soAqui) return true;
+  if (!c.iaLiberada) return false;
+  const em = c.iaLiberada.em instanceof Date ? c.iaLiberada.em.getTime() : NaN;
+  return !Number.isNaN(em) && (!ctx.soAqui.desde || em >= ctx.soAqui.desde.getTime());
 }
 
 export interface PaginaFiltrada {
@@ -214,11 +228,11 @@ export class ListaConversasMemoria implements ListaConversas {
       if (!temBusca(f) && arquivada !== Boolean(f.arquivo)) return false;
       if (f.chip === 'esperando' && !naoLida) return false;
       if (f.chip === 'aguardando' && !esperandoResposta(c)) return false;
-      if (f.chip === 'ia' && c.modo !== 'ia') return false;
+      if (f.chip === 'ia' && !iaAtendendo(c, ctx)) return false;
       if (f.chip === 'radar' && !radar.has(c.id)) return false;
       if (f.quem === 'minhas' && (!ctx.usuarioId || c.responsavelId !== ctx.usuarioId)) return false;
       if (f.quem === 'sem' && c.responsavelId) return false;
-      if (f.quem === 'ia' && c.modo !== 'ia') return false;
+      if (f.quem === 'ia' && !iaAtendendo(c, ctx)) return false;
       if (f.unidade && chaveUnidade(c.unidade) !== f.unidade) return false;
       if (etapas && !etapas.has(c.etapa) && !(extras.get(c.id) ?? []).some((k) => etapas.has(k))) return false; // varios-negocios
       if (calores && !calores.has(calorDe?.get(c.id) ?? '')) return false;
@@ -257,7 +271,7 @@ export class ListaConversasMemoria implements ListaConversas {
       r.base++;
       if (ctx.usuarioId && c.responsavelId === ctx.usuarioId) r.minhas++;
       if (!c.responsavelId) r.semAtendente++;
-      if (c.modo === 'ia') r.ia++;
+      if (iaAtendendo(c, ctx)) r.ia++;
       mais(r.etapas, c.etapa);
       for (const k of new Set(extras.get(c.id) ?? [])) if (k !== c.etapa) mais(r.etapas, k); // varios-negocios: conta em cada etapa com negócio
       mais(r.unidades, un);
@@ -308,16 +322,23 @@ function deOnde(ctx: ContextoLista, ps: Params) {
   return { de: 'sintonia.conversas c', onde, u, naoLida: () => porPessoa(u()).NAO_LIDA, arquivada: () => porPessoa(u()).ARQUIVADA };
 }
 
+/** dono 02/12: "IA atendendo" em SQL (com pausa, só a Serena ligada só para a conversa durante esta pausa). */
+function sqlIaAtendendo(t: string, ctx: Pick<ContextoLista, 'soAqui'>, ps: Params): string {
+  if (!ctx.soAqui) return `${t}.modo = 'ia'`;
+  const desde = ctx.soAqui.desde ? ` and (${t}.ia_liberada->>'em')::timestamptz >= ${ps.p(ctx.soAqui.desde.toISOString(), '::timestamptz')}` : '';
+  return `(${t}.modo = 'ia' and ${t}.ia_liberada is not null and ${t}.ia_liberada ? 'em'${desde})`;
+}
+
 function condicoes(f: FiltroLista, ctx: ContextoLista, ps: Params, { naoLida, arquivada, u }: ReturnType<typeof deOnde>): string[] {
   const w: string[] = [];
   if (!temBusca(f)) w.push(f.arquivo ? arquivada() : `not ${arquivada()}`);
   if (f.chip === 'esperando') w.push(naoLida());
   if (f.chip === 'aguardando') w.push(ESPERANDO);
-  if (f.chip === 'ia') w.push(`c.modo = 'ia'`);
+  if (f.chip === 'ia') w.push(sqlIaAtendendo('c', ctx, ps));
   if (f.chip === 'radar') w.push(`c.id = any(${ps.p((ctx.radarIds ?? []).filter((id) => UUID.test(id)), '::uuid[]')})`);
   if (f.quem === 'minhas') w.push(`c.responsavel_id = ${u()}`);
   if (f.quem === 'sem') w.push('c.responsavel_id is null');
-  if (f.quem === 'ia') w.push(`c.modo = 'ia'`);
+  if (f.quem === 'ia') w.push(sqlIaAtendendo('c', ctx, ps));
   if (f.unidade) w.push(f.unidade === SEM_UNIDADE_CHAVE ? `coalesce(c.unidade, '') = ''` : `c.unidade = ${ps.p(f.unidade)}`);
   if (f.etapas?.length) {
     // varios-negocios: também quem tem um negócio extra numa dessas etapas (com vários negócios ligado).
@@ -416,7 +437,7 @@ export class ListaConversasPostgres implements ListaConversas {
       etapas: Record<string, number> | null; unidades: Record<string, number> | null; tags: Record<string, number> | null; calores: Record<string, number> | null; origens: Record<string, number> | null; radar: Record<string, string> | null;
     }>(
       `with v as materialized (
-         select c.id, c.etapa, coalesce(nullif(c.unidade, ''), '${SEM_UNIDADE_CHAVE}') as un, c.responsavel_id, c.modo, ${NAO_LIDA} as nl, ${ARQUIVADA} as arq
+         select c.id, c.etapa, coalesce(nullif(c.unidade, ''), '${SEM_UNIDADE_CHAVE}') as un, c.responsavel_id, c.modo, ${sqlIaAtendendo('c', ctx, ps)} as ia_at, ${NAO_LIDA} as nl, ${ARQUIVADA} as arq
            from ${de} where ${onde.join(' and ')}
        )
        select
@@ -426,7 +447,7 @@ export class ListaConversasPostgres implements ListaConversas {
          count(*) filter (where ${BASE})::int as base,
          count(*) filter (where ${BASE} and responsavel_id = ${pU})::int as minhas,
          count(*) filter (where ${BASE} and responsavel_id is null)::int as sem,
-         count(*) filter (where ${BASE} and modo = 'ia')::int as ia,
+         count(*) filter (where ${BASE} and ia_at)::int as ia,
          ${f.origens ? `count(*) filter (where ${BASE} and not (v.id = any(${ps.p(conhecidas, '::uuid[]')})))::int` : 'null::int'} as sem_origem,
          (select jsonb_object_agg(etapa, n) from (select e.etapa, count(distinct v.id)::int n from v
             cross join lateral (select v.etapa union

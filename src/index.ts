@@ -1915,6 +1915,7 @@ const app = criarServidor({
   },
   confirmacaoDaUnidade: async (u) => (await jeitoAtender.atual()).mensagens.confirmacao.find((c) => c.unidade === u && c.texto.trim())?.texto ?? null /* dono 01/12 */,
   serenaPausada: () => chaveSerena.pausada() /* ia-so-aqui */,
+  serenaPausaDesde: () => { const p = chaveSerena.atual(); return p.pausada ? (p.em ?? null) : undefined; } /* dono 02/12: filtro IA atendendo */,
   clientesAgenda,
   disputa /* disputa */,
   acoesMensagem /* menu-mensagem */,

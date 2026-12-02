@@ -60,6 +60,8 @@ export interface DependenciasServidor {
   repo: Repositorio;
   /** ia-so-aqui: a Serena está pausada (chave geral)? Com ela pausada, "IA atende" + `soAqui` liga a Serena só na conversa. */
   serenaPausada?: () => boolean;
+  /** dono 02/12: início da pausa em vigor (null = sem data); undefined = Serena ligada. Filtro "IA atendendo". */
+  serenaPausaDesde?: () => Date | null | undefined;
   /** `status`: vistos (entregue, lida, áudio ouvido) do evento messages.update. */
   evolution?: { canal: CanalWhatsApp; token?: string; status?: (lista: StatusRecebido[]) => Promise<unknown> };
   /** Histórico de ligações (tela Ligações) e o evento CALL do WhatsApp (Evolution). */
@@ -522,6 +524,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
       usuarioId: req.usuario?.id,
       radarIds: precisaRadar && d.radarIds ? await d.radarIds().catch(() => []) : [],
       selos: filtro?.origem || q.contagens === '2' ? await selosTodos() : {},
+      ...(() => { const desde = d.serenaPausaDesde?.(); return desde === undefined ? {} : { soAqui: { desde } }; })(),
     };
     const [pagina, contagens] = await Promise.all([
       filtro

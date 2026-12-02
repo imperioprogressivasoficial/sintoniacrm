@@ -283,8 +283,8 @@
   }
 
   // ---------------------------------------------------------------- aviso em Conversas (modelo 3, dono 23/11)
-  // Sem faixa grande: o filtro "IA atendendo" vira "Serena pausada" em amarelo enquanto ela está pausada.
-  // Tocar nele (pausada) pergunta se quer ligar de novo.
+  // Sem faixa grande: o filtro "IA atendendo" fica amarelo enquanto ela está pausada. Dono 02/12: tocar nele FILTRA
+  // (mostra as conversas com a Serena ligada só nelas); ligar a Serena para todas é na chave da Inteligência.
   function textoDoChip(b) { return [...b.childNodes].reverse().find((n) => n.nodeType === 3 && n.data.trim()); }
   function faixa() {
     document.getElementById('sc-faixa')?.remove(); /* a faixa antiga não existe mais */
@@ -294,12 +294,12 @@
     const t = textoDoChip(b);
     if (t && !b.dataset.scOriginal) b.dataset.scOriginal = t.data;
     b.classList.toggle('sc-chip-pausa', pausadaAgora);
-    if (t) t.data = pausadaAgora ? 'Serena pausada' : (b.dataset.scOriginal || 'IA atendendo');
-    b.title = pausadaAgora ? `Serena pausada ${est.texto || ''}`.trim() + ' — a equipe atende tudo. Toque para ligar.' : '';
+    if (t) t.data = pausadaAgora ? 'Serena só aqui' : (b.dataset.scOriginal || 'IA atendendo');
+    b.title = pausadaAgora ? `Serena pausada ${est.texto || ''}`.trim() + ' — mostra as conversas em que a Serena foi ligada só para elas.' : '';
     if (!b.dataset.scLigado) {
       b.dataset.scLigado = '1';
       b.addEventListener('click', (e) => {
-        if (!b.classList.contains('sc-chip-pausa')) return;
+        if (!b.classList.contains('sc-chip-pausa') || !b.dataset.scPerguntar) return; /* dono 02/12: só filtra */
         e.preventDefault(); e.stopImmediatePropagation();
         if (!est?.podeMudar) { window.Sintonia?.ui?.toast?.('A Serena está pausada. Só a gestão liga de novo.'); return; }
         /* pergunta-bonita: a pergunta da Sintonia (com a foto da Serena) no lugar do confirm do navegador */

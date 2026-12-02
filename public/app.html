@@ -1994,17 +1994,19 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
   // lista
   $('busca').addEventListener('input', (e) => { estado.busca = e.target.value.toLowerCase(); desenharLista(); });
+  /* dono 02/12: a IA está atendendo esta conversa agora? Com a Serena pausada, só as que têm "Serena só aqui". */
+  const iaAtende = (c) => c.modo === 'ia' && (!window.SintoniaSerenaChave?.pausada?.() || Boolean(window.SintoniaSerenaChave?.soAqui?.(c)));
   $('filtros').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b || !b.dataset.f) return; estado.filtro = b.dataset.f; document.querySelectorAll('#filtros .chip').forEach((c) => c.setAttribute('aria-pressed', String(c === b))); desenharLista(); });
   const filtradas = () => (window.SintoniaListaServidor?.verificar?.(), estado.conversas).filter((c) => { /* filtros-servidor: filtro mudou = pede ao servidor */
     if (estado.filtro === 'esperando' && !naoLida(c)) return false;
-    if (estado.filtro === 'ia' && c.modo !== 'ia') return false;
+    if (estado.filtro === 'ia' && !iaAtende(c)) return false; /* dono 02/12: com a Serena pausada, só as "Serena só aqui" */
     /* radar: o Radar mostra só as conversas colocadas no radar (public/telas/radar.js);
        a lista antiga "esperando resposta" (lida ou não) virou o chip "Esperando". */
     if (estado.filtro === 'radar' && !window.SintoniaTelas?.radar?.tem(c.id)) return false;
     if (estado.filtro === 'aguardando' && !esperando(c)) return false;
     if (estado.quem === 'minhas' && c.responsavelId !== estado.eu?.id) return false;
     if (estado.quem === 'sem' && c.responsavelId) return false;
-    if (estado.quem === 'ia' && c.modo !== 'ia') return false; /* dono 02/12: IA atendendo */
+    if (estado.quem === 'ia' && !iaAtende(c)) return false; /* dono 02/12: IA atendendo */
     if (estado.unidadeFiltro && chaveUnidade(c) !== estado.unidadeFiltro) return false; /* unidade-cliente */
     if (estado.etapasFiltro.size && !estado.etapasFiltro.has(c.etapa)) return false;
     if (estado.caloresFiltro.size && !estado.caloresFiltro.has(c.nota?.calor)) return false; /* nota-lead */
@@ -2190,7 +2192,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
       linha('Todas', !estado.quem, () => { estado.quem = ''; }, { n: nBase, unica: true }),
       linha('Minhas', estado.quem === 'minhas', () => { estado.quem = estado.quem === 'minhas' ? '' : 'minhas'; }, { n: nSv(sv?.minhas, (c) => c.responsavelId === estado.eu?.id), unica: true }),
       linha('Sem atendente', estado.quem === 'sem', () => { estado.quem = estado.quem === 'sem' ? '' : 'sem'; }, { n: nSv(sv?.semAtendente, (c) => !c.responsavelId), unica: true }),
-      linha('IA atendendo', estado.quem === 'ia', () => { estado.quem = estado.quem === 'ia' ? '' : 'ia'; }, { n: nSv(sv?.ia, (c) => c.modo === 'ia'), unica: true }))]; /* dono 02/12 */
+      linha(window.SintoniaSerenaChave?.pausada?.() ? 'IA atendendo (Serena só aqui)' : 'IA atendendo', estado.quem === 'ia', () => { estado.quem = estado.quem === 'ia' ? '' : 'ia'; }, { n: nSv(sv?.ia, iaAtende), unica: true }))]; /* dono 02/12 */
     const corEt = (id) => window.SintoniaEtapaConversa?.corEtapa?.(id) || '#94a3b8';
     partes.push(grupo('etapa', 'Etapa do CRM', ...ETAPAS.map(([id, nome]) => linha(nome, estado.etapasFiltro.has(id), () => { estado.etapasFiltro.has(id) ? estado.etapasFiltro.delete(id) : estado.etapasFiltro.add(id); }, { extra: ponto(corEt(id)), n: nSv(sv?.etapas?.[id], (c) => c.etapa === id) }))));
     /* nota-lead: calor da nota (quente, morno, frio), contado no servidor; só com a nota ligada na lista */
