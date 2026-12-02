@@ -1063,7 +1063,7 @@ async function vendasReaisDoPeriodo(ini: Date, fim: Date, us?: string[]): Promis
   return { valor: r2(valor), comparecimentos: comp, comandas, hoje, porUnidade: [...porUnM.values()].sort((a, b) => b.valor - a.valor), porDia: [...porDiaM.values()].sort((a, b) => a.dia.localeCompare(b.dia)), desde: primeira ? primeira.toISOString() : null };
 }
 /** dono 02/12: um agendamento = uma cliente num dia, pela data do ATENDIMENTO no período, em qualquer situação. */
-async function contarAgendamentosDoMes(ini: Date, fim: Date, us?: string[]): Promise<{ total: number; porUnidade: Array<{ unidade: string; nome: string; total: number }>; porStatus: Record<string, number>; cancelados: number; faltas: number }> {
+async function contarAgendamentosDoMes(ini: Date, fim: Date, us?: string[], o: { porMarcacao?: boolean } = {}): Promise<{ total: number; porUnidade: Array<{ unidade: string; nome: string; total: number }>; porStatus: Record<string, number>; cancelados: number; faltas: number }> {
   /* dono 02/12: um agendamento = uma cliente num dia (cliente + dia do atendimento), pela data do ATENDIMENTO no mês,
      em qualquer situação. Vários serviços da mesma cliente no mesmo dia contam 1 (vale a melhor situação do dia).
      Cancelados e faltas aparecem à parte e não somam. */
@@ -1079,7 +1079,11 @@ async function contarAgendamentosDoMes(ini: Date, fim: Date, us?: string[]): Pro
         where (c.empresa_id = $1 or (e.conversa_id is null and e.dados->>'empresaId' = $1))
           and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema', 'agendamento_importado')
           and e.dados ? 'inicio' and (e.dados->>'inicio') ~ '^\\d{4}-\\d{2}-\\d{2}T'
-          and (e.dados->>'inicio')::timestamptz >= $2 and (e.dados->>'inicio')::timestamptz < $3
+          and ${o.porMarcacao
+            /* dono 02/12 ("meta: todos marcados no mês"): pelo dia em que foi MARCADO (Sintonia e recepção); os importados
+               (sem data de marcação, gravados com a data do atendimento) não contam. */
+            ? `e.em >= $2 and e.em < $3 and e.tipo <> 'agendamento_importado'`
+            : `(e.dados->>'inicio')::timestamptz >= $2 and (e.dados->>'inicio')::timestamptz < $3`}
      ), sit as (
        select unidade, cliente, dia,
               case when status in ('cancelado', 'faltou', 'finalizado', 'confirmado') then status
@@ -1573,6 +1577,16 @@ setTimeout(() => void (async () => {
   log('Meta de dezembro: Trinks x Sintonia', JSON.stringify({ trinks: res, sintonia: { total: sint.total, porUnidade: sint.porUnidade.map((u) => [u.unidade, u.total]), porStatus: sint.porStatus, cancelados: sint.cancelados, faltas: sint.faltas } }));
   await rotinas.marcar(nome, { feito: true });
 })().catch((e) => log('Meta de dezembro: conferência falhou', String((e as Error)?.message ?? e).slice(0, 200))), 30_000).unref();
+/* dono 02/12: a meta passa a contar os marcados no mês; uma leitura do número novo (só contagens). */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'meta-marcados-no-mes-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const r = await contarAgendamentosDoMes(new Date('2026-12-01T03:00:00Z'), new Date('2027-01-01T03:00:00Z'), undefined, { porMarcacao: true });
+  log('Meta de dezembro (marcados no mês)', JSON.stringify({ total: r.total, porUnidade: r.porUnidade.map((u) => [u.unidade, u.total]), porStatus: r.porStatus, cancelados: r.cancelados, faltas: r.faltas }));
+  await rotinas.marcar(nome, { total: r.total });
+})().catch((e) => log('Meta marcados: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 30_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
@@ -2298,7 +2312,7 @@ const app = criarServidor({
     simularIa: (p) => simularResposta(agente, cfg.SINTONIA_EMPRESA_ID, { ...p, agora: new Date() }),
     metaAgenda: (u) => metaMes?.resumo(u) ?? null /* meta-trinks */,
     /* dono 02/12: agendamentos (cliente + dia) com o atendimento no mês, por unidade e situação. */
-    atendimentosDoMes: (ini, fim, us) => contarAgendamentosDoMes(ini, fim, us),
+    atendimentosDoMes: (ini, fim, us) => contarAgendamentosDoMes(ini, fim, us, { porMarcacao: true }), /* dono 02/12: marcados no mês */
   },
   clienteTeste: async ({ unidade, nome, telefone, texto, midia, anuncio }) => {
     const canalId = canalTesteDa(unidade);
@@ -2667,7 +2681,7 @@ registrarComercial(app, {
   metaMesAntiga: async () => (await empresa.meta()).agendamentosMes ?? null,
   nomeEmpresa: async () => (await empresa.dados()).nome,
   vendasReais: (ini, fim, us) => vendasReaisDoPeriodo(ini, fim, us),
-  agendamentosDoPeriodo: async (ini, fim, us) => (await contarAgendamentosDoMes(ini, fim, us)).total,
+  agendamentosDoPeriodo: async (ini, fim, us) => (await contarAgendamentosDoMes(ini, fim, us, { porMarcacao: true })).total,
 });
 // Desempenho do atendimento (visão do dono): tempos, expediente, o que ficou para trás e a fila de agora.
 registrarDesempenho(app, {

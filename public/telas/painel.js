@@ -654,7 +654,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       pode: (c) => Boolean(c.V || (c.meta && !c.meta.oculta && !c.pessoal)),
       ler: (c) => (c.V ? { v: c.V.agendamentos, ant: c.V.anterior?.agendamentos } : { v: c.meta.agendamentos, ant: undefined }),
       explica: (c) => (!c.V && c.meta?.fonte === 'atendimento'
-        ? `Agendamentos com atendimento em ${nomeMes(c.meta?.mes)} (cliente + dia), em todas as situações, sem cancelados e faltas. Inclui os marcados antes do mês.`
+        ? `Agendamentos marcados em ${nomeMes(c.meta?.mes)} (Sintonia e recepção), para qualquer data de atendimento, sem cancelados e faltas.`
         : !c.V && c.meta?.fonte === 'agenda'
         ? `Agendamentos cadastrados em ${nomeMes(c.meta?.mes)} na agenda (Trinks), do dia 1 até agora, inclusive os que a recepção marcou direto no Trinks.`
         : `Horários marcados em ${nomeMes(c.V?.mes || c.meta?.mes)}, do dia 1 até agora, pela IA e pela equipe.${deQuem(c)}`),
@@ -1454,7 +1454,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       explica: (c, b) => (metaEscolhida(c, b) === 'vendido'
         ? `Vendido em ${nomeMes(c.V?.mes)} (valor de quem compareceu) comparado com a meta de valor da equipe, definida em Comercial › Metas e comissão. Mostra quanto falta por dia até o fim do mês.`
         : c.meta?.fonte === 'atendimento'
-          ? `Agendamentos com atendimento em ${nomeMes(c.meta?.mes)} (cliente + dia: vários serviços da mesma cliente no mesmo dia contam 1), em todas as situações: a acontecer, já passaram, confirmados e finalizados, inclusive os marcados antes do mês. Cancelados e faltas aparecem à parte e não contam. Comparado com a meta que a gestão definiu aqui no lápis.`
+          ? `Agendamentos marcados em ${nomeMes(c.meta?.mes)}, pela Sintonia e pela recepção, para qualquer data de atendimento (vários serviços da mesma cliente no mesmo dia contam 1). Conta na hora em que é marcado. Cancelados e faltas aparecem à parte e não contam. Comparado com a meta que a gestão definiu aqui no lápis.`
         : c.meta?.fonte === 'agenda'
           ? `Agendamentos cadastrados em ${nomeMes(c.meta?.mes)} na agenda (Trinks) de ${c.meta.agenda?.porUnidade?.length > 1 ? 'todas as unidades' : 'sua unidade'}, inclusive os que a recepção marcou direto no Trinks. Os da Sintonia já estão lá e não contam duas vezes; cancelados não contam. O servidor lê a agenda sozinho e o número mostra a hora da última leitura. Comparado com a meta que a gestão definiu aqui no lápis.`
           : `Agendamentos de ${nomeMes(c.meta?.mes)} (IA + equipe, do dia 1 até agora) comparados com a meta que a gestão definiu aqui no lápis. Mostra quanto falta por dia até o fim do mês.`),
