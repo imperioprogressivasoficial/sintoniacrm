@@ -185,8 +185,6 @@ ${comEvolution ? `      EVOLUTION_URL: http://evolution:8080
 ${equipeInicial}${relatorioInicial}${process.env.ADMIN_EMAIL ? `      ADMIN_NOME: ${process.env.ADMIN_NOME ?? 'Administrador'}\n      ADMIN_EMAIL: ${process.env.ADMIN_EMAIL}\n      ADMIN_SENHA_HASH: '${String(process.env.ADMIN_SENHA_HASH).replaceAll('$', '$$$$')}'\n` : ''}${PACOTE_URL ? '' : pedacos.map((p, i) => `      PACOTE_${i + 1}: ${p}`).join('\n')}
     volumes:
       - app:/home/node
-      # dono 02/12: fotos das atendentes copiadas do Espaço Rainha (só leitura, uma vez). Sai na próxima publicação.
-      - /docker/rainha-fotos-atendentes:/fotos-rainha:ro
 ${comEvolution ? '      - chave:/chave:ro\n' : ''}    networks:
       - interna
 ${comEvolution ? '      - evolution\n' : ''}${REDE_VOZ ? '      - voz\n' : ''}    healthcheck:
