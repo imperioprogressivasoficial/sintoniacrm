@@ -143,9 +143,23 @@ export const AgendamentoExterno = z.object({
   profissional: z.string().trim().max(120).nullish(),
   marcadoPor: z.string().trim().max(120).nullish(),
   marcadoEm: z.string().datetime({ offset: true }).nullish(),
+  /** dono 02/12: situação na agenda (agendado, confirmado, finalizado/atendido, faltou, cancelado). Pode vir de novo, atualizada. */
+  status: z.string().trim().max(40).nullish(),
   /** Teste: responde o que aconteceria, sem gravar nada (nem conversa, nem evento). */
   simular: z.boolean().optional(),
 });
+/** dono 02/12: situação do agendamento, em palavras fixas (a meta e o pipeline leem daqui). */
+export type StatusAgendamento = 'agendado' | 'confirmado' | 'finalizado' | 'faltou' | 'cancelado';
+export function statusDoAgendamento(bruto: string | null | undefined): StatusAgendamento | null {
+  const t = String(bruto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  if (!t) return null;
+  if (/cancel|desmarc/.test(t)) return 'cancelado';
+  if (/falt|no.?show|nao compareceu|ausen/.test(t)) return 'faltou';
+  if (/final|atendid|conclu|fechad|realizad|pago/.test(t)) return 'finalizado';
+  if (/confirm/.test(t)) return 'confirmado';
+  return 'agendado';
+}
+
 /** Eventos que guardam um horário marcado (dados.inicio). */
 const TIPOS_COM_HORARIO = ['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema', 'agendamento_importado'];
 /** Sem quem marcou: vazio ou "Usuário desconhecido (iPhone)" (mandada do celular, sem saber quem). */
@@ -386,6 +400,13 @@ export class ServicoApi {
         await this.completarExterno(ja, { atendente, ...(quem ? { atendenteId: quem.id } : {}), marcadoPor: d.marcadoPor });
         return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId: quem?.id ?? null };
       }
+      const st = statusDoAgendamento(d.status);
+      if (st && st !== ja.dados.status) {
+        if (d.simular) return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId: (ja.dados.atendenteId as string | undefined) ?? null, simulado: true, unidade, atendente };
+        await this.completarExterno(ja, { status: st });
+        if (ja.conversaId) await this.etapaPeloStatus(ctx, ja.conversaId, st, unidade, inicio).catch(() => undefined);
+        return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId: (ja.dados.atendenteId as string | undefined) ?? null };
+      }
       return { resultado: 'ja_existia', conversaId: ja.conversaId, atendenteId: (ja.dados.atendenteId as string | undefined) ?? null };
     }
 
@@ -429,6 +450,7 @@ export class ServicoApi {
       ...(atendente ? { atendente, marcadoPor: d.marcadoPor } : {}),
       ...(quem ? { atendenteId: quem.id } : {}),
       ...(marcadoEm ? {} : { marcadoEmDesconhecido: true }),
+      ...(statusDoAgendamento(d.status) ? { status: statusDoAgendamento(d.status) } : {}),
       // Sem conversa: empresa e telefone ficam no próprio evento (histórico da cliente; Dashboard e TV contam por aqui).
       ...(conversa ? {} : { semConversa: true, empresaId: ctx.empresaId, telefone, ...(d.nome ? { nome: d.nome.slice(0, 120) } : {}) }),
     };
@@ -445,7 +467,9 @@ export class ServicoApi {
     if (!this.o.pool) this.externosMemoria.set(d.idExterno, { conversaId: conversa?.id ?? '', dados });
     // dono 02/12 ("cliente que volta = novo ciclo no mesmo lead"): agendamento novo com horário pela frente leva o
     // lead que já existe para Agendado da unidade, em silêncio (sem mensagem nem automação).
-    if (conversa && !recentes.length && inicio.getTime() > agora.getTime()) await this.novoCiclo(ctx, conversa.id, unidade).catch(() => undefined);
+    const stNovo = statusDoAgendamento(d.status);
+    if (conversa && !recentes.length && stNovo && stNovo !== 'agendado' && stNovo !== 'confirmado') await this.etapaPeloStatus(ctx, conversa.id, stNovo, unidade, inicio).catch(() => undefined);
+    else if (conversa && !recentes.length && inicio.getTime() > agora.getTime()) await this.novoCiclo(ctx, conversa.id, unidade).catch(() => undefined);
     return { resultado, conversaId: conversa?.id ?? null, atendenteId: quem?.id ?? null };
   }
 
@@ -481,6 +505,33 @@ export class ServicoApi {
     await this.o.repo.registrarEvento({ tipo: 'venda_externa', conversaId: conversa.id, unidade: unidade ?? conversa.unidade, em: new Date(d.fechadoEm), dados });
     if (!this.o.pool) this.externosMemoria.set(idExterno, { conversaId: conversa.id, dados });
     return { resultado: 'registrado', conversaId: conversa.id };
+  }
+
+  /**
+   * dono 02/12: a situação do agendamento põe o lead na etapa certa, em silêncio: finalizado → Finalizado; faltou ou
+   * cancelado → Reagendar (só se não houver outro horário pela frente); agendado/confirmado pela frente → Agendado.
+   */
+  private async etapaPeloStatus(ctx: Contexto, conversaId: string, st: StatusAgendamento, unidade: UnidadeId, inicio: Date): Promise<void> {
+    if (st === 'agendado' || st === 'confirmado') {
+      if (inicio.getTime() > this.agora().getTime()) await this.novoCiclo(ctx, conversaId, unidade);
+      return;
+    }
+    const funis = this.o.funis?.(ctx.empresaId);
+    const trava = this.o.sintonia.comConversa?.bind(this.o.sintonia);
+    if (!funis || !trava) return;
+    const etapa = st === 'finalizado' ? 'compareceu' : 'reagendar';
+    await trava(conversaId, async (c) => {
+      if (c.empresaId !== ctx.empresaId || c.etapa === etapa) return;
+      // Com outro horário pela frente (ex.: remarcou), fica em Agendado.
+      if ((c.etapa === 'agendada' || c.etapa === 'confirmacao') && etapa === 'reagendar') {
+        const futuro = this.o.pool
+          ? (await this.o.pool.query(`select 1 from sintonia.eventos where conversa_id = $1 and tipo like 'agendamento%' and tipo <> 'agendamento_mensagem_repetido' and dados ? 'inicio' and (dados->>'inicio') > $2 and coalesce(dados->>'status', '') not in ('cancelado', 'faltou') limit 1`, [conversaId, this.agora().toISOString()])).rowCount
+          : 0;
+        if (futuro) return;
+      }
+      const mudou = await funis.moverNoSistema(c, etapa, { motivo: 'agendamento_externo', por: 'Espaço Rainha', ...(etapa === 'compareceu' ? { unidade } : {}), silencio: { dados: { pela: 'regra', regra: `status_${st}` } } });
+      if (mudou) await this.o.repo.salvarConversa(c);
+    });
   }
 
   private async novoCiclo(ctx: Contexto, conversaId: string, unidade: UnidadeId): Promise<void> {

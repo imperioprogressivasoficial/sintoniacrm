@@ -1023,6 +1023,141 @@ setTimeout(() => void (async () => {
   log('Fila de entrada (7 dias)', fila);
   await rotinas.marcar(nome, { chips: linhas.length });
 })().catch((e) => log('Conferência dos chips: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 60_000).unref();
+/** dono 02/12: um agendamento = uma cliente num dia, pela data do ATENDIMENTO no período, em qualquer situação. */
+async function contarAgendamentosDoMes(ini: Date, fim: Date, us?: string[]): Promise<{ total: number; porUnidade: Array<{ unidade: string; nome: string; total: number }>; porStatus: Record<string, number>; cancelados: number; faltas: number }> {
+  /* dono 02/12: um agendamento = uma cliente num dia (cliente + dia do atendimento), pela data do ATENDIMENTO no mês,
+     em qualquer situação. Vários serviços da mesma cliente no mesmo dia contam 1 (vale a melhor situação do dia).
+     Cancelados e faltas aparecem à parte e não somam. */
+  if (!pool) return { total: 0, porUnidade: [], porStatus: {}, cancelados: 0, faltas: 0 };
+  const { rows } = await pool.query<{ unidade: string; status: string; n: number }>(
+    `with ag as (
+       select coalesce(nullif(e.dados->>'unidade', ''), e.unidade, c.unidade) as unidade,
+              coalesce(c.telefone, e.dados->>'telefone', e.conversa_id::text) as cliente,
+              ((e.dados->>'inicio')::timestamptz at time zone 'America/Bahia')::date as dia,
+              e.conversa_id, (e.dados->>'inicio')::timestamptz as inicio, e.em,
+              coalesce(e.dados->>'status', '') as status
+         from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
+        where (c.empresa_id = $1 or (e.conversa_id is null and e.dados->>'empresaId' = $1))
+          and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema', 'agendamento_importado')
+          and e.dados ? 'inicio' and (e.dados->>'inicio') ~ '^\\d{4}-\\d{2}-\\d{2}T'
+          and (e.dados->>'inicio')::timestamptz >= $2 and (e.dados->>'inicio')::timestamptz < $3
+     ), sit as (
+       select unidade, cliente, dia,
+              case when status in ('cancelado', 'faltou', 'finalizado', 'confirmado') then status
+                   when ag.conversa_id is not null and exists (select 1 from sintonia.eventos x where x.conversa_id = ag.conversa_id and x.tipo in ('ia_acao', 'serena_acao')
+                          and x.dados->>'acao' in ('cancelou', 'remarcou') and x.em >= ag.em
+                          and left(x.dados->>'inicio', 16) = to_char(ag.inicio at time zone 'America/Bahia', 'YYYY-MM-DD"T"HH24:MI')) then 'cancelado'
+                   when ag.inicio <= now() then 'passou'
+                   else 'agendado' end as status
+         from ag
+     ), dia as (
+       select distinct on (cliente, dia) unidade, status from sit
+        order by cliente, dia, case status when 'finalizado' then 1 when 'confirmado' then 2 when 'agendado' then 3 when 'passou' then 4 when 'faltou' then 5 else 6 end
+     )
+     select unidade, status, count(*)::int as n from dia group by unidade, status`,
+    [cfg.SINTONIA_EMPRESA_ID, ini, fim],
+  );
+  const nomes = new Map(unidadesDa(cfg.SINTONIA_EMPRESA_ID).map((u) => [u.id, u.nomeApp]));
+  const dentro = rows.filter((r) => !us || us.includes(r.unidade));
+  const conta = (f: (r: { unidade: string; status: string }) => boolean) => dentro.filter(f).reduce((s2, r) => s2 + r.n, 0);
+  const valido = (r: { status: string }) => r.status !== 'cancelado' && r.status !== 'faltou';
+  const porStatus: Record<string, number> = {};
+  for (const r of dentro) porStatus[r.status] = (porStatus[r.status] ?? 0) + r.n;
+  const unidadesVistas = [...new Set(dentro.map((r) => r.unidade))];
+  const porUnidade = unidadesVistas.map((u) => ({ unidade: u, nome: nomes.get(u) ?? u, total: conta((r) => r.unidade === u && valido(r)) }));
+  return { total: conta(valido), porUnidade, porStatus, cancelados: porStatus.cancelado ?? 0, faltas: porStatus.faltou ?? 0 };
+}
+/* dono 02/12 (pela ponte do Espaço Rainha): organiza cada lead na etapa certa pelos agendamentos reais, por unidade:
+   horário pela frente → Agendado (da unidade); último dia atendido (finalizado) → Finalizado; último dia com falta ou
+   cancelamento e nada pela frente → Reagendar. Sem agendamento, ou sem situação conhecida, fica onde está. Em silêncio
+   (nada é enviado), sem mexer em quem a equipe moveu à mão nas últimas 12 h. Backup antes; só números no registro.
+   Também registra a contagem de dezembro (cliente + dia, por unidade e situação). */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'organizar-pipeline-agendamentos-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const tz = 'America/Bahia';
+  const dez = await contarAgendamentosDoMes(new Date('2026-12-01T03:00:00Z'), new Date('2027-01-01T03:00:00Z'));
+  log('Agendamentos de dezembro (cliente + dia)', { total: dez.total, porUnidade: dez.porUnidade.map((u) => ({ unidade: u.unidade, total: u.total })), porStatus: dez.porStatus, cancelados: dez.cancelados, faltas: dez.faltas });
+  const { rows } = await pool.query<{ conversa_id: string; unidade: string | null; inicio: Date; dia: string; st: string }>(
+    `with ag as (
+       select e.conversa_id, coalesce(nullif(e.dados->>'unidade', ''), e.unidade, c.unidade) as unidade,
+              (e.dados->>'inicio')::timestamptz as inicio, e.em, coalesce(e.dados->>'status', '') as status
+         from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
+        where c.empresa_id = $1 and c.arquivada_em is null
+          and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema', 'agendamento_importado')
+          and e.dados ? 'inicio' and (e.dados->>'inicio') ~ '^\\d{4}-\\d{2}-\\d{2}T'
+     )
+     select conversa_id::text, unidade, inicio, to_char(inicio at time zone '${tz}', 'YYYY-MM-DD') as dia,
+            case when status in ('cancelado', 'faltou', 'finalizado', 'confirmado') then status
+                 when exists (select 1 from sintonia.eventos x where x.conversa_id = ag.conversa_id and x.tipo in ('ia_acao', 'serena_acao')
+                        and x.dados->>'acao' in ('cancelou', 'remarcou') and x.em >= ag.em
+                        and left(x.dados->>'inicio', 16) = to_char(ag.inicio at time zone '${tz}', 'YYYY-MM-DD"T"HH24:MI')) then 'cancelado'
+                 else '' end as st
+       from ag`,
+    [cfg.SINTONIA_EMPRESA_ID],
+  );
+  const agora = Date.now();
+  const prio = (s: string) => ({ finalizado: 1, confirmado: 2, agendado: 3, '': 4, faltou: 5, cancelado: 6 } as Record<string, number>)[s] ?? 4;
+  const porConversa = new Map<string, typeof rows>();
+  for (const r of rows) porConversa.set(r.conversa_id, [...(porConversa.get(r.conversa_id) ?? []), r]);
+  const alvo = new Map<string, { etapa: import('./domain.js').Etapa; unidade: string | null; regra: string }>();
+  for (const [id, ags] of porConversa) {
+    const futuros = ags.filter((a) => a.inicio.getTime() > agora && a.st !== 'cancelado' && a.st !== 'faltou').sort((a, b) => a.inicio.getTime() - b.inicio.getTime());
+    if (futuros.length) { alvo.set(id, { etapa: 'agendada', unidade: futuros[0]!.unidade, regra: 'horario_futuro' }); continue; }
+    const passados = ags.filter((a) => a.inicio.getTime() <= agora);
+    if (!passados.length) continue;
+    const ultimoDia = passados.reduce((m, a) => (a.dia > m ? a.dia : m), '');
+    const doDia = passados.filter((a) => a.dia === ultimoDia).sort((a, b) => prio(a.st) - prio(b.st))[0]!;
+    if (doDia.st === 'finalizado') alvo.set(id, { etapa: 'compareceu', unidade: doDia.unidade, regra: 'status_finalizado' });
+    else if (doDia.st === 'faltou' || doDia.st === 'cancelado') alvo.set(id, { etapa: 'reagendar', unidade: doDia.unidade, regra: `status_${doDia.st}` });
+  }
+  const ids = [...porConversa.keys()];
+  const contar = async () => (await pool!.query<{ etapa: string; unidade: string | null; n: number }>(
+    `select coalesce(t.nome, c.etapa) as etapa, coalesce(t.unidade, c.unidade) as unidade, count(*)::int as n
+       from sintonia.conversas c
+       left join lateral (select t.nome, t.unidade from sintonia.conversa_tags ct join sintonia.tags t on t.id = ct.tag_id
+                           where ct.conversa_id = c.id and t.chave_sistema is not null limit 1) t on true
+      where c.id = any($1::uuid[]) group by 1, 2 order by 1, 2`,
+    [ids],
+  )).rows;
+  const antes = await contar();
+  // Quem a equipe moveu à mão nas últimas 12 h fica como está.
+  const manuais = new Set((await pool.query<{ id: string }>(
+    `select distinct conversa_id::text as id from sintonia.eventos where conversa_id = any($1::uuid[]) and tipo = 'etapa_mudou' and dados->>'motivo' = 'manual' and em >= now() - interval '12 hours'`,
+    [[...alvo.keys()]],
+  )).rows.map((r) => r.id));
+  await pool.query(`create table if not exists sintonia.backup_pipeline_agendamentos (id bigserial primary key, conversa_id uuid not null, etapa text, tags jsonb, criado_em timestamptz not null default now())`);
+  await pool.query(
+    `insert into sintonia.backup_pipeline_agendamentos (conversa_id, etapa, tags)
+     select c.id, c.etapa, (select jsonb_agg(jsonb_build_object('tag', ct.tag_id, 'funil', ct.funil_id)) from sintonia.conversa_tags ct where ct.conversa_id = c.id)
+       from sintonia.conversas c where c.id = any($1::uuid[])`,
+    [[...alvo.keys()]],
+  );
+  const movidos: Record<string, number> = {};
+  let ficaram = 0;
+  let pulados = 0;
+  for (const [id, a] of alvo) {
+    if (manuais.has(id)) { pulados++; continue; }
+    const r = await sintonia.comConversa(id, async (c) => {
+      if (c.empresaId !== cfg.SINTONIA_EMPRESA_ID || c.arquivadaEm) return 0;
+      if (a.etapa === 'agendada' && c.etapa === 'confirmacao') return 0; // já está em Confirmação (depois de Agendado)
+      if (a.etapa === 'compareceu' && c.etapa === 'compareceu') return 0;
+      if (a.etapa === 'reagendar' && (c.etapa === 'reagendar' || c.etapa === 'perdida')) return 0;
+      const mudou = await funis.moverNoSistema(c, a.etapa, { motivo: 'agendamento_externo', por: 'Sintonia (agenda)', ...(a.unidade ? { unidade: a.unidade } : {}), silencio: { dados: { pela: 'regra', regra: a.regra } } });
+      if (mudou) await repo.salvarConversa(c);
+      return mudou ? 1 : 0;
+    }).catch(() => 0);
+    if (r) movidos[`${a.etapa}:${a.unidade ?? '-'}`] = (movidos[`${a.etapa}:${a.unidade ?? '-'}`] ?? 0) + 1;
+    else ficaram++;
+  }
+  const depois = await contar();
+  log('Pipeline pelos agendamentos: antes', { leadsComAgendamento: ids.length, porEtapa: antes });
+  log('Pipeline pelos agendamentos: movidos', { comAlvo: alvo.size, movidos, jaCertosOuMantidos: ficaram, movidosAMaoUltimas12h: pulados });
+  log('Pipeline pelos agendamentos: depois', { porEtapa: depois });
+  await rotinas.marcar(nome, { leads: ids.length, comAlvo: alvo.size, movidos: Object.values(movidos).reduce((x, y) => x + y, 0) });
+})().catch((e) => log('Pipeline pelos agendamentos: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 180_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
@@ -1746,32 +1881,8 @@ const app = criarServidor({
     tagsDaIa: () => tagsDaIa.nomes(),
     simularIa: (p) => simularResposta(agente, cfg.SINTONIA_EMPRESA_ID, { ...p, agora: new Date() }),
     metaAgenda: (u) => metaMes?.resumo(u) ?? null /* meta-trinks */,
-    /* dono 02/12: agendamentos com o atendimento no mês (data do horário), por unidade; um por id do Trinks ou por
-       conversa + horário; sem os repetidos e sem os que foram cancelados/remarcados depois. */
-    atendimentosDoMes: async (ini, fim, us) => {
-      if (!pool) return { total: 0, porUnidade: [] };
-      const { rows } = await pool.query<{ unidade: string; n: number }>(
-        `with ag as (
-           select coalesce(nullif(e.dados->>'unidade', ''), e.unidade, c.unidade) as unidade,
-                  coalesce(e.dados->>'trinksId', coalesce(e.conversa_id::text, e.dados->>'telefone') || '|' || to_char((e.dados->>'inicio')::timestamptz at time zone 'America/Bahia', 'YYYY-MM-DD"T"HH24:MI')) as chave,
-                  e.conversa_id, (e.dados->>'inicio')::timestamptz as inicio, e.em
-             from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
-            where (c.empresa_id = $1 or (e.conversa_id is null and e.dados->>'empresaId' = $1))
-              and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema', 'agendamento_importado')
-              and e.dados ? 'inicio' and (e.dados->>'inicio') ~ '^\\d{4}-\\d{2}-\\d{2}T'
-              and (e.dados->>'inicio')::timestamptz >= $2 and (e.dados->>'inicio')::timestamptz < $3
-         )
-         select unidade, count(distinct chave)::int as n from ag
-          where ag.conversa_id is null or not exists (select 1 from sintonia.eventos x where x.conversa_id = ag.conversa_id and x.tipo in ('ia_acao', 'serena_acao')
-                              and x.dados->>'acao' in ('cancelou', 'remarcou') and x.em >= ag.em
-                              and left(x.dados->>'inicio', 16) = to_char(ag.inicio at time zone 'America/Bahia', 'YYYY-MM-DD"T"HH24:MI'))
-          group by unidade`,
-        [cfg.SINTONIA_EMPRESA_ID, ini, fim],
-      );
-      const nomes = new Map(unidadesDa(cfg.SINTONIA_EMPRESA_ID).map((u) => [u.id, u.nomeApp]));
-      const lista = rows.filter((r) => !us || us.includes(r.unidade)).map((r) => ({ unidade: r.unidade, nome: nomes.get(r.unidade) ?? r.unidade, total: r.n }));
-      return { total: lista.reduce((s2, r) => s2 + r.total, 0), porUnidade: lista };
-    },
+    /* dono 02/12: agendamentos (cliente + dia) com o atendimento no mês, por unidade e situação. */
+    atendimentosDoMes: (ini, fim, us) => contarAgendamentosDoMes(ini, fim, us),
   },
   clienteTeste: async ({ unidade, nome, telefone, texto, midia, anuncio }) => {
     const canalId = canalTesteDa(unidade);

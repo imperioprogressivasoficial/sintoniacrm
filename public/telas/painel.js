@@ -653,7 +653,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       nome: (c) => (c.V?.de === 'voce' || c.pessoal ? 'Seus agendamentos no mês' : 'Agendamentos no mês'), tipo: 'n', base: 'mes', serie: 'agDia',
       pode: (c) => Boolean(c.V || (c.meta && !c.meta.oculta && !c.pessoal)),
       ler: (c) => (c.V ? { v: c.V.agendamentos, ant: c.V.anterior?.agendamentos } : { v: c.meta.agendamentos, ant: undefined }),
-      explica: (c) => (!c.V && c.meta?.fonte === 'agenda'
+      explica: (c) => (!c.V && c.meta?.fonte === 'atendimento'
+        ? `Agendamentos com atendimento em ${nomeMes(c.meta?.mes)} (cliente + dia), em todas as situações, sem cancelados e faltas. Inclui os marcados antes do mês.`
+        : !c.V && c.meta?.fonte === 'agenda'
         ? `Agendamentos cadastrados em ${nomeMes(c.meta?.mes)} na agenda (Trinks), do dia 1 até agora, inclusive os que a recepção marcou direto no Trinks.`
         : `Horários marcados em ${nomeMes(c.V?.mes || c.meta?.mes)}, do dia 1 até agora, pela IA e pela equipe.${deQuem(c)}`),
     },
@@ -1116,21 +1118,28 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       linha1 = m.podeEditar ? 'Sem meta definida. Toque no lápis e defina quantos agendamentos a loja quer no mês.' : 'A gestão ainda não definiu a meta deste mês.';
       linha2 = `${plural(m.diasRestantes, 'dia restante', 'dias restantes')} em ${mes}`;
     }
-    // meta-trinks: com a agenda contada, mostra quanto foi pela Sintonia, cada unidade e a hora da última leitura.
+    // dono 02/12: a meta conta AGENDAMENTOS pela data do atendimento no mês (cliente + dia). Mostra a situação, cada
+    // unidade, cancelados e faltas à parte; os cadastrados no mês (agenda) e os da Sintonia ficam como informação.
     let linha3 = null;
-    if (qual === 'agendamentos' && m.fonte === 'agenda' && m.agenda) {
+    let linha4 = null;
+    if (qual === 'agendamentos' && m.fonte === 'atendimento' && m.atendimentos) {
+      const st = m.atendimentos.porStatus || {};
+      const partesSt = [['finalizado', 'finalizados'], ['confirmado', 'confirmados'], ['agendado', 'a acontecer'], ['passou', 'já passaram']]
+        .filter(([k]) => st[k]).map(([k, nome]) => `${fmtN(st[k])} ${nome}`);
+      const fora = [m.atendimentos.cancelados ? `${fmtN(m.atendimentos.cancelados)} cancelados` : '', m.atendimentos.faltas ? `${fmtN(m.atendimentos.faltas)} faltas` : ''].filter(Boolean);
+      linha2 = [partesSt.join(' · '), fora.length ? `fora da meta: ${fora.join(' · ')}` : ''].filter(Boolean).join(' — ');
+      const ua = (m.atendimentos.porUnidade || []).filter((u) => u && u.nome && u.total);
+      if (ua.length > 1) linha3 = ua.map((u) => `${u.nome} ${fmtN(u.total)}`).join(' · ');
+      const sec = [m.agenda ? `${fmtN(m.agenda.total)} cadastrados em ${mes} na agenda` : '', `${fmtN(m.sintonia || 0)} marcados pela Sintonia`].filter(Boolean);
+      linha4 = sec.join(' · ');
+    } else if (qual === 'agendamentos' && m.fonte === 'agenda' && m.agenda) {
+      // meta-trinks: com a agenda contada, mostra quanto foi pela Sintonia, cada unidade e a hora da última leitura.
       const hora = m.agenda.atualizadoAs ? `atualizado às ${m.agenda.atualizadoAs}` : '';
       const pelaSintonia = `${fmtN(m.sintonia || 0)} pela Sintonia`;
       const extra = [pelaSintonia, hora].filter(Boolean).join(' · ');
       linha2 = linha2 ? `${linha2} · ${extra}` : extra;
       const us = (m.agenda.porUnidade || []).filter((u) => u && u.nome);
       if (us.length > 1) linha3 = us.map((u) => `${u.nome} ${fmtN(u.total)}`).join(' · ');
-    }
-    // dono 02/12: o mês também pela data do ATENDIMENTO (inclui os marcados em meses anteriores para este mês).
-    let linha4 = null;
-    if (qual === 'agendamentos' && m.atendimentos && m.atendimentos.total > 0) {
-      const ua = (m.atendimentos.porUnidade || []).filter((u) => u && u.nome && u.total);
-      linha4 = `${fmtN(m.atendimentos.total)} atendimentos marcados para ${mes}${ua.length > 1 ? ` (${ua.map((u) => `${u.nome} ${fmtN(u.total)}`).join(' · ')})` : ''}`;
     }
     const an = el('div', { class: 'pn-anel', role: 'img', 'aria-label': pct != null ? `${Math.round(pct)}% da meta de ${mes}` : `Sem meta em ${mes}`, html: anel(pct) },
       el('b', { text: pct != null ? `${Math.round(pct)}%` : '—' }));
@@ -1422,6 +1431,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       titulo: (c, b) => `Meta do mês · ${metaEscolhida(c, b) === 'vendido' ? 'Vendido' : 'Agendamentos'}`,
       explica: (c, b) => (metaEscolhida(c, b) === 'vendido'
         ? `Vendido em ${nomeMes(c.V?.mes)} (valor de quem compareceu) comparado com a meta de valor da equipe, definida em Comercial › Metas e comissão. Mostra quanto falta por dia até o fim do mês.`
+        : c.meta?.fonte === 'atendimento'
+          ? `Agendamentos com atendimento em ${nomeMes(c.meta?.mes)} (cliente + dia: vários serviços da mesma cliente no mesmo dia contam 1), em todas as situações: a acontecer, já passaram, confirmados e finalizados, inclusive os marcados antes do mês. Cancelados e faltas aparecem à parte e não contam. Comparado com a meta que a gestão definiu aqui no lápis.`
         : c.meta?.fonte === 'agenda'
           ? `Agendamentos cadastrados em ${nomeMes(c.meta?.mes)} na agenda (Trinks) de ${c.meta.agenda?.porUnidade?.length > 1 ? 'todas as unidades' : 'sua unidade'}, inclusive os que a recepção marcou direto no Trinks. Os da Sintonia já estão lá e não contam duas vezes; cancelados não contam. O servidor lê a agenda sozinho e o número mostra a hora da última leitura. Comparado com a meta que a gestão definiu aqui no lápis.`
           : `Agendamentos de ${nomeMes(c.meta?.mes)} (IA + equipe, do dia 1 até agora) comparados com a meta que a gestão definiu aqui no lápis. Mostra quanto falta por dia até o fim do mês.`),

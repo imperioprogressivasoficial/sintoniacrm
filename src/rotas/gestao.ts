@@ -40,7 +40,7 @@ export interface OpcoesGestao {
   /** meta-trinks: agendamentos cadastrados no mês na agenda (Trinks) das unidades visíveis. null = ainda sem número. */
   metaAgenda?: (unidades?: string[]) => ResumoMetaAgenda | null;
   /** dono 02/12: agendamentos com o ATENDIMENTO no mês (pela data do horário), por unidade, sem contar duas vezes. */
-  atendimentosDoMes?: (inicio: Date, fim: Date, unidades?: string[]) => Promise<{ total: number; porUnidade: Array<{ unidade: string; nome: string; total: number }> }>;
+  atendimentosDoMes?: (inicio: Date, fim: Date, unidades?: string[]) => Promise<{ total: number; porUnidade: Array<{ unidade: string; nome: string; total: number }>; porStatus?: Record<string, number>; cancelados?: number; faltas?: number }>;
 }
 
 const proibido = (msg: string) => Object.assign(new Error(msg), { statusCode: 403 });
@@ -300,15 +300,18 @@ export function registrarGestao(app: FastifyInstance, o: OpcoesGestao): void {
       agenda = null;
     }
     if (agenda && agenda.mes !== m.mes) agenda = null;
-    const feitos = agenda ? agenda.total : sintonia;
     const fimMes = new Date(m.inicio.getTime() + m.diasNoMes * 86400_000); // 1º dia do mês seguinte, meia-noite na Bahia
     const atendimentos = o.atendimentosDoMes ? await o.atendimentosDoMes(m.inicio, fimMes, unidadesDoEscopo(escopoDe(req.usuario))).catch(() => null) : null;
+    // dono 02/12: a meta conta AGENDAMENTOS pela data do atendimento no mês (cliente + dia, sem cancelados e faltas).
+    // Sem isso, vale a agenda (cadastrados no mês) ou o que passou pela Sintonia.
+    const pelaData = atendimentos && atendimentos.total > 0;
+    const feitos = pelaData ? atendimentos!.total : agenda ? agenda.total : sintonia;
     const alvo = meta.agendamentosMes;
     return {
       mes: m.mes,
       meta: alvo,
       agendamentos: feitos,
-      fonte: agenda ? 'agenda' : 'sintonia',
+      fonte: pelaData ? 'atendimento' : agenda ? 'agenda' : 'sintonia',
       sintonia,
       agenda,
       atendimentos,
