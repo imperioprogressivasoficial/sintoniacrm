@@ -1300,6 +1300,23 @@ setTimeout(() => void (async () => {
   await conexoes.salvar({ metaGastoUrl: 'https://n8nimperio.tech/webhook/sintonia-meta-gasto' }, 'Sintonia (pedido do dono)');
   log('Gasto da Meta pelo BI: endereço preenchido (falta a chave em Conexões › Anúncios)');
 })().catch((e) => log('Gasto da Meta pelo BI: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 45_000).unref();
+/* dono 02/12 ("pq ela não agendou?"): leitura única do motivo das passagens para a equipe de hoje 12:20–12:45 UTC,
+   sem dados pessoais (e-mail e números longos tirados). */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'diagnostico-passagem-catiane-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const limpar = (t: unknown) => String(t ?? '').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/\d{6,}/g, '[num]').slice(0, 600);
+  const { rows } = await pool.query<{ em: Date; motivo: string; unidade: string }>(
+    `select e.em, e.dados->>'motivo' as motivo, coalesce(e.unidade, '') as unidade from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
+      where c.empresa_id = $1 and e.tipo = 'passou_para_humano' and e.em between '2026-12-02T12:20:00Z' and '2026-12-02T12:45:00Z' order by e.em`,
+    [cfg.SINTONIA_EMPRESA_ID],
+  );
+  log('Passagens para a equipe 12:20–12:45 UTC', rows.map((r) => ({ em: r.em.toISOString(), unidade: r.unidade, motivo: limpar(r.motivo) })));
+  log('Trinks agora', { limitado: trinks.limitado(), mensagem: trinks.estadoLimite().mensagem, uso: trinks.estadoLimite().uso.hoje });
+  await rotinas.marcar(nome, { n: rows.length });
+})().catch((e) => log('Diagnóstico da passagem: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 30_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
