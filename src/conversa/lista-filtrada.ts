@@ -36,7 +36,7 @@ export interface FiltroLista {
   /** Chip do topo: Todas, Não lidas ('esperando'), Esperando ('aguardando'), IA atendendo ('ia'), Radar. */
   chip?: ChipLista;
   /** Quem atende: só as minhas ou só as sem atendente. */
-  quem?: 'minhas' | 'sem';
+  quem?: 'minhas' | 'sem' | 'ia'; // dono 02/12: "IA atendendo"
   /** Chave da unidade ('sem_unidade' = conversas sem unidade). */
   unidade?: string;
   etapas?: string[];
@@ -83,6 +83,8 @@ export interface ContagensLista {
   /** Painel de filtros: a base é a lista sem filtro (fora do arquivo, ou só o arquivo; pesquisando, tudo). */
   base: number;
   minhas: number;
+  /** dono 02/12: conversas com a IA atendendo. */
+  ia: number;
   semAtendente: number;
   etapas: Record<string, number>;
   /** Por chave de unidade (inclui as unidades que só existem no arquivo, com 0). */
@@ -216,6 +218,7 @@ export class ListaConversasMemoria implements ListaConversas {
       if (f.chip === 'radar' && !radar.has(c.id)) return false;
       if (f.quem === 'minhas' && (!ctx.usuarioId || c.responsavelId !== ctx.usuarioId)) return false;
       if (f.quem === 'sem' && c.responsavelId) return false;
+      if (f.quem === 'ia' && c.modo !== 'ia') return false;
       if (f.unidade && chaveUnidade(c.unidade) !== f.unidade) return false;
       if (etapas && !etapas.has(c.etapa) && !(extras.get(c.id) ?? []).some((k) => etapas.has(k))) return false; // varios-negocios
       if (calores && !calores.has(calorDe?.get(c.id) ?? '')) return false;
@@ -239,7 +242,7 @@ export class ListaConversasMemoria implements ListaConversas {
     const extras = this.o.etapasExtras ? await this.o.etapasExtras() : new Map<string, string[]>();
     const origens: Record<string, number> | undefined = f.origens ? {} : undefined;
     const calorDe = this.o.calores ? await this.o.calores(linhas.map((l) => l.c.id)) : new Map<string, string>();
-    const r: ContagensLista = { naoLidas: 0, arquivadas: { total: 0, naoLidas: 0 }, base: 0, minhas: 0, semAtendente: 0, etapas: {}, unidades: {}, tags: {}, calores: {}, ...(origens ? { origens } : {}), radar: {}, arquivo: Boolean(f.arquivo), busca: temBusca(f) };
+    const r: ContagensLista = { naoLidas: 0, arquivadas: { total: 0, naoLidas: 0 }, base: 0, minhas: 0, semAtendente: 0, ia: 0, etapas: {}, unidades: {}, tags: {}, calores: {}, ...(origens ? { origens } : {}), radar: {}, arquivo: Boolean(f.arquivo), busca: temBusca(f) };
     const mais = (m: Record<string, number>, k: string) => void (m[k] = (m[k] ?? 0) + 1);
     for (const { c, naoLida, arquivada } of linhas) {
       if (naoLida && !arquivada) r.naoLidas++;
@@ -254,6 +257,7 @@ export class ListaConversasMemoria implements ListaConversas {
       r.base++;
       if (ctx.usuarioId && c.responsavelId === ctx.usuarioId) r.minhas++;
       if (!c.responsavelId) r.semAtendente++;
+      if (c.modo === 'ia') r.ia++;
       mais(r.etapas, c.etapa);
       for (const k of new Set(extras.get(c.id) ?? [])) if (k !== c.etapa) mais(r.etapas, k); // varios-negocios: conta em cada etapa com negócio
       mais(r.unidades, un);
@@ -313,6 +317,7 @@ function condicoes(f: FiltroLista, ctx: ContextoLista, ps: Params, { naoLida, ar
   if (f.chip === 'radar') w.push(`c.id = any(${ps.p((ctx.radarIds ?? []).filter((id) => UUID.test(id)), '::uuid[]')})`);
   if (f.quem === 'minhas') w.push(`c.responsavel_id = ${u()}`);
   if (f.quem === 'sem') w.push('c.responsavel_id is null');
+  if (f.quem === 'ia') w.push(`c.modo = 'ia'`);
   if (f.unidade) w.push(f.unidade === SEM_UNIDADE_CHAVE ? `coalesce(c.unidade, '') = ''` : `c.unidade = ${ps.p(f.unidade)}`);
   if (f.etapas?.length) {
     // varios-negocios: também quem tem um negócio extra numa dessas etapas (com vários negócios ligado).
@@ -407,11 +412,11 @@ export class ListaConversasPostgres implements ListaConversas {
     }
     const BASE = busca ? 'true' : arquivo ? 'v.arq' : 'not v.arq';
     const { rows } = await this.semJit<{
-      nao_lidas: number; arq_total: number; arq_nao_lidas: number; base: number; minhas: number; sem: number; sem_origem: number;
+      nao_lidas: number; arq_total: number; arq_nao_lidas: number; base: number; minhas: number; sem: number; ia: number; sem_origem: number;
       etapas: Record<string, number> | null; unidades: Record<string, number> | null; tags: Record<string, number> | null; calores: Record<string, number> | null; origens: Record<string, number> | null; radar: Record<string, string> | null;
     }>(
       `with v as materialized (
-         select c.id, c.etapa, coalesce(nullif(c.unidade, ''), '${SEM_UNIDADE_CHAVE}') as un, c.responsavel_id, ${NAO_LIDA} as nl, ${ARQUIVADA} as arq
+         select c.id, c.etapa, coalesce(nullif(c.unidade, ''), '${SEM_UNIDADE_CHAVE}') as un, c.responsavel_id, c.modo, ${NAO_LIDA} as nl, ${ARQUIVADA} as arq
            from ${de} where ${onde.join(' and ')}
        )
        select
@@ -421,6 +426,7 @@ export class ListaConversasPostgres implements ListaConversas {
          count(*) filter (where ${BASE})::int as base,
          count(*) filter (where ${BASE} and responsavel_id = ${pU})::int as minhas,
          count(*) filter (where ${BASE} and responsavel_id is null)::int as sem,
+         count(*) filter (where ${BASE} and modo = 'ia')::int as ia,
          ${f.origens ? `count(*) filter (where ${BASE} and not (v.id = any(${ps.p(conhecidas, '::uuid[]')})))::int` : 'null::int'} as sem_origem,
          (select jsonb_object_agg(etapa, n) from (select e.etapa, count(distinct v.id)::int n from v
             cross join lateral (select v.etapa union
@@ -446,6 +452,7 @@ export class ListaConversasPostgres implements ListaConversas {
       base: x.base,
       minhas: ctx.usuarioId ? x.minhas : 0,
       semAtendente: x.sem,
+      ia: x.ia,
       etapas: x.etapas ?? {},
       unidades: x.unidades ?? {},
       tags: x.tags ?? {},

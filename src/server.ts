@@ -467,7 +467,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     antes: z.string().max(200).optional(),
     /* filtros-servidor: com ?f= a lista sai filtrada do banco (todos os filtros da tela) e com o total */
     f: z.enum(CHIPS).optional(),
-    quem: z.enum(['minhas', 'sem']).optional(),
+    quem: z.enum(['minhas', 'sem', 'ia']).optional(),
     unidade: z.string().trim().max(60).optional(),
     etapa: z.string().max(400).optional(),
     origem: z.string().max(200).optional(),

@@ -2004,6 +2004,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     if (estado.filtro === 'aguardando' && !esperando(c)) return false;
     if (estado.quem === 'minhas' && c.responsavelId !== estado.eu?.id) return false;
     if (estado.quem === 'sem' && c.responsavelId) return false;
+    if (estado.quem === 'ia' && c.modo !== 'ia') return false; /* dono 02/12: IA atendendo */
     if (estado.unidadeFiltro && chaveUnidade(c) !== estado.unidadeFiltro) return false; /* unidade-cliente */
     if (estado.etapasFiltro.size && !estado.etapasFiltro.has(c.etapa)) return false;
     if (estado.caloresFiltro.size && !estado.caloresFiltro.has(c.nota?.calor)) return false; /* nota-lead */
@@ -2145,7 +2146,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   /** Filtros ligados como pílulas removíveis: [{ rotulo, tirar }]. */
   function pilulasFiltro() {
     const ps = [];
-    if (estado.quem) ps.push({ rotulo: estado.quem === 'minhas' ? 'Minhas' : 'Sem atendente', tirar: () => { estado.quem = ''; } });
+    if (estado.quem) ps.push({ rotulo: estado.quem === 'minhas' ? 'Minhas' : estado.quem === 'ia' ? 'IA atendendo' : 'Sem atendente', tirar: () => { estado.quem = ''; } });
     for (const e of estado.etapasFiltro) ps.push({ rotulo: NOME_ETAPA[e] || e, tirar: () => { estado.etapasFiltro.delete(e); } });
     for (const k of estado.caloresFiltro) ps.push({ rotulo: window.SintoniaNotaLead?.NOME?.[k] || k, tirar: () => { estado.caloresFiltro.delete(k); } }); /* nota-lead */
     if (estado.unidadeFiltro) ps.push({ rotulo: estado.unidadeFiltro === 'sem_unidade' ? 'Sem unidade' : (UNIDADE[estado.unidadeFiltro] || estado.unidadeFiltro), tirar: () => { estado.unidadeFiltro = ''; } }); /* unidade-cliente */
@@ -2188,7 +2189,8 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     const partes = [grupo('quem', 'Quem atende',
       linha('Todas', !estado.quem, () => { estado.quem = ''; }, { n: nBase, unica: true }),
       linha('Minhas', estado.quem === 'minhas', () => { estado.quem = estado.quem === 'minhas' ? '' : 'minhas'; }, { n: nSv(sv?.minhas, (c) => c.responsavelId === estado.eu?.id), unica: true }),
-      linha('Sem atendente', estado.quem === 'sem', () => { estado.quem = estado.quem === 'sem' ? '' : 'sem'; }, { n: nSv(sv?.semAtendente, (c) => !c.responsavelId), unica: true }))];
+      linha('Sem atendente', estado.quem === 'sem', () => { estado.quem = estado.quem === 'sem' ? '' : 'sem'; }, { n: nSv(sv?.semAtendente, (c) => !c.responsavelId), unica: true }),
+      linha('IA atendendo', estado.quem === 'ia', () => { estado.quem = estado.quem === 'ia' ? '' : 'ia'; }, { n: nSv(sv?.ia, (c) => c.modo === 'ia'), unica: true }))]; /* dono 02/12 */
     const corEt = (id) => window.SintoniaEtapaConversa?.corEtapa?.(id) || '#94a3b8';
     partes.push(grupo('etapa', 'Etapa do CRM', ...ETAPAS.map(([id, nome]) => linha(nome, estado.etapasFiltro.has(id), () => { estado.etapasFiltro.has(id) ? estado.etapasFiltro.delete(id) : estado.etapasFiltro.add(id); }, { extra: ponto(corEt(id)), n: nSv(sv?.etapas?.[id], (c) => c.etapa === id) }))));
     /* nota-lead: calor da nota (quente, morno, frio), contado no servidor; só com a nota ligada na lista */

@@ -293,6 +293,7 @@ function gabarito(cen: Cenario, u: Usuario, q: Q) {
       base: base.length,
       minhas: base.filter((c) => c.responsavelId === u.id).length,
       semAtendente: base.filter((c) => !c.responsavelId).length,
+      ia: base.filter((c) => c.modo === 'ia').length,
       etapas: contar(base, (c) => [c.etapa]),
       unidades,
       tags: contar(base, (c) => tags.get(c.id)!),
