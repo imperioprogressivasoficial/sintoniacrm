@@ -1242,6 +1242,46 @@ setTimeout(() => void (async () => {
   log('Fotos das atendentes (Espaço Rainha)', resultado);
   await rotinas.marcar(nome, { arquivos: arquivos.length, gravadas: resultado.filter((r) => r.resultado.startsWith('foto gravada')).length });
 })().catch((e) => log('Fotos das atendentes: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 40_000).unref();
+/* dono 02/12 (sessão da base do Trinks): uma importação completa para as visitas antigas ganharem serviço, profissional e
+   valor (migração 819). Começa uma vez; segue a cota do segundo plano (espera sozinha quando acaba). A cada 30 min
+   registra o andamento e as visitas com detalhe por unidade (só números) até terminar. */
+const rotinaImportTrinks = 'importacao-trinks-detalhe-2026-12-02';
+const relatorioImportTrinks = async (): Promise<boolean> => {
+  if (!pool) return true;
+  const st = await importadorTrinks.estado();
+  const porUnidade = (await pool.query(
+    `select unidade, count(*)::int as visitas, count(servico)::int as com_servico, count(profissional)::int as com_profissional, count(valor)::int as com_valor
+       from sintonia.trinks_visitas where empresa_id = $1 group by unidade order by unidade`,
+    [cfg.SINTONIA_EMPRESA_ID],
+  )).rows;
+  const uso = trinks.estadoLimite().uso;
+  const p = st.progresso as { atual?: number; passos?: unknown[]; pagina?: number } | null;
+  const terminou = st.situacao !== 'rodando' && Boolean(st.resumo?.terminadaEm);
+  log('Importação completa do Trinks (detalhe): andamento', {
+    situacao: st.situacao, passo: p ? `${(p.atual ?? 0) + 1}/${p.passos?.length ?? 0}` : null, pagina: p?.pagina ?? null,
+    lidos: st.resumo?.lidos ?? null, visitasNovas: st.resumo?.visitas ?? null, terminadaEm: st.resumo?.terminadaEm ?? null,
+    porUnidade, chamadasTrinksNoMes: uso.mes, hoje: uso.hoje, cotaMes: uso.cotaMes, fundoPorDia: uso.fundoPorDia,
+  });
+  return terminou;
+};
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  if (!(await rotinas.feita(rotinaImportTrinks))) {
+    const antes = trinks.estadoLimite().uso.mes;
+    const st = await importadorTrinks.importar('Sintonia (pedido do dono: histórico detalhado)').catch((e) => { log('Importação completa do Trinks: não começou', String((e as Error)?.message ?? e).slice(0, 200)); return null; });
+    if (!st) return;
+    log('Importação completa do Trinks: começou', { situacao: st.situacao, tipo: st.resumo?.tipo ?? null, chamadasAntes: antes });
+    await rotinas.marcar(rotinaImportTrinks, { chamadasAntes: antes });
+  }
+  const fim = `${rotinaImportTrinks}-relatorio`;
+  if (await rotinas.feita(fim)) return;
+  await relatorioImportTrinks();
+  const t = setInterval(() => void (async () => {
+    if (await relatorioImportTrinks()) { clearInterval(t); await rotinas.marcar(fim, { ok: true }); }
+  })().catch(() => undefined), 30 * 60_000);
+  t.unref();
+})().catch((e) => log('Importação completa do Trinks: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 150_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
