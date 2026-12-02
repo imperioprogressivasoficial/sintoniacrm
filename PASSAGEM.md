@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 05:31 UTC: no ar 086c77f. Chips: PRIMEIRA EX desligado (precisa QR em Conexões), 4595 e 7816 conectados; os 3 estão amarrados à unidade norte (conferir com o dono se 7816/4595 são do Sumaré); webhooks ok; fila de entrada sem pendente/falha em 7 dias.
+
 - 02/12 05:25 UTC: no ar 2544cb3. Importação Espaço Rainha não cria conversa: evento com dados.semConversa/empresaId/telefone (painel.ts e comercial/fonte.ts contam). Sem marcadoEm → agendamento_importado (em = inicio). Limpeza: 361 conversas removidas (cópia em sintonia.backup_importacao_rainha), 266 corrigidos. Limite da API: 60 pedidos/min por chave.
 
 - 02/12 05:12 UTC: no ar e06e140. Reenvio de dezembro da ponte: 102 eventos em 90 conversas (74 já existiam, 16 criadas pela rota, 0 telefone duplicado). Agendamento externo com horário futuro move o lead para Agendado em silêncio (novoCiclo). Disparos (follow-up/confirmação) seguem DESLIGADOS para externos (dados.externo) até o dono decidir.

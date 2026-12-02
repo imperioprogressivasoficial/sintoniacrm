@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 05:28 UTC (02:28 na Bahia)
-commit: 7355094
-pacote sha256: 7633e9e86ec94320f172fe0e42b4e2924113f2cab8a40990aea93b412ca3a8dd
+data: 2026-12-02 05:31 UTC (02:31 na Bahia)
+commit: 086c77f
+pacote sha256: ba10ed743bce6d6b8a7ce74582fa76ccfbaa333ad3bbe57b0315c99d440e7107
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-7355094.b64); pode apagar depois.
-observação: em cima do 2544cb3. Entra: diagnóstico único da base do Trinks (Norte 4088 clientes/6950 visitas; Sumaré 15490/8339; 761 telefones nas duas).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-086c77f.b64); pode apagar depois.
+observação: em cima do 7355094. Entra: conferência única dos chips (3 chips amarrados a norte; webhook ok; PRIMEIRA EX desligado; fila de entrada vazia).
