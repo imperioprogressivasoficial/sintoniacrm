@@ -1,3 +1,4 @@
+import { agendaDaUnidade } from './agenda/agendar.js'; // diagnóstico 02/12
 import { assinaturaDeImagem } from './auth/equipe.js';
 import { LeiturasMemoria, LeiturasPostgres } from './app/leituras.js';
 import { ConversasPessoaisMemoria, ConversasPessoaisPostgres } from './conversa/pessoal.js'; /* conversa-extra */
@@ -1484,6 +1485,41 @@ setTimeout(() => void (async () => {
   log('Fim do Primeiro Alisamento e foto da Natália', r);
   await rotinas.marcar(nome, r);
 })().catch((e) => log('Fim do Primeiro Alisamento / foto: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 35_000).unref();
+/* dono 02/12 ("verifique se teve mesmo no Trinks o agendamento e por que não enviou a mensagem de confirmado"):
+   leitura única da conversa em que o Bruno ligou a Serena só nela às 17:41 UTC. Só tipos, horários e situações. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'diagnostico-agendamento-serena-so-aqui-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const c = (await pool.query<{ id: string; telefone: string; unidade: string; etapa: string }>(
+    `select c.id::text, c.telefone, c.unidade, c.etapa from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
+      where c.empresa_id = $1 and e.tipo = 'serena_liberada' and e.em between '2026-12-02T17:38:00Z' and '2026-12-02T17:45:00Z' order by e.em desc limit 1`,
+    [cfg.SINTONIA_EMPRESA_ID],
+  )).rows[0];
+  if (!c) { log('Diagnóstico agendamento: conversa não achada'); await rotinas.marcar(nome, { achou: false }); return; }
+  const evs = (await pool.query(
+    `select e.tipo, e.em, e.dados->>'inicio' as inicio, e.dados->>'origem' as origem, e.dados->>'status' as status, (e.dados->>'externo')::text as externo,
+            e.dados->>'motivo' as motivo, e.dados->>'regra' as regra, e.dados->>'para' as para, e.dados->>'unidade' as unidade,
+            coalesce(e.dados->>'trinksId', e.dados->>'agendamentoId', e.dados->>'idExterno', '') <> '' as tem_id
+       from sintonia.eventos e where e.conversa_id = $1 and e.em >= now() - interval '4 days'
+        and e.tipo not in ('mensagem', 'lida') order by e.em`,
+    [c.id],
+  )).rows;
+  log('Diagnóstico agendamento: conversa', { unidade: c.unidade, etapa: c.etapa, eventos: evs.map((e) => ({ ...e, motivo: e.motivo ? String(e.motivo).slice(0, 120) : null })) });
+  const trinksDe: Array<Record<string, unknown>> = [];
+  for (const un of ['sumare', 'norte']) {
+    try {
+      const { sistema, local } = agendaDaUnidade(agendas, un);
+      const cli = await sistema.buscarClientePorTelefone(local, c.telefone);
+      if (!cli) { trinksDe.push({ unidade: un, cadastro: false }); continue; }
+      const lista = await sistema.listarAgendamentosDoCliente(local, cli.id);
+      trinksDe.push({ unidade: un, cadastro: true, agendamentos: lista.map((a) => ({ inicio: a.dataHoraInicio, status: a.status?.nome ?? a.status?.id ?? null, cancelado: Boolean(a.cancelado), servico: a.servico?.nome ?? null })) });
+    } catch (e) { trinksDe.push({ unidade: un, erro: String((e as Error)?.message ?? e).slice(0, 160) }); }
+  }
+  log('Diagnóstico agendamento: no Trinks', trinksDe);
+  await rotinas.marcar(nome, { feito: true });
+})().catch((e) => log('Diagnóstico agendamento: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 30_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
