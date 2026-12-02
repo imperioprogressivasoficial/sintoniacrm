@@ -54,3 +54,26 @@ describe('dono 01/12: preço é tabela fixa, não depende do comprimento', () =>
     expect(semPrecoPorComprimento('Segue nossa tabela 😊')).toBe('Segue nossa tabela 😊');
   });
 });
+
+import { fotoDoAnuncio } from '../src/ai/agente.js';
+describe('dono 02/12: imagem da Transformação para quem chegou pelo anúncio', () => {
+  const docs = async () => [
+    { id: 'd1', nome: 'Tabela Liso Infinito', categoria: 'tabela', mimetype: 'image/jpeg' },
+    { id: 'd9', nome: 'Transformação Completa (anúncio)', categoria: 'apresentacao', mimetype: 'image/jpeg' },
+  ];
+  it('veio pelo anúncio da Transformação: manda a imagem uma vez; depois a tabela não vai junto', async () => {
+    const crm = { documentos: docs, anuncio: async () => ({ titulo: 'SUA TRANSFORMAÇÃO POR R$599,99', texto: null }) };
+    const acoes: Array<{ tipo: string; id?: string }> = [];
+    expect(await fotoDoAnuncio('c1', [msg('cliente', 'Olá! Vim pelo anúncio')], crm, acoes)).toBe(true);
+    expect(acoes).toEqual([{ tipo: 'enviar_arquivo', origem: 'documento', id: 'd9', nome: 'Transformação Completa (anúncio)', legenda: null }]);
+    await tabelaSePerguntouPreco([msg('cliente', 'quero minha transformação por R$599,99')], crm, acoes);
+    expect(acoes).toHaveLength(1);
+    // já mandou antes: não repete
+    const ja = [msg('ia', '', { anexo: { tipo: 'imagem', nomeArquivo: 'Transformação Completa (anúncio)' } as never }), msg('cliente', 'ok')];
+    expect(await fotoDoAnuncio('c1', ja, crm, [])).toBe(false);
+  });
+  it('outro anúncio ou sem anúncio: nada', async () => {
+    expect(await fotoDoAnuncio('c1', [], { documentos: docs, anuncio: async () => ({ titulo: 'Progressiva Espelhada por R$ 199,90', texto: null }) }, [])).toBe(false);
+    expect(await fotoDoAnuncio('c1', [], { documentos: docs, anuncio: async () => null }, [])).toBe(false);
+  });
+});

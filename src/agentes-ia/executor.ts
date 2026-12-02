@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ClienteClaude, PedidoAgente, RespostaAgente } from '../ai/agente.js';
 import { blocoCatalogo } from '../ai/catalogo-servicos.js';
-import { blocoClienteConhecida, conferirPrecos, semPrecoPorComprimento, tabelaSePerguntouPreco, TEXTO_PASSAGEM, textoPassagem, ultimasDaCliente } from '../ai/agente.js';
+import { blocoClienteConhecida, conferirPrecos, fotoDoAnuncio, semPrecoPorComprimento, tabelaSePerguntouPreco, TEXTO_PASSAGEM, textoPassagem, ultimasDaCliente } from '../ai/agente.js';
 import {
   type AcaoAgente,
   type Agenda,
@@ -253,6 +253,7 @@ export class ExecutorAgentes {
         return res;
       }
       // dono 01/12: perguntou valor → a tabela (imagem) vai junto, e "depende do comprimento" vira a frase da tabela fixa.
+      if (responde && escreve && crm && !simulacao) await fotoDoAnuncio(p.conversa.id, p.mensagens, crm, res.acoes as never).catch(() => false); // dono 02/12
       const comTabela =
         responde && escreve && crm && !simulacao
           ? await tabelaSePerguntouPreco(p.mensagens, crm, res.acoes as never, (await this.d.jeito?.().catch(() => undefined))?.tabelas, texto).catch(() => false as const)

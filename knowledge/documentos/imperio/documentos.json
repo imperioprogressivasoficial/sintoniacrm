@@ -7,6 +7,13 @@
       "categoria": "tabela",
       "descricao": "Tabela de preços para quem já é cliente: Progressiva Essencial R$ 199,90, Progressiva Ultra Liss R$ 269,90 e Transformação Completa R$ 599,90.",
       "mimetype": "image/jpeg"
+    },
+    {
+      "arquivo": "transformacao-completa.jpg",
+      "nome": "Transformação Completa (anúncio)",
+      "categoria": "apresentacao",
+      "descricao": "Imagem da Transformação Completa (cabelos cacheados, crespos, blacks e extra volumosos; primeiro alisamento). Vai sozinha para quem chega pelo anúncio da Transformação.",
+      "mimetype": "image/jpeg"
     }
   ]
 }

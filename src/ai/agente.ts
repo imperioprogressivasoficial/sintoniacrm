@@ -281,6 +281,7 @@ export class Agente {
           recusou: false,
         };
       }
+      if (escreve && crm) await fotoDoAnuncio(p.conversa.id, p.mensagens, crm, acoes as AcaoArquivo[]).catch(() => false); // dono 02/12: imagem da Transformação
       const comTabela = escreve && crm ? await tabelaSePerguntouPreco(p.mensagens, crm, acoes as AcaoArquivo[], jeito?.tabelas, texto).catch(() => false as const) : false; // dono 01/12
       return { texto: (comTabela === 'pergunta' ? semPrecoPorComprimento(texto) : texto) || textoPassagem(p.equipe), acoes, recusou: false };
     }
@@ -342,6 +343,28 @@ export async function tabelaSePerguntouPreco(
   if (recentes.some((m) => (m.anexo?.nomeArquivo ?? '').includes(d.nome) || (m.texto ?? '').includes(d.nome))) return tipo;
   acoes.push({ tipo: 'enviar_arquivo', origem: 'documento', id: d.id, nome: d.nome, legenda: null });
   return tipo;
+}
+
+/**
+ * dono 02/12 ("foto para enviar para leads de transformação quando chegar do anúncio"): quem chegou pelo anúncio da
+ * Transformação recebe a imagem "Transformação Completa (anúncio)" (Empresa › Documentos), uma vez por conversa.
+ */
+export async function fotoDoAnuncio(
+  conversaId: string,
+  mensagens: Mensagem[],
+  crm: { documentos(): Promise<Array<{ id: string; nome: string; categoria: string; mimetype?: string }>>; anuncio?(id: string): Promise<{ titulo: string | null; texto: string | null } | null> },
+  acoes: AcaoArquivo[],
+): Promise<boolean> {
+  if (!crm.anuncio || acoes.some((a) => a.tipo === 'enviar_arquivo')) return false;
+  const an = await crm.anuncio(conversaId).catch(() => null);
+  const deTransformacao = /transforma[cç][aã]o/i.test(`${an?.titulo ?? ''} ${an?.texto ?? ''}`);
+  if (!deTransformacao) return false;
+  const docs = (await crm.documentos()).filter((d) => /^image\//.test(d.mimetype ?? ''));
+  const d = docs.find((x) => /transforma[cç][aã]o/i.test(x.nome) && x.categoria !== 'tabela');
+  if (!d) return false;
+  if (mensagens.some((m) => m.autor !== 'cliente' && m.anexo && ((m.anexo.nomeArquivo ?? '').includes(d.nome) || (m.texto ?? '').includes(d.nome)))) return false;
+  acoes.push({ tipo: 'enviar_arquivo', origem: 'documento', id: d.id, nome: d.nome, legenda: null });
+  return true;
 }
 
 /** dono 01/12 ("o valor não depende disso; a gente trabalha com valores fixos"): se a IA ainda respondeu preço com

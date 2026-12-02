@@ -70,6 +70,8 @@ export interface ServicosCrmIa {
   motivosPerda(): Promise<MotivoPerdaIa[]>;
   produtos(): Promise<ProdutoIa[]>;
   documentos(): Promise<DocumentoIa[]>;
+  /** dono 02/12: o anúncio por onde a cliente chegou (título e texto), para mandar a imagem certa. */
+  anuncio?(conversaId: string): Promise<{ titulo: string | null; texto: string | null } | null>;
   /**
    * varios-negocios: negócios da cliente (nome, etapa, valor, aberto/ganho/perdido) e se dá para abrir outro.
    * Ausente ou desligado = a empresa usa um negócio só por cliente.
@@ -137,6 +139,8 @@ export interface OpcoesCrmIa {
   tarefas: ArmazemTarefasIa;
   /** Quem recebe a tarefa quando a conversa não tem dona: a primeira pessoa da gestão ativa. */
   responsavelPadrao: () => Promise<{ id: string; nome: string } | undefined>;
+  /** dono 02/12: anúncio de chegada da conversa (rastreio). */
+  anuncioDa?: (conversaId: string) => Promise<{ titulo: string | null; texto: string | null } | null>;
 }
 
 /** Categorias de documento que podem ir para a cliente (contrato e manual interno não). */
@@ -166,6 +170,9 @@ export function montarCrmIa(o: OpcoesCrmIa): CrmIa {
       return (await o.cadastro.produtos(o.empresaId))
         .filter((p) => p.ativo)
         .map((p) => ({ id: p.id, nome: p.nome, tipo: p.tipo, categoria: p.categoria, preco: p.preco, duracaoMin: p.duracaoMin, descricao: p.descricao, temFoto: Boolean(p.fotoEm) }));
+    },
+    async anuncio(conversaId) {
+      return o.anuncioDa ? o.anuncioDa(conversaId).catch(() => null) : null;
     },
     async documentos() {
       return (await o.cadastro.documentos(o.empresaId))

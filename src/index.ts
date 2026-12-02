@@ -610,6 +610,8 @@ const crmIa = montarCrmIa({
   produtosLead,
   negocios, /* varios-negocios: a IA abre outro negócio quando a cliente pede outro serviço */
   tarefas: pool ? new ArmazemTarefasIaPostgres(pool) : new ArmazemTarefasIaMemoria(),
+  // dono 02/12: o anúncio de chegada (imagem da Transformação para quem veio por ele).
+  anuncioDa: async (id) => { const o = (await armazemRastreio.origem(id)).primeiro; return o ? { titulo: o.anuncioTitulo ?? null, texto: o.anuncioTexto ?? null } : null; },
   responsavelPadrao: async () => {
     const todos = (await contas.listarUsuarios(cfg.SINTONIA_EMPRESA_ID)).filter((u) => u.ativo);
     const g = todos.find((u) => u.papel === 'gerente') ?? todos.find((u) => u.papel === 'direcao') ?? todos.find((u) => u.papel === 'admin');
