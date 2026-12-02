@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 05:49 UTC (02:49 na Bahia)
-commit: cbef574
-pacote sha256: ef6d7467bd3d2bc64d4917a2c0866429a9c9861f74c0623f39f7036f1db68043
+data: 2026-12-02 05:58 UTC (02:58 na Bahia)
+commit: 575cb0b
+pacote sha256: 87fd0d3292a4c59dda217ef41622fad91571ca35b9c4330b5bad885dd5208585
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-cbef574.b64); pode apagar depois.
-observação: em cima do 086c77f. Entra: meta do mês conta agendamentos pela data do atendimento (cliente + dia, sem cancelados/faltas); ponte aceita status; rotina única organizou o pipeline pelos agendamentos (14 movidos para Agendado).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-575cb0b.b64); pode apagar depois.
+observação: em cima do cbef574. Entra: vendido real pelas comandas pagas (venda_externa com ou sem conversa), meta de valor R$ 600 mil gravada (antes vazia), agendamentos do mês no topo pela agenda (cliente + dia).
