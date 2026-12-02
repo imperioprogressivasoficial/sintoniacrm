@@ -996,6 +996,33 @@ setTimeout(() => void (async () => {
   log('Base do Trinks: por unidade', { porUnidade, telefonesNasDuasUnidades: juntas });
   await rotinas.marcar(nome, { feito: true });
 })().catch((e) => log('Base do Trinks: diagnóstico falhou', String((e as Error)?.message ?? e).slice(0, 200))), 55_000).unref();
+/* dono 02/12 ("amanhã vou reconectar os dois WhatsApp que caíram"): conferência única de cada chip (unidade, aviso de
+   mensagens/webhook, estado) e da fila de entrada, só números e nomes de chip no registro. Conserta o webhook se for da Sintonia. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'conferencia-chips-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const admin = (() => {
+    const url = conexoes.get('evolutionUrl');
+    const chave = conexoes.get('evolutionApiKey');
+    return url && chave ? new EvolutionAdmin(url, chave) : undefined;
+  })();
+  const resumo = whatsappSaude.resumo();
+  const linhas: Array<Record<string, unknown>> = [];
+  for (const n of conexoes.numeros()) {
+    const s = resumo.canais.find((c) => c.id === n.canalId);
+    let webhook: string = 'não conferido';
+    if (admin && n.canalId.startsWith('sintonia-')) {
+      webhook = await admin.conferirWebhook(n.canalId, conexoes.get('webhookToken') ?? '').then((w) => (w.estado === 'outro_sistema' ? `outro sistema (${w.host})` : w.estado)).catch((e) => `erro: ${String((e as Error)?.message ?? e).slice(0, 80)}`);
+    }
+    linhas.push({ chip: n.nome ?? n.canalId, unidade: n.unidade || '(sem unidade)', amarrado: n.amarrado !== false, estado: s?.estado ?? 'sem saúde', precisaQr: s?.precisaParear ?? false, motivo: s?.motivo ?? null, webhook });
+  }
+  const fila = (await pool.query<{ status: string; n: number }>(`select status, count(*)::int as n from sintonia.entrada where status in ('pendente', 'processando', 'falhou') and criada_em >= now() - interval '7 days' group by status`)).rows;
+  log('Conferência dos chips', linhas);
+  log('Fila de entrada (7 dias)', fila);
+  await rotinas.marcar(nome, { chips: linhas.length });
+})().catch((e) => log('Conferência dos chips: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 60_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
