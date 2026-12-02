@@ -256,6 +256,9 @@
   .meta-manual > summary { cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--sub, #5a6b7d); padding: 8px 0; }
   .meta-manual[open] { display: grid; gap: 12px; padding-bottom: 12px; }
   .fb-app { margin: 8px 0 12px; }
+  #meta-lojas.um { grid-template-columns: minmax(0, 1fr); }
+  #oficial-avancado { margin-top: 12px; }
+  #oficial-avancado[open] > * + * { margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -335,8 +338,13 @@
 
   <section id="oficial" aria-labelledby="t-oficial" hidden>
     <h2 id="t-oficial"><span class="ic marca" data-logo="whatsapp-oficial"></span><span>WhatsApp — API oficial<small>WhatsApp Cloud API da Meta</small></span></h2>
-    <p>As mensagens chegam direto da Meta, sem celular ligado. Toque em <b>Conectar com o Facebook</b> na loja: abre a janela da Meta, você entra, escolhe a empresa e o número, e a Sintonia faz o resto. Depois escolha “Oficial” em “Qual WhatsApp cada loja usa”.</p>
-    <label>URL do webhook (igual para as duas lojas)
+    <p>Conecte o WhatsApp oficial da empresa num toque: abre a janela do Facebook, você escolhe o número e a Sintonia faz o resto. As mensagens chegam direto da Meta, sem celular ligado.</p>
+    <div class="cartao fb-app" id="fb-app" hidden></div>
+    <div class="cartoes um" id="meta-lojas"></div>
+    <details class="meta-manual" id="oficial-avancado">
+      <summary>Avançado (webhook, dados do app e modelos de mensagem)</summary>
+      <div id="fb-app-trocar"></div>
+    <label>URL do webhook
       <span class="copia"><input id="webhookUrl" readonly value="" aria-label="URL do webhook"><button class="botao leve mini" data-copiar="webhookUrl">Copiar</button></span>
     </label>
     <details class="passos">
@@ -350,9 +358,9 @@
         <li>Volte aqui, toque em <b>Testar</b> na loja e, se responder, escolha <b>Oficial</b> para ela lá em cima.</li>
       </ol>
     </details>
-    <div class="cartao fb-app" id="fb-app" hidden></div>
-    <div class="cartoes" id="meta-lojas"></div>
-  </section>
+      <div id="mo-lugar"></div>
+    </details>
+</section>
 
   <div class="grupo">Redes sociais</div>
 
@@ -1075,7 +1083,7 @@
   // ---------- oficial: dados de cada loja ----------
   // marketing: a seção "Anúncios da Meta" (API de Conversões e conta de anúncios) está em /telas/anuncios-conexao.js.
 
-  function cartaoMeta(u, suf, nome) {
+  function cartaoMeta(u, suf, nome, unico = false) {
     const campo = (rotulo, parte, tipo, dica, extra = {}) => el('label', {}, rotulo, dica ? el('span', { className: 'dica', textContent: dica }) : null,
       el('input', { id: `meta${parte}${suf}`, type: tipo, autocomplete: 'off', ...extra }));
     const verify = el('input', { id: `metaVerifyToken${suf}`, readOnly: true });
@@ -1111,7 +1119,7 @@
     const btFb = el('button', { className: 'botao fb-botao', type: 'button' });
     btFb.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.62 23.1 24 18.1 24 12.07"/></svg><span>Conectar com o Facebook</span>';
     btFb.addEventListener('click', () => conectarFacebook(u, nome, btFb, resFb));
-    const manual = el('details', { className: 'meta-manual' }, el('summary', { textContent: 'Preencher à mão (avançado)' }));
+    const manual = el('details', { className: 'meta-manual' }, el('summary', { textContent: 'Preencher os dados à mão' }));
     return el('div', { className: 'cartao', id: `meta-${u}` },
       el('div', { className: 'cab' }, el('b', { textContent: nome }), el('span', { className: 'estado', id: `meta-estado-${u}`, textContent: '…' })),
       el('p', { id: `meta-visto-${u}` }),
@@ -1119,7 +1127,7 @@
       (manual.append(
       /* unidade-cliente: nome livre do número e "Amarrar este número a uma unidade" (desligado por padrão) */
       campo('Nome do número', 'Nome', 'text', 'Para a equipe reconhecer (ex.: Oficial 1)', { maxLength: 40, placeholder: 'ex.: Oficial 1' }),
-      UNIDADES.length > 1 ? el('label', { className: 'meta-amarra' }, 'Amarrar este número a uma unidade', el('span', { className: 'dica', textContent: 'Desligado: a conversa nasce sem unidade e segue a cliente' }),
+      UNIDADES.length > 1 && !unico ? el('label', { className: 'meta-amarra' }, 'Amarrar este número a uma unidade', el('span', { className: 'dica', textContent: 'Desligado: a conversa nasce sem unidade e segue a cliente' }),
         el('select', { id: `metaAmarrar${suf}`, className: 'sel' }, el('option', { value: '', textContent: 'Não (segue a cliente)' }), el('option', { value: '1', textContent: `Sim: só ${nome}` }))) : null,
       campo('Phone Number ID', 'PhoneNumberId', 'text', null, { inputMode: 'numeric', placeholder: 'ex.: 109876543210987' }),
       campo('WhatsApp Business Account ID', 'WabaId', 'text', 'Para listar os modelos aprovados', { inputMode: 'numeric', placeholder: 'ex.: 102030405060708' }),
@@ -1187,10 +1195,10 @@
     box.hidden = false;
     if (fbCfg.pronto) {
       carregarSdkFb(fbCfg.appId, fbCfg.versao).catch(() => {});
-      const trocar = el('button', { className: 'botao leve mini', type: 'button', textContent: 'Trocar dados do app' });
-      trocar.addEventListener('click', () => { fbCfg.pronto = false; desenharApp(true); });
-      box.replaceChildren(el('div', { className: 'cab' }, el('b', { textContent: 'App da Meta' }), el('span', { className: 'estado ok', textContent: 'Pronto' })),
-        el('p', { textContent: `Toque em “Conectar com o Facebook” na loja: abre a janela da Meta, você entra, escolhe a empresa e o número, e pronto. App ${fbCfg.appId}.` }), trocar);
+      const trocar = el('button', { className: 'botao leve mini', type: 'button', textContent: `Trocar dados do app da Meta (app ${fbCfg.appId})` });
+      trocar.addEventListener('click', () => { fbCfg.pronto = false; box.hidden = false; desenharApp(true); box.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+      box.hidden = true; box.replaceChildren();
+      $('fb-app-trocar')?.replaceChildren(el('div', { className: 'linha' }, trocar));
       return;
     }
     desenharApp(false);
@@ -1227,14 +1235,19 @@
     $('webhookUrl').value = meta.webhookUrl;
     for (const info of meta.unidades) {
       const suf = UNIDADES.find(([u]) => u === info.unidade)[1];
+      if (!$(`metaVerifyToken${suf}`)) {
+        if (!(info.pronta || info.faltando.length < 4)) continue; // loja sem número oficial: não aparece
+        const nomeU = UNIDADES.find(([x]) => x === info.unidade)[2];
+        const novo = cartaoMeta(info.unidade, suf, nomeU); $('meta-lojas').append(novo); ligarBotoes(novo); preencher();
+      }
       $(`metaVerifyToken${suf}`).value = info.verifyToken || '';
       const est = $(`meta-estado-${info.unidade}`);
       const usando = info.canal === 'meta';
       est.className = 'estado' + (info.pronta ? ' ok' : info.faltando.length < 4 ? ' aviso' : '');
-      est.textContent = info.pronta ? (usando ? 'Pronta · em uso' : 'Pronta · não está em uso') : info.faltando.length < 4 ? 'Incompleta' : 'Não configurada';
+      est.textContent = info.pronta ? (usando ? 'Conectado · em uso' : 'Conectado · ainda não está em uso') : info.faltando.length < 4 ? 'Incompleto' : 'Não conectado';
       $(`meta-visto-${info.unidade}`).textContent = info.pronta || info.faltando.length < 4
         ? [info.faltando.length ? `Falta: ${info.faltando.join(', ')}.` : null, info.ultimoWebhook ? `Último aviso da Meta ${haQuanto(info.ultimoWebhook)}.` : 'Nenhum aviso da Meta chegou ainda.'].filter(Boolean).join(' ')
-        : 'Toque em “Conectar com o Facebook” para ligar o número desta loja.';
+        : 'Toque em “Conectar com o Facebook” para ligar o número.';
     }
     desenharEscolhas();
   }
@@ -1273,7 +1286,8 @@
 
   (async () => {
     await carregarUnidades(); /* unidades */
-    $('meta-lojas').replaceChildren(...UNIDADES.map(([u, suf, nome]) => cartaoMeta(u, suf, nome)));
+    /* dono 02/12: um WhatsApp oficial só (sem separar por loja). Outra loja só aparece se já tiver número ligado. */
+    $('meta-lojas').replaceChildren(cartaoMeta(UNIDADES[0][0], UNIDADES[0][1], 'WhatsApp oficial', true));
     document.querySelectorAll('input[type=password]').forEach((i) => (i.dataset.ph = i.placeholder));
     ligarBotoes(document);
     resumo = await api('/api/conexoes'); preencher(); desenharEscolhas();

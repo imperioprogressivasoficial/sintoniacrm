@@ -141,7 +141,8 @@
   let d = null;
   let unidadeSel = '';
   const raiz = el('div', { id: 'mo' });
-  secao.append(raiz);
+  /* dono 02/12: a tela do WhatsApp oficial fica simples; os modelos ficam recolhidos em "Avançado". */
+  (document.getElementById('mo-lugar') || secao).append(raiz);
 
   async function carregar() {
     try { d = await api('/api/api-oficial'); } catch (x) { raiz.replaceChildren(el('p', { class: 'res erro', text: x.message })); return; }
