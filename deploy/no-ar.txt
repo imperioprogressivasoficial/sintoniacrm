@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 14:05 UTC (11:05 na Bahia)
-commit: a699177
-pacote sha256: 7fbc1e73dcc82ecabc217e288b38f5d5b792c20af6321fde5a43fd019c713f53
+data: 2026-12-02 15:50 UTC (12:50 na Bahia)
+commit: 9450d7d
+pacote sha256: 06931c9d02178b188fc5f450086b8315578cda26f3ca78c60b7f52bafb7afadc
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-a699177.b64); pode apagar depois.
-observação: em cima do 9791833. Entra: com a Serena pausada, o filtro "IA atendendo" (botão amarelo "Serena só aqui" e Filtros › IA atendendo) lista as conversas com a Serena ligada só nelas; tocar filtra, não pergunta se liga.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9450d7d.b64); pode apagar depois.
+observação: em cima do a699177. Entra: cartão Meta do mês volta a mostrar agendamentos por padrão; a meta em R$ só quando escolhida no cartão (⋯ › Vendido).

@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 15:50 UTC: no ar 9450d7d. painel.js metaEscolhida: padrão agendamentos (dono: "essa meta aqui é de agendamento").
+
 - 02/12 14:05 UTC: no ar a699177. iaAtendendo/sqlIaAtendendo em lista-filtrada.ts (ctx.soAqui vindo de serenaPausaDesde); app.html iaAtende(c); serena-chave.js: chip pausado = 'Serena só aqui' e só filtra.
 
 - 02/12 13:37 UTC: no ar 9791833. agendar.ts: criarSeguro (400 no cadastro → busca pelo telefone → cria sem e-mail/nascimento e põe na observação). Teste test/agendar-cadastro-recusado.test.ts. Caso Catiane: telefone e e-mail não existiam na base (não era duplicado; suspeita: formato da data de nascimento); a equipe agendou às 12:55 UTC pelo Espaço Rainha (09/12 15h30).
