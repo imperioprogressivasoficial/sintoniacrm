@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 ~02:50 UTC: no ar 0291ca2 (erroConfirmacao no Agendar). Pendentes do dono: chave sk_ da ponte (Integrações), aviso do Trinks (Conexões › Agenda), API oficial (passos da Meta), Natália/Thaise em Acessos, follow-up Pós-atendimento ligar/desligar, "quem usa este celular" por chip.
+
 - 02/12 ~02:35 UTC: no ar 203a3af. Ponte Espaço Rainha: /api/v1/agendamentos/externos (+simular) e /api/v1/fechamentos/externos (evento venda_externa, idExterno "comanda:<id>"); criativos.ts usa vendasReais antes de cartão/valorPadrao (capiValorPadrao em Conexões).
 
 - 02/12 ~01:50 UTC: no ar dfa8863. Ponte Espaço Rainha: POST /api/v1/agendamentos/externos (escopo agendamentos:escrever) em src/integracoes/servico.ts registrarAgendamentoExterno; dados.externo=true faz followup/automações/CAPI ignorarem. Resposta { resultado: criado|repetido|atualizado|ja_existia, conversaId, atendenteId }.
