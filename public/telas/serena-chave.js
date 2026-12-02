@@ -294,7 +294,7 @@
     const t = textoDoChip(b);
     if (t && !b.dataset.scOriginal) b.dataset.scOriginal = t.data;
     b.classList.toggle('sc-chip-pausa', pausadaAgora);
-    if (t) t.data = pausadaAgora ? 'Serena só aqui' : (b.dataset.scOriginal || 'IA atendendo');
+    if (t) t.data = pausadaAgora ? 'Serena atendendo' : (b.dataset.scOriginal || 'IA atendendo'); /* dono 02/12: nome do filtro */
     b.title = pausadaAgora ? `Serena pausada ${est.texto || ''}`.trim() + ' — mostra as conversas em que a Serena foi ligada só para elas.' : '';
     if (!b.dataset.scLigado) {
       b.dataset.scLigado = '1';
