@@ -1023,6 +1023,43 @@ setTimeout(() => void (async () => {
   log('Fila de entrada (7 dias)', fila);
   await rotinas.marcar(nome, { chips: linhas.length });
 })().catch((e) => log('Conferência dos chips: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 60_000).unref();
+/** dono 02/12: vendido de verdade pelas comandas pagas (evento venda_externa, com ou sem conversa), por dia e unidade. */
+async function vendasReaisDoPeriodo(ini: Date, fim: Date, us?: string[]): Promise<import('./comercial/calculo.js').VendasReais | null> {
+  if (!pool) return null;
+  const { rows } = await pool.query<{ unidade: string; dia: string; valor: string; clientes: number; comandas: number; primeira: Date }>(
+    `with v as (
+       select coalesce(nullif(e.dados->>'unidade', ''), nullif(e.unidade, ''), c.unidade, '') as unidade,
+              coalesce(c.telefone, e.dados->>'telefone', e.id::text) as cliente,
+              to_char(e.em at time zone 'America/Bahia', 'YYYY-MM-DD') as dia,
+              coalesce((e.dados->>'total')::numeric, 0) as total, e.em
+         from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
+        where (c.empresa_id = $1 or (e.conversa_id is null and e.dados->>'empresaId' = $1))
+          and e.tipo = 'venda_externa' and e.em >= $2 and e.em < $3
+     )
+     select unidade, dia, sum(total)::text as valor, count(distinct cliente)::int as clientes, count(*)::int as comandas, min(em) as primeira
+       from v group by unidade, dia`,
+    [cfg.SINTONIA_EMPRESA_ID, ini, fim],
+  );
+  const dentro = rows.filter((r) => !us || us.includes(r.unidade));
+  const nomes = new Map(unidadesDa(cfg.SINTONIA_EMPRESA_ID).map((u) => [u.id, u.nomeApp]));
+  const hojeStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia' }).format(new Date());
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const porDiaM = new Map<string, { dia: string; valor: number; comparecimentos: number }>();
+  const porUnM = new Map<string, { unidade: string; nome: string; valor: number; comparecimentos: number; hoje: number }>();
+  let valor = 0, comp = 0, comandas = 0, primeira: Date | null = null;
+  const hoje = { valor: 0, comparecimentos: 0 };
+  for (const r of dentro) {
+    const v = Number(r.valor) || 0;
+    valor += v; comp += r.clientes; comandas += r.comandas;
+    if (!primeira || r.primeira < primeira) primeira = r.primeira;
+    const d = porDiaM.get(r.dia) ?? { dia: r.dia, valor: 0, comparecimentos: 0 };
+    d.valor = r2(d.valor + v); d.comparecimentos += r.clientes; porDiaM.set(r.dia, d);
+    const u = porUnM.get(r.unidade) ?? { unidade: r.unidade, nome: nomes.get(r.unidade) ?? (r.unidade || 'Sem unidade'), valor: 0, comparecimentos: 0, hoje: 0 };
+    u.valor = r2(u.valor + v); u.comparecimentos += r.clientes; if (r.dia === hojeStr) u.hoje = r2(u.hoje + v); porUnM.set(r.unidade, u);
+    if (r.dia === hojeStr) { hoje.valor = r2(hoje.valor + v); hoje.comparecimentos += r.clientes; }
+  }
+  return { valor: r2(valor), comparecimentos: comp, comandas, hoje, porUnidade: [...porUnM.values()].sort((a, b) => b.valor - a.valor), porDia: [...porDiaM.values()].sort((a, b) => a.dia.localeCompare(b.dia)), desde: primeira ? primeira.toISOString() : null };
+}
 /** dono 02/12: um agendamento = uma cliente num dia, pela data do ATENDIMENTO no período, em qualquer situação. */
 async function contarAgendamentosDoMes(ini: Date, fim: Date, us?: string[]): Promise<{ total: number; porUnidade: Array<{ unidade: string; nome: string; total: number }>; porStatus: Record<string, number>; cancelados: number; faltas: number }> {
   /* dono 02/12: um agendamento = uma cliente num dia (cliente + dia do atendimento), pela data do ATENDIMENTO no mês,
@@ -1158,6 +1195,19 @@ setTimeout(() => void (async () => {
   log('Pipeline pelos agendamentos: depois', { porEtapa: depois });
   await rotinas.marcar(nome, { leads: ids.length, comAlvo: alvo.size, movidos: Object.values(movidos).reduce((x, y) => x + y, 0) });
 })().catch((e) => log('Pipeline pelos agendamentos: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 180_000).unref();
+/* dono 02/12 (pela ponte): meta financeira de dezembro = R$ 600 mil, as duas lojas juntas. Grava uma vez na meta de
+   valor da equipe (Comercial › Metas e comissão); a gestão pode mudar depois na tela. A meta de agendamentos fica como está. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'meta-valor-600mil-2026-12';
+  if (await rotinas.feita(nome)) return;
+  const atual = (await armazemComercialBase.ler(cfg.SINTONIA_EMPRESA_ID)).cfg; // só a meta; preços não passam pelo cadastro
+  const antes = atual.metas.equipe.valor ?? null;
+  await armazemComercialBase.salvar(cfg.SINTONIA_EMPRESA_ID, { ...atual, metas: { ...atual.metas, equipe: { ...atual.metas.equipe, valor: 600_000 } } }, 'Sintonia (pedido do dono)');
+  log('Meta de valor do mês gravada', { antes, agora: 600_000 });
+  await rotinas.marcar(nome, { antes, agora: 600_000 });
+})().catch((e) => log('Meta de valor: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 50_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
@@ -2250,6 +2300,8 @@ registrarComercial(app, {
   },
   metaMesAntiga: async () => (await empresa.meta()).agendamentosMes ?? null,
   nomeEmpresa: async () => (await empresa.dados()).nome,
+  vendasReais: (ini, fim, us) => vendasReaisDoPeriodo(ini, fim, us),
+  agendamentosDoPeriodo: async (ini, fim, us) => (await contarAgendamentosDoMes(ini, fim, us)).total,
 });
 // Desempenho do atendimento (visão do dono): tempos, expediente, o que ficou para trás e a fila de agora.
 registrarDesempenho(app, {

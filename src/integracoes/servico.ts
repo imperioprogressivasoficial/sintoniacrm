@@ -490,8 +490,8 @@ export class ServicoApi {
     const idExterno = `comanda:${d.idExterno}`;
     if (this.o.pool) {
       const { rows } = await this.o.pool.query<{ conversa_id: string }>(
-        `select e.conversa_id::text from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
-          where c.empresa_id = $1 and e.tipo = 'venda_externa' and e.dados->>'idExterno' = $2 limit 1`,
+        `select e.conversa_id::text from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
+          where (c.empresa_id = $1 or (e.conversa_id is null and e.dados->>'empresaId' = $1)) and e.tipo = 'venda_externa' and e.dados->>'idExterno' = $2 limit 1`,
         [ctx.empresaId, idExterno],
       );
       if (rows[0]) return { resultado: 'ja_existia', conversaId: rows[0].conversa_id, ...(d.simular ? { simulado: true as const } : {}) };
@@ -499,12 +499,16 @@ export class ServicoApi {
       return { resultado: 'ja_existia', conversaId: this.externosMemoria.get(idExterno)!.conversaId, ...(d.simular ? { simulado: true as const } : {}) };
     }
     const conversa = (await this.conversasDa(ctx)).filter((c) => c.telefone === telefone).sort((a, b) => Number(b.unidade === unidade) - Number(a.unidade === unidade) || b.atualizadaEm.getTime() - a.atualizadaEm.getTime())[0];
-    if (!conversa) return { resultado: 'sem_conversa', conversaId: null, ...(d.simular ? { simulado: true as const } : {}) };
-    if (d.simular) return { resultado: 'registrado', conversaId: conversa.id, simulado: true };
-    const dados = { externo: true, origem: d.origem, idExterno, total: Math.round(d.total * 100) / 100, itens: d.itens.slice(0, 100), ...(unidade ? { unidade } : {}) };
-    await this.o.repo.registrarEvento({ tipo: 'venda_externa', conversaId: conversa.id, unidade: unidade ?? conversa.unidade, em: new Date(d.fechadoEm), dados });
-    if (!this.o.pool) this.externosMemoria.set(idExterno, { conversaId: conversa.id, dados });
-    return { resultado: 'registrado', conversaId: conversa.id };
+    // dono 02/12: toda comanda conta no vendido da loja. Sem conversa, fica no histórico da cliente (empresa + telefone),
+    // como os agendamentos importados; não cria conversa e não dispara nada.
+    if (d.simular) return { resultado: 'registrado', conversaId: conversa?.id ?? null, simulado: true };
+    const dados = {
+      externo: true, origem: d.origem, idExterno, total: Math.round(d.total * 100) / 100, itens: d.itens.slice(0, 100), ...(unidade ? { unidade } : {}),
+      ...(conversa ? {} : { semConversa: true, empresaId: ctx.empresaId, telefone }),
+    };
+    await this.o.repo.registrarEvento({ tipo: 'venda_externa', ...(conversa ? { conversaId: conversa.id } : {}), unidade: unidade ?? conversa?.unidade ?? ('' as UnidadeId), em: new Date(d.fechadoEm), dados });
+    if (!this.o.pool) this.externosMemoria.set(idExterno, { conversaId: conversa?.id ?? '', dados });
+    return { resultado: 'registrado', conversaId: conversa?.id ?? null };
   }
 
   /**

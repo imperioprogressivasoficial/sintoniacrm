@@ -491,3 +491,42 @@ export function vendidoDoMes(vendas: Venda[], cfg: ConfigComercial, agora: Date,
     de: o.de,
   };
 }
+
+// ---------------------------------------------------------------- vendido real (comandas pagas)
+
+/** dono 02/12: o vendido de verdade, pelas comandas pagas do sistema da loja (ponte), por dia e por unidade. */
+export interface VendasReais {
+  valor: number;
+  /** Clientes atendidas (cliente + dia com comanda paga). */
+  comparecimentos: number;
+  comandas: number;
+  hoje: { valor: number; comparecimentos: number };
+  porUnidade: Array<{ unidade: string; nome: string; valor: number; comparecimentos: number; hoje: number }>;
+  porDia: Array<{ dia: string; valor: number; comparecimentos: number }>;
+  /** Primeira comanda do período (antes dela, o sistema ainda não recebia). */
+  desde: string | null;
+}
+
+/**
+ * Com comandas no mês, o "Vendido", os comparecimentos e o ticket médio do topo saem delas (valor pago de verdade);
+ * os agendamentos do mês saem da agenda (cliente + dia). Sem comandas, fica como estava (agendamentos da Sintonia).
+ */
+export function aplicarVendasReais(v: VendidoDoMes, real: VendasReais | null, anterior: VendasReais | null, agendamentosMes: number | null): VendidoDoMes & { fonte: 'comandas' | 'sintonia'; hoje?: VendasReais['hoje']; porUnidade?: VendasReais['porUnidade']; desde?: string | null } {
+  const ag = agendamentosMes != null && agendamentosMes > 0 ? agendamentosMes : v.agendamentos;
+  if (!real || real.comandas <= 0) return { ...v, agendamentos: ag, fonte: 'sintonia' };
+  const ver = v.valor !== null;
+  const dia = new Map(real.porDia.map((d) => [d.dia, d]));
+  const temAnt = Boolean(anterior && anterior.comandas > 0);
+  return {
+    ...v,
+    valor: ver ? real.valor : null,
+    comparecimentos: real.comparecimentos,
+    agendamentos: ag,
+    anterior: { ...v.anterior, valor: ver && temAnt ? anterior!.valor : (null as unknown as number), comparecimentos: temAnt ? anterior!.comparecimentos : (null as unknown as number) },
+    porDia: v.porDia.map((d) => ({ ...d, valor: ver ? (dia.get(d.dia)?.valor ?? 0) : null, comparecimentos: dia.get(d.dia)?.comparecimentos ?? 0 })),
+    fonte: 'comandas',
+    hoje: ver ? real.hoje : { valor: null as unknown as number, comparecimentos: real.hoje.comparecimentos },
+    porUnidade: real.porUnidade.map((u) => ({ ...u, valor: ver ? u.valor : (null as unknown as number), hoje: ver ? u.hoje : (null as unknown as number) })),
+    desde: real.desde,
+  };
+}

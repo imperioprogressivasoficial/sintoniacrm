@@ -537,13 +537,16 @@ for (const amb of ambientes) {
       const msg = (await todos()).find((e) => e.conversaId === conv.id && e.tipo === 'agendamento_mensagem');
       expect(msg?.dados).toMatchObject({ atendente: 'Carla Lima' });
       expect(t.enviados.length).toBe(antes); // nenhuma mensagem
-      // Comanda fechada (valor pago real): na conversa achada pelo telefone, uma vez só; sem conversa, não cria.
+      // Comanda fechada (valor pago real): na conversa achada pelo telefone, uma vez só; sem conversa, conta sem criar conversa.
       const fc = { idExterno: 'c-1', origem: 'espaco-rainha', telefone: '5571988550009', unidade: '240643', total: 269.9, itens: [{ nome: 'Ultra Liss', tipo: 'servico', quantidade: 1, valor: 269.9 }], fechadoEm: '2026-12-03T13:40:00-03:00' };
       expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', { ...fc, simular: true })).json()).toMatchObject({ resultado: 'registrado', simulado: true });
       expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', fc)).json()).toMatchObject({ resultado: 'registrado', conversaId: conv.id });
       expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', fc)).json().resultado).toBe('ja_existia');
-      expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', { ...fc, idExterno: 'c-2', telefone: '5571988550001' })).json().resultado).toBe('sem_conversa');
-      const vendas = (await todos()).filter((e) => e.tipo === 'venda_externa');
+      // dono 02/12: sem conversa também conta (vendido da loja), sem criar conversa, uma vez só.
+      const fc2 = { ...fc, idExterno: 'c-2', telefone: '5571988550001' };
+      expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', fc2)).json()).toMatchObject({ resultado: 'registrado', conversaId: null });
+      expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', fc2)).json().resultado).toBe('ja_existia');
+      const vendas = (await todos()).filter((e) => e.tipo === 'venda_externa' && e.conversaId);
       expect(vendas).toHaveLength(1);
       expect(vendas[0]!.dados).toMatchObject({ total: 269.9, externo: true });
       // Unidade desconhecida e chave sem escopo.

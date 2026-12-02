@@ -24,6 +24,7 @@ import {
   type Pessoa,
   type PeriodoRanking,
 } from './calculo.js';
+import { aplicarVendasReais, type VendasReais } from './calculo.js';
 import { carregarJanelas, type DadosComercial, type FonteComercial } from './fonte.js';
 import { unidadesDa } from '../unidades.js';
 
@@ -43,6 +44,10 @@ export interface OpcoesComercial {
   /** Meta antiga do Dashboard (agendamentos do mês), usada na TV quando a equipe não tem meta própria. */
   metaMesAntiga?: () => Promise<number | null>;
   nomeEmpresa?: () => Promise<string>;
+  /** dono 02/12: vendido de verdade pelas comandas pagas (ponte do sistema da loja), no período e unidades. */
+  vendasReais?: (inicio: Date, fim: Date, unidades?: string[]) => Promise<VendasReais | null>;
+  /** dono 02/12: agendamentos (cliente + dia) com atendimento no período, sem cancelados e faltas. */
+  agendamentosDoPeriodo?: (inicio: Date, fim: Date, unidades?: string[]) => Promise<number | null>;
 }
 
 const erro = (status: number, msg: string) => Object.assign(new Error(msg), { statusCode: status });
@@ -94,6 +99,27 @@ export function registrarComercial(app: FastifyInstance, o: OpcoesComercial): vo
     const rk = await ranking(empresaId, escopo, pessoas, cfg, periodo, criterio, [{ inicio: m.inicio, fim: agora }, { inicio: inicioVendido(agora), fim: agora }], agora);
     const [mes, desde] = rk.outras as [DadosComercial, DadosComercial];
     const metas = progressoMetas(mes.vendas, cfg, pessoas, o.unidades);
+    // dono 02/12: a gestão vê o vendido de verdade (comandas pagas) e os agendamentos da agenda (cliente + dia).
+    const daEquipe = !u || ehGestor(u);
+    const pa = partesBahia(agora);
+    const fimMes = bahia(pa.ano, pa.mes + 1, 1);
+    const inicioAnt = bahia(pa.ano, pa.mes - 1, 1);
+    const ateAnt = new Date(Math.min(inicioAnt.getTime() + (agora.getTime() - m.inicio.getTime()), m.inicio.getTime()));
+    const [real, realAnt, agMes] = daEquipe
+      ? await Promise.all([
+          o.vendasReais?.(m.inicio, agora, escopo.unidades).catch(() => null) ?? null,
+          o.vendasReais?.(inicioAnt, ateAnt, escopo.unidades).catch(() => null) ?? null,
+          o.agendamentosDoPeriodo?.(m.inicio, fimMes, escopo.unidades).catch(() => null) ?? null,
+        ])
+      : [null, null, null];
+    if (real && real.comandas > 0) {
+      const recalc = (p: { valor: number; meta: { valor: number | null }; pctValor: number | null }, valor: number) => {
+        p.valor = valor;
+        p.pctValor = p.meta.valor ? Math.round((valor / p.meta.valor) * 1000) / 10 : null;
+      };
+      recalc(metas.equipe, real.valor);
+      for (const [un, pr] of Object.entries(metas.unidades)) recalc(pr, real.porUnidade.find((x) => x.unidade === un)?.valor ?? 0);
+    }
     const minha = u ? { ...progresso(mes.vendas.filter((v) => v.atendenteId === u.id), cfg.metas.atendentes[u.id], cfg), posicao: rk.linhas.find((l) => l.id === u.id)?.posicao ?? null } : null;
     return {
       periodo,
@@ -106,10 +132,10 @@ export function registrarComercial(app: FastifyInstance, o: OpcoesComercial): vo
       minha,
       podeEditar: !u || ehGestor(u),
       // Topo do Dashboard: a gestão vê o vendido do time; a atendente, só o dela. Dinheiro só para quem vê relatórios ou comissões.
-      vendido: vendidoDoMes(u && !ehGestor(u) ? desde.vendas.filter((v) => v.atendenteId === u.id) : desde.vendas, cfg, agora, {
+      vendido: aplicarVendasReais(vendidoDoMes(u && !ehGestor(u) ? desde.vendas.filter((v) => v.atendenteId === u.id) : desde.vendas, cfg, agora, {
         podeVerValor: !u || ehGestor(u) || pode(req, 'relatorios') || pode(req, 'comissoes'),
         de: u && !ehGestor(u) ? 'voce' : 'equipe',
-      }),
+      }), real, realAnt, agMes),
     };
   });
 

@@ -635,13 +635,13 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       nome: (c) => (c.V?.de === 'voce' ? 'Você vendeu' : 'Vendido'), tipo: 'brl', base: 'mes', serie: 'vendido',
       pode: (c) => Boolean(c.V?.podeVerValor && c.V.valor != null),
       ler: (c) => ({ v: c.V.valor, ant: c.V.anterior?.valor }),
-      explica: (c) => `Soma do valor dos serviços de quem compareceu em ${nomeMes(c.V?.mes)}, do dia 1 até agora. Agendou e não compareceu não conta. O valor vem do próprio agendamento ou da tabela de preços do Comercial.${deQuem(c)}`,
+      explica: (c) => (c.V?.fonte === 'comandas' ? `Valor pago de verdade nas comandas fechadas no sistema da loja (Espaço Rainha) em ${nomeMes(c.V?.mes)}, do dia 1 até agora.${deQuem(c)}` : `Soma do valor dos serviços de quem compareceu em ${nomeMes(c.V?.mes)}, do dia 1 até agora. Agendou e não compareceu não conta. O valor vem do próprio agendamento ou da tabela de preços do Comercial.${deQuem(c)}`),
     },
     comparecimentos: {
       nome: 'Comparecimentos', tipo: 'n', base: 'mes', serie: 'comparecimentos',
       pode: (c) => Boolean(c.V && c.V.comparecimentos != null),
       ler: (c) => ({ v: c.V.comparecimentos, ant: c.V.anterior?.comparecimentos }),
-      explica: (c) => `Agendamentos marcados em ${nomeMes(c.V?.mes)} em que a cliente já está como “compareceu” (etapa Compareceu ou Manutenção). Vem dos agendamentos do Comercial.${deQuem(c)}`,
+      explica: (c) => (c.V?.fonte === 'comandas' ? `Clientes atendidas em ${nomeMes(c.V?.mes)}: cada cliente com comanda paga num dia conta 1 (sistema da loja).${deQuem(c)}` : `Agendamentos marcados em ${nomeMes(c.V?.mes)} em que a cliente já está como “compareceu” (etapa Compareceu ou Manutenção). Vem dos agendamentos do Comercial.${deQuem(c)}`),
     },
     ticket: {
       nome: 'Ticket médio', tipo: 'brl', base: 'mes', serie: 'vendido',
@@ -1100,7 +1100,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const mes = nomeMes(m.mes);
     const dias = Math.max(1, m.diasRestantes || 1);
     const qual = metaEscolhida(c, b);
-    let pct, grande, linha1, linha2 = null;
+    let pct, grande, linha1, linha2 = null, vendUn = null;
     if (qual === 'vendido') {
       const alvo = metaValorDe(c), feito = c.V.valor || 0, falta = Math.max(0, alvo - feito);
       const R = (v) => (s.ocultar ? 'R$ •••' : brlCurto(v));
@@ -1108,6 +1108,20 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       grande = `${R(feito)} de ${R(alvo)}`;
       linha1 = falta ? `faltam ${R(falta)} em ${plural(dias, 'dia', 'dias')} · ${R(falta / dias)}/dia` : `Meta batida em ${mes}!`;
       if (m.meta) linha2 = `Agendamentos: ${fmtN(m.agendamentos)} de ${fmtN(m.meta)}${m.faltam ? ` · faltam ${fmtN(m.faltam)}` : ' · meta batida'}`;
+      // dono 02/12: com as comandas pagas, mostra o vendido de hoje e cada unidade (vendido no mês · hoje · por dia até o fim).
+      if (c.V.fonte === 'comandas') {
+        const hoje = c.V.hoje?.valor;
+        if (hoje != null) linha2 = [`hoje ${R(hoje)}`, linha2].filter(Boolean).join(' · ');
+        const us = (c.V.porUnidade || []).filter((u) => u && u.nome && u.valor != null);
+        const metasUn = s.comercial?.metas?.unidades || {};
+        if (us.length) {
+          vendUn = us.map((u) => {
+            const mu = metasUn[u.unidade]?.meta?.valor;
+            const extra = mu ? ` de ${R(mu)} · ${R(Math.max(0, mu - u.valor) / dias)}/dia` : '';
+            return `${u.nome} ${R(u.valor)}${extra} · hoje ${R(u.hoje || 0)}`;
+          }).join('  |  ');
+        }
+      }
     } else if (m.meta) {
       pct = m.progressoPct;
       grande = `${fmtN(m.agendamentos)} de ${fmtN(m.meta)}`;
@@ -1122,6 +1136,10 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     // unidade, cancelados e faltas à parte; os cadastrados no mês (agenda) e os da Sintonia ficam como informação.
     let linha3 = null;
     let linha4 = null;
+    if (qual === 'vendido' && c.V?.fonte === 'comandas') {
+      linha3 = vendUn;
+      linha4 = c.V.desde ? `Pelas comandas pagas do Espaço Rainha, desde ${new Date(c.V.desde).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit' })}` : null;
+    }
     if (qual === 'agendamentos' && m.fonte === 'atendimento' && m.atendimentos) {
       const st = m.atendimentos.porStatus || {};
       const partesSt = [['finalizado', 'finalizados'], ['confirmado', 'confirmados'], ['agendado', 'a acontecer'], ['passou', 'já passaram']]
