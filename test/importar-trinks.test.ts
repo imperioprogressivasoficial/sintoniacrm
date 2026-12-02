@@ -24,6 +24,7 @@ import { poolDeTeste, temPostgres } from './repos.js';
  * importar-trinks (dono 28/11): "alimentar o CRM com a base toda de clientes do Trinks".
  * Trinks falso com paginação; junta pelo telefone nas duas unidades; não mexe no que a equipe editou; cliente sem
  * telefone fica à parte; continua de onde parou; a automática roda uma vez só; só a gestão importa.
+ * historico-trinks (02/12): cada visita guarda serviço, profissional e valor; a ficha lê o histórico pela rota.
  */
 
 const UNIDADES = [
@@ -213,6 +214,53 @@ describe.each(ambientes)('importar-trinks ($nome)', (amb) => {
     await imp.ocioso();
     expect((await imp.estado()).resumo).toMatchObject({ lidos: 6, novos: 0, atualizados: 0, iguais: 4, visitas: 0, juntados: 0 });
     expect((await imp.resumoContatos(['5571988124471']))[0]!.visitasAno).toBe(3);
+  });
+
+  it('historico-trinks: grava serviço, profissional e valor; visita antiga ganha o detalhe sem duplicar; rota respeita a unidade', async () => {
+    const det = (a: AgendamentoDaAgenda, servico: string, profissional: string, valor: number): AgendamentoDaAgenda => ({
+      ...a,
+      servico: { id: 1, nome: servico },
+      profissional: { id: 2, nome: profissional },
+      valor,
+    });
+    const trinks = new TrinksFalso(
+      {
+        '222074': [cli(1, 'Ana Souza', [{ ddd: '71', telefone: '98812-4471' }])],
+        '240643': [cli(77, 'Ana S.', [{ ddd: '71', telefone: '98812-4471' }])],
+      },
+      {
+        '222074': [{ ...ag(100, 1, '2026-11-10', 'Finalizado'), valor: Number.NaN }, ag(102, 1, '2026-11-20', 'Cancelado')],
+        '240643': [det(ag(200, 77, '2026-11-25', 'Finalizado'), 'Progressiva  Ultra Liss', 'Natália', 269.9)],
+      },
+    );
+    const { imp, empresaId } = await montar(trinks);
+    await imp.importar('Bruno');
+    await imp.ocioso();
+    expect(await imp.historico('5571988124471')).toEqual([
+      { unidade: 'norte', dia: '2026-11-25', servico: 'Progressiva Ultra Liss', profissional: 'Natália', valor: 269.9 },
+      { unidade: 'sumare', dia: '2026-11-10', servico: null, profissional: null, valor: null },
+    ]);
+    // A mesma visita volta com o detalhe: completa, não conta como nova, não duplica.
+    trinks.agenda['222074'] = [det(ag(100, 1, '2026-11-10', 'Finalizado'), 'Progressiva Essencial', 'Jéssica', 199)];
+    await imp.importar('Bruno');
+    await imp.ocioso();
+    expect((await imp.estado()).resumo).toMatchObject({ visitas: 0 });
+    const h = await imp.historico('5571988124471');
+    expect(h).toHaveLength(2);
+    expect(h[1]).toEqual({ unidade: 'sumare', dia: '2026-11-10', servico: 'Progressiva Essencial', profissional: 'Jéssica', valor: 199 });
+    // Rota: a atendente do Sumaré só vê o Sumaré; telefone inválido = 400.
+    const app = Fastify();
+    let usuario: Usuario | undefined;
+    app.addHook('onRequest', async (req) => {
+      req.usuario = usuario;
+    });
+    registrarImportarTrinks(app, { importador: imp, unidades: () => UNIDADES, empresaId });
+    usuario = { id: randomUUID(), empresaId, nome: 'X', email: 'x@x.com', papel: 'atendente', unidades: ['sumare'], ativo: true };
+    const r = (await app.inject({ method: 'GET', url: '/api/clientes/trinks/historico?telefone=5571988124471' })).json();
+    expect(r).toMatchObject({ visitas: 1, valorTotal: 199, primeiraVisita: '2026-11-10' });
+    expect(r.itens.map((i: { unidade: string }) => i.unidade)).toEqual(['sumare']);
+    expect((await app.inject({ method: 'GET', url: '/api/clientes/trinks/historico?telefone=abc' })).statusCode).toBe(400);
+    await app.close();
   });
 
   it('não sobrescreve o que a equipe editou: só preenche o vazio; nome só se o atual não é nome de verdade', async () => {

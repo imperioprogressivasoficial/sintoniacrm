@@ -2,12 +2,13 @@
  * - Cartão "Importar clientes do Trinks" (só a gestão): botão, andamento (página x de y), resumo da última importação
  *   (só contagens) e a chave "Manter sincronizado" (uma vez por dia de madrugada).
  * - Lista dos contatos que vieram do Trinks: nome, telefone, unidades, visitas nos últimos 12 meses e a última visita.
- *   Toque abre a conversa quando a cliente já tem uma (a importação não cria conversa nem manda mensagem).
+ *   Toque abre o histórico da cliente (historico-trinks: data, unidade, serviço, profissional, valor), com o botão para
+ *   abrir a conversa quando ela já tem uma (a importação não cria conversa nem manda mensagem).
  * Dados de /api/clientes/trinks e /api/clientes/trinks/base. Textos do servidor por textContent. Estilos com prefixo .ctt-.
  */
 window.SintoniaTelas = window.SintoniaTelas || {};
 (() => {
-  const s = { st: null, carregando: null, base: null, busca: '', pagina: 0, casa: null, ui: null, espera: null, pedindo: false };
+  const s = { st: null, carregando: null, base: null, busca: '', pagina: 0, casa: null, ui: null, espera: null, pedindo: false, hist: null };
 
   const CSS = `
   .ctt { display: grid; gap: 14px; min-width: 0; }
@@ -53,6 +54,18 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   .ctt-pessoa b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
   .ctt-uni { display: inline-flex; gap: 4px; flex-wrap: wrap; }
   .ctt-sem { cursor: default !important; }
+  .ctt-hist-res { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; color: var(--sub); }
+  .ctt-hist-res b { color: var(--texto); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .ctt-hist { display: grid; gap: 0; max-height: 420px; overflow: auto; border: 1px solid var(--vidro-borda); border-radius: 14px; }
+  .ctt-hist div { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px; border-bottom: 1px solid var(--vidro-linha); font-size: 13.5px; }
+  .ctt-hist div:last-child { border-bottom: 0; }
+  .ctt-hist span { color: var(--sub); font-variant-numeric: tabular-nums; }
+  .ctt-hist b { font-weight: 600; color: var(--texto); overflow: hidden; text-overflow: ellipsis; }
+  .ctt-hist em { font-style: normal; font-weight: 600; color: var(--texto); font-variant-numeric: tabular-nums; text-align: right; }
+  .ctt-hist small { grid-column: 2 / span 2; color: var(--sub); font-size: 12.5px; }
+  .ctt-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+  .ctt-bt-2 { all: unset; box-sizing: border-box; cursor: pointer; min-height: 38px; padding: 0 16px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; color: var(--texto); background: var(--vidro-item); border: 1px solid var(--vidro-borda); }
+  .ctt-bt-2:focus-visible { outline: 2px solid var(--marca-menta); outline-offset: 2px; }
   @media (max-width: 760px) {
     .ctt-c { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 11px 14px; border-bottom: 1px solid var(--vidro-linha); cursor: pointer; }
     .ctt-c:last-child { border-bottom: 0; }
@@ -117,6 +130,44 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     desenhar();
   }
 
+  const reais = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  /** historico-trinks: abre o histórico da cliente (atendimentos concluídos importados do Trinks). */
+  async function abrirHistorico(i) {
+    s.hist = { item: i, dados: null, erro: null };
+    desenhar();
+    try { s.hist.dados = await s.ui.api('/api/clientes/trinks/historico?' + new URLSearchParams({ telefone: i.telefone }).toString()); } catch (x) { if (s.hist) s.hist.erro = x.message || 'Não deu para carregar o histórico.'; }
+    if (s.hist?.item === i) { desenhar(); s.casa?.querySelector('.ctt-hist-card')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  }
+
+  function historico() {
+    const h = s.hist; if (!h) return null;
+    const u = s.ui; const el = u.el; const i = h.item;
+    const conversa = (u.estado.conversas || []).find((c) => c.telefone === i.telefone);
+    const nomeUni = (id) => (s.st?.unidades || []).find((x) => x.id === id)?.nome || id;
+    const partes = [el('div', { class: 'ctt-topo' },
+      el('span', { class: 'ctt-av', style: 'width:42px;height:42px;font-size:15px', text: iniciais(i.nome, i.telefone) }),
+      el('div', { class: 'ctt-tit' }, el('b', { text: i.nome || u.formatarTel(i.telefone) }), el('span', { text: [u.formatarTel(i.telefone), i.unidades.map(nomeUni).join(' e ')].join(' · ') })))];
+    if (h.erro) partes.push(el('div', { class: 'ctt-aviso', text: h.erro }));
+    else if (!h.dados) partes.push(el('span', { class: 'ctt-quando', text: 'Carregando o histórico…' }));
+    else if (!h.dados.itens.length) partes.push(el('span', { class: 'ctt-quando', text: 'Nenhum atendimento concluído no Trinks nos últimos 24 meses.' }));
+    else {
+      const d = h.dados;
+      partes.push(el('div', { class: 'ctt-hist-res' },
+        el('span', {}, el('b', { text: num(d.visitas) }), document.createTextNode(d.visitas === 1 ? ' atendimento' : ' atendimentos')),
+        el('span', {}, document.createTextNode('desde '), el('b', { text: dataBR(d.primeiraVisita) })),
+        d.valorTotal ? el('span', {}, el('b', { text: reais(d.valorTotal) }), document.createTextNode(' no total')) : null));
+      partes.push(el('div', { class: 'ctt-hist', role: 'list', 'aria-label': 'Atendimentos da cliente' }, ...d.itens.map((x) => el('div', { role: 'listitem' },
+        el('span', { text: dataBR(x.dia) }), el('b', { text: x.servico || 'Atendimento' }), el('em', { text: x.valor === null || x.valor === undefined ? '' : reais(x.valor) }),
+        el('small', { text: [x.profissional, nomeUni(x.unidade)].filter(Boolean).join(' · ') })))));
+      if (d.itens.some((x) => !x.servico && x.valor === null)) partes.push(el('span', { class: 'ctt-quando', text: 'Atendimentos sem serviço e valor foram gravados antes do detalhe existir: aparecem na próxima importação completa.' }));
+    }
+    partes.push(el('div', { class: 'ctt-acoes' },
+      conversa ? el('button', { type: 'button', class: 'ctt-bt', text: 'Abrir conversa', onclick: () => u.abrir(conversa.id) }) : null,
+      el('button', { type: 'button', class: 'ctt-bt-2', text: 'Fechar', onclick: () => { s.hist = null; desenhar(); } })));
+    return el('div', { class: 'ctt-card ctt-hist-card', 'aria-live': 'polite' }, ...partes);
+  }
+
   function cartao() {
     const el = s.ui.el; const st = s.st || {};
     const rodando = st.situacao === 'rodando';
@@ -167,13 +218,12 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       return [filtros, el('div', { class: 'ct-cartao' }, el('div', { class: 'ct-vazio' }, el('b', { text: s.busca ? 'Ninguém com essa busca' : 'Nenhuma cliente do Trinks ainda' }),
         el('span', { text: s.busca ? 'Mude a busca.' : s.st?.podeImportar ? 'Toque em “Importar clientes do Trinks” acima.' : 'Quando a gestão importar, as clientes aparecem aqui.' })))];
     }
-    const abrir = (i) => { const c = conversaDe(i.telefone); if (c) u.abrir(c.id); else u.toast('Esta cliente ainda não tem conversa. A ficha fica guardada para quando ela chamar.'); };
+    const abrir = (i) => abrirHistorico(i);
     const visitas = (i) => (i.visitasAno === 1 ? '1 visita' : `${num(i.visitasAno)} visitas`);
     const tabela = el('table', { class: 'ct-tab' },
       el('thead', {}, el('tr', {}, ...['Nome', 'Telefone', 'Unidades', 'Visitas (12 meses)', 'Última visita'].map((x) => el('th', { text: x })))),
       el('tbody', {}, ...b.itens.map((i) => {
-        const tem = Boolean(conversaDe(i.telefone));
-        const tr = el('tr', { tabindex: '0', class: tem ? '' : 'ctt-sem', title: tem ? 'Abrir a conversa' : 'Sem conversa ainda' },
+        const tr = el('tr', { tabindex: '0', title: 'Ver o histórico' },
           el('td', { style: 'padding-left:16px' }, el('span', { class: 'ctt-pessoa' }, el('span', { class: 'ctt-av', text: iniciais(i.nome, i.telefone) }), el('b', { text: i.nome || u.formatarTel(i.telefone) }))),
           el('td', { class: 'ct-sub', text: u.formatarTel(i.telefone) }),
           el('td', {}, el('span', { class: 'ctt-uni' }, ...i.unidades.map((x) => el('span', { class: 'ct-pilula', text: nomeUni(x) })))),
@@ -201,7 +251,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   function desenhar() {
     const casa = s.casa; if (!casa?.isConnected || !s.ui) return;
     const ativo = document.activeElement; const foco = ativo && casa.contains(ativo) && ativo.dataset?.busca ? ativo.selectionStart : null;
-    casa.replaceChildren(s.ui.el('div', { class: 'ctt' }, cartao(), ...lista()));
+    casa.replaceChildren(s.ui.el('div', { class: 'ctt' }, cartao(), historico(), ...lista()));
     if (foco !== null) { const i = casa.querySelector('[data-busca="trinks"]'); i?.focus(); try { i?.setSelectionRange(foco, foco); } catch { /* campo search */ } }
     acompanhar();
   }
