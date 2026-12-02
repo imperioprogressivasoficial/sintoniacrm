@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 13:27 UTC (10:27 na Bahia)
-commit: 5f46030
-pacote sha256: 01b7ccdfb1374dbf61f8e7996d62315ce63df0d51128ab4a134f0ec847a82fe8
+data: 2026-12-02 13:35 UTC (10:35 na Bahia)
+commit: 901412c
+pacote sha256: 3976a687ee84ef893252655337d1107db4e084acb649e7ae1ea2c570eed8764b
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-5f46030.b64); pode apagar depois.
-observação: em cima do f0d70c5. Entra: "Serena está digitando" do lado direito da conversa.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-901412c.b64); pode apagar depois.
+observação: em cima do 5f46030. Entra: IA pede os dados da cliente nova uma vez só (lembra depois de 3 mensagens) e confere o cadastro pelo número antes.

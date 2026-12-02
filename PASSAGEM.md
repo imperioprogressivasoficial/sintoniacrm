@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 13:35 UTC: no ar 901412c. Regra 'Pedir dados sem insistir': buscar_cliente pelo número antes de pedir dados; pede uma vez; lembra uma vez depois de 3 mensagens da cliente.
+
 - 02/12 13:27 UTC: no ar 5f46030. Balão "Serena está digitando" (.ia-dig em app.html) do lado direito.
 
 - 02/12 13:20 UTC: no ar f0d70c5. Dono: "aqui não fazemos isso de oferecer horários". Regra 'Proativa na unidade' não manda mais consultar/oferecer horários; nova regra 'Seguir o roteiro' (horário só quando ela pedir ou o roteiro chegar no agendamento).
