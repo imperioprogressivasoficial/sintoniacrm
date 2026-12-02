@@ -1586,6 +1586,7 @@
       el('h2', { id: 'agf-titulo', tabindex: '-1', text: 'Agendado!' }),
       resumoEnvio,
       r.confirmacaoEnviada ? el('div', { class: 'agf-envio-zap' }, logo('whatsapp', 18) || el('span', { html: IC.zap, style: 'display:grid' }), el('span', { text: 'Confirmação enviada no WhatsApp' })) : null,
+      r.erroConfirmacao ? el('div', { class: 'agf-erro', role: 'alert', text: 'Agendado no Trinks, mas a confirmação não saiu no WhatsApp. Mande pela conversa.' }) : null, /* dono 01/12 */
       el('button', { type: 'button', class: 'botao agf-ok', id: 'agf-fechar', text: 'Fechar', onclick: () => dlg.close() })));
     $('agf-fechar')?.focus({ preventScroll: true });
   }
@@ -1668,10 +1669,10 @@
       await esperar(700 - (Date.now() - t0)); // o logo aparece pelo menos um instante (não pisca)
       if (!aberta()) { depois(); return; }
       st.enviando = false; st.fase = 'ok';
-      st.envio = { confirmacaoEnviada: r?.confirmacaoEnviada === true, depois };
+      st.envio = { confirmacaoEnviada: r?.confirmacaoEnviada === true, erroConfirmacao: r?.erroConfirmacao || '', depois };
       desenhar();
       clearTimeout(tFechar);
-      tFechar = setTimeout(() => { if (aberta() && st.fase === 'ok') dlg.close(); }, FECHA_EM);
+      if (!st.envio.erroConfirmacao) tFechar = setTimeout(() => { if (aberta() && st.fase === 'ok') dlg.close(); }, FECHA_EM); // com aviso de confirmação que não saiu, fica aberto até tocar em Fechar
     } catch (x) {
       st.fase = '';
       if (!aberta()) { st.enviando = false; u.toast(x.message || 'Não deu para agendar agora.'); return; }

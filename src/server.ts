@@ -1178,11 +1178,14 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
         : outra
           ? textoConfirmacao(conversa.nome ?? undefined, r).replace(/Seu horário está confirmado:/, `O horário de ${b.nomeCliente.trim().split(/\s+/)[0]} está confirmado:`)
           : textoConfirmacao(conversa.nome ?? b.nomeCliente, r);
-      if (b.enviarConfirmacao) await d.sintonia.equipeEnviou(conversa.id, confirmacao, atendente, req.usuario);
+      // dono 01/12: o horário já está no Trinks; se a confirmação não sair no WhatsApp, a tela diz isso (não dá erro de
+      // agendamento, para ninguém marcar de novo).
+      let erroConfirmacao: string | null = null;
+      if (b.enviarConfirmacao) await d.sintonia.equipeEnviou(conversa.id, confirmacao, atendente, req.usuario).catch((e) => { erroConfirmacao = String((e as Error)?.message ?? e).slice(0, 200); });
       await d.aoAgendarPeloCrm?.(conversa.id).catch(() => undefined); // dono 01/12: agendou = atendimento finalizado e lido
       /* agendar-fluxo: `confirmacaoEnviada` diz à tela se a confirmação foi mesmo pelo WhatsApp (o "Agendado!" só mostra
          "Confirmação enviada no WhatsApp" quando foi); `confirmacao` é o texto, que volta sempre. */
-      return { ok: true, agendamentoId: r.agendamento.trinksId, valor: r.valor, confirmacao, confirmacaoEnviada: b.enviarConfirmacao };
+      return { ok: true, agendamentoId: r.agendamento.trinksId, valor: r.valor, confirmacao, confirmacaoEnviada: b.enviarConfirmacao && !erroConfirmacao, ...(erroConfirmacao ? { erroConfirmacao } : {}) };
     } catch (e) {
       if (e instanceof ErroAgendamento) {
         return reply.code(e.codigo === 'horario_ocupado' || e.codigo === 'cliente_existe' ? 409 : 400).send({ erro: e.message, codigo: e.codigo });
