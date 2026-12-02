@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 00:25 UTC (21:25 de 01/12 na Bahia)
-commit: 560bf9c
-pacote sha256: 2fc679c3dad1b1e2a68df1065584d2b2860aa4243f09954763c9765cd89e52a1
+data: 2026-12-02 (UTC) ~00:50
+commit: 992c98c
+pacote sha256: b05560aaf3184f2f4303d8e6c596e523152e6e465ac630970542b001119ac8c2
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-560bf9c.b64); pode apagar depois.
-observação: em cima do 41ffc9b. Entra: confirmação na legenda da foto ([foto] ...) é reconhecida; correção única: 2 conversas voltaram de Follow up para Agendado.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-992c98c.b64); pode apagar depois.
+observação: em cima do 560bf9c. Entra: merge claude/agendar-servicos (serviços em destaque com ranking; calendário não risca sem certeza; hora padronizada).

@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 ~00:50 UTC: no ar 992c98c (merge agendar-servicos: SERVICOS_EM_DESTAQUE em src/agenda/mais-usados.ts). Ainda rodando: meta-trinks, midia-sob-demanda.
+
 - 02/12 00:25 UTC: no ar 560bf9c. reconhecerAgendamento tira o marcador "[foto] " do começo. Rotina ...-02b: 155 em Follow up olhadas, 2 voltaram para Agendado.
 
 - 02/12 UTC: no ar 41ffc9b. RegrasFunil.ligarAntesDeSemResposta → AgendamentoMensagem.recuperar; rotina recuperar-confirmados-em-follow-up-2026-12-02. Abas: grupos/equipe/contato-equipe contam conversas com não lidas. Agentes meta-trinks / midia-sob-demanda / agendar-servicos pararam no limite de uso (volta 22:50 UTC); trabalho parcial nas worktrees /home/user/wt-*.
