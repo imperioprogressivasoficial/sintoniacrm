@@ -525,7 +525,10 @@
     const ps = palavras(nome);
     if (!ps.length) return null;
     const cabe = livres.filter((s) => { const ws = palavras(s.nome); const junto = ws.join(''); return ps.every((p) => ws.includes(p) || junto.includes(p)); });
-    return cabe.sort((a, b) => palavras(a.nome).length - palavras(b.nome).length || a.nome.length - b.nome.length || a.nome.localeCompare(b.nome, 'pt-BR'))[0] || null;
+    // o que COMEÇA como o nome da lista vem antes ("Progressiva Essencial" acha "Progressiva Espelhada Essencial", não
+    // "Retoque Progressiva Essencial"); depois o de menos palavras a mais
+    const comeca = (x) => (palavras(x.nome)[0] === ps[0] ? 0 : 1);
+    return cabe.sort((a, b) => comeca(a) - comeca(b) || palavras(a.nome).length - palavras(b.nome).length || a.nome.length - b.nome.length || a.nome.localeCompare(b.nome, 'pt-BR'))[0] || null;
   }
   /** Os serviços em destaque desta unidade, na ordem em que aparecem. */
   function destaquesServico(lista) {
