@@ -341,6 +341,21 @@ export async function tabelaSePerguntouPreco(
  *  "depende do comprimento" / "bate no ombro?", a resposta vira a frase da tabela fixa (a imagem vai junto). */
 const PRECO_POR_COMPRIMENTO = /depende d[oa] (comprimento|tamanho|volume|tipo)|comprimento do (seu )?cabelo|bate no ombro|meio das costas|na cintura\?/i;
 export const FRASE_TABELA_FIXA = 'A progressiva é a partir de R$ 199,90. Segue nossa tabela do Liso Infinito 😊'; // dono 02/12: "a partir de", como no corte
+/** dono 02/12 ("não precisa enviar texto explicando valores, apenas segue a tabela fixa"): quando a tabela vai junto,
+ *  a mensagem que lista valores (dois ou mais preços, ou preço de Essencial/Ultra Liss/Transformação) vira só a frase
+ *  "a partir de"; as outras mensagens da resposta (apresentação, pergunta da unidade) ficam. */
+const PROCEDIMENTO_DA_TABELA = /essencial|ultra ?liss|transforma[cç][aã]o|espelhad|liso infinito/i;
 export function semPrecoPorComprimento(texto: string): string {
-  return PRECO_POR_COMPRIMENTO.test(texto) ? FRASE_TABELA_FIXA : texto;
+  if (PRECO_POR_COMPRIMENTO.test(texto)) return FRASE_TABELA_FIXA;
+  const partes = texto.split(/\n\s*---\s*\n/);
+  let trocou = false;
+  const novas = partes.map((m) => {
+    const precos = new Set(precosDoTexto(m));
+    const lista = precos.size >= 2 || (precos.size >= 1 && PROCEDIMENTO_DA_TABELA.test(m) && !m.includes(FRASE_TABELA_FIXA.slice(0, 40)));
+    if (!lista) return m;
+    if (trocou) return '';
+    trocou = true;
+    return FRASE_TABELA_FIXA;
+  }).filter((m) => m.trim());
+  return trocou ? novas.join('\n---\n') : texto;
 }
