@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 06:04 UTC: no ar 974bbd9. Fotos do Espaço Rainha gravadas: Tássia (28 KB) e Thaise (10 KB); Juliana não tem cadastro ativo; Natália e Andreza não têm foto lá. A montagem da pasta das fotos saiu do compose.
+
 - 02/12 05:58 UTC: no ar 575cb0b. Comanda sem conversa agora conta (venda_externa com dados.semConversa/empresaId/telefone; antes voltava 'sem_conversa' e se perdia). /api/comercial/resumo: para a gestão, vendido/comparecimentos/ticket/porDia/metas de valor saem das comandas (vendasReaisDoPeriodo em index.ts, aplicarVendasReais em comercial/calculo.ts; fonte 'comandas', hoje, porUnidade, desde); agendamentos do mês = contarAgendamentosDoMes. Meta de valor da equipe = R$ 600.000 (rotina meta-valor-600mil-2026-12). Falta: a ponte reenviar as comandas de dezembro desde o dia 1 (mesmo idExterno não duplica).
 
 - 02/12 05:49 UTC: no ar cbef574. Meta do mês = agendamentos (cliente + dia) pela data do ATENDIMENTO no mês, qualquer situação; cancelados e faltas à parte (fonte 'atendimento' em gestao.ts; contarAgendamentosDoMes em index.ts). Ponte aceita `status` (agendado/confirmado/finalizado/faltou/cancelado; reenviar o mesmo idExterno atualiza e move o lead em silêncio). Dezembro: 542 (norte 264, sumaré 272, sem unidade 6); 508 a acontecer, 34 já passaram; 0 cancelados/faltas (a ponte ainda não manda status). Pipeline: 128 leads com agendamento, 14 movidos para Agendado (10 Sumaré, 4 Norte), backup em sintonia.backup_pipeline_agendamentos.

@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 05:58 UTC (02:58 na Bahia)
-commit: 575cb0b
-pacote sha256: 87fd0d3292a4c59dda217ef41622fad91571ca35b9c4330b5bad885dd5208585
+data: 2026-12-02 06:04 UTC (03:04 na Bahia)
+commit: 974bbd9
+pacote sha256: 17eabf3469d821cb469fd8c60890c65da1b7acb95f55b4e2c25aa080f41721cb
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-575cb0b.b64); pode apagar depois.
-observação: em cima do cbef574. Entra: vendido real pelas comandas pagas (venda_externa com ou sem conversa), meta de valor R$ 600 mil gravada (antes vazia), agendamentos do mês no topo pela agenda (cliente + dia).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-974bbd9.b64); pode apagar depois.
+observação: em cima do 27934ed (que montou /docker/rainha-fotos-atendentes só leitura para gravar as fotos de Tássia e Thaise; Juliana não está ativa na Sintonia). Este tira a montagem; o código é o mesmo.
