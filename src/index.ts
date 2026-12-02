@@ -1520,6 +1520,20 @@ setTimeout(() => void (async () => {
   log('Diagnóstico agendamento: no Trinks', trinksDe);
   await rotinas.marcar(nome, { feito: true });
 })().catch((e) => log('Diagnóstico agendamento: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 30_000).unref();
+/* dono 02/12 ("trabalhe com a partir de, exemplo ali o valor do corte"): a resposta pronta de preço dos agentes e do
+   jeito de atender passa de "Aqui trabalhamos com valores fixos..." para "A progressiva é a partir de R$ 199,90...". Uma vez. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'preco-a-partir-de-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const de = 'Aqui trabalhamos com valores fixos. Segue nossa tabela do Liso Infinito';
+  const para = 'A progressiva é a partir de R$ 199,90. Segue nossa tabela do Liso Infinito';
+  const agentes = (await pool.query(`update sintonia.agentes_ia set config = replace(config::text, $1, $2)::jsonb, atualizado_em = now() where config::text like '%' || $1 || '%'`, [de, para]).catch(() => ({ rowCount: -1 }))).rowCount;
+  const jeito = (await pool.query(`update sintonia.jeito_atender set config = replace(config::text, $1, $2)::jsonb, atualizada_em = now() where config::text like '%' || $1 || '%'`, [de, para]).catch(() => ({ rowCount: -1 }))).rowCount;
+  log('Preço "a partir de"', { agentes, jeito });
+  await rotinas.marcar(nome, { agentes, jeito });
+})().catch((e) => log('Preço "a partir de": falhou', String((e as Error)?.message ?? e).slice(0, 200))), 30_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();

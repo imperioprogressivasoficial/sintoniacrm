@@ -181,10 +181,10 @@ export function modeloImperio(): Pick<AgenteIa, 'nome' | 'avatar' | 'criatividad
         nunca: ['Nunca dizer que o preço depende do comprimento: os valores são fixos, da tabela'],
       },
       padroes: [
-        { situacao: 'Preço', resposta: 'Aqui trabalhamos com valores fixos. Segue nossa tabela do Liso Infinito 😊' },
+        { situacao: 'Preço', resposta: 'A progressiva é a partir de R$ 199,90. Segue nossa tabela do Liso Infinito 😊' },
         { situacao: 'Gestante', resposta: 'Para gestantes e lactantes temos uma opção sem formol. Posso te explicar?' },
       ],
-      exemplos: [{ cliente: 'quanto é a progressiva?', resposta: 'Oi! 😊 Aqui trabalhamos com valores fixos. Segue nossa tabela do Liso Infinito.' }],
+      exemplos: [{ cliente: 'quanto é a progressiva?', resposta: 'Oi! 😊 A progressiva é a partir de R$ 199,90. Segue nossa tabela do Liso Infinito.' }],
     }),
   };
 }

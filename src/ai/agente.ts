@@ -134,7 +134,7 @@ export function ultimasDaCliente(ms: Mensagem[]): string {
  * Devolve a correção para mandar de volta à IA, ou null se está tudo certo.
  */
 /** dono 01/12: preços que as regras fixas permitem citar (corte a partir de R$ 100). */
-const PRECOS_DAS_REGRAS = 'Corte a partir de R$ 100';
+const PRECOS_DAS_REGRAS = 'Corte a partir de R$ 100; progressiva a partir de R$ 199,90';
 
 export function conferirPrecos(texto: string, sessao: SessaoFerramentas, referencias: Array<string | null | undefined>, mensagens: Mensagem[]): string | null {
   if (!precosDoTexto(texto).length) return null;
@@ -340,7 +340,7 @@ export async function tabelaSePerguntouPreco(
 /** dono 01/12 ("o valor não depende disso; a gente trabalha com valores fixos"): se a IA ainda respondeu preço com
  *  "depende do comprimento" / "bate no ombro?", a resposta vira a frase da tabela fixa (a imagem vai junto). */
 const PRECO_POR_COMPRIMENTO = /depende d[oa] (comprimento|tamanho|volume|tipo)|comprimento do (seu )?cabelo|bate no ombro|meio das costas|na cintura\?/i;
-export const FRASE_TABELA_FIXA = 'Aqui trabalhamos com valores fixos. Segue nossa tabela do Liso Infinito 😊';
+export const FRASE_TABELA_FIXA = 'A progressiva é a partir de R$ 199,90. Segue nossa tabela do Liso Infinito 😊'; // dono 02/12: "a partir de", como no corte
 export function semPrecoPorComprimento(texto: string): string {
   return PRECO_POR_COMPRIMENTO.test(texto) ? FRASE_TABELA_FIXA : texto;
 }

@@ -43,7 +43,7 @@ export function modelosBot(): ModeloBot[] {
         b: { id: 'selagem', texto: 'Selagem' },
         infoA: 'A nossa progressiva deixa o cabelo liso, brilhoso e sem frizz, com fórmula sem formol. ✨',
         infoB: 'A selagem alinha os fios, tira o volume e dá muito brilho, com resultado natural. ✨',
-        infoPreco: 'Aqui trabalhamos com valores fixos. Segue nossa tabela do Liso Infinito 😊',
+        infoPreco: 'A progressiva é a partir de R$ 199,90. Segue nossa tabela do Liso Infinito 😊',
         objetivo: 'Tirar as dúvidas sobre {interesse} e agendar uma avaliação gratuita.',
         servicos: [
           { id: 'progressiva', texto: 'Progressiva' },
