@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 16:28 UTC (13:28 na Bahia)
-commit: 17b86b4
-pacote sha256: 6905158e8a46732f62ddaba90d49d5b7d9418aecbb41583742199e19cbfb7c8c
+data: 2026-12-02 16:56 UTC (13:56 na Bahia)
+commit: a135d53
+pacote sha256: 6f0958d553139e88d57a61553ebc05886910fe6d2d48bfd8c97c86872111905a
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-17b86b4.b64); pode apagar depois.
-observação: em cima do 6e42c2e (3c796c0 entrou junto). Entra: cadastro da Laís apagado a pedido do dono (cópia sem senha e foto em sintonia.backup_usuarios_apagados); conferência de fotos da equipe.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-a135d53.b64); pode apagar depois.
+observação: em cima do 17b86b4. Entra: chip "desligado" há mais de 30 min avisa a gestão (sino + push), 1x por dia no horário da loja. Primeiro aviso saiu às 16:56 UTC (PRIMEIRA EX, parado há 19 h).

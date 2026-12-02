@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 16:56 UTC: no ar a135d53. whatsapp-saude conferirSilencio: estado 'desligado' (jaConectou) avisa depois de 30 min, 1x/dia (chave whatsapp-parado:canal:desde:dia).
+
 - 02/12 16:28 UTC: no ar 17b86b4. Laís apagada (dono: "apaga lais"); cópia em sintonia.backup_usuarios_apagados (inclui a foto posta nela às 16:14 UTC, talvez fosse da Natália). Fotos: Natália e Vinícius sem foto.
 
 - 02/12 16:30 UTC: no ar 6e42c2e. GET /api/conversas/:id chama leituras.abriu (só tira a marcada à mão); contato da equipe continua marcar. app.html abrir() não põe lidaAte.
