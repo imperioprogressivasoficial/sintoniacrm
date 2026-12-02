@@ -1293,6 +1293,13 @@ setTimeout(() => void (async () => {
   })().catch(() => undefined), 10 * 60_000);
   t.unref();
 })().catch((e) => log('Importação completa do Trinks: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 150_000).unref();
+/* dono 02/12: endereço do gasto da Meta no BI (n8n) já preenchido em Conexões › Anúncios (sem segredo); a chave do BI
+   a gestão cola na tela. Só se estiver vazio. */
+setTimeout(() => void (async () => {
+  if (conexoes.get('metaGastoUrl')) return;
+  await conexoes.salvar({ metaGastoUrl: 'https://n8nimperio.tech/webhook/sintonia-meta-gasto' }, 'Sintonia (pedido do dono)');
+  log('Gasto da Meta pelo BI: endereço preenchido (falta a chave em Conexões › Anúncios)');
+})().catch((e) => log('Gasto da Meta pelo BI: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 45_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();

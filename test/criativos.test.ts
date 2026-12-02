@@ -217,8 +217,12 @@ describe.each(ambientes)('Central de criativos: fonte e rota ($nome)', (amb) => 
     const conexoes = new Conexoes(new ArmazemMemoria(), new Cofre('s'));
     await conexoes.carregar();
     const chamadas: string[] = [];
-    const fetchFalso = (async (url: string) => {
+    const fetchFalso = (async (url: string, init?: RequestInit) => {
       chamadas.push(url);
+      if (url.includes('sintonia-meta-gasto')) {
+        if ((init?.headers as Record<string, string> | undefined)?.['x-bi-chave'] !== 'CHAVE-BI-SECRETA') return new Response('{}', { status: 401 });
+        return Response.json({ atualizado_em: '2026-11-19T23:00:00-03:00', total_brl: 300, dias: [{ dia: '2026-11-18', moeda: 'BRL', gasto: 120 }, { dia: '2026-11-19', moeda: 'BRL', gasto: 180 }, { dia: '2026-11-19', moeda: 'USD', gasto: 9 }], anuncios: [{ adId: '111', adNome: 'Antes e depois', campanhaId: 'c1', moeda: 'BRL', gasto: 300, impressoes: 9000, cliques: 90 }, { adId: '999', moeda: 'USD', gasto: 9, impressoes: 1, cliques: 0 }] });
+      }
       if (url.includes('/insights?')) return Response.json({ data: [{ ad_id: '111', ad_name: 'Antes e depois', campaign_id: 'c1', spend: '200', impressions: '8000', inline_link_clicks: '160' }] });
       if (url.includes('?ids=')) return Response.json({});
       if (url.includes('/act_')) return Response.json({ name: 'Conta Império', currency: 'BRL', account_status: 1 });
@@ -253,6 +257,18 @@ describe.each(ambientes)('Central de criativos: fonte e rota ($nome)', (amb) => 
     const desl = (await app.inject({ method: 'POST', url: '/api/rastreio/capi/desconectar', payload: { parte: 'anuncios' } })).json();
     expect(desl).toMatchObject({ adsConta: '', adsToken: { definido: false }, situacao: { anuncios: { estado: 'faltando' } } });
     expect((await pedir('/api/rastreio/criativos?periodo=mes')).meta).toEqual({ conectada: false });
+
+    // dono 02/12: sem token, o gasto vem do BI (n8n); a chave nunca volta para a tela.
+    const biPut = await app.inject({ method: 'PUT', url: '/api/rastreio/capi', payload: { gastoUrl: 'https://n8n.exemplo/webhook/sintonia-meta-gasto', gastoChave: 'CHAVE-BI-SECRETA' } });
+    expect(biPut.statusCode).toBe(200);
+    expect(biPut.json()).toMatchObject({ gastoUrl: 'https://n8n.exemplo/webhook/sintonia-meta-gasto', gastoChave: { definido: true }, situacao: { anuncios: { estado: 'ok' } } });
+    expect(JSON.stringify(biPut.json())).not.toContain('CHAVE-BI-SECRETA');
+    const bi = await pedir('/api/rastreio/criativos?periodo=mes');
+    expect(bi.meta).toMatchObject({ conectada: true, fonte: 'bi', foraDoReal: 1 });
+    expect(bi.criativos[0]).toMatchObject({ adId: '111', gasto: 300, custoLead: 150, custoVenda: 150 });
+    expect(bi.totais).toMatchObject({ gasto: 300, custoLead: 150 });
+    expect(bi.porDia.map((x: { dia: string; gasto: number }) => [x.dia, x.gasto])).toEqual(expect.arrayContaining([['2026-11-18', 120], ['2026-11-19', 180]]));
+    expect(chamadas.some((u) => u.includes('sintonia-meta-gasto?desde=2026-11-01&ate=2026-11-20'))).toBe(true);
   });
 
   it('API de Conversões: erro explicado, conferir com token recusado, desconectar', async () => {

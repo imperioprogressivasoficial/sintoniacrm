@@ -58,6 +58,10 @@ export const CAMPOS = {
   metaAdsToken: { segredo: true },
   /** marketing: conta de anúncios (só os números do act_...) para a Central de criativos ler gasto, cliques e CTR. */
   metaAdsConta: { segredo: false },
+  /** dono 02/12: gasto da Meta pronto no BI (n8n, só leitura), quando não há token com ads_read. Endereço do webhook. */
+  metaGastoUrl: { segredo: false },
+  /** Chave do painel do BI (vai no cabeçalho x-bi-chave); nunca volta para a tela. */
+  metaGastoChave: { segredo: true },
 
   // ---------- Redes sociais (src/conexoes/sociais.ts). "Ligado" = "1"; unidade = quem recebe as conversas. ----------
   messengerLigado: { segredo: false },

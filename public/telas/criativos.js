@@ -266,6 +266,20 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       ];
       if (comGasto) totais.push(total('Gasto', brl(t.gasto)), total('Custo por agendamento', brl(t.custoAgendamento), t.custoLead !== null ? `${brl(t.custoLead)} por lead` : ''), total('Retorno', t.retorno !== null ? `${t.retorno.toLocaleString('pt-BR')}x` : '—', 'finalizados ÷ gasto'));
       filhos.push(el('div', { class: 'cr-totais', 'aria-busy': String(s.carregando) }, ...totais));
+      // dono 02/12: investimento por dia (gasto do BI) com leads, agendamentos, finalizados e os três custos.
+      if (Array.isArray(d.porDia) && d.porDia.length) {
+        const dm = (x) => x.split('-').reverse().slice(0, 2).join('/');
+        const c = (v) => (v === null || v === undefined ? '—' : brl(v));
+        const th = (t) => el('th', { text: t, style: 'text-align:right;padding:6px 8px;font-weight:600;white-space:nowrap' });
+        const td = (t) => el('td', { text: t, style: 'text-align:right;padding:6px 8px;white-space:nowrap' });
+        const linhas = [...d.porDia].reverse().map((x) => el('tr', {}, el('td', { text: dm(x.dia), style: 'padding:6px 8px' }), td(brl(x.gasto)), td(n(x.leads)), td(n(x.agendamentos)), td(n(x.vendas)), td(c(x.custoLead)), td(c(x.custoAgendamento)), td(c(x.custoVenda))));
+        filhos.push(el('details', { class: 'cr-aviso', open: true },
+          el('summary', { text: `Investimento por dia${d.meta?.fonte === 'bi' ? ' (gasto do BI, atualizado às 23h)' : ''}`, style: 'cursor:pointer;font-weight:600' }),
+          el('div', { style: 'overflow-x:auto;margin-top:8px' }, el('table', { style: 'border-collapse:collapse;font-size:13px;width:100%' },
+            el('thead', {}, el('tr', {}, el('th', { text: 'Dia', style: 'text-align:left;padding:6px 8px' }), th('Investimento'), th('Leads'), th('Agendamentos'), th('Finalizados'), th('Custo/lead'), th('Custo/agend.'), th('CPA'))),
+            el('tbody', {}, ...linhas))),
+          el('p', { text: 'Leads, agendamentos e finalizados contam no dia em que a cliente chegou pelo anúncio. CPA = investimento ÷ finalizados.', style: 'font-size:12px;margin:6px 0 0' })));
+      }
       if (d.criativos.length) {
         filhos.push(el('div', { class: 'cr-grade', 'aria-busy': String(s.carregando) }, ...d.criativos.map((c, i) => cartao(el, c, i, comGasto))));
         filhos.push(el('p', { class: 'cr-rodape', text: `Leads que chegaram de ${d.desde.split('-').reverse().join('/')} a ${d.ate.split('-').reverse().join('/')}. Agendamento e finalizado contam para o anúncio que trouxe a cliente, mesmo se aconteceram depois. Cada horário marcado conta uma vez. Finalizado = compareceu ou fechou no funil; o valor vem do cartão, do agendamento ou da tabela de preços.` }));

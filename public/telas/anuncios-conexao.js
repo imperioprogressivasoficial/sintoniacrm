@@ -109,11 +109,30 @@
         campo('Conta(s) de anúncios', conta, 'Pode colar o endereço do Gerenciador de Anúncios: a gente acha o número. Mais de uma (uma por unidade)? Separe por vírgula.'),
         campo('Token de acesso (leitura de anúncios)', token, 'Precisa da permissão ads_read.')),
       el('div', { class: 'an-botoes' }, salvar, sair, res),
+      parteBi(),
       detalhes('passos-anuncios', 'Como pegar o número e o token',
         passos('Abra o Gerenciador de Anúncios. O número da conta aparece no menu de contas, embaixo do nome (ou no endereço, depois de "act=").',
           'Em Configurações do negócio › Usuários do sistema, crie (ou abra) um usuário do sistema e dê acesso à conta de anúncios.',
           'Toque em "Gerar token", escolha o app e marque a permissão ads_read. Copie e cole aqui.',
           'Salve e confira: a Sintonia mostra o nome da conta quando está tudo certo.')));
+  }
+
+  // dono 02/12: sem token com ads_read, o gasto pode vir do BI (n8n), o mesmo número do painel do BI.
+  function parteBi() {
+    const url = el('input', { id: 'an-bi-url', type: 'url', autocomplete: 'off', placeholder: 'https://.../webhook/sintonia-meta-gasto', value: d.gastoUrl || '' });
+    const chave = el('input', { id: 'an-bi-chave', type: 'password', autocomplete: 'off', placeholder: d.gastoChave?.definido ? `Salva (termina em ${d.gastoChave.final}). Cole outra para trocar.` : 'Cole a chave do painel do BI' });
+    const res = el('span', { class: 'res', role: 'status' });
+    const salvar = el('button', { class: 'botao', type: 'button', text: 'Salvar gasto do BI', onclick: () => ocupado(salvar, async () => {
+      const corpo = { gastoUrl: url.value.trim() };
+      if (chave.value.trim()) corpo.gastoChave = chave.value.trim();
+      if (corpo.gastoUrl && !corpo.gastoChave && !d.gastoChave?.definido) { dizer(res, false, 'Cole a chave do BI.'); chave.focus(); return; }
+      try { d = await api('/api/rastreio/capi', { method: 'PUT', body: JSON.stringify(corpo) }); desenhar(); }
+      catch (x) { dizer(res, false, x.message); }
+    }) });
+    return detalhes('gasto-bi', d.gastoUrl && d.gastoChave?.definido ? 'Gasto pelo BI (n8n): ligado' : 'Sem token? Gasto pelo BI (n8n)',
+      el('p', { text: 'Quando não houver token com ads_read, a Central de criativos usa o gasto que o BI já lê da Meta (atualizado todo dia às 23h). A chave fica guardada e não volta para a tela.' }),
+      el('div', { class: 'an-campos' }, campo('Endereço do BI', url, 'O link do webhook "sintonia-meta-gasto" no n8n.'), campo('Chave do BI', chave, 'A mesma chave de acesso do painel do BI.')),
+      el('div', { class: 'an-botoes' }, salvar, res));
   }
 
   // ---------- 2) API de Conversões ----------
