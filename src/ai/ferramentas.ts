@@ -253,8 +253,10 @@ export interface SessaoFerramentas {
   servicos: Map<string, ServicoAgenda[]>;
   /** serena-regras: cadastros que buscar_cliente mostrou ("unidade:id"): só esses podem ir em agendar.cliente_id. */
   clientesVistos: Set<string>;
+  /** dono 02/12 ("pq ela não agendou?"): o que as ferramentas recusaram nesta resposta (vai junto da passagem para a equipe). */
+  falhas?: string[];
 }
-export const novaSessao = (): SessaoFerramentas => ({ precos: new Set(), feitos: new Map(), chamadas: new Map(), servicos: new Map(), clientesVistos: new Set() });
+export const novaSessao = (): SessaoFerramentas => ({ precos: new Set(), feitos: new Map(), chamadas: new Map(), servicos: new Map(), clientesVistos: new Set(), falhas: [] });
 
 export interface ContextoFerramentas {
   agenda: Agenda;
@@ -333,6 +335,7 @@ export async function executarFerramenta(
   } catch (e) {
     // dono 01/12 ("por que você não agendou?"): o motivo de a ferramenta não ter feito fica no registro (sem dado pessoal).
     console.log(`${new Date().toISOString()} Ferramenta da IA não fez`, { ferramenta: nome, tipo: (e as Error)?.constructor?.name ?? 'erro', motivo: String((e as Error)?.message ?? e).replace(/\d{8,}/g, '…').slice(0, 200) });
+    ctx.sessao?.falhas?.push(`${nome}: ${String((e as Error)?.message ?? e).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/\d{8,}/g, '…').slice(0, 240)}`);
     if (e instanceof z.ZodError) {
       return { conteudo: `Parâmetros inválidos: ${e.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`, erro: true };
     }
@@ -798,7 +801,8 @@ async function rodar(nome: string, entrada: unknown, ctx: ContextoFerramentas): 
     case 'passar_para_humano': {
       const i = ENTRADAS.passar_para_humano.parse(entrada);
       if (!ctx.podeEscrever) throw new RecusaFerramenta('Modo sugestão: apenas sugira que alguém da equipe continue.');
-      ctx.acoes.push({ tipo: 'passar_para_humano', motivo: i.motivo });
+      const falhas = ctx.sessao?.falhas?.length ? ` [o sistema recusou: ${ctx.sessao.falhas.slice(-3).join(' | ')}]` : '';
+      ctx.acoes.push({ tipo: 'passar_para_humano', motivo: `${i.motivo}${falhas}`.slice(0, 1500) });
       return 'ok: a equipe foi avisada. Diga à cliente que alguém da equipe vai continuar o atendimento.';
     }
     case 'marcar_tag': {
