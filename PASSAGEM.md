@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 16:05 UTC: no ar 9f5704a. Ultra Liss: 2 aprendizados com 199,90 desfeitos; PRECO_PELA_TABELA em catalogo-servicos.ts. Base: 'tabela-seu-primeiro-alisamento' diz 'Progressiva Ultra Liss — de R$ 269,90 por R$ 199,90'; 'tabela-liso-infinito' diz Ultra Liss R$ 269,90. Esperando o dono dizer o valor certo para cliente nova.
+
 - 02/12 16:00 UTC: no ar b0fcc7e. Filtro (chip e Filtros) com a Serena pausada: "Serena atendendo".
 
 - 02/12 15:56 UTC: no ar 470c0df. painel.js desenharCurva: no banco (celular) o max inclui a linha de comparação (vDes2, suavizada).
