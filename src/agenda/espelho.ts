@@ -168,7 +168,7 @@ export interface OpcoesEspelho {
   maxIdadeMarcadosMs?: number;
   log?: (msg: string, detalhe?: string) => void;
   /** trinks-presenca: a lista de marcados acabou de ser lida (com o status de cada um). Sem chamada a mais. */
-  aoLerMarcados?: (unidade: UnidadeId, agendamentos: AgendamentoDaAgenda[], tipo: TipoSistemaAgenda) => void;
+  aoLerMarcados?: (unidade: UnidadeId, agendamentos: AgendamentoDaAgenda[], tipo: TipoSistemaAgenda, janela: { inicio: string; fim: string }) => void;
 }
 
 /**
@@ -404,7 +404,7 @@ export class EspelhoAgenda {
     const m: MarcadosEspelho = { unidade, inicio, fim, agendamentos, apelidos, atualizadoEm: this.agora() };
     this.marc.set(unidade, m);
     try {
-      this.o.aoLerMarcados?.(unidade, agendamentos, tipo); // trinks-presenca
+      this.o.aoLerMarcados?.(unidade, agendamentos, tipo, { inicio, fim }); // trinks-presenca; meta-trinks (período lido inteiro)
     } catch {
       /* quem ouve não atrapalha o espelho */
     }

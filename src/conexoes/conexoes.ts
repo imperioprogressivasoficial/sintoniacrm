@@ -9,6 +9,8 @@ import { Cofre } from './cofre.js';
 export const CAMPOS = {
   anthropicApiKey: { segredo: true },
   trinksApiKey: { segredo: true },
+  /** meta-trinks: gerado pela Sintonia; vai na URL do aviso (webhook) que o Trinks chama (/webhooks/trinks/<token>). */
+  trinksWebhookToken: { segredo: true },
   /* conexoes-unidade: agenda e API oficial de cada unidade ficam em CAMPOS_POR_UNIDADE (mapa por unidade). */
   /** Avec: URL base da API (a documentação pública mostra só um endereço de exemplo). */
   avecUrl: { segredo: false },
@@ -281,6 +283,7 @@ export class Conexoes {
     // Gerados pela Sintonia na primeira vez: token do webhook da Evolution e o Verify Token da Meta de cada unidade.
     const gerar: ValoresConexao = {};
     if (!this.valores.webhookToken) gerar.webhookToken = randomBytes(24).toString('hex');
+    if (!this.valores.trinksWebhookToken) gerar.trinksWebhookToken = randomBytes(24).toString('hex'); // meta-trinks
     for (const u of unidadesWhatsApp()) if (!this.valores[campoMeta('VerifyToken', u)]) gerar[campoMeta('VerifyToken', u)] = novoVerifyToken();
     for (const c of ['messengerVerifyToken', 'instagramVerifyToken', 'tiktokVerifyToken'] as const) if (!this.valores[c]) gerar[c] = novoVerifyToken();
     if (Object.keys(gerar).length) await this.salvar(gerar, 'sistema');

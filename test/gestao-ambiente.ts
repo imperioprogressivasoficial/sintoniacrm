@@ -1,3 +1,4 @@
+import type { OpcoesGestao } from '../src/rotas/gestao.js';
 import type pg from 'pg';
 import type { PedidoAgente, RespostaAgente } from '../src/ai/agente.js';
 import { ArmazemBaseMemoria, ArmazemBasePostgres, BaseConhecimento } from '../src/ai/base.js';
@@ -77,6 +78,8 @@ export async function montarGestao(
     chamadas?: boolean;
     /** serena-config: liga o Jeito de atender (com uma semente, se vier). */
     jeito?: { semente?: JeitoAtender | null };
+    /** meta-trinks: contagem do mês na agenda (Trinks). */
+    metaAgenda?: OpcoesGestao['metaAgenda'];
   } = {},
 ) {
   const { repo, contas, pool } = await amb.criar();
@@ -118,7 +121,7 @@ export async function montarGestao(
     repo,
     agora,
     auth: { contas, agora },
-    gestao: { tags, empresa, base, simularIa: opcoes.simularIa, iaLigada: opcoes.iaLigada, tagsDaIa: () => tagsDaIa.nomes(), jeito },
+    gestao: { tags, empresa, base, simularIa: opcoes.simularIa, iaLigada: opcoes.iaLigada, tagsDaIa: () => tagsDaIa.nomes(), jeito, metaAgenda: opcoes.metaAgenda },
     ...(opcoes.chamadas
       ? { chamadas: { armazem: pool ? new ArmazemChamadasPostgres(pool) : new ArmazemChamadasMemoria(), empresaId: 'imperio' }, evolution: { canal } }
       : {}),

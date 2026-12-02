@@ -3,7 +3,8 @@ import { z } from 'zod';
 import type { Conversa } from '../domain.js';
 import type { Repositorio } from '../store/repositorio.js';
 import type { Contas } from '../auth/contas.js';
-import { ehGestor, escopoDe, veTudo } from '../auth/acesso.js';
+import { ehGestor, escopoDe, unidadesDoEscopo, veTudo } from '../auth/acesso.js';
+import type { ResumoMetaAgenda } from '../agenda/meta-mes.js';
 import { PALETA_TAGS, type Tags } from '../tags/tags.js';
 import { AlteracaoConfigIA, AlteracaoMeta, type Empresa } from '../empresa/empresa.js';
 import type { BaseConhecimento } from '../ai/base.js';
@@ -36,6 +37,8 @@ export interface OpcoesGestao {
   tagsDaIa?: () => Promise<string[]>;
   /** serena-config: Jeito de atender (Inteligência › Jeito de atender). Ausente = tela desligada. */
   jeito?: JeitoDeAtender;
+  /** meta-trinks: agendamentos cadastrados no mês na agenda (Trinks) das unidades visíveis. null = ainda sem número. */
+  metaAgenda?: (unidades?: string[]) => ResumoMetaAgenda | null;
 }
 
 const proibido = (msg: string) => Object.assign(new Error(msg), { statusCode: 403 });
@@ -286,12 +289,24 @@ export function registrarGestao(app: FastifyInstance, o: OpcoesGestao): void {
     const agora = o.agora();
     const m = mesDe(agora);
     const d = await o.painel.periodo(m.inicio, agora, escopoDe(req.usuario), agora);
-    const feitos = d.agendamentos.ia + d.agendamentos.equipe;
+    const sintonia = d.agendamentos.ia + d.agendamentos.equipe;
+    // meta-trinks (dono 01/12): com a agenda contada, vale o total do Trinks (inclui os da Sintonia, sem contar duas vezes).
+    let agenda: ResumoMetaAgenda | null = null;
+    try {
+      agenda = o.metaAgenda?.(unidadesDoEscopo(escopoDe(req.usuario))) ?? null;
+    } catch {
+      agenda = null;
+    }
+    if (agenda && agenda.mes !== m.mes) agenda = null;
+    const feitos = agenda ? agenda.total : sintonia;
     const alvo = meta.agendamentosMes;
     return {
       mes: m.mes,
       meta: alvo,
       agendamentos: feitos,
+      fonte: agenda ? 'agenda' : 'sintonia',
+      sintonia,
+      agenda,
       ia: d.agendamentos.ia,
       equipe: d.agendamentos.equipe,
       leads: d.leads,

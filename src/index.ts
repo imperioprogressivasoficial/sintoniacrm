@@ -43,6 +43,8 @@ import { ArmazemChamadasMemoria, ArmazemChamadasPostgres } from './ligacoes/cham
 import { ehCanalSocial } from './channels/meta-social.js';
 import type { CanalWhatsApp, StatusRecebido } from './channels/tipos.js';
 import { criarServidor } from './server.js';
+import { ArmazemMetaMesMemoria, ArmazemMetaMesPostgres, definirMetaMes, MetaMesAgenda } from './agenda/meta-mes.js';
+import { registrarAvisoTrinks } from './agenda/aviso-trinks.js';
 import { AuditoriaMemoria, AuditoriaPostgres } from './seguranca/auditoria.js'; /* banco-seguranca */
 import { DadosCliente } from './seguranca/dados-cliente.js'; /* banco-seguranca */
 import { modoCsp } from './seguranca/protecao.js'; /* banco-seguranca */
@@ -1419,6 +1421,26 @@ const acoesMensagem = criarAcoesMensagem({
 /* agendar-cliente: base local de clientes da agenda (busca do "Para quem é?") e vínculo conversa ↔ cadastro (Agendar e IA). */
 const clientesAgenda = pool ? new BaseClientesAgendaPostgres(pool) : new BaseClientesAgendaMemoria();
 definirBaseClientesAgenda(clientesAgenda);
+/* meta-trinks (dono 01/12): a meta do mês do Dashboard conta os agendamentos cadastrados no mês no Trinks de todas as
+   unidades (src/agenda/meta-mes.ts). Entra pelo aviso (webhook) do Trinks, pelo que o espelho e a importação já leem e,
+   só sem aviso, por uma leitura de reserva bem espaçada. Não grava evento de agendamento: só a contagem.
+   SINTONIA_META_AGENDA=0 desliga (o cartão volta a contar só os da Sintonia). */
+const metaMes =
+  process.env.SINTONIA_META_AGENDA === '0'
+    ? null
+    : new MetaMesAgenda({
+        empresaId: cfg.SINTONIA_EMPRESA_ID,
+        fonte: agendas,
+        armazem: pool ? new ArmazemMetaMesPostgres(pool) : new ArmazemMetaMesMemoria(),
+        // Sem o espelho, a leitura de reserva dos próximos 14 dias é de hora em hora; com ele, só se ele não leu em 3 h.
+        pertoMaxMs: (process.env.SINTONIA_ESPELHO === '0' ? 1 : 3) * 60 * 60_000,
+        log,
+      });
+if (metaMes) {
+  await metaMes.carregar().catch((e) => log('Meta do mês: falha ao ler a contagem guardada', String(e)));
+  definirMetaMes(metaMes);
+  metaMes.iniciar();
+}
 const app = criarServidor({
   aoAgendarPeloCrm: async (id) => {
     const c = await repo.buscarConversa(id);
@@ -1484,6 +1506,7 @@ const app = criarServidor({
     trocaNumero /* trocar-numero */,
     historicoMeta /* meta-historico */,
     sincronizarGrupos: () => grupos.sincronizar(),
+    avisoTrinks: () => ({ ultimo: metaMes?.ultimoAviso() ?? null, desdeQueSubiu: metaMes?.avisos ?? 0 }) /* meta-trinks */,
     testarIA: async (chave) => {
       await new Anthropic({ apiKey: chave }).models.list({ limit: 1 });
     },
@@ -1578,6 +1601,7 @@ const app = criarServidor({
     iaLigada: () => iaLigada,
     tagsDaIa: () => tagsDaIa.nomes(),
     simularIa: (p) => simularResposta(agente, cfg.SINTONIA_EMPRESA_ID, { ...p, agora: new Date() }),
+    metaAgenda: (u) => metaMes?.resumo(u) ?? null /* meta-trinks */,
   },
   clienteTeste: async ({ unidade, nome, telefone, texto, midia, anuncio }) => {
     const canalId = canalTesteDa(unidade);
@@ -1789,9 +1813,14 @@ const importadorTrinks = new ImportadorTrinks({
   unidades: unidadesTrinks,
   automatica: producao,
   pausaMs: cfg.TRINKS_IMPORTACAO_PAUSA_MS, // trinks-limite
-  aoLerAgenda: (u, itens) => presencaAgenda.aoLerAgenda(u, itens, 'trinks'), // trinks-presenca
+  aoLerAgenda: (u, itens) => {
+    presencaAgenda.aoLerAgenda(u, itens, 'trinks'); // trinks-presenca
+    metaMes?.observar(u, itens); // meta-trinks: só acrescenta (página solta, sem período inteiro)
+  },
   log,
 });
+// meta-trinks: aviso (webhook) do Trinks: POST /webhooks/trinks/<token> (endereço em Conexões › Agenda).
+registrarAvisoTrinks(app, { token: () => conexoes.get('trinksWebhookToken'), meta: () => metaMes, log });
 registrarImportarTrinks(app, { importador: importadorTrinks, unidades: unidadesTrinks, empresaId: cfg.SINTONIA_EMPRESA_ID });
 if (producao && pool) {
   const verificarTrinks = () => void importadorTrinks.verificar().catch((e) => log('Importação do Trinks: falhou', String((e as Error)?.message ?? e).slice(0, 200)));
@@ -1845,7 +1874,10 @@ const espelho =
         ttlPertoMs: cfg.ESPELHO_TTL_PERTO_MIN * 60_000,
         ttlLongeMs: cfg.ESPELHO_TTL_LONGE_MIN * 60_000,
         porRodada: cfg.ESPELHO_POR_RODADA,
-        aoLerMarcados: (u, itens, tipo) => presencaAgenda.aoLerAgenda(u, itens, tipo), // trinks-presenca
+        aoLerMarcados: (u, itens, tipo, janela) => {
+          presencaAgenda.aoLerAgenda(u, itens, tipo); // trinks-presenca
+          metaMes?.observar(u, itens, janela); // meta-trinks: sem chamada a mais
+        },
       });
 if (espelho) {
   await espelho.carregar().catch((e) => log('Falha ao ler o espelho da agenda', String(e)));

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { lerWebhookEvolution } from '../channels/evolution.js';
 import type { MensagemRecebida } from '../channels/tipos.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -39,6 +40,8 @@ export interface OpcoesConexoes {
   ultimoWebhookMeta?: (phoneNumberId: string) => Date | undefined;
   /** trocar-numero: número de cada canal, troca detectada e o que fazer com as conversas do número anterior. */
   trocaNumero?: TrocaNumero;
+  /** meta-trinks: quando chegou o último aviso (webhook) do Trinks e quantos chegaram desde que o servidor subiu. */
+  avisoTrinks?: () => { ultimo: Date | null; desdeQueSubiu: number };
 }
 
 const PAPEIS_PERMITIDOS = new Set(['admin', 'direcao']);
@@ -275,6 +278,20 @@ export function registrarConexoes(app: FastifyInstance, o: OpcoesConexoes): void
     const u = Unidade.parse((req.params as { unidade: string }).unidade);
     await c.salvar({ [campoMeta('VerifyToken', u)]: novoVerifyToken() }, autor);
     return { verifyToken: c.get(campoMeta('VerifyToken', u)) };
+  });
+
+  // ---------- meta-trinks: aviso (webhook) do Trinks para a meta do mês ----------
+  const urlAvisoTrinks = (req: FastifyRequest) => `${baseDe(req)}/webhooks/trinks/${encodeURIComponent(c.get('trinksWebhookToken') ?? '')}`;
+  app.get('/api/conexoes/trinks-webhook', async (req) => {
+    await quem(req);
+    const a = o.avisoTrinks?.();
+    return { url: c.get('trinksWebhookToken') ? urlAvisoTrinks(req) : null, ultimoAviso: a?.ultimo ? a.ultimo.toISOString() : null, avisosDesdeQueSubiu: a?.desdeQueSubiu ?? 0 };
+  });
+  /** Gera outro endereço (o antigo deixa de valer: cole o novo no Trinks). */
+  app.post('/api/conexoes/trinks-webhook/novo', async (req) => {
+    const autor = await quem(req);
+    await c.salvar({ trinksWebhookToken: randomBytes(24).toString('hex') }, autor);
+    return { url: urlAvisoTrinks(req) };
   });
 
   // ---------- Facebook Messenger, Instagram Direct e TikTok ----------
