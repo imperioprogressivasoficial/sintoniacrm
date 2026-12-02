@@ -1534,6 +1534,45 @@ setTimeout(() => void (async () => {
   log('Preço "a partir de"', { agentes, jeito });
   await rotinas.marcar(nome, { agentes, jeito });
 })().catch((e) => log('Preço "a partir de": falhou', String((e as Error)?.message ?? e).slice(0, 200))), 30_000).unref();
+/* dono 02/12 ("a meta do mês está certa, a quantidade exata de agendamentos?"): conferência única de dezembro direto no
+   Trinks (cliente + dia, por unidade e situação) contra a conta da meta. Só números no registro. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'conferir-meta-dezembro-trinks-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const { statusDoAgendamento } = await import('./integracoes/servico.js');
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia' }).format(new Date());
+  const prio = (st: string) => ({ finalizado: 1, confirmado: 2, agendado: 3, faltou: 5, cancelado: 6 } as Record<string, number>)[st] ?? 4;
+  const res: Record<string, unknown> = {};
+  for (const un of ['norte', 'sumare']) {
+    try {
+      const { local } = agendaDaUnidade(agendas, un);
+      const itens: import('./agenda/sistema.js').AgendamentoDaAgenda[] = [];
+      for (let pg = 1, total = 1; pg <= total && pg <= 80; pg++) {
+        const r = await trinks.listarAgendamentosPagina(local, '2026-12-01', '2026-12-31', pg);
+        itens.push(...r.itens); total = r.totalPaginas;
+      }
+      const dias = new Map<string, string>();
+      const hojeBruto = { total: 0, cancelados: 0, faltas: 0, finalizados: 0 };
+      for (const a of itens) {
+        const dia = String(a.dataHoraInicio).slice(0, 10);
+        const st = a.cancelado ? 'cancelado' : statusDoAgendamento(a.status?.nome ?? '') ?? 'agendado';
+        if (dia === hoje) { hojeBruto.total++; if (st === 'cancelado') hojeBruto.cancelados++; if (st === 'faltou') hojeBruto.faltas++; if (st === 'finalizado') hojeBruto.finalizados++; }
+        const k = `${a.cliente?.id ?? `ag${a.id}`}|${dia}`;
+        const ant = dias.get(k);
+        if (!ant || prio(st) < prio(ant)) dias.set(k, st);
+      }
+      const porStatus: Record<string, number> = {};
+      for (const st of dias.values()) porStatus[st] = (porStatus[st] ?? 0) + 1;
+      const validos = [...dias.values()].filter((x) => x !== 'cancelado' && x !== 'faltou').length;
+      res[un] = { agendamentosNoTrinks: itens.length, clienteDia: dias.size, validos, porStatus, hoje: hojeBruto };
+    } catch (e) { res[un] = { erro: String((e as Error)?.message ?? e).slice(0, 160) }; }
+  }
+  const sint = await contarAgendamentosDoMes(new Date('2026-12-01T03:00:00Z'), new Date('2027-01-01T03:00:00Z'));
+  log('Meta de dezembro: Trinks x Sintonia', JSON.stringify({ trinks: res, sintonia: { total: sint.total, porUnidade: sint.porUnidade.map((u) => [u.unidade, u.total]), porStatus: sint.porStatus, cancelados: sint.cancelados, faltas: sint.faltas } }));
+  await rotinas.marcar(nome, { feito: true });
+})().catch((e) => log('Meta de dezembro: conferência falhou', String((e as Error)?.message ?? e).slice(0, 200))), 30_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
