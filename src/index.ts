@@ -972,6 +972,30 @@ setTimeout(() => void (async () => {
   log('Importação do Espaço Rainha: limpeza', { conversasRemovidas: removidas, fichasCriadas: fichasNovas, agendamentosSemDataCorrigidos: corrigidos });
   await rotinas.marcar(nome, { conversasRemovidas: removidas, fichasCriadas: fichasNovas, corrigidos });
 })().catch((e) => log('Importação do Espaço Rainha: limpeza falhou', String((e as Error)?.message ?? e).slice(0, 200))), 50_000).unref();
+/* dono 02/12: diagnóstico único da base de clientes do Trinks (importar-trinks), só números no registro. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'diagnostico-base-trinks-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const imp = (await pool.query(`select situacao, ultima_completa_em, ultima_sinc_em, inicial_em, manter_sincronizado, resumo, progresso from sintonia.trinks_importacao where empresa_id = $1`, [cfg.SINTONIA_EMPRESA_ID])).rows[0] ?? null;
+  const porUnidade = (await pool.query(
+    `select c.unidade, count(*)::int as clientes, count(*) filter (where c.telefone is null or c.telefone = '')::int as sem_telefone,
+            (select count(*)::int from sintonia.trinks_visitas v where v.empresa_id = $1 and v.unidade = c.unidade) as visitas,
+            (select count(distinct v.cliente_id)::int from sintonia.trinks_visitas v where v.empresa_id = $1 and v.unidade = c.unidade) as clientes_com_visita
+       from sintonia.trinks_clientes c where c.empresa_id = $1 group by c.unidade order by c.unidade`,
+    [cfg.SINTONIA_EMPRESA_ID],
+  )).rows;
+  const juntas = (await pool.query(
+    `select count(*)::int as n from (select telefone from sintonia.trinks_clientes where empresa_id = $1 and telefone is not null and telefone <> '' group by telefone having count(distinct unidade) > 1) x`,
+    [cfg.SINTONIA_EMPRESA_ID],
+  )).rows[0]?.n ?? 0;
+  log('Base do Trinks: importação', { situacao: imp?.situacao ?? null, ultimaCompleta: imp?.ultima_completa_em ?? null, ultimaSinc: imp?.ultima_sinc_em ?? null, inicial: imp?.inicial_em ?? null, manterSincronizado: imp?.manter_sincronizado ?? null });
+  log('Base do Trinks: resumo gravado', JSON.stringify(imp?.resumo ?? null).slice(0, 1500));
+  log('Base do Trinks: progresso', JSON.stringify(imp?.progresso ?? null).slice(0, 800));
+  log('Base do Trinks: por unidade', { porUnidade, telefonesNasDuasUnidades: juntas });
+  await rotinas.marcar(nome, { feito: true });
+})().catch((e) => log('Base do Trinks: diagnóstico falhou', String((e as Error)?.message ?? e).slice(0, 200))), 55_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
