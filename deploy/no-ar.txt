@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 16:12 UTC (13:12 na Bahia)
-commit: 9ebc94d
-pacote sha256: 5dfeb0989dfcc84a9726adbf93515e5009fab9310d69ac742afaeff295551090
+data: 2026-12-02 16:30 UTC (13:30 na Bahia)
+commit: 6e42c2e
+pacote sha256: fff032cec94335d033e58771d038f4b050045b81cb51c20113e70406e020e7f5
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9ebc94d.b64); pode apagar depois.
-observação: em cima do 9f5704a. Entra: pergunta frequente na base da Serena "retorno ideal de 90 dias" (a base já dizia 90 dias em regras-comerciais).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-6e42c2e.b64); pode apagar depois.
+observação: em cima do 9ebc94d. Entra: abrir a conversa de cliente não marca como lida (leituras.abriu); a bolinha fica até responder ou marcar como lida à mão. Equipe: abriu = leu.

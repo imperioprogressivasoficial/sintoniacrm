@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 16:30 UTC: no ar 6e42c2e. GET /api/conversas/:id chama leituras.abriu (só tira a marcada à mão); contato da equipe continua marcar. app.html abrir() não põe lidaAte.
+
 - 02/12 16:12 UTC: no ar 9ebc94d. base_faq: retorno ideal 90 dias (a base já tinha em regras-comerciais e situacoes-e-como-agir). Pendente: valor da Ultra Liss para cliente nova (base 'seu primeiro alisamento' diz de 269,90 por 199,90).
 
 - 02/12 16:05 UTC: no ar 9f5704a. Ultra Liss: 2 aprendizados com 199,90 desfeitos; PRECO_PELA_TABELA em catalogo-servicos.ts. Base: 'tabela-seu-primeiro-alisamento' diz 'Progressiva Ultra Liss — de R$ 269,90 por R$ 199,90'; 'tabela-liso-infinito' diz Ultra Liss R$ 269,90. Esperando o dono dizer o valor certo para cliente nova.
