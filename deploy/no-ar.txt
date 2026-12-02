@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 19:15 UTC (16:15 na Bahia)
-commit: 3870c16
-pacote sha256: 4d23ad5d17c5d0bd3a20fbe13201824e33171b6ce69a7d755694135d807b0ce1
+data: 2026-12-02 20:21 UTC (17:21 na Bahia)
+commit: b4773e2
+pacote sha256: 63bd3c21ef1fa230de1e3f08170b1db3412fdb94b4920d5037933be7ed36e5d3
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-3870c16.b64); pode apagar depois.
-observação: em cima do 7fa26e3. Entra: Acessos › pessoa › "Definir senha" (POST /api/equipe/:id/senha + troca no primeiro acesso).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-b4773e2.b64); pode apagar depois.
+observação: em cima do 3870c16. Entra: diagnóstico único do agendamento da conversa com Serena só aqui (eventos e Trinks; só tipos e datas).

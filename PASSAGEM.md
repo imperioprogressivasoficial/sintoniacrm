@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 20:21 UTC: no ar b4773e2. Caso da cliente com Serena só aqui (Sumaré, 07/12 13h): agendamento feito pela recepção no Espaço Rainha (agendamento_equipe externo, existe no Trinks); a mensagem de agendamento confirmado não sai para externos (dados.externo) até o dono decidir. Perguntado se liga para os novos.
+
 - PENDENTE (dono 02/12, não fazer até ele pedir): organizar o sistema para parecer um CRM completo e coeso (hoje "parece que foi só cuspido": telas soltas, clica num lugar e noutro). Quando pedir, começar com modelos para ele comparar.
 
 - 02/12 19:15 UTC: no ar 3870c16. Acessos: botão Definir senha (a gestão digita a senha; regra de 10+ caracteres com letras e números continua). Senhas nunca no código nem nos arquivos do projeto: o dono define pela tela.
