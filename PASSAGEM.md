@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 17:45 UTC: no ar 698e6ae. catalogo-conexoes.js: busca com autocomplete off e guarda contra e-mail; semAutofill() põe new-password nos campos de senha.
+
 - 02/12 17:31 UTC: no ar d605891. Dono: campanha "Seu Primeiro Alisamento" acabou (não vale em dezembro): configIa.tabelaAgendamento = Liso Infinito para as duas; base 'tabela-seu-primeiro-alisamento' com aviso de encerrada (backup_base_secoes); regra 'Campanha encerrada' em regras-atendimento.ts (tirar quando a campanha voltar). Foto da Natália gravada.
 
 - 02/12 16:56 UTC: no ar a135d53. whatsapp-saude conferirSilencio: estado 'desligado' (jaConectou) avisa depois de 30 min, 1x/dia (chave whatsapp-parado:canal:desde:dia).
