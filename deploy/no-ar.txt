@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 (UTC) ~01:55
-commit: 0f3f527
-pacote sha256: 63dcbf45ee4920a8a640dd36bf9a4388b6a1b1f28944afe43a7921e479d6151a
+data: 2026-12-02 (UTC) ~02:35
+commit: 203a3af
+pacote sha256: d381a778e9d2f1917e7af8e227d0a6354d5a136578a621f759abe63b792a2fa4
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-0f3f527.b64); pode apagar depois.
-observação: em cima do 3c87a49. Entra: simular=true na rota de agendamentos externos.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-203a3af.b64); pode apagar depois.
+observação: em cima do 0f3f527. Entra: POST /api/v1/fechamentos/externos (evento venda_externa) e Central de criativos com valor real.

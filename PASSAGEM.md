@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 ~02:35 UTC: no ar 203a3af. Ponte Espaço Rainha: /api/v1/agendamentos/externos (+simular) e /api/v1/fechamentos/externos (evento venda_externa, idExterno "comanda:<id>"); criativos.ts usa vendasReais antes de cartão/valorPadrao (capiValorPadrao em Conexões).
+
 - 02/12 ~01:50 UTC: no ar dfa8863. Ponte Espaço Rainha: POST /api/v1/agendamentos/externos (escopo agendamentos:escrever) em src/integracoes/servico.ts registrarAgendamentoExterno; dados.externo=true faz followup/automações/CAPI ignorarem. Resposta { resultado: criado|repetido|atualizado|ja_existia, conversaId, atendenteId }.
 
 - 02/12 01:01 UTC: no ar c06f72e. Migrações 816/817 aplicadas. Meta do mês em pausa hoje (parte de segundo plano da cota acabou no dia); volta amanhã ou com o webhook do Trinks (dono precisa colar o endereço de Conexões › Agenda no Trinks). Chip 7816 (sintonia-chpd8g9): webhook ok, religado sozinho. PRIMEIRA EX aparece "desligado" (desconectado de propósito em Conexões). Pendentes do dono: desligar follow-up Pós-atendimento?; "agendado mas confirmação não saiu"; TV/relatório do dia com a contagem do Trinks?
