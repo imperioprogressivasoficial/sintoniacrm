@@ -1264,22 +1264,33 @@ const relatorioImportTrinks = async (): Promise<boolean> => {
   });
   return terminou;
 };
+/* A rodada diária em andamento (se houver) termina primeiro; depois começa a completa (uma vez). Confere a cada 10 min. */
+const rotinaCompleta = `${rotinaImportTrinks}-completa`;
+const passoImportTrinks = async (rotinas: RotinasUnicasPostgres): Promise<boolean> => {
+  if (!(await rotinas.feita(rotinaCompleta))) {
+    const st = await importadorTrinks.estado();
+    if (st.situacao === 'rodando') return false; // a diária ainda está andando (ou esperando cota)
+    const antes = trinks.estadoLimite().uso.mes;
+    const novo = await importadorTrinks.importar('Sintonia (pedido do dono: histórico detalhado)').catch(() => null);
+    if (!novo) return false;
+    log('Importação completa do Trinks: começou', { tipo: novo.resumo?.tipo ?? null, chamadasAntes: antes });
+    await rotinas.marcar(rotinaCompleta, { chamadasAntes: antes, iniciadaEm: novo.resumo?.iniciadaEm ?? null });
+  }
+  await relatorioImportTrinks();
+  const st = await importadorTrinks.estado();
+  return st.situacao !== 'rodando' && st.resumo?.tipo === 'completa' && Boolean(st.resumo?.terminadaEm);
+};
 setTimeout(() => void (async () => {
   if (!pool) return;
   const rotinas = new RotinasUnicasPostgres(pool);
-  if (!(await rotinas.feita(rotinaImportTrinks))) {
-    const antes = trinks.estadoLimite().uso.mes;
-    const st = await importadorTrinks.importar('Sintonia (pedido do dono: histórico detalhado)').catch((e) => { log('Importação completa do Trinks: não começou', String((e as Error)?.message ?? e).slice(0, 200)); return null; });
-    if (!st) return;
-    log('Importação completa do Trinks: começou', { situacao: st.situacao, tipo: st.resumo?.tipo ?? null, chamadasAntes: antes });
-    await rotinas.marcar(rotinaImportTrinks, { chamadasAntes: antes });
-  }
-  const fim = `${rotinaImportTrinks}-relatorio`;
+  const fim = `${rotinaImportTrinks}-relatorio-completa`;
   if (await rotinas.feita(fim)) return;
-  await relatorioImportTrinks();
+  let ultimoRelatorio = 0;
   const t = setInterval(() => void (async () => {
-    if (await relatorioImportTrinks()) { clearInterval(t); await rotinas.marcar(fim, { ok: true }); }
-  })().catch(() => undefined), 30 * 60_000);
+    if (Date.now() - ultimoRelatorio < 29 * 60_000 && (await rotinas.feita(rotinaCompleta))) return;
+    ultimoRelatorio = Date.now();
+    if (await passoImportTrinks(rotinas)) { clearInterval(t); await rotinas.marcar(fim, { ok: true }); log('Importação completa do Trinks: terminou'); }
+  })().catch(() => undefined), 10 * 60_000);
   t.unref();
 })().catch((e) => log('Importação completa do Trinks: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 150_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
