@@ -56,6 +56,10 @@ function graphFalsa(opcoes: { erroEnvio?: { status: number; code: number; messag
       });
     }
     if (p === '1122') return json({ display_phone_number: '+55 71 3333-0000', verified_name: 'Império Norte', quality_rating: 'GREEN' });
+    // dono 02/12: cadastro incorporado (Conectar com o Facebook)
+    if (p === 'oauth/access_token') return u.searchParams.get('code') === 'CODIGO-BOM' && u.searchParams.get('client_secret') === 'CHAVE-APP' ? json({ access_token: 'TOKEN-EMPRESA' }) : json({ error: { message: 'código inválido' } }, 400);
+    if (metodo === 'POST' && p.endsWith('/subscribed_apps')) return json({ success: true });
+    if (metodo === 'POST' && p.endsWith('/register')) return json({ success: true });
     return json({ error: { message: 'não achei', code: 100 } }, 404);
   }) as typeof fetch;
   return { f, pedidos };
@@ -400,6 +404,41 @@ describe('Tela de Conexões: API oficial', () => {
     const antes = conexoes.get('metaVerifyTokenNorte');
     const novo = (await app.inject({ method: 'POST', url: '/api/conexoes/meta/norte/verify-token', headers: { cookie }, payload: {} })).json();
     expect(novo.verifyToken).not.toBe(antes);
+    expect((await app.inject({ url: '/api/conexoes/meta', headers: { cookie } })).json().unidades[0].pronta).toBe(true);
+  });
+});
+
+describe('Conectar com o Facebook (cadastro incorporado)', () => {
+  it('troca o código pelo token, assina os avisos, registra o número e grava na loja (sem segredo na tela)', async () => {
+    const contas = new ContasMemoria();
+    await contas.criarUsuario({ empresaId: 'imperio', nome: 'Bruno', email: 'bruno@imperio.com', papel: 'admin', unidades: [], senhaHash: await gerarHash('Imperio2026xyz') });
+    const conexoes = new Conexoes(new ArmazemMemoria(), new Cofre('s'));
+    await conexoes.carregar();
+    const g = graphFalsa();
+    const repo = new RepositorioMemoria();
+    const sintonia = new Sintonia({ empresaId: 'imperio', repo, numeros: [], agente: { executar: async () => ({ texto: '', acoes: [], recusou: false }) } });
+    const app = criarServidor({ sintonia, repo, auth: { contas }, conexoes: { conexoes, fetchFn: g.f, testarIA: async () => {}, testarTrinks: async () => ({ resumo: 'ok' }) } });
+    const cookie = String((await app.inject({ method: 'POST', url: '/api/auth/entrar', payload: { email: 'bruno@imperio.com', senha: 'Imperio2026xyz' } })).headers['set-cookie']).split(';')[0]!;
+    const corpo = { code: 'CODIGO-BOM', phoneNumberId: '1122', wabaId: '9988' };
+    // Sem o app configurado: explica.
+    expect((await app.inject({ method: 'POST', url: '/api/conexoes/meta/norte/cadastro', headers: { cookie }, payload: corpo })).statusCode).toBe(400);
+    const cfg = (await app.inject({ method: 'PUT', url: '/api/conexoes/meta/cadastro', headers: { cookie }, payload: { appId: '123456789', configId: '987654321', appSecret: 'CHAVE-APP' } })).json();
+    expect(cfg).toMatchObject({ appId: '123456789', configId: '987654321', chave: true, pronto: true });
+    expect(JSON.stringify(cfg)).not.toContain('CHAVE-APP');
+    // Código errado: a Meta recusa e nada é gravado.
+    const ruim = await app.inject({ method: 'POST', url: '/api/conexoes/meta/norte/cadastro', headers: { cookie }, payload: { ...corpo, code: 'CODIGO-RUIM-123' } });
+    expect(ruim.statusCode).toBe(502);
+    expect(conexoes.get('metaTokenNorte')).toBeUndefined();
+    const r = await app.inject({ method: 'POST', url: '/api/conexoes/meta/norte/cadastro', headers: { cookie }, payload: corpo });
+    expect(r.json()).toMatchObject({ ok: true, numero: '+55 71 3333-0000', nome: 'Império Norte', avisos: [] });
+    expect(JSON.stringify(r.json())).not.toContain('TOKEN-EMPRESA');
+    expect(conexoes.get('metaTokenNorte')).toBe('TOKEN-EMPRESA');
+    expect(conexoes.get('metaPhoneNumberIdNorte')).toBe('1122');
+    expect(conexoes.get('metaWabaIdNorte')).toBe('9988');
+    expect(conexoes.get('metaAppSecretNorte')).toBe('CHAVE-APP');
+    expect(conexoes.get('metaPinNorte')).toMatch(/^\d{6}$/);
+    expect(g.pedidos.some((x) => x.metodo === 'POST' && x.url.endsWith('/9988/subscribed_apps') && x.auth === 'Bearer TOKEN-EMPRESA')).toBe(true);
+    expect(g.pedidos.find((x) => x.url.endsWith('/1122/register'))!.corpo).toMatchObject({ messaging_product: 'whatsapp', pin: conexoes.get('metaPinNorte') });
     expect((await app.inject({ url: '/api/conexoes/meta', headers: { cookie } })).json().unidades[0].pronta).toBe(true);
   });
 });

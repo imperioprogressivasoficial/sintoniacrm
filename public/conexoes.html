@@ -247,6 +247,15 @@
     .topo-linha, .atalhos, main { max-width: none; }
     main { padding: 20px 28px calc(60px + env(safe-area-inset-bottom)); }
   }
+  /* dono 02/12: "Conectar com o Facebook" (cadastro incorporado) e campos à mão em "avançado" */
+  .fb-botao { display: inline-flex; align-items: center; gap: 10px; background: #1877f2 !important; color: #fff !important; border-color: #1877f2 !important; font-weight: 700; min-height: 46px; padding: 0 20px; }
+  .fb-botao:hover { background: #166fe5 !important; }
+  .fb-botao svg { flex: none; }
+  .fb-linha { margin-top: 2px; }
+  .meta-manual { border-radius: 14px; padding: 4px 12px; box-shadow: inset 0 0 0 1px var(--vidro-borda); }
+  .meta-manual > summary { cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--sub, #5a6b7d); padding: 8px 0; }
+  .meta-manual[open] { display: grid; gap: 12px; padding-bottom: 12px; }
+  .fb-app { margin: 8px 0 12px; }
 </style>
 </head>
 <body>
@@ -326,12 +335,12 @@
 
   <section id="oficial" aria-labelledby="t-oficial" hidden>
     <h2 id="t-oficial"><span class="ic marca" data-logo="whatsapp-oficial"></span><span>WhatsApp — API oficial<small>WhatsApp Cloud API da Meta</small></span></h2>
-    <p>As mensagens chegam direto da Meta, sem celular ligado. Preencha os dados de cada loja (copiados do painel da Meta), cole a <b>URL do webhook</b> e o <b>Verify Token</b> lá, e depois escolha “Oficial” em <a href="#lojas-canal">Qual WhatsApp cada loja usa</a>.</p>
+    <p>As mensagens chegam direto da Meta, sem celular ligado. Toque em <b>Conectar com o Facebook</b> na loja: abre a janela da Meta, você entra, escolhe a empresa e o número, e a Sintonia faz o resto. Depois escolha “Oficial” em “Qual WhatsApp cada loja usa”.</p>
     <label>URL do webhook (igual para as duas lojas)
       <span class="copia"><input id="webhookUrl" readonly value="" aria-label="URL do webhook"><button class="botao leve mini" data-copiar="webhookUrl">Copiar</button></span>
     </label>
     <details class="passos">
-      <summary>Passo a passo no painel da Meta</summary>
+      <summary>Passo a passo para preencher à mão (avançado)</summary>
       <ol>
         <li>Entre em <b>developers.facebook.com</b> › <b>Meus apps</b> e abra (ou crie) o app do tipo <b>Empresa</b> com o produto <b>WhatsApp</b>.</li>
         <li>Em <b>WhatsApp › Configuração da API</b>, copie o <b>Phone Number ID</b> (identificação do número) e o <b>WhatsApp Business Account ID</b> de cada loja e cole aqui.</li>
@@ -341,6 +350,7 @@
         <li>Volte aqui, toque em <b>Testar</b> na loja e, se responder, escolha <b>Oficial</b> para ela lá em cima.</li>
       </ol>
     </details>
+    <div class="cartao fb-app" id="fb-app" hidden></div>
     <div class="cartoes" id="meta-lojas"></div>
   </section>
 
@@ -1096,9 +1106,17 @@
       } catch (x) { lista.replaceChildren(el('p', { className: 'res erro', textContent: x.message })); }
       finally { verModelos.removeAttribute('aria-busy'); }
     });
+    /* dono 02/12: "Conectar com o Facebook" abre a janela da Meta e faz tudo; os campos à mão ficam em "avançado". */
+    const resFb = el('span', { className: 'res', role: 'status' });
+    const btFb = el('button', { className: 'botao fb-botao', type: 'button' });
+    btFb.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.62 23.1 24 18.1 24 12.07"/></svg><span>Conectar com o Facebook</span>';
+    btFb.addEventListener('click', () => conectarFacebook(u, nome, btFb, resFb));
+    const manual = el('details', { className: 'meta-manual' }, el('summary', { textContent: 'Preencher à mão (avançado)' }));
     return el('div', { className: 'cartao', id: `meta-${u}` },
       el('div', { className: 'cab' }, el('b', { textContent: nome }), el('span', { className: 'estado', id: `meta-estado-${u}`, textContent: '…' })),
       el('p', { id: `meta-visto-${u}` }),
+      el('div', { className: 'linha fb-linha' }, btFb), resFb,
+      (manual.append(
       /* unidade-cliente: nome livre do número e "Amarrar este número a uma unidade" (desligado por padrão) */
       campo('Nome do número', 'Nome', 'text', 'Para a equipe reconhecer (ex.: Oficial 1)', { maxLength: 40, placeholder: 'ex.: Oficial 1' }),
       UNIDADES.length > 1 ? el('label', { className: 'meta-amarra' }, 'Amarrar este número a uma unidade', el('span', { className: 'dica', textContent: 'Desligado: a conversa nasce sem unidade e segue a cliente' }),
@@ -1109,7 +1127,99 @@
       campo('App Secret', 'AppSecret', 'password', 'Confere que os avisos vêm mesmo da Meta'),
       el('label', {}, 'Verify Token', el('span', { className: 'dica', textContent: 'Gerado pela Sintonia: cole no painel da Meta' }), el('span', { className: 'copia' }, verify, copiar)),
       el('div', { className: 'linha' }, salvar, testar, verModelos, novo),
-      res, lista);
+      res), manual), lista);
+  }
+
+  // ---------- dono 02/12: "Conectar com o Facebook" (cadastro incorporado do WhatsApp da Meta) ----------
+  let fbCfg = null;
+  let fbSdk = null;
+  function carregarSdkFb(appId, versao) {
+    if (fbSdk) return fbSdk;
+    fbSdk = new Promise((ok, falha) => {
+      window.fbAsyncInit = () => { window.FB.init({ appId, autoLogAppEvents: true, xfbml: false, version: versao }); ok(window.FB); };
+      const sc = document.createElement('script');
+      sc.src = 'https://connect.facebook.net/pt_BR/sdk.js'; sc.async = true; sc.defer = true; sc.crossOrigin = 'anonymous';
+      sc.onerror = () => { fbSdk = null; falha(new Error('Não deu para abrir o Facebook (bloqueador de anúncios ou internet).')); };
+      document.head.append(sc);
+    });
+    return fbSdk;
+  }
+  /* A janela da Meta avisa o número e a conta escolhidos por mensagem (WA_EMBEDDED_SIGNUP). */
+  let fbSessao = null;
+  addEventListener('message', (ev) => {
+    let host = ''; try { host = new URL(ev.origin).hostname; } catch {}
+    if (!/(^|\.)facebook\.com$/.test(host)) return;
+    let d = ev.data; try { if (typeof d === 'string') d = JSON.parse(d); } catch { return; }
+    if (!d || d.type !== 'WA_EMBEDDED_SIGNUP') return;
+    if (String(d.event || '').startsWith('FINISH')) fbSessao = { ok: true, phoneNumberId: d.data?.phone_number_id, wabaId: d.data?.waba_id };
+    else if (d.event === 'CANCEL') fbSessao = { ok: false, passo: d.data?.current_step || '', erro: d.data?.error_message || '' };
+    else if (d.event === 'ERROR') fbSessao = { ok: false, erro: d.data?.error_message || 'erro na janela da Meta' };
+  });
+  function conectarFacebook(u, nome, botao, res) {
+    if (!fbCfg?.pronto) { mostrar(res, false, 'Antes, configure o app da Meta logo acima (uma vez só).'); $('fb-app')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if (!window.FB) { mostrar(res, false, 'Abrindo o Facebook… toque de novo em 2 segundos.'); carregarSdkFb(fbCfg.appId, fbCfg.versao).catch((x) => mostrar(res, false, x.message)); return; }
+    fbSessao = null;
+    res.className = 'res'; res.textContent = 'Siga os passos na janela do Facebook…';
+    botao.setAttribute('aria-busy', 'true');
+    // FB.login precisa sair direto do toque (senão o navegador bloqueia a janela).
+    window.FB.login((resp) => {
+      (async () => {
+        try {
+          const code = resp?.authResponse?.code;
+          for (let i = 0; i < 30 && !fbSessao; i++) await new Promise((r) => setTimeout(r, 200)); // a mensagem da janela pode chegar um pouco depois
+          if (!code) throw new Error(fbSessao && !fbSessao.ok ? (fbSessao.erro || 'Você fechou a janela antes de terminar.') : 'Você fechou a janela antes de terminar.');
+          if (!fbSessao?.ok || !fbSessao.phoneNumberId || !fbSessao.wabaId) throw new Error('A janela terminou sem escolher o número. Tente de novo e vá até o fim.');
+          res.textContent = 'Ligando o número na Sintonia…';
+          const r = await api(`/api/conexoes/meta/${u}/cadastro`, { method: 'POST', body: JSON.stringify({ code, phoneNumberId: fbSessao.phoneNumberId, wabaId: fbSessao.wabaId }) });
+          const quem = [r.numero, r.nome].filter(Boolean).join(' · ');
+          mostrar(res, true, `Conectado${quem ? ': ' + quem : ''} ✓${r.avisos?.length ? ' — atenção: ' + r.avisos.join(' | ') : ''}`);
+          await carregarMeta();
+          if (!r.avisos?.length) sincronizarMeta(u);
+        } catch (x) { mostrar(res, false, x.message); }
+        finally { botao.removeAttribute('aria-busy'); }
+      })();
+    }, { config_id: fbCfg.configId, response_type: 'code', override_default_response_type: true, extras: { setup: {}, featureType: '', sessionInfoVersion: '3' } });
+  }
+  /* O app da Meta (uma vez): App ID, ID da configuração do cadastro e a chave secreta. Pronto: só um resumo. */
+  async function carregarCadastroFb() {
+    try { fbCfg = await api('/api/conexoes/meta/cadastro'); } catch { return; }
+    const box = $('fb-app'); if (!box) return;
+    box.hidden = false;
+    if (fbCfg.pronto) {
+      carregarSdkFb(fbCfg.appId, fbCfg.versao).catch(() => {});
+      const trocar = el('button', { className: 'botao leve mini', type: 'button', textContent: 'Trocar dados do app' });
+      trocar.addEventListener('click', () => { fbCfg.pronto = false; desenharApp(true); });
+      box.replaceChildren(el('div', { className: 'cab' }, el('b', { textContent: 'App da Meta' }), el('span', { className: 'estado ok', textContent: 'Pronto' })),
+        el('p', { textContent: `Toque em “Conectar com o Facebook” na loja: abre a janela da Meta, você entra, escolhe a empresa e o número, e pronto. App ${fbCfg.appId}.` }), trocar);
+      return;
+    }
+    desenharApp(false);
+    function desenharApp(trocando) {
+      const appId = el('input', { id: 'fbAppId', inputMode: 'numeric', autocomplete: 'off', value: fbCfg.appId || '', placeholder: 'ex.: 1234567890123456' });
+      const configId = el('input', { id: 'fbConfigId', inputMode: 'numeric', autocomplete: 'off', value: fbCfg.configId || '', placeholder: 'ex.: 987654321098765' });
+      const chave = el('input', { id: 'fbAppChave', type: 'password', autocomplete: 'new-password', placeholder: fbCfg.chave ? 'Salva. Cole outra para trocar.' : 'Chave secreta do app' });
+      const r = el('span', { className: 'res', role: 'status' });
+      const salvar = el('button', { className: 'botao', type: 'button', textContent: 'Salvar' });
+      salvar.addEventListener('click', async () => {
+        salvar.setAttribute('aria-busy', 'true');
+        try {
+          fbCfg = await api('/api/conexoes/meta/cadastro', { method: 'PUT', body: JSON.stringify({ appId: appId.value.trim(), configId: configId.value.trim(), ...(chave.value.trim() ? { appSecret: chave.value.trim() } : {}) }) });
+          if (fbCfg.pronto) { fbSdk = null; await carregarCadastroFb(); } else mostrar(r, false, 'Falta ' + [!fbCfg.appId && 'App ID', !fbCfg.configId && 'ID da configuração', !fbCfg.chave && 'chave secreta'].filter(Boolean).join(', ') + '.');
+        } catch (x) { mostrar(r, false, x.message); }
+        finally { salvar.removeAttribute('aria-busy'); }
+      });
+      const passos = el('details', { className: 'passos' }, el('summary', { textContent: 'Onde achar esses dados (uma vez só)' }));
+      passos.insertAdjacentHTML('beforeend', `<ol>
+        <li>Em <b>developers.facebook.com › Meus apps</b>, abra o app da empresa (tipo <b>Empresa</b>) com o produto <b>WhatsApp</b>. O <b>App ID</b> e a <b>Chave secreta do app</b> ficam em <b>Configurações do app › Básico</b>.</li>
+        <li>Adicione o produto <b>Login do Facebook para Empresas</b> › <b>Configurações</b> › <b>Criar configuração</b> do tipo <b>Cadastro incorporado do WhatsApp</b>. Copie o <b>ID da configuração</b>.</li>
+        <li>Em <b>Login do Facebook para Empresas › Configurações</b>, coloque <b>sintonia.n8nimperio.tech</b> em domínios permitidos para o SDK de JavaScript.</li>
+        <li>Em <b>WhatsApp › Configuração › Webhook</b>, cole a <b>URL do webhook</b> abaixo e o <b>Verify Token</b> de uma das lojas, e assine <code>messages</code>.</li>
+      </ol>`);
+      box.replaceChildren(el('div', { className: 'cab' }, el('b', { textContent: 'App da Meta (uma vez só)' }), el('span', { className: 'estado aviso', textContent: trocando ? 'Trocando' : 'Falta configurar' })),
+        el('p', { textContent: 'Com isso, cada loja conecta o WhatsApp oficial num toque: abre a janela da Meta e a Sintonia faz o resto.' }),
+        el('label', {}, 'App ID', appId), el('label', {}, 'ID da configuração (cadastro incorporado)', configId), el('label', {}, 'Chave secreta do app', chave),
+        el('div', { className: 'linha' }, salvar, r), passos);
+    }
   }
 
   async function carregarMeta() {
@@ -1124,7 +1234,7 @@
       est.textContent = info.pronta ? (usando ? 'Pronta · em uso' : 'Pronta · não está em uso') : info.faltando.length < 4 ? 'Incompleta' : 'Não configurada';
       $(`meta-visto-${info.unidade}`).textContent = info.pronta || info.faltando.length < 4
         ? [info.faltando.length ? `Falta: ${info.faltando.join(', ')}.` : null, info.ultimoWebhook ? `Último aviso da Meta ${haQuanto(info.ultimoWebhook)}.` : 'Nenhum aviso da Meta chegou ainda.'].filter(Boolean).join(' ')
-        : 'Preencha os dados abaixo com o que está no painel da Meta.';
+        : 'Toque em “Conectar com o Facebook” para ligar o número desta loja.';
     }
     desenharEscolhas();
   }
@@ -1168,7 +1278,7 @@
     ligarBotoes(document);
     resumo = await api('/api/conexoes'); preencher(); desenharEscolhas();
     carregarAgenda();
-    carregarLojas(); carregarMeta();
+    carregarLojas(); carregarMeta(); carregarCadastroFb();
   })();
 })();
 </script>

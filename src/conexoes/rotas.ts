@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { lerWebhookEvolution } from '../channels/evolution.js';
 import type { MensagemRecebida } from '../channels/tipos.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { usuarioDaRequisicao, type OpcoesAuth } from '../auth/rotas.js';
 import { EvolutionAdmin, PREFIXO_INSTANCIA } from '../channels/evolution-admin.js';
 import type { SaudeWhatsApp } from '../channels/whatsapp-saude.js';
-import { GraphMeta } from '../channels/meta.js';
+import { GRAPH, GraphMeta, VERSAO_GRAPH } from '../channels/meta.js';
 import { CamposSociais, registrarRotasSociais } from './sociais.js';
 import { NOMES_SISTEMA } from '../agenda/sistema.js';
 import { camposAgenda, situacaoAgenda, type AgendasDasUnidades } from '../agenda/unidades-agenda.js';
@@ -69,6 +69,7 @@ const POR_UNIDADE: Record<Exclude<BaseUnidade, 'metaVerifyToken'>, z.ZodTypeAny>
   metaWabaId: IdMeta,
   metaToken: Segredo,
   metaAppSecret: Segredo,
+  metaPin: z.string().trim().regex(/^\d{6}$|^$/, 'PIN: 6 números').optional(), /* dono 02/12: cadastro incorporado */
   /* unidade-cliente: nome livre do número oficial e "Amarrar este número a uma unidade" ("1" ligado, "" desligado) */
   metaNome: z.string().trim().max(40).optional(),
   metaAmarrar: z.enum(['', '1']).optional(),
@@ -270,6 +271,83 @@ export function registrarConexoes(app: FastifyInstance, o: OpcoesConexoes): void
     } catch (e) {
       return reply.code(502).send({ erro: erroCurto(e) });
     }
+  });
+
+  // ---------- dono 02/12: "Conectar com o Facebook" (cadastro incorporado do WhatsApp da Meta) ----------
+  // O app da Meta da empresa (uma vez): App ID, ID da configuração e a chave secreta (essa nunca volta para a tela).
+  const CadastroApp = z.object({
+    appId: z.string().trim().regex(/^\d{5,25}$/, 'App ID: só os números (Configurações do app › Básico).').or(z.literal('')).optional(),
+    configId: z.string().trim().regex(/^\d{5,25}$/, 'ID da configuração: só os números (Login do Facebook para Empresas › Configurações).').or(z.literal('')).optional(),
+    appSecret: z.string().trim().max(200).optional(),
+  });
+  const estadoCadastro = () => {
+    const appId = c.get('metaAppId') ?? '';
+    const configId = c.get('metaConfigId') ?? '';
+    const chave = Boolean(c.get('metaAppChave'));
+    return { appId, configId, chave, versao: VERSAO_GRAPH, pronto: Boolean(appId && configId && chave) };
+  };
+  app.get('/api/conexoes/meta/cadastro', async (req) => {
+    await quem(req);
+    return estadoCadastro();
+  });
+  app.put('/api/conexoes/meta/cadastro', async (req) => {
+    const autor = await quem(req);
+    const b = CadastroApp.parse(req.body ?? {});
+    await c.salvar({
+      ...(b.appId !== undefined ? { metaAppId: b.appId } : {}),
+      ...(b.configId !== undefined ? { metaConfigId: b.configId } : {}),
+      ...(b.appSecret ? { metaAppChave: b.appSecret } : {}),
+    }, autor);
+    return estadoCadastro();
+  });
+  const Concluir = z.object({
+    code: z.string().trim().min(10).max(4000),
+    phoneNumberId: z.string().trim().regex(/^\d{3,25}$/),
+    wabaId: z.string().trim().regex(/^\d{3,25}$/),
+    pin: z.string().trim().regex(/^\d{6}$/).optional(),
+  });
+  /**
+   * A janela da Meta terminou: troca o código pelo token da empresa, assina os avisos (webhook) da conta do WhatsApp,
+   * registra o número na API (PIN de 6 dígitos) e grava tudo na unidade. Nada disso aparece na tela.
+   */
+  app.post('/api/conexoes/meta/:unidade/cadastro', async (req, reply) => {
+    const autor = await quem(req);
+    const u = Unidade.parse((req.params as { unidade: string }).unidade);
+    const b = Concluir.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ erro: 'A janela da Meta não devolveu o número. Tente de novo e escolha o número até o fim.' });
+    const appId = c.get('metaAppId');
+    const chave = c.get('metaAppChave');
+    if (!appId || !chave) return reply.code(400).send({ erro: 'Falta configurar o app da Meta (App ID e chave secreta) em "Conectar com o Facebook".' });
+    const f = o.fetchFn ?? fetch;
+    const q = new URLSearchParams({ client_id: appId, client_secret: chave, code: b.data.code });
+    let token: string;
+    try {
+      const r = await f(`${GRAPH}/oauth/access_token?${q.toString()}`, { signal: AbortSignal.timeout(20_000) });
+      const j = (await r.json().catch(() => ({}))) as { access_token?: string; error?: { message?: string } };
+      if (!r.ok || !j.access_token) return reply.code(502).send({ erro: `A Meta não aceitou o login: ${j.error?.message ?? `resposta ${r.status}`}` });
+      token = j.access_token;
+    } catch (e) {
+      return reply.code(502).send({ erro: `Não deu para falar com a Meta: ${erroCurto(e)}` });
+    }
+    const graph = new GraphMeta(token, f);
+    const avisos: string[] = [];
+    await graph.postJson(`${b.data.wabaId}/subscribed_apps`, {}, 'a assinatura dos avisos da conta do WhatsApp').catch((e) => avisos.push(`Avisos da Meta: ${erroCurto(e)}`));
+    const pin = b.data.pin ?? c.get(campoMeta('Pin', u)) ?? String(randomInt(100000, 1000000));
+    let registrado = true;
+    await graph.postJson(`${b.data.phoneNumberId}/register`, { messaging_product: 'whatsapp', pin }, 'o registro do número na API').catch((e) => {
+      registrado = false;
+      avisos.push(`Registro do número: ${erroCurto(e)}`);
+    });
+    await c.salvar({
+      [campoMeta('PhoneNumberId', u)]: b.data.phoneNumberId,
+      [campoMeta('WabaId', u)]: b.data.wabaId,
+      [campoMeta('Token', u)]: token,
+      [campoMeta('AppSecret', u)]: chave,
+      ...(registrado ? { [campoMeta('Pin', u)]: pin } : {}),
+      ...(c.get(campoMeta('VerifyToken', u)) ? {} : { [campoMeta('VerifyToken', u)]: novoVerifyToken() }),
+    }, autor);
+    const info = await graph.infoNumero(b.data.phoneNumberId).catch(() => null);
+    return { ok: true, numero: info?.numero ?? null, nome: info?.nome ?? null, avisos };
   });
 
   /** Gera outro Verify Token (o antigo deixa de valer: cole o novo no painel da Meta). */

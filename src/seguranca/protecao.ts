@@ -46,13 +46,14 @@ export function modoCsp(valor = process.env.SINTONIA_CSP): ModoCsp {
 export function politicaCsp(o: { embutivel?: boolean } = {}): string {
   return [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline'",
+    // dono 02/12: "Conectar com o Facebook" (cadastro incorporado do WhatsApp) usa o SDK e a janela da Meta.
+    "script-src 'self' 'unsafe-inline' https://connect.facebook.net",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https:",
     "media-src 'self' data: blob:",
-    "connect-src 'self'",
-    "frame-src 'self'",
+    "connect-src 'self' https://graph.facebook.com https://www.facebook.com https://connect.facebook.net",
+    "frame-src 'self' https://www.facebook.com https://web.facebook.com https://staticxx.facebook.com",
     "worker-src 'self'",
     "manifest-src 'self'",
     "object-src 'none'",

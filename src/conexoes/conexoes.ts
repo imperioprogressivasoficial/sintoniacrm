@@ -58,6 +58,13 @@ export const CAMPOS = {
   metaAdsToken: { segredo: true },
   /** marketing: conta de anúncios (só os números do act_...) para a Central de criativos ler gasto, cliques e CTR. */
   metaAdsConta: { segredo: false },
+  /* dono 02/12: "Conectar com o Facebook" (cadastro incorporado da Meta): o app da Meta da empresa, uma vez. */
+  /** App ID do app da Meta (Configurações do app › Básico). */
+  metaAppId: { segredo: false },
+  /** ID da configuração do Login do Facebook para Empresas (cadastro incorporado do WhatsApp). */
+  metaConfigId: { segredo: false },
+  /** Chave secreta do app (troca o código do login pelo token; confere os avisos). Nunca volta para a tela. */
+  metaAppChave: { segredo: true },
   /** dono 02/12: gasto da Meta pronto no BI (n8n, só leitura), quando não há token com ads_read. Endereço do webhook. */
   metaGastoUrl: { segredo: false },
   /** Chave do painel do BI (vai no cabeçalho x-bi-chave); nunca volta para a tela. */
@@ -122,6 +129,8 @@ export const CAMPOS_POR_UNIDADE = {
   metaAppSecret: { segredo: true },
   /** Gerado pela Sintonia; é colado no painel da Meta junto com a URL do webhook. */
   metaVerifyToken: { segredo: false },
+  /** dono 02/12: PIN de 6 dígitos do registro do número na API (cadastro incorporado). */
+  metaPin: { segredo: true },
   /** unidade-cliente: nome livre do número da API oficial (ex.: "Oficial 1"). Vazio = "WhatsApp oficial". */
   metaNome: { segredo: false },
   /** unidade-cliente: "1" = número amarrado a esta unidade (conversa nova nasce nela). Vazio = segue a cliente. */
@@ -172,7 +181,7 @@ export function infoCampo(chave: string): { segredo: boolean } | undefined {
   return u ? CAMPOS_POR_UNIDADE[u.base] : undefined;
 }
 
-type ParteMeta = 'PhoneNumberId' | 'WabaId' | 'Token' | 'AppSecret' | 'VerifyToken' | 'Nome' | 'Amarrar';
+type ParteMeta = 'PhoneNumberId' | 'WabaId' | 'Token' | 'AppSecret' | 'VerifyToken' | 'Nome' | 'Amarrar' | 'Pin';
 /** Nome do campo da API oficial de uma unidade, ex.: campoMeta('Token', 'norte') = "metaTokenNorte". */
 export const campoMeta = (parte: ParteMeta, u: UnidadeWhatsApp) => campoDaUnidade(`meta${parte}`, u);
 export const campoCanal = (u: UnidadeWhatsApp) => campoDaUnidade('canal', u);
