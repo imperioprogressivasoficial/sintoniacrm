@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 18:40 UTC (15:40 na Bahia)
-commit: 7fa26e3
-pacote sha256: 8f19406744bc261d5d9f0c602bd1715f0dc0cce47bc013e2d219a9e82c4a7ce4
+data: 2026-12-02 19:15 UTC (16:15 na Bahia)
+commit: 3870c16
+pacote sha256: 4d23ad5d17c5d0bd3a20fbe13201824e33171b6ce69a7d755694135d807b0ce1
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-7fa26e3.b64); pode apagar depois.
-observação: em cima do 3c28d3c. Entra: Conexões › WhatsApp oficial simplificada (um cartão com Conectar com o Facebook e estado; webhook, dados do app e modelos em Avançado; outras lojas só aparecem se já tiverem número).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-3870c16.b64); pode apagar depois.
+observação: em cima do 7fa26e3. Entra: Acessos › pessoa › "Definir senha" (POST /api/equipe/:id/senha + troca no primeiro acesso).

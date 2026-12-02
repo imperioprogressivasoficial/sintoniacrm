@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 19:15 UTC: no ar 3870c16. Acessos: botão Definir senha (a gestão digita a senha; regra de 10+ caracteres com letras e números continua). Senhas nunca no código nem nos arquivos do projeto: o dono define pela tela.
+
 - 02/12 18:40 UTC: no ar 7fa26e3. Dono: WhatsApp oficial sem separar por loja (vai ser um chip só). Cartão único usa a 1ª unidade (UNIDADES[0]); modelos-oficiais.js monta em #mo-lugar (dentro de Avançado).
 
 - 02/12 18:20 UTC: no ar 3c28d3c. Conexões › WhatsApp oficial: botão Conectar com o Facebook por loja (POST /api/conexoes/meta/:unidade/cadastro) e bloco 'App da Meta (uma vez só)' (GET/PUT /api/conexoes/meta/cadastro). Falta o dono criar no app da Meta a configuração do cadastro incorporado e colar App ID, ID da configuração e chave secreta. Para outras empresas: virar Tech Provider.
