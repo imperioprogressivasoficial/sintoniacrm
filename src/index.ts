@@ -1346,6 +1346,37 @@ setTimeout(() => void (async () => {
   log('Cadastro recusado (12:33 UTC): conferência', r);
   await rotinas.marcar(nome, { feito: true });
 })().catch((e) => log('Cadastro recusado: conferência falhou', String((e as Error)?.message ?? e).slice(0, 200))), 35_000).unref();
+/* dono 02/12 ("corrija na memória que a Ultra Liss não é 199,90"): uma vez. O que a Serena aprendeu com esse valor deixa
+   de valer (aprendizado desfeito/recusado, com cópia); onde mais o 199,90 aparece fica no registro para conferir. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'corrigir-ultra-liss-199-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const E = cfg.SINTONIA_EMPRESA_ID;
+  const R = `199[,.]9`;
+  const n = async (sql: string, p: unknown[] = [E]) => (await pool!.query<{ n: number }>(sql, p).catch(() => ({ rows: [{ n: -1 }] }))).rows[0]?.n ?? 0;
+  await pool.query(`create table if not exists sintonia.backup_ultra_liss (id bigserial primary key, tabela text not null, linha jsonb not null, criado_em timestamptz not null default now())`);
+  await pool.query(`insert into sintonia.backup_ultra_liss (tabela, linha) select 'aprender_itens', to_jsonb(a) from sintonia.aprender_itens a
+      where a.empresa_id = $1 and a.situacao in ('aplicado', 'pendente') and concat_ws(' ', a.titulo, a.texto, a.pergunta, a.resposta) ~ '${R}'`, [E]);
+  const desfeitos = (await pool.query(`update sintonia.aprender_itens set situacao = case when situacao = 'aplicado' then 'desfeito' else 'recusado' end
+      where empresa_id = $1 and situacao in ('aplicado', 'pendente') and concat_ws(' ', titulo, texto, pergunta, resposta) ~ '${R}'`, [E])).rowCount ?? 0;
+  await pool.query(`insert into sintonia.backup_ultra_liss (tabela, linha) select 'agentes_ia_aprendizados', to_jsonb(x) from sintonia.agentes_ia_aprendizados x
+      where x.situacao <> 'recusado' and x.texto ~ '${R}'`);
+  const recusados = (await pool.query(`update sintonia.agentes_ia_aprendizados set situacao = 'recusado' where situacao <> 'recusado' and texto ~ '${R}'`).catch(() => ({ rowCount: 0 }))).rowCount ?? 0;
+  const onde = {
+    aprendizadosDesfeitos: desfeitos,
+    aprendizadosDosAgentesRecusados: recusados,
+    baseSecoes: (await pool.query(`select chave, substring(conteudo from '.{0,60}${R}.{0,20}') as trecho from sintonia.base_secoes where empresa_id = $1 and conteudo ~ '${R}'`, [E]).catch(() => ({ rows: [] }))).rows,
+    baseFaq: await n(`select count(*)::int as n from sintonia.base_faq where empresa_id = $1 and concat_ws(' ', pergunta, resposta) ~ '${R}'`),
+    conhecimentoDosAgentes: await n(`select count(*)::int as n from sintonia.agentes_ia_conhecimento where conteudo ~ '${R}'`, []),
+    configDosAgentes: await n(`select count(*)::int as n from sintonia.agentes_ia where config::text ~ '${R}'`, []),
+    jeitoAtender: await n(`select count(*)::int as n from sintonia.jeito_atender where config::text ~ '${R}'`, []),
+    produtos: (await pool.query(`select nome, preco from sintonia.produtos where empresa_id = $1 and preco::text ~ '^199\\.9'`, [E]).catch(() => ({ rows: [] }))).rows,
+  };
+  log('Ultra Liss 199,90: onde aparecia', onde);
+  await rotinas.marcar(nome, { desfeitos, recusados });
+})().catch((e) => log('Ultra Liss 199,90: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 40_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();

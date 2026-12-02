@@ -19,6 +19,16 @@ describe('catálogo de serviços da agenda', () => {
     await blocoCatalogo(fonte);
     expect(chamadas).toBe(n);
   });
+  it('dono 02/12: progressiva (Ultra Liss) nunca leva o preço do cadastro, só a tabela', async () => {
+    const fonte = { sistema: 'trinks', async listarServicos() { return [
+      { id: 3, nome: 'Progressiva Ultra Liss', duracaoEmMinutos: 180, preco: 199.9 },
+      { id: 4, nome: 'Corte feminino', duracaoEmMinutos: 60, preco: 100 },
+    ]; } } as never;
+    const t = await blocoCatalogo(fonte);
+    expect(t).not.toContain('199,90');
+    expect(t).toContain('Progressiva Ultra Liss: preço pela tabela de valores (imagem), 180 min');
+    expect(t).toContain('Corte feminino: R$ 100,00');
+  });
   it('agenda fora do ar: bloco vazio, sem travar', async () => {
     const fonte = { sistema: 'trinks', async listarServicos() { throw new Error('fora'); } } as never;
     expect(await blocoCatalogo(fonte)).toBe('');

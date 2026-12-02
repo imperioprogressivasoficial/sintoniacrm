@@ -1,3 +1,4 @@
+import { ehPrecoDaTabela } from './catalogo-servicos.js';
 import { z } from 'zod';
 import { vinculoDaConversa } from '../agenda/cliente-agenda.js'; // agendar-cliente
 import type { Agendamento, Conversa, Etapa } from '../domain.js';
@@ -503,8 +504,8 @@ async function rodar(nome: string, entrada: unknown, ctx: ContextoFerramentas): 
           nome: s.nome,
           categoria: s.categoria ?? null,
           duracao_min: s.duracaoEmMinutos,
-          preco: s.preco,
-          preco_promocional_hoje: s.valorPromocional ?? null,
+          // dono 02/12: progressiva/alisamento: preço só pela tabela de valores fixos (imagem), nunca o do cadastro.
+          ...(ehPrecoDaTabela(s) ? { preco: null, preco_promocional_hoje: null, preco_pela_tabela: true } : { preco: s.preco, preco_promocional_hoje: s.valorPromocional ?? null }),
         }));
       if (!l.length) return 'Nenhum serviço cadastrado na agenda desta unidade. Não invente serviço nem preço: use passar_para_humano.';
       // trinks-limite: lista guardada (o sistema está no limite ou fora): serve, mas pode estar desatualizada.
@@ -883,7 +884,7 @@ async function agendarComConferencia(ctx: ContextoFerramentas, i: PedidoIa, hora
       unidade: u.nome,
       ...(u.endereco ? { endereco_no_cadastro: u.endereco } : {}),
       ...(i.marcas?.includes('PD') ? { profissional_pedida: true } : {}),
-      valor: r.valor,
+      ...(ehPrecoDaTabela({ nome: String(r.agendamento.servico ?? '') }) ? { valor: null, preco_pela_tabela: true } : { valor: r.valor }),
       // tabela-fim: a imagem da tabela vai sozinha depois da confirmação (o sistema manda; a IA não precisa chamar).
       proximo_passo: i.para_outra
         ? 'Mande a confirmação no modelo da base (data, horário, unidade e endereço).'

@@ -14,6 +14,9 @@ const PRAZO_MS = 4000;
 const cache = new Map<string, { em: number; lista: ServicoAgenda[]; buscando?: Promise<void> }>();
 
 const reais = (n: number) => `R$ ${n.toFixed(2).replace('.', ',')}`;
+/** dono 02/12 ("a Ultra Liss não é 199,90"): progressiva/alisamento têm preço fixo na tabela (imagem), nunca o do cadastro da agenda. */
+export const PRECO_PELA_TABELA = /progressiv|alisament|liss\b|liso infinito|espelhad/i;
+export const ehPrecoDaTabela = (s: { nome: string; categoria?: string | null }) => PRECO_PELA_TABELA.test(s.nome) || PRECO_PELA_TABELA.test(s.categoria ?? '');
 
 async function buscar(fonte: FonteAgenda, unidade: string): Promise<void> {
   const { sistema, local } = agendaDaUnidade(fonte, unidade);
@@ -45,6 +48,7 @@ export async function blocoCatalogo(fonte: FonteAgenda | undefined): Promise<str
     const l = await servicosDa(fonte, u.id).catch(() => []);
     if (!l.length) continue;
     const linhas = l.slice(0, 80).map((s) => {
+      if (ehPrecoDaTabela(s)) return `- ${s.nome}${s.categoria ? ` [${s.categoria}]` : ''}: preço pela tabela de valores (imagem), ${s.duracaoEmMinutos} min`;
       const promo = s.valorPromocional && s.valorPromocional < s.preco ? ` (hoje ${reais(s.valorPromocional)})` : '';
       return `- ${s.nome}${s.categoria ? ` [${s.categoria}]` : ''}: ${s.preco > 0 ? reais(s.preco) : 'preço na tabela'}${promo}, ${s.duracaoEmMinutos} min`;
     });
