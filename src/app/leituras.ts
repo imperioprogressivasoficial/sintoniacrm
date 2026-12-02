@@ -10,6 +10,8 @@ export interface Leituras {
   desmarcar(usuarioId: string, conversaIds: string[]): Promise<void>;
   /** Conversas que esta pessoa marcou como não lidas à mão (somem ao abrir ou marcar como lida). */
   marcadasNaoLidas(usuarioId: string): Promise<Set<string>>;
+  /** dono 02/12: abriu a conversa. Só tira o "marcar como não lida" à mão; a bolinha fica enquanto a cliente espera resposta. */
+  abriu(usuarioId: string, conversaIds: string[]): Promise<void>;
 }
 
 export class LeiturasMemoria implements Leituras {
@@ -36,6 +38,9 @@ export class LeiturasMemoria implements Leituras {
   }
   async marcadasNaoLidas(u: string) {
     return new Set(this.marcadas.get(u) ?? []);
+  }
+  async abriu(u: string, ids: string[]) {
+    for (const id of ids) this.marcadas.get(u)?.delete(id);
   }
 }
 
@@ -69,5 +74,9 @@ export class LeiturasPostgres implements Leituras {
   async marcadasNaoLidas(u: string) {
     const { rows } = await this.pool.query<{ conversa_id: string }>('select conversa_id from sintonia.marcadas_nao_lidas where usuario_id = $1', [u]);
     return new Set(rows.map((r) => r.conversa_id));
+  }
+  async abriu(u: string, ids: string[]) {
+    if (!ids.length) return;
+    await this.pool.query('delete from sintonia.marcadas_nao_lidas where usuario_id = $1 and conversa_id = any($2::uuid[])', [u, ids]);
   }
 }

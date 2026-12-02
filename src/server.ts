@@ -673,7 +673,9 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     const conversa = await conversaVisivel(req);
     const id = conversa.id;
     const u = req.usuario;
-    if (u && d.leituras) await d.leituras.marcar(u.id, [id], new Date());
+    // dono 02/12: abrir não marca como lida: a bolinha fica até alguém responder (ou marcar como lida à mão).
+    // Contato da equipe (aba Equipe) segue como no WhatsApp: abriu, leu.
+    if (u && d.leituras) await (conversa.equipeEm ? d.leituras.marcar(u.id, [id], new Date()) : d.leituras.abriu(u.id, [id]));
     // Quem mais está respondendo agora (sem horário, para a tela só redesenhar quando muda).
     const digitando = (await d.sintonia.quemEstaRespondendoNaTela(id)) /* dono 01/12: inclui a Serena */
       .filter((x) => x.usuarioId !== u?.id)

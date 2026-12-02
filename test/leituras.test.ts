@@ -25,7 +25,7 @@ async function montar() {
   return { app, norte, sumare, admin: await entrar('bruno@imperio.com'), carla: await entrar('carla@imperio.com') };
 }
 const lista = async (app: Awaited<ReturnType<typeof montar>>['app'], cookie: string) =>
-  (await app.inject({ method: 'GET', url: '/api/conversas', headers: { cookie } })).json() as Array<{ id: string; lidaAte: string | null }>;
+  (await app.inject({ method: 'GET', url: '/api/conversas', headers: { cookie } })).json() as Array<{ id: string; lidaAte: string | null; marcadaNaoLida?: boolean }>;
 
 describe('Lidas por pessoa', () => {
   it('marcar tudo como lido vale só para quem marcou e só para o que ela vê', async () => {
@@ -40,9 +40,15 @@ describe('Lidas por pessoa', () => {
     expect((await lista(app, admin)).find((c) => c.id === sumare.id)!.lidaAte).toBeNull();
   });
 
-  it('abrir a conversa marca como lida; "não lida" desfaz', async () => {
+  it('dono 02/12: abrir a conversa NÃO marca como lida (a bolinha fica até responder); "não lida" à mão some ao abrir', async () => {
     const { app, admin, norte } = await montar();
+    await app.inject({ method: 'POST', url: '/api/conversas/nao-lidas', headers: { cookie: admin }, payload: { ids: [norte.id] } });
+    expect((await lista(app, admin)).find((c) => c.id === norte.id)!.marcadaNaoLida).toBe(true);
     await app.inject({ method: 'GET', url: `/api/conversas/${norte.id}`, headers: { cookie: admin } });
+    const aberta = (await lista(app, admin)).find((c) => c.id === norte.id)!;
+    expect(aberta.lidaAte).toBeNull();
+    expect(aberta.marcadaNaoLida).toBe(false);
+    await app.inject({ method: 'POST', url: '/api/conversas/lidas', headers: { cookie: admin }, payload: { ids: [norte.id] } });
     expect((await lista(app, admin)).find((c) => c.id === norte.id)!.lidaAte).not.toBeNull();
     await app.inject({ method: 'POST', url: '/api/conversas/nao-lidas', headers: { cookie: admin }, payload: { ids: [norte.id] } });
     expect((await lista(app, admin)).find((c) => c.id === norte.id)!.lidaAte).toBeNull();

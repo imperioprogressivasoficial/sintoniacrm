@@ -2361,7 +2361,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     } catch { estado.detalhe = null; estado.assinatura = ''; }
   }
   async function abrir(id) {
-    { const c = estado.conversas.find((x) => x.id === id); if (c) { c.lidaAte = new Date().toISOString(); c.marcadaNaoLida = false; } }
+    { const c = estado.conversas.find((x) => x.id === id); if (c) { c.marcadaNaoLida = false; } } /* dono 02/12: abrir não tira a bolinha; só responder */
     window.SintoniaGravar?.cancelar({ rapido: true }); /* gestos-whats: trocou de conversa, a gravação é descartada */
     estado.aberta = id; estado.assinatura = ''; $('revisao').hidden = true; $('texto').value = ''; trocarBotao();
     mostrarJa(id); /* fluidez */
