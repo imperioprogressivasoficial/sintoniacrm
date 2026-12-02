@@ -1404,6 +1404,20 @@ setTimeout(() => void (async () => {
   log('Retorno de 90 dias na base', { gravado: !ja });
   await rotinas.marcar(nome, { gravado: !ja });
 })().catch((e) => log('Retorno de 90 dias: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 40_000).unref();
+/* dono 02/12 ("veja se foi" a foto da Natália): leitura única de quem tem foto (primeiro nome, papel, ativo). */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'conferir-fotos-equipe-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const { rows } = await pool.query<{ nome: string; papel: string; ativo: boolean; foto: Date | null; kb: number | null }>(
+    `select u.nome, u.papel, u.ativo, f.atualizada_em as foto, (octet_length(f.conteudo) / 1024)::int as kb
+       from sintonia.usuarios u left join sintonia.usuario_fotos f on f.usuario_id = u.id where u.empresa_id = $1 order by u.ativo desc, u.nome`,
+    [cfg.SINTONIA_EMPRESA_ID],
+  );
+  log('Fotos da equipe', rows.map((r) => `${r.nome.split(/\s+/)[0]} (${r.papel}${r.ativo ? '' : ', desativada'}): ${r.foto ? `foto ${r.kb} KB de ${r.foto.toISOString()}` : 'sem foto'}`));
+  await rotinas.marcar(nome, { n: rows.length });
+})().catch((e) => log('Fotos da equipe: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 30_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
