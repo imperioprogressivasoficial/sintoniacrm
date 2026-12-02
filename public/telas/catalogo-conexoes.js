@@ -72,7 +72,11 @@
   `;
   document.head.append(css);
 
+  /* dono 02/12: o navegador preenchia a busca com o e-mail salvo (achava que era login) e sumiam as ferramentas.
+     E-mail na busca nunca é nome de ferramenta: limpa e mostra todas. Os campos de senha das conexões avisam que não são login. */
+  const semAutofill = () => document.querySelectorAll('main input[type="password"]').forEach((i) => { if (i.autocomplete !== 'new-password') i.setAttribute('autocomplete', 'new-password'); });
   function desenhar(filtro = '') {
+    if (/@/.test(filtro)) { const b = $('cx-q'); if (b) b.value = ''; filtro = ''; }
     const q = filtro.trim().toLowerCase();
     const lista = $('cx-lista');
     const itens = ITENS.filter(([, , nome, desc]) => !q || (nome + ' ' + desc).toLowerCase().includes(q));
@@ -92,6 +96,7 @@
   function abrirSecao(sec) {
     document.querySelectorAll('main > section.cx-aberta').forEach((s) => s.classList.remove('cx-aberta'));
     const s = $(sec); if (!s) return;
+    semAutofill();
     s.hidden = false; s.classList.add('cx-aberta');
     document.body.classList.add('cx-detalhe');
     history.pushState({ cx: sec }, '', '#' + sec);
@@ -131,7 +136,7 @@
   function montar() {
     const main = document.querySelector('main'); if (!main || $('catalogo')) return;
     const sec = document.createElement('section'); sec.id = 'catalogo';
-    sec.innerHTML = `<label class="cx-busca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="cx-q" type="search" placeholder="Busque uma ferramenta" aria-label="Buscar ferramenta"></label><div class="cx-lista" id="cx-lista"></div>`;
+    sec.innerHTML = `<label class="cx-busca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="cx-q" type="search" name="cx-busca-ferramenta" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" placeholder="Busque uma ferramenta" aria-label="Buscar ferramenta"></label><div class="cx-lista" id="cx-lista"></div>`;
     const barra = document.createElement('div'); barra.id = 'cx-voltar-bar';
     barra.innerHTML = '<button type="button" class="cx-voltar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>Todas as conexões</button>';
     barra.querySelector('button').addEventListener('click', () => history.back());
@@ -141,7 +146,12 @@
     sec.append(extras);
     main.prepend(sec, barra);
     $('cx-q').addEventListener('input', (e) => desenhar(e.target.value));
+    $('cx-q').addEventListener('change', (e) => desenhar(e.target.value));
+    // Voltar para a lista: se o navegador encheu a busca nesse meio tempo, limpa.
+    addEventListener('popstate', () => { const b = $('cx-q'); if (b && /@/.test(b.value)) desenhar(b.value); });
+    semAutofill();
     desenhar();
+    for (const ms of [400, 1500, 4000]) setTimeout(() => { const b = $('cx-q'); if (b && /@/.test(b.value)) desenhar(b.value); }, ms);
     carregarEstado();
     // Link direto (ex.: /conexoes#nao-oficial) abre a ferramenta.
     const alvo = location.hash.slice(1);
