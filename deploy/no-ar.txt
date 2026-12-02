@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 (UTC) ~01:50
-commit: dfa8863
-pacote sha256: 43fab48974ada9e9e43b548f9b63c8a55c0e74070f994e23761fe14a65ef54a2
+data: 2026-12-02 (UTC) ~02:00
+commit: e1f1a1f
+pacote sha256: ab9f65c94161afdcc43582d9f5e23ed9cce5e769dcb9b78d6b4e086cf0ac24a7
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-dfa8863.b64); pode apagar depois.
-observação: em cima do c06f72e. Entra: POST /api/v1/agendamentos/externos (ponte Espaço Rainha), migração 818 (índices idExterno/trinksId).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-e1f1a1f.b64); pode apagar depois.
+observação: em cima do dfa8863. Entra: agendamentos externos tratam "Usuário desconhecido" como sem atendente e completam o evento do mesmo horário.
