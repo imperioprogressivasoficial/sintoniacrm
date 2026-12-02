@@ -6,7 +6,7 @@ import { temEscopo, type Escopo } from './catalogo.js';
 import { chaveDoCabecalho, hashConfere, prefixoDe } from './chaves.js';
 import {
   AplicarTag, EnvioNumero, ErroApi, FiltroAgendamentos, FiltroContatos, FiltroConversas, FiltroMensagens, FiltroTarefas, Limite,
-  MoverLead, NovaTarefa, NovoAgendamento, NovoContato, ValorLead, type Contexto, type ServicoApi,
+  AgendamentoExterno, MoverLead, NovaTarefa, NovoAgendamento, NovoContato, ValorLead, type Contexto, type ServicoApi,
 } from './servico.js';
 import { EdicaoContato } from '../contatos/contatos.js';
 
@@ -203,6 +203,7 @@ export const ROTAS: RotaApi[] = [
   { metodo: 'GET', caminho: '/agendamentos', escopo: 'agendamentos:ler', grupo: 'Agendamentos', resumo: 'Listar agendamentos', descricao: 'Os da agenda (marcados pela IA ou pela equipe) e os dos links de agendamento. Padrão: de ontem até 30 dias; no máximo 93 dias por vez.', query: FiltroAgendamentos, executar: (ctx, req, s) => s.listarAgendamentos(ctx, FiltroAgendamentos.parse(req.query)) },
   { metodo: 'GET', caminho: '/agendamentos/links', escopo: 'agendamentos:ler', grupo: 'Agendamentos', resumo: 'Links de agendamento', executar: (ctx, _req, s) => s.linksDeAgendamento(ctx) },
   { metodo: 'POST', caminho: '/agendamentos', escopo: 'agendamentos:escrever', grupo: 'Agendamentos', resumo: 'Marcar pelo link de agendamento', descricao: 'Reserva um horário livre de um link (o mesmo que o contato faria na página do link).', corpo: NovoAgendamento, exemploCorpo: { linkId: '6f1c…', data: '2026-12-01', hora: '10:00', nome: 'Maria Souza', telefone: '5571988124471' }, status: 201, executar: (ctx, req, s) => s.criarAgendamento(ctx, NovoAgendamento.parse(req.body)) },
+  { metodo: 'POST', caminho: '/agendamentos/externos', escopo: 'agendamentos:escrever', grupo: 'Agendamentos', resumo: 'Lançar agendamento marcado fora da Sintonia', descricao: 'Para o Dashboard e a TV (com quem marcou). Não manda mensagem nem dispara automação. O mesmo idExterno não conta duas vezes: se vier de novo com marcadoPor, só completa quem marcou.', corpo: AgendamentoExterno, exemploCorpo: { idExterno: '123456789', origem: 'espaco-rainha', telefone: '5571988124471', nome: 'Maria', unidade: '240643', inicio: '2026-12-03T10:00:00-03:00', servico: 'Progressiva', profissional: 'Natália', marcadoPor: 'Thaise', marcadoEm: '2026-12-02T09:12:00-03:00' }, executar: (ctx, req, s) => s.registrarAgendamentoExterno(ctx, AgendamentoExterno.parse(req.body)) },
   { metodo: 'POST', caminho: '/agendamentos/:id/cancelar', escopo: 'agendamentos:escrever', grupo: 'Agendamentos', resumo: 'Cancelar agendamento (link)', parametros: { id: 'Id do agendamento (origem "link").' }, executar: (ctx, req, s) => s.cancelarAgendamento(ctx, p(req, 'id')) },
 
   { metodo: 'GET', caminho: '/tarefas', escopo: 'tarefas:ler', grupo: 'Tarefas', resumo: 'Listar tarefas', query: FiltroTarefas, executar: (ctx, req, s) => s.listarTarefas(ctx, FiltroTarefas.parse(req.query)) },

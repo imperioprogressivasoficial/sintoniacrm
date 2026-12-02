@@ -64,6 +64,8 @@ export interface OpcoesServicoApi {
    * tela: se a pessoa perdeu a permissão (ou foi desativada), a chave dela não manda mensagem. Ausente = não confere.
    */
   podeResponder?: (usuarioId: string) => Promise<boolean>;
+  /** ponte-rainha: unidade da Sintonia pelo id do estabelecimento no Trinks (ex.: "240643" → "sumare"). */
+  unidadeDoEstabelecimento?: (id: string) => UnidadeId | undefined;
   agora?: () => Date;
 }
 
@@ -129,6 +131,21 @@ export const NovoAgendamento = z.object({
   email: z.string().trim().email().max(160).optional(),
   observacao: z.string().trim().max(800).optional(),
 });
+/** ponte-rainha (dono 02/12): agendamento marcado fora da Sintonia (recepção na Trinks, visto pelo Espaço Rainha). */
+export const AgendamentoExterno = z.object({
+  idExterno: z.string().trim().min(1).max(120),
+  origem: z.string().trim().min(1).max(40).default('espaco-rainha'),
+  telefone: z.string().trim().min(8).max(30),
+  nome: z.string().trim().max(120).nullish(),
+  unidade: z.string().trim().min(1).max(40),
+  inicio: z.string().datetime({ offset: true }),
+  servico: z.string().trim().max(160).nullish(),
+  profissional: z.string().trim().max(120).nullish(),
+  marcadoPor: z.string().trim().max(120).nullish(),
+  marcadoEm: z.string().datetime({ offset: true }).nullish(),
+});
+export type ResultadoExterno = { resultado: 'criado' | 'repetido' | 'atualizado' | 'ja_existia'; conversaId: string; atendenteId: string | null };
+
 export const FiltroTarefas = z.object({
   situacao: z.enum(['abertas', 'feitas', 'todas']).default('abertas'),
   responsavelId: z.string().max(64).optional(),
@@ -319,6 +336,119 @@ export class ServicoApi {
     await this.salvarFicha(ctx, telefone, conversas[0]?.nome, edicao);
     if (edicao.nome !== undefined) for (const c of conversas) if ((c.nome ?? null) !== (edicao.nome ?? null)) await this.o.sintonia.renomearCliente(c.id, edicao.nome ?? null);
     return this.contato(ctx, telefone);
+  }
+
+  // ---------------------------------------------------------------- ponte-rainha: agendamento de fora
+
+  private readonly externosMemoria = new Map<string, { conversaId: string; dados: Record<string, unknown> }>();
+
+  /**
+   * Lança no Dashboard/TV um agendamento marcado fora da Sintonia, com quem marcou. Não manda mensagem, não dispara
+   * automação, follow-up nem Meta (dados.externo). Sem duplicar: pelo idExterno (e o id do Trinks, que a IA e o
+   * Agendar já gravam como trinksId) e, na mesma conversa, pelo mesmo horário nas 48 h (vira "repetido", não conta).
+   */
+  async registrarAgendamentoExterno(ctx: Contexto, d: z.infer<typeof AgendamentoExterno>): Promise<ResultadoExterno> {
+    const agora = this.agora();
+    const inicio = new Date(d.inicio);
+    const marcadoEm = d.marcadoEm ? new Date(d.marcadoEm) : agora;
+    const unidade = this.unidadeExterna(d.unidade);
+    const telefone = this.telefoneValido(d.telefone);
+    const trinksId = /^\d+$/.test(d.idExterno) ? d.idExterno : null;
+    const quem = d.marcadoPor ? await this.pessoaPeloNome(ctx, d.marcadoPor) : null;
+    const atendente = d.marcadoPor ? (quem?.nome ?? d.marcadoPor).slice(0, 80) : null;
+
+    // 1) Já veio antes (mesmo idExterno) ou a Sintonia já registrou esse agendamento do Trinks.
+    const ja = await this.acharExterno(ctx, d.idExterno, trinksId);
+    if (ja) {
+      if (atendente && !ja.dados.atendente) {
+        await this.completarExterno(ja, { atendente, ...(quem ? { atendenteId: quem.id } : {}), marcadoPor: d.marcadoPor });
+        return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId: quem?.id ?? null };
+      }
+      return { resultado: 'ja_existia', conversaId: ja.conversaId, atendenteId: (ja.dados.atendenteId as string | undefined) ?? null };
+    }
+
+    // 2) A conversa da cliente (sem criar nada que dispare: sem "conversa nova", sem mensagem).
+    const existentes = (await this.conversasDa(ctx)).filter((c) => c.telefone === telefone).sort((a, b) => Number(b.unidade === unidade) - Number(a.unidade === unidade) || b.atualizadaEm.getTime() - a.atualizadaEm.getTime());
+    let conversa = existentes[0];
+    if (!conversa) {
+      const destino = this.unidadePara(unidade);
+      conversa = (await this.o.repo.buscarOuCriarConversa({ empresaId: ctx.empresaId, unidade: destino.unidade, canalId: destino.canalId, telefone, nome: d.nome || undefined, agora })).conversa;
+    }
+
+    // 3) Mesmo horário já registrado nesta conversa nas 48 h (Agendar, IA, "Agendamento confirmado"): repetido.
+    const chave = (x: Date) => x.toISOString().slice(0, 16);
+    const desde = new Date(marcadoEm.getTime() - 48 * 3600_000);
+    const ate = new Date(Math.max(agora.getTime(), marcadoEm.getTime()) + 48 * 3600_000);
+    const daConversa = this.o.pool
+      ? (await this.o.pool.query<{ tipo: string; dados: Record<string, unknown> | null }>(`select tipo, dados from sintonia.eventos where conversa_id = $1 and em between $2 and $3`, [conversa.id, desde, ate])).rows.map((r) => ({ tipo: r.tipo, conversaId: conversa!.id, dados: r.dados ?? undefined }))
+      : await this.o.repo.eventosEntre(desde, ate);
+    const recentes = daConversa.filter(
+      (e) => e.conversaId === conversa!.id && ['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema'].includes(e.tipo) && typeof e.dados?.inicio === 'string' && chave(new Date(String(e.dados.inicio))) === chave(inicio),
+    );
+    const dados: Record<string, unknown> = {
+      externo: true,
+      retroativo: true,
+      origem: d.origem,
+      idExterno: d.idExterno,
+      ...(trinksId ? { trinksId } : {}),
+      inicio: inicio.toISOString(),
+      unidade,
+      servico: d.servico ?? null,
+      profissional: d.profissional ?? null,
+      ...(atendente ? { atendente, marcadoPor: d.marcadoPor } : {}),
+      ...(quem ? { atendenteId: quem.id } : {}),
+    };
+    const tipo = recentes.length ? 'agendamento_mensagem_repetido' : 'agendamento_equipe';
+    await this.o.repo.registrarEvento({ tipo, conversaId: conversa.id, unidade, em: marcadoEm, dados });
+    if (!this.o.pool) this.externosMemoria.set(d.idExterno, { conversaId: conversa.id, dados });
+    return { resultado: recentes.length ? 'repetido' : 'criado', conversaId: conversa.id, atendenteId: quem?.id ?? null };
+  }
+
+  private unidadeExterna(u: string): UnidadeId {
+    const t = u.trim();
+    const porTrinks = /^\d+$/.test(t) ? this.o.unidadeDoEstabelecimento?.(t) : undefined;
+    if (porTrinks) return porTrinks;
+    const sem = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const id = idsUnidades().find((x) => x === sem || sem.includes(x));
+    if (id) return id;
+    throw new ErroApi(400, 'dados_invalidos', `Unidade desconhecida: ${t}. Use o id da Sintonia (${idsUnidades().join(', ')}) ou o id do estabelecimento no Trinks.`);
+  }
+
+  /** Pessoa da equipe pelo nome (sem acento; primeiro nome ou nome completo, só se for uma só). */
+  private async pessoaPeloNome(ctx: Contexto, nome: string): Promise<{ id: string; nome: string } | null> {
+    if (!this.o.contas) return null;
+    const sem = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const alvo = sem(nome);
+    const gente = (await this.o.contas.listarUsuarios(ctx.empresaId)).filter((u) => u.ativo);
+    const inteiro = gente.filter((u) => sem(u.nome) === alvo);
+    if (inteiro.length === 1) return { id: inteiro[0]!.id, nome: inteiro[0]!.nome };
+    const primeiro = alvo.split(' ')[0]!;
+    const pelos = gente.filter((u) => sem(u.nome).split(' ')[0] === primeiro);
+    return pelos.length === 1 ? { id: pelos[0]!.id, nome: pelos[0]!.nome } : null;
+  }
+
+  private async acharExterno(ctx: Contexto, idExterno: string, trinksId: string | null): Promise<{ conversaId: string; dados: Record<string, unknown>; id?: string } | null> {
+    if (this.o.pool) {
+      const { rows } = await this.o.pool.query<{ id: string; conversa_id: string; dados: Record<string, unknown> }>(
+        `select e.id::text, e.conversa_id::text, e.dados from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
+          where c.empresa_id = $1 and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem_repetido', 'agendamento_sistema')
+            and (e.dados->>'idExterno' = $2 or ($3::text is not null and e.dados->>'trinksId' = $3))
+          order by (e.dados->>'idExterno' = $2) desc, e.em limit 1`,
+        [ctx.empresaId, idExterno, trinksId],
+      );
+      const r = rows[0];
+      return r ? { id: r.id, conversaId: r.conversa_id, dados: r.dados ?? {} } : null;
+    }
+    const m = this.externosMemoria.get(idExterno);
+    return m ? { conversaId: m.conversaId, dados: m.dados } : null;
+  }
+
+  private async completarExterno(ja: { id?: string; dados: Record<string, unknown> }, extra: Record<string, unknown>): Promise<void> {
+    if (this.o.pool && ja.id) {
+      await this.o.pool.query('update sintonia.eventos set dados = coalesce(dados, \'{}\'::jsonb) || $2::jsonb where id = $1::bigint', [ja.id, JSON.stringify(extra)]);
+      return;
+    }
+    Object.assign(ja.dados, extra);
   }
 
   // ---------------------------------------------------------------- conversas e mensagens

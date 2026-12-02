@@ -206,6 +206,7 @@ export class Followup {
     switch (e.tipo) {
       case 'agendamento_ia':
       case 'agendamento_equipe': {
+        if (d.externo === true) return; // ponte-rainha: marcado fora da Sintonia (recepção/Trinks): nada programado nem enviado
         await this.o.armazem.cancelar(id, { tipo: 'cadencia', situacoes: DE_VENDA }, 'agendou');
         await this.programarConfirmacao(id, e);
         const inicio = typeof d.inicio === 'string' ? new Date(d.inicio) : undefined;

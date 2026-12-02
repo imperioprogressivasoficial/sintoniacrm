@@ -1308,6 +1308,8 @@ const integracoes = montarIntegracoes({
   funis: (e) => (e === funis.empresaId ? funis : undefined),
   pool,
   contas,
+  /* ponte-rainha: "240643"/"222074" (estabelecimento no Trinks) → unidade da Sintonia */
+  unidadeDoEstabelecimento: (id) => agendas.configs().find((c) => String(c.local ?? '') === id)?.unidade as never,
   nomes: {
     funil: async (id) => (await funis.listar()).find((f) => f.id === id)?.nome,
     etapa: async (id) => (await armazemTags.buscar(id))?.nome,

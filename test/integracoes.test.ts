@@ -70,6 +70,7 @@ async function montar(amb: Ambiente, opcoes: { limiteFalhas?: number; maxTentati
     funis: (e) => (e === 'imperio' ? funis : undefined),
     nomes: { funil: async (id) => (await funis.listar()).find((f) => f.id === id)?.nome, etapa: async (id) => (await armazemTags.buscar(id))?.nome },
     pool,
+    unidadeDoEstabelecimento: (id) => (id === '240643' ? 'sumare' : id === '222074' ? 'norte' : undefined), /* ponte-rainha */
     contas,
     producao: true,
     resolver: async (h) => {
@@ -490,6 +491,34 @@ for (const amb of ambientes) {
       expect(Object.keys(j.paths)).toContain('/api/v1/conversas/{id}/mensagens');
       expect(Object.keys(j.webhooks)).toContain('mensagem.recebida');
       expect(api.body).not.toContain('Maria Secreta');
+    });
+
+    it('ponte-rainha: agendamento marcado fora entra uma vez, completa quem marcou, não manda nada e não duplica com o da Sintonia', async () => {
+      const t = await montar(amb);
+      const { chave } = await t.novaChave(['agendamentos:escrever']);
+      const antes = t.enviados.length;
+      const corpo = { idExterno: '900001', origem: 'espaco-rainha', telefone: '5571988550001', nome: 'Maria Ponte', unidade: '240643', inicio: '2026-12-03T10:00:00-03:00', servico: 'Progressiva', profissional: 'Natália', marcadoPor: null, marcadoEm: '2026-12-02T09:12:00-03:00' };
+      const r1 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', corpo);
+      expect(r1.statusCode).toBe(200);
+      expect(r1.json()).toMatchObject({ resultado: 'criado', atendenteId: null });
+      const conv = await t.repo.buscarConversa(r1.json().conversaId);
+      expect(conv?.unidade).toBe('sumare');
+      // De novo, agora com quem marcou: só completa.
+      const r2 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, marcadoPor: 'carla' });
+      expect(r2.json()).toMatchObject({ resultado: 'atualizado', conversaId: r1.json().conversaId, atendenteId: t.gente.carla.id });
+      expect((await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, marcadoPor: 'Carla Lima' })).json().resultado).toBe('ja_existia');
+      const evs = (await t.repo.eventosEntre(new Date(0), new Date(8.64e15))).filter((e) => e.conversaId === r1.json().conversaId && e.tipo.startsWith('agendamento'));
+      expect(evs).toHaveLength(1);
+      expect(evs[0]).toMatchObject({ tipo: 'agendamento_equipe', unidade: 'sumare' });
+      expect(evs[0]!.dados).toMatchObject({ externo: true, trinksId: '900001', atendente: 'Carla Lima', atendenteId: t.gente.carla.id });
+      // Mesmo horário que a Sintonia já tinha registrado (outro id): repetido, não conta.
+      const r3 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, idExterno: 'rainha:77', marcadoPor: 'Carla' });
+      expect(r3.json().resultado).toBe('repetido');
+      expect(t.enviados.length).toBe(antes); // nenhuma mensagem
+      // Unidade desconhecida e chave sem escopo.
+      expect((await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, idExterno: '900002', unidade: '999' })).statusCode).toBe(400);
+      const { chave: soLer } = await t.novaChave(['agendamentos:ler']);
+      expect((await t.comChave(soLer, 'POST', '/api/v1/agendamentos/externos', corpo)).statusCode).toBe(403);
     });
 
     if (amb.nome === 'postgres') {

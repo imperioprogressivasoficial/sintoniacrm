@@ -869,6 +869,7 @@ export class Automacoes {
 
   private async agendouPorEvento(e: Evento): Promise<void> {
     if (!e.conversaId) return;
+    if (e.dados?.externo === true) return; // ponte-rainha: agendamento lançado de fora não dispara automação
     let quando: Exclude<QuandoAgendou, 'qualquer'> | undefined;
     let chave = '';
     const d = e.dados ?? {};
