@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 23:04 UTC: no ar e51c106. Meta de dezembro: Trinks 826 válidos (Norte 410, Sumaré 416) x Sintonia 633 (vem da ponte). Hoje bate (81). Pedido à ponte (session_01HxkLZ3AstFiGNGCb64MPZ7): reenviar dezembro todo com status e mandar mudanças de status. Depois, conferir de novo.
+
 - 02/12 23:00 UTC: no ar 1d8df87. Dono: preço com "a partir de" como o corte: "A progressiva é a partir de R$ 199,90. Segue nossa tabela do Liso Infinito" (199,90 = Essencial, menor da tabela).
 
 - 02/12 22:55 UTC: no ar 4b93217. prompt.ts contextoDaConversa informa a etapa (agendada/confirmacao/compareceu); regras novas 'Já sendo atendida' (passa para humano) e 'Não repetir pergunta'.
