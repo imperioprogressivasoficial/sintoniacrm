@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 16:28 UTC: no ar 17b86b4. Laís apagada (dono: "apaga lais"); cópia em sintonia.backup_usuarios_apagados (inclui a foto posta nela às 16:14 UTC, talvez fosse da Natália). Fotos: Natália e Vinícius sem foto.
+
 - 02/12 16:30 UTC: no ar 6e42c2e. GET /api/conversas/:id chama leituras.abriu (só tira a marcada à mão); contato da equipe continua marcar. app.html abrir() não põe lidaAte.
 
 - 02/12 16:12 UTC: no ar 9ebc94d. base_faq: retorno ideal 90 dias (a base já tinha em regras-comerciais e situacoes-e-como-agir). Pendente: valor da Ultra Liss para cliente nova (base 'seu primeiro alisamento' diz de 269,90 por 199,90).

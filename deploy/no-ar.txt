@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 16:30 UTC (13:30 na Bahia)
-commit: 6e42c2e
-pacote sha256: fff032cec94335d033e58771d038f4b050045b81cb51c20113e70406e020e7f5
+data: 2026-12-02 16:28 UTC (13:28 na Bahia)
+commit: 17b86b4
+pacote sha256: 6905158e8a46732f62ddaba90d49d5b7d9418aecbb41583742199e19cbfb7c8c
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-6e42c2e.b64); pode apagar depois.
-observação: em cima do 9ebc94d. Entra: abrir a conversa de cliente não marca como lida (leituras.abriu); a bolinha fica até responder ou marcar como lida à mão. Equipe: abriu = leu.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-17b86b4.b64); pode apagar depois.
+observação: em cima do 6e42c2e (3c796c0 entrou junto). Entra: cadastro da Laís apagado a pedido do dono (cópia sem senha e foto em sintonia.backup_usuarios_apagados); conferência de fotos da equipe.
