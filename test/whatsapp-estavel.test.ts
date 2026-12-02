@@ -110,6 +110,27 @@ describe('Saúde do WhatsApp: webhook CONNECTION_UPDATE', () => {
     expect(saude.canal('assia')).toBeUndefined();
   });
 
+  it('dono 02/12: chip desligado há mais de 30 min (horário da loja) avisa a gestão uma vez por dia', async () => {
+    const { saude, avisos, evo, passar } = montarSaude();
+    evo.por('sintonia-c1', 'conectada');
+    saude.aoWebhook(conexao('sintonia-c1', 'open'));
+    saude.desligadoPelaPessoa('sintonia-c1');
+    evo.por('sintonia-c1', 'desconectada');
+    await saude.verificar();
+    await saude.ocioso();
+    expect(avisos).toEqual([]); // acabou de desligar
+    passar(31);
+    await saude.verificar();
+    await saude.verificar();
+    await saude.ocioso();
+    expect(avisos.filter((a) => /chip desligado/.test(a.titulo))).toHaveLength(1);
+    expect(avisos.at(-1)).toMatchObject({ titulo: 'Atendimento: chip desligado', vista: 'conexoes#nao-oficial' });
+    passar(24 * 60);
+    await saude.verificar();
+    await saude.ocioso();
+    expect(avisos.filter((a) => /chip desligado/.test(a.titulo))).toHaveLength(2); // no dia seguinte, lembra de novo
+  });
+
   it('enquanto a pessoa lê o QR Code, QR vencido não é queda', async () => {
     const { saude, avisos } = montarSaude();
     saude.aoWebhook(conexao('sintonia-c1', 'open'));

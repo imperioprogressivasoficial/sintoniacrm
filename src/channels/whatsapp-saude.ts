@@ -491,6 +491,27 @@ export class SaudeWhatsApp {
       const ult = s.ultimaMensagemEm;
       const min = ult ? Math.round((agora.getTime() - ult.getTime()) / MIN) : null;
       linhas.push(`${nome}: ${s.estado}${min !== null ? `, última mensagem há ${min} min` : ', sem mensagem registrada'}`);
+      /* dono 02/12 ("quando cai o chip precisa avisar"): chip parado (desligado em Conexões ou que nunca voltou) também
+         avisa a gestão: depois de 30 min, no horário da loja, uma vez por dia enquanto continuar parado. */
+      if (s.estado === 'desligado' && s.jaConectou) {
+        const parado = agora.getTime() - s.desde.getTime();
+        if (parado >= 30 * MIN && loja(agora)) {
+          const dia = new Date(agora.getTime() - 3 * 60 * MIN).toISOString().slice(0, 10);
+          const chave = `whatsapp-parado:${canalId}:${s.desde.toISOString()}:${dia}`;
+          if (!this.avisosSilencio.has(chave)) {
+            this.avisosSilencio.add(chave);
+            const h = Math.floor(parado / (60 * MIN));
+            this.log(`WhatsApp ${canalId} parado (desligado) há ${h} h: avisando a gestão`);
+            this.avisar({
+              titulo: `${nome}: chip desligado`,
+              texto: `${nome} está desligado ${h >= 1 ? `há ${h} h` : 'há mais de 30 min'}. As mensagens desse número não chegam na Sintonia. Abra Conexões e leia o QR Code para ligar de novo.`,
+              chave,
+              vista: 'conexoes#nao-oficial',
+            });
+          }
+        }
+        continue;
+      }
       if (s.estado !== 'conectado' || !s.jaConectou || !ult) continue;
       if (agora.getTime() - ult.getTime() < limite) continue;
       if (!loja(agora)) {
