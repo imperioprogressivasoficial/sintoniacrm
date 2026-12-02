@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 05:31 UTC (02:31 na Bahia)
-commit: 086c77f
-pacote sha256: ba10ed743bce6d6b8a7ce74582fa76ccfbaa333ad3bbe57b0315c99d440e7107
+data: 2026-12-02 05:49 UTC (02:49 na Bahia)
+commit: cbef574
+pacote sha256: ef6d7467bd3d2bc64d4917a2c0866429a9c9861f74c0623f39f7036f1db68043
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-086c77f.b64); pode apagar depois.
-observação: em cima do 7355094. Entra: conferência única dos chips (3 chips amarrados a norte; webhook ok; PRIMEIRA EX desligado; fila de entrada vazia).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-cbef574.b64); pode apagar depois.
+observação: em cima do 086c77f. Entra: meta do mês conta agendamentos pela data do atendimento (cliente + dia, sem cancelados/faltas); ponte aceita status; rotina única organizou o pipeline pelos agendamentos (14 movidos para Agendado).
