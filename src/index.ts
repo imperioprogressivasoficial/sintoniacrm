@@ -1317,6 +1317,32 @@ setTimeout(() => void (async () => {
   log('Trinks agora', { limitado: trinks.limitado(), mensagem: trinks.estadoLimite().mensagem, uso: trinks.estadoLimite().uso.hoje });
   await rotinas.marcar(nome, { n: rows.length });
 })().catch((e) => log('Diagnóstico da passagem: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 30_000).unref();
+/* dono 02/12 ("corrija, verifique"): por que o cadastro da cliente nova das 12:33 UTC pode ter sido recusado. Usa o
+   e-mail do próprio motivo da passagem e o telefone da conversa (nada no código); no registro só contagens. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'diagnostico-cadastro-recusado-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const ev = (await pool.query<{ motivo: string; telefone: string; unidade: string }>(
+    `select e.dados->>'motivo' as motivo, c.telefone, c.unidade from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
+      where c.empresa_id = $1 and e.tipo = 'passou_para_humano' and e.em between '2026-12-02T12:33:00Z' and '2026-12-02T12:34:00Z' limit 1`,
+    [cfg.SINTONIA_EMPRESA_ID],
+  )).rows[0];
+  if (!ev) { log('Cadastro recusado: passagem não achada'); await rotinas.marcar(nome, { achou: false }); return; }
+  const email = (ev.motivo.match(/[\w.+-]+@[\w-]+\.[\w.]+/) ?? [])[0]?.toLowerCase() ?? null;
+  const q = async (sql: string, p: unknown[]) => (await pool!.query<{ n: number }>(sql, p)).rows[0]?.n ?? 0;
+  const r = {
+    unidadeDaConversa: ev.unidade,
+    telefoneNaBaseTrinks: await q(`select count(*)::int as n from sintonia.trinks_clientes where empresa_id = $1 and telefone = $2`, [cfg.SINTONIA_EMPRESA_ID, ev.telefone]),
+    telefoneNaBaseTrinksPorUnidade: (await pool.query(`select unidade, count(*)::int as n from sintonia.trinks_clientes where empresa_id = $1 and telefone = $2 group by unidade`, [cfg.SINTONIA_EMPRESA_ID, ev.telefone])).rows,
+    emailEmOutraFicha: email ? await q(`select count(*)::int as n from sintonia.contatos where empresa_id = $1 and lower(email) = $2 and telefone <> $3`, [cfg.SINTONIA_EMPRESA_ID, email, ev.telefone]) : null,
+    emailNaFichaDela: email ? await q(`select count(*)::int as n from sintonia.contatos where empresa_id = $1 and lower(email) = $2 and telefone = $3`, [cfg.SINTONIA_EMPRESA_ID, email, ev.telefone]) : null,
+    agendamentosDela: await q(`select count(*)::int as n from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id where c.empresa_id = $1 and c.telefone = $2 and e.tipo like 'agendamento%'`, [cfg.SINTONIA_EMPRESA_ID, ev.telefone]),
+  };
+  log('Cadastro recusado (12:33 UTC): conferência', r);
+  await rotinas.marcar(nome, { feito: true });
+})().catch((e) => log('Cadastro recusado: conferência falhou', String((e as Error)?.message ?? e).slice(0, 200))), 35_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();

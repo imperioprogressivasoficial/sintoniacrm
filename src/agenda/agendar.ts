@@ -116,12 +116,39 @@ export async function agendar(
       nomeCadastro = achada?.nome?.trim() || null;
     }
   }
+  /* dono 02/12 ("pq ela não agendou?"): o cadastro da cliente nova não pode derrubar o agendamento. Se o sistema
+     recusar (400: e-mail já usado em outro cadastro, data de nascimento em outro formato...), confere de novo pelo
+     telefone e, sem achar, cria só com nome e telefone; e-mail e nascimento vão na observação do horário. */
+  let extrasNaObs: DadosExtrasCliente | null = null;
+  const criarSeguro = async (): Promise<number> => {
+    try {
+      return await agenda.criarCliente(est, p.nomeCliente, telefone, p.extrasCliente);
+    } catch (e) {
+      if (!(e instanceof ErroAgenda) || e.status !== 400) throw e;
+      const ja = await agenda.buscarClientePorTelefone(est, telefone).catch(() => null);
+      if (ja?.id) {
+        nomeCadastro = ja.nome?.trim() || null;
+        criada = false;
+        return ja.id;
+      }
+      const ex = p.extrasCliente ?? {};
+      if (!ex.email && !ex.dataNascimento) throw e;
+      extrasNaObs = ex;
+      return agenda.criarCliente(est, p.nomeCliente, telefone, {});
+    }
+  };
   if (!clienteId) {
-    clienteId = await agenda.criarCliente(est, p.nomeCliente, telefone, p.extrasCliente);
     criada = true;
+    clienteId = await criarSeguro();
   }
 
   const valor = servico.valorPromocional ?? servico.preco;
+  const obsExtras = () => {
+    const ex = extrasNaObs as DadosExtrasCliente | null;
+    if (!ex) return '';
+    const nasc = ex.dataNascimento ? ex.dataNascimento.split('-').reverse().join('/') : '';
+    return ` - Cliente nova: ${[ex.email ? `e-mail ${ex.email}` : '', nasc ? `nascimento ${nasc}` : ''].filter(Boolean).join(', ')}`;
+  };
   try {
     const marcar = (id: number) => agenda.criarAgendamento(est, {
       clienteId: id,
@@ -131,7 +158,7 @@ export async function agendar(
       hora,
       duracaoEmMinutos: servico.duracaoEmMinutos,
       valor,
-      observacoes: `${p.marcas?.length ? `${p.marcas.join(' ')} - ` : ''}Agendado por ${p.origem} (Sintonia)`,
+      observacoes: `${p.marcas?.length ? `${p.marcas.join(' ')} - ` : ''}Agendado por ${p.origem} (Sintonia)${obsExtras()}`,
     });
     let trinksId: Awaited<ReturnType<typeof marcar>>;
     try {
@@ -142,7 +169,7 @@ export async function agendar(
       if (!(e1 instanceof ErroAgenda) || e1.status !== 400 || !/cliente/i.test(e1.message) || criada) throw e1;
       const achada = await agenda.buscarClientePorTelefone(est, telefone).catch(() => null);
       if (achada?.id && achada.id !== clienteId) { clienteId = achada.id; nomeCadastro = achada.nome?.trim() || nomeCadastro; }
-      else { clienteId = await agenda.criarCliente(est, p.nomeCliente, telefone, p.extrasCliente); criada = true; }
+      else { criada = true; clienteId = await criarSeguro(); }
       trinksId = await marcar(clienteId);
     }
     // agendar-cliente: a cliente fica na base (próxima busca acha sem gastar cota) e, se é a da conversa, o vínculo.
