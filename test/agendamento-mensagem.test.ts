@@ -212,7 +212,7 @@ describe.each(ambientes)('mensagem de agendamento confirmado move para Agendado 
     const c = await m.conversa('norte', 'Fatima');
     const em = m.relogio.t;
     m.avancar(90); // passou da janela de "mensagem nova"
-    const r = await m.sintonia.comConversa(c.id, (x) => servico.recuperar(x, { texto: 'Agendamento confirmado👑\nData: 30/11 Amanhã\nHorário: 09:00', em }));
+    const r = await m.sintonia.comConversa(c.id, (x) => servico.recuperar(x, { texto: '[foto] Agendamento confirmado👑\nData: 30/11 Amanhã\nHorário: 09:00', em }));
     expect(r).toBe('movida');
     expect((await m.buscar(c.id)).etapa).toBe('agendada');
   });

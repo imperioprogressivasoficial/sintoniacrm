@@ -779,7 +779,7 @@ regrasFunil.ligarAntesDeSemResposta(async (id) => {
 setTimeout(() => void (async () => {
   if (!pool) return;
   const rotinas = new RotinasUnicasPostgres(pool);
-  const nome = 'recuperar-confirmados-em-follow-up-2026-12-02';
+  const nome = 'recuperar-confirmados-em-follow-up-2026-12-02b'; // b: agora lê também a confirmação na legenda da foto
   if (await rotinas.feita(nome)) return;
   const em = (await repo.listarConversas({ empresaId: cfg.SINTONIA_EMPRESA_ID })).filter((c) => c.etapa === 'sem_resposta' && !c.arquivadaEm);
   let voltaram = 0;

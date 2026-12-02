@@ -192,6 +192,8 @@ function acharCampo(textoSuave: string, rotulos: string): string | undefined {
  * Só tira o que está escrito (nada é inventado).
  */
 export function reconhecerAgendamento(texto: string, o: { gatilho: string; unidades: UnidadeParaReconhecer[]; agora: Date }): AgendamentoReconhecido | null {
+  // dono 01/12 (Fátima): a confirmação mandada como legenda da foto da tabela chega como "[foto] Agendamento confirmado…".
+  texto = String(texto || '').replace(/^\s*\[[^\]\n]{1,40}\]\s*/, '');
   if (!texto || !temGatilho(texto, o.gatilho)) return null;
   return lerHorario(texto, o);
 }
