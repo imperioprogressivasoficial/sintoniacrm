@@ -1630,6 +1630,31 @@ const app = criarServidor({
     tagsDaIa: () => tagsDaIa.nomes(),
     simularIa: (p) => simularResposta(agente, cfg.SINTONIA_EMPRESA_ID, { ...p, agora: new Date() }),
     metaAgenda: (u) => metaMes?.resumo(u) ?? null /* meta-trinks */,
+    /* dono 02/12: agendamentos com o atendimento no mês (data do horário), por unidade; um por id do Trinks ou por
+       conversa + horário; sem os repetidos e sem os que foram cancelados/remarcados depois. */
+    atendimentosDoMes: async (ini, fim, us) => {
+      if (!pool) return { total: 0, porUnidade: [] };
+      const { rows } = await pool.query<{ unidade: string; n: number }>(
+        `with ag as (
+           select coalesce(nullif(e.dados->>'unidade', ''), e.unidade, c.unidade) as unidade,
+                  coalesce(e.dados->>'trinksId', e.conversa_id::text || '|' || to_char((e.dados->>'inicio')::timestamptz at time zone 'America/Bahia', 'YYYY-MM-DD"T"HH24:MI')) as chave,
+                  e.conversa_id, (e.dados->>'inicio')::timestamptz as inicio, e.em
+             from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
+            where c.empresa_id = $1 and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema')
+              and e.dados ? 'inicio' and (e.dados->>'inicio') ~ '^\\d{4}-\\d{2}-\\d{2}T'
+              and (e.dados->>'inicio')::timestamptz >= $2 and (e.dados->>'inicio')::timestamptz < $3
+         )
+         select unidade, count(distinct chave)::int as n from ag
+          where not exists (select 1 from sintonia.eventos x where x.conversa_id = ag.conversa_id and x.tipo in ('ia_acao', 'serena_acao')
+                              and x.dados->>'acao' in ('cancelou', 'remarcou') and x.em >= ag.em
+                              and left(x.dados->>'inicio', 16) = to_char(ag.inicio at time zone 'America/Bahia', 'YYYY-MM-DD"T"HH24:MI'))
+          group by unidade`,
+        [cfg.SINTONIA_EMPRESA_ID, ini, fim],
+      );
+      const nomes = new Map(unidadesDa(cfg.SINTONIA_EMPRESA_ID).map((u) => [u.id, u.nomeApp]));
+      const lista = rows.filter((r) => !us || us.includes(r.unidade)).map((r) => ({ unidade: r.unidade, nome: nomes.get(r.unidade) ?? r.unidade, total: r.n }));
+      return { total: lista.reduce((s2, r) => s2 + r.total, 0), porUnidade: lista };
+    },
   },
   clienteTeste: async ({ unidade, nome, telefone, texto, midia, anuncio }) => {
     const canalId = canalTesteDa(unidade);

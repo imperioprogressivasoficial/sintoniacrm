@@ -150,7 +150,7 @@ export interface DependenciasServidor {
   /** dono 01/12: depois do Agendar (lead já em Agendado): finaliza o atendimento e deixa lido. */
   aoAgendarPeloCrm?: (conversaId: string) => Promise<void>;
   confirmacaoDaUnidade?: (unidade: string) => Promise<string | null>;
-  gestao?: Partial<Pick<OpcoesGestao, 'tags' | 'empresa' | 'base' | 'painel' | 'simularIa' | 'iaLigada' | 'tagsDaIa' | 'jeito' | 'metaAgenda'>> /* serena-config: jeito; meta-trinks: metaAgenda */;
+  gestao?: Partial<Pick<OpcoesGestao, 'tags' | 'empresa' | 'base' | 'painel' | 'simularIa' | 'iaLigada' | 'tagsDaIa' | 'jeito' | 'metaAgenda' | 'atendimentosDoMes'>> /* serena-config: jeito; meta-trinks: metaAgenda */;
   /** robustez: histórico ao conectar em lotes no banco (src/app/historico.ts). Ausente = importa em memória, como antes. */
   /** puxar-historico: busca na Evolution tudo o que ela guardou do número (src/app/puxar-historico.ts). */
   puxarHistorico?: Pick<import('./app/puxar-historico.js').PuxarHistorico, 'agendar' | 'andamento'>;

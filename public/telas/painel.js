@@ -1126,9 +1126,15 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       const us = (m.agenda.porUnidade || []).filter((u) => u && u.nome);
       if (us.length > 1) linha3 = us.map((u) => `${u.nome} ${fmtN(u.total)}`).join(' · ');
     }
+    // dono 02/12: o mês também pela data do ATENDIMENTO (inclui os marcados em meses anteriores para este mês).
+    let linha4 = null;
+    if (qual === 'agendamentos' && m.atendimentos && m.atendimentos.total > 0) {
+      const ua = (m.atendimentos.porUnidade || []).filter((u) => u && u.nome && u.total);
+      linha4 = `${fmtN(m.atendimentos.total)} atendimentos marcados para ${mes}${ua.length > 1 ? ` (${ua.map((u) => `${u.nome} ${fmtN(u.total)}`).join(' · ')})` : ''}`;
+    }
     const an = el('div', { class: 'pn-anel', role: 'img', 'aria-label': pct != null ? `${Math.round(pct)}% da meta de ${mes}` : `Sem meta em ${mes}`, html: anel(pct) },
       el('b', { text: pct != null ? `${Math.round(pct)}%` : '—' }));
-    const partes = [el('div', { class: 'pn-meta-l' }, an, el('div', { class: 'pn-meta-txt' }, el('b', { text: grande }), el('span', { text: linha1 }), linha2 ? el('small', { text: linha2 }) : null, linha3 ? el('small', { text: linha3 }) : null))];
+    const partes = [el('div', { class: 'pn-meta-l' }, an, el('div', { class: 'pn-meta-txt' }, el('b', { text: grande }), el('span', { text: linha1 }), linha2 ? el('small', { text: linha2 }) : null, linha3 ? el('small', { text: linha3 }) : null, linha4 ? el('small', { text: linha4 }) : null))];
     if (s.editandoMeta && m.podeEditar) {
       const input = el('input', { type: 'number', inputmode: 'numeric', min: '1', max: '100000', step: '1', id: 'pn-meta-n', value: m.meta ?? '', placeholder: 'Ex.: 120' });
       const salvar = async (valor) => {

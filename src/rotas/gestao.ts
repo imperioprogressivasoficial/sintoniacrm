@@ -39,6 +39,8 @@ export interface OpcoesGestao {
   jeito?: JeitoDeAtender;
   /** meta-trinks: agendamentos cadastrados no mês na agenda (Trinks) das unidades visíveis. null = ainda sem número. */
   metaAgenda?: (unidades?: string[]) => ResumoMetaAgenda | null;
+  /** dono 02/12: agendamentos com o ATENDIMENTO no mês (pela data do horário), por unidade, sem contar duas vezes. */
+  atendimentosDoMes?: (inicio: Date, fim: Date, unidades?: string[]) => Promise<{ total: number; porUnidade: Array<{ unidade: string; nome: string; total: number }> }>;
 }
 
 const proibido = (msg: string) => Object.assign(new Error(msg), { statusCode: 403 });
@@ -299,6 +301,8 @@ export function registrarGestao(app: FastifyInstance, o: OpcoesGestao): void {
     }
     if (agenda && agenda.mes !== m.mes) agenda = null;
     const feitos = agenda ? agenda.total : sintonia;
+    const fimMes = new Date(m.inicio.getTime() + m.diasNoMes * 86400_000); // 1º dia do mês seguinte, meia-noite na Bahia
+    const atendimentos = o.atendimentosDoMes ? await o.atendimentosDoMes(m.inicio, fimMes, unidadesDoEscopo(escopoDe(req.usuario))).catch(() => null) : null;
     const alvo = meta.agendamentosMes;
     return {
       mes: m.mes,
@@ -307,6 +311,7 @@ export function registrarGestao(app: FastifyInstance, o: OpcoesGestao): void {
       fonte: agenda ? 'agenda' : 'sintonia',
       sintonia,
       agenda,
+      atendimentos,
       ia: d.agendamentos.ia,
       equipe: d.agendamentos.equipe,
       leads: d.leads,
