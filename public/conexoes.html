@@ -455,6 +455,14 @@
       <label id="ag-g-appbarber">URL base da API do AppBarber <span class="dica">O AppBarber ainda não publica API: preencha quando o comercial enviar a documentação.</span><input id="appbarberUrl" type="url" autocomplete="off" placeholder="https://…"></label>
       <div class="linha"><button class="botao" data-salvar="trinksApiKey,avecUrl,appbarberUrl">Salvar</button><span class="res" role="status"></span></div>
     </div>
+    <div class="cartao" id="aviso-trinks" hidden>
+      <div class="cab"><b>Aviso do Trinks (meta do mês)</b><span class="dica">gasta menos consultas</span></div>
+      <p>Com este endereço colado no Trinks, cada agendamento cadastrado, alterado ou cancelado chega na hora e a <b>Meta do mês</b> do Dashboard se atualiza sozinha, sem gastar consultas da chave. Sem ele, a Sintonia lê a agenda de tempos em tempos.</p>
+      <label>Endereço do aviso (webhook) <span class="dica">cole no Trinks, nos avisos de agendamento</span>
+        <span class="copia"><input id="aviso-trinks-url" readonly aria-label="Endereço do aviso do Trinks"><button class="botao leve mini" data-copiar="aviso-trinks-url">Copiar</button><button class="botao leve mini" id="aviso-trinks-novo" type="button">Gerar outro</button></span>
+      </label>
+      <p class="res" id="aviso-trinks-status" role="status"></p>
+    </div>
   </section>
 
   <section id="transcricao" aria-labelledby="t-transcricao">
@@ -660,7 +668,25 @@
   async function carregarAgenda() {
     try { agenda = await api('/api/conexoes/agenda'); } catch (x) { $('agenda-unidades').textContent = x.message; return; }
     desenharAgenda();
+    carregarAvisoTrinks();
   }
+  /* meta-trinks: endereço do aviso (webhook) do Trinks e quando chegou o último. */
+  async function carregarAvisoTrinks() {
+    const caixa = $('aviso-trinks');
+    caixa.hidden = !agenda?.unidades?.some((u) => u.sistema === 'trinks');
+    if (caixa.hidden) return;
+    try {
+      const r = await api('/api/conexoes/trinks-webhook');
+      $('aviso-trinks-url').value = r.url || '';
+      const st = $('aviso-trinks-status');
+      st.className = 'res ' + (r.ultimoAviso ? 'ok' : '');
+      st.textContent = r.ultimoAviso ? `Último aviso recebido ${haQuanto(r.ultimoAviso)}.` : 'Nenhum aviso recebido ainda. Enquanto isso, a Sintonia lê a agenda de tempos em tempos.';
+    } catch {}
+  }
+  $('aviso-trinks-novo').addEventListener('click', async () => {
+    if (!(await window.SintoniaPergunta({ titulo: 'Gerar outro endereço?', texto: 'O atual deixa de valer: cole o novo no Trinks.', ok: 'Gerar outro' }))) return;
+    try { await api('/api/conexoes/trinks-webhook/novo', { method: 'POST' }); carregarAvisoTrinks(); } catch {}
+  });
   function desenharAgenda() {
     if (!agenda) return;
     const usados = new Set(agenda.unidades.map((u) => u.sistema));

@@ -653,7 +653,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       nome: (c) => (c.V?.de === 'voce' || c.pessoal ? 'Seus agendamentos no mês' : 'Agendamentos no mês'), tipo: 'n', base: 'mes', serie: 'agDia',
       pode: (c) => Boolean(c.V || (c.meta && !c.meta.oculta && !c.pessoal)),
       ler: (c) => (c.V ? { v: c.V.agendamentos, ant: c.V.anterior?.agendamentos } : { v: c.meta.agendamentos, ant: undefined }),
-      explica: (c) => `Horários marcados em ${nomeMes(c.V?.mes || c.meta?.mes)}, do dia 1 até agora, pela IA e pela equipe.${deQuem(c)}`,
+      explica: (c) => (!c.V && c.meta?.fonte === 'agenda'
+        ? `Agendamentos cadastrados em ${nomeMes(c.meta?.mes)} na agenda (Trinks), do dia 1 até agora, inclusive os que a recepção marcou direto no Trinks.`
+        : `Horários marcados em ${nomeMes(c.V?.mes || c.meta?.mes)}, do dia 1 até agora, pela IA e pela equipe.${deQuem(c)}`),
     },
     agendamentos: {
       nome: (c) => (c.pessoal ? 'Seus agendamentos' : 'Agendamentos'), tipo: 'n', base: 'periodo', serie: 'agendamentos',
@@ -1114,9 +1116,19 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       linha1 = m.podeEditar ? 'Sem meta definida. Toque no lápis e defina quantos agendamentos a loja quer no mês.' : 'A gestão ainda não definiu a meta deste mês.';
       linha2 = `${plural(m.diasRestantes, 'dia restante', 'dias restantes')} em ${mes}`;
     }
+    // meta-trinks: com a agenda contada, mostra quanto foi pela Sintonia, cada unidade e a hora da última leitura.
+    let linha3 = null;
+    if (qual === 'agendamentos' && m.fonte === 'agenda' && m.agenda) {
+      const hora = m.agenda.atualizadoAs ? `atualizado às ${m.agenda.atualizadoAs}` : '';
+      const pelaSintonia = `${fmtN(m.sintonia || 0)} pela Sintonia`;
+      const extra = [pelaSintonia, hora].filter(Boolean).join(' · ');
+      linha2 = linha2 ? `${linha2} · ${extra}` : extra;
+      const us = (m.agenda.porUnidade || []).filter((u) => u && u.nome);
+      if (us.length > 1) linha3 = us.map((u) => `${u.nome} ${fmtN(u.total)}`).join(' · ');
+    }
     const an = el('div', { class: 'pn-anel', role: 'img', 'aria-label': pct != null ? `${Math.round(pct)}% da meta de ${mes}` : `Sem meta em ${mes}`, html: anel(pct) },
       el('b', { text: pct != null ? `${Math.round(pct)}%` : '—' }));
-    const partes = [el('div', { class: 'pn-meta-l' }, an, el('div', { class: 'pn-meta-txt' }, el('b', { text: grande }), el('span', { text: linha1 }), linha2 ? el('small', { text: linha2 }) : null))];
+    const partes = [el('div', { class: 'pn-meta-l' }, an, el('div', { class: 'pn-meta-txt' }, el('b', { text: grande }), el('span', { text: linha1 }), linha2 ? el('small', { text: linha2 }) : null, linha3 ? el('small', { text: linha3 }) : null))];
     if (s.editandoMeta && m.podeEditar) {
       const input = el('input', { type: 'number', inputmode: 'numeric', min: '1', max: '100000', step: '1', id: 'pn-meta-n', value: m.meta ?? '', placeholder: 'Ex.: 120' });
       const salvar = async (valor) => {
@@ -1404,7 +1416,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       titulo: (c, b) => `Meta do mês · ${metaEscolhida(c, b) === 'vendido' ? 'Vendido' : 'Agendamentos'}`,
       explica: (c, b) => (metaEscolhida(c, b) === 'vendido'
         ? `Vendido em ${nomeMes(c.V?.mes)} (valor de quem compareceu) comparado com a meta de valor da equipe, definida em Comercial › Metas e comissão. Mostra quanto falta por dia até o fim do mês.`
-        : `Agendamentos de ${nomeMes(c.meta?.mes)} (IA + equipe, do dia 1 até agora) comparados com a meta que a gestão definiu aqui no lápis. Mostra quanto falta por dia até o fim do mês.`),
+        : c.meta?.fonte === 'agenda'
+          ? `Agendamentos cadastrados em ${nomeMes(c.meta?.mes)} na agenda (Trinks) de ${c.meta.agenda?.porUnidade?.length > 1 ? 'todas as unidades' : 'sua unidade'}, inclusive os que a recepção marcou direto no Trinks. Os da Sintonia já estão lá e não contam duas vezes; cancelados não contam. O servidor lê a agenda sozinho e o número mostra a hora da última leitura. Comparado com a meta que a gestão definiu aqui no lápis.`
+          : `Agendamentos de ${nomeMes(c.meta?.mes)} (IA + equipe, do dia 1 até agora) comparados com a meta que a gestão definiu aqui no lápis. Mostra quanto falta por dia até o fim do mês.`),
       opcoes: opcoesMeta,
       extrasMenu: (ui, c) => [
         ...(c.meta?.podeEditar ? [{ nome: c.meta?.meta ? 'Mudar a meta de agendamentos' : 'Definir a meta de agendamentos', icone: IC.alvo, acao: () => { s.editandoMeta = true; desenharTudo(); } }] : []),

@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 (branch claude/meta-trinks, NÃO publicada): Meta do mês conta os agendamentos cadastrados no mês no Trinks (src/agenda/meta-mes.ts, migração 816 meta_agenda_mes; SINTONIA_META_AGENDA=0 desliga). Aviso do Trinks em POST /webhooks/trinks/<token> (token trinksWebhookToken gerado em Conexões; endereço em Conexões › Agenda). Não grava evento de agendamento (a ponte Espaço Rainha faz isso). Falta: dono colar o endereço no Trinks e conferir o formato real do aviso no log "Aviso do Trinks: ... campos: ...".
+
 - 01/12 21:05 UTC: no ar eb1390a. Agendar sem unidade: buscarNasUnidades (achou → trocarUnidade; não achou → "Cliente nova" + escolher unidade). Não testado em tela com Trinks real (sem agenda falsa local); conferir com o dono.
 
 - 01/12 20:55 UTC: no ar 4ec3b22. acharData: ano fora de [este, próximo] é ignorado; sugerirAgendamento só até 366 dias.

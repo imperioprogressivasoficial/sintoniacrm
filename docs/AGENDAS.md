@@ -39,6 +39,12 @@ O que é **suposição** está marcado assim e não foi testado contra a API rea
     alterada não aparece no filtro de alteração). E-mail vem no item; nascimento e telefones em texto vêm em `clienteDetalhes`;
   - `PATCH /v1/agendamentos/{id}/status/cancelado`: cancelar. Há também `confirmado`, `finalizado`, `clientefaltou` e `ematendimento`.
     **Suposição:** a chamada vai sem corpo. A referência não deixa claro se aceita um motivo.
+- **Meta do mês (meta-trinks, 01/12):** `GET /v1/agendamentos` só filtra pela data do **atendimento** e o item não traz
+  a data de cadastro (conferido no OpenAPI em 01/12). A contagem de "cadastrados no mês" (`src/agenda/meta-mes.ts`)
+  usa o id do Trinks (só cresce): o maior id dos últimos 3 dias do mês anterior é o "corte"; id acima = do mês.
+  Entra pelo aviso (webhook) `POST /webhooks/trinks/<token>` (endereço em Conexões › Agenda), pelo que o espelho e a
+  importação já leem e, só sem aviso nas últimas 24 h, por leitura de reserva espaçada. **Suposição:** ids do Trinks
+  crescem na ordem de cadastro; o corpo do aviso não está documentado (leitura tolerante, o log mostra os nomes dos campos).
 - **Webhooks:** a referência lista eventos de agendamento (cadastro, alteração e exclusão), de cliente, de
   profissional, de estabelecimento e de fechamento e estorno de conta. A Sintonia ainda não usa nenhum
   (o formato do corpo não está documentado aqui). Quando ligar, a rota só chama `PresencaAgenda.aoLerAgenda`.
