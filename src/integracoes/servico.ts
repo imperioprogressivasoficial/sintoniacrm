@@ -146,6 +146,8 @@ export const AgendamentoExterno = z.object({
   /** Teste: responde o que aconteceria, sem gravar nada (nem conversa, nem evento). */
   simular: z.boolean().optional(),
 });
+/** Eventos que guardam um horário marcado (dados.inicio). */
+const TIPOS_COM_HORARIO = ['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema', 'agendamento_importado'];
 /** Sem quem marcou: vazio ou "Usuário desconhecido (iPhone)" (mandada do celular, sem saber quem). */
 const semAtendente = (a: unknown) => !a || /^usu[aá]rio desconhecido/i.test(String(a));
 /** ponte-rainha (dono 02/12): comanda fechada no sistema da loja, com o valor pago de verdade (Central de criativos). */
@@ -367,7 +369,9 @@ export class ServicoApi {
   async registrarAgendamentoExterno(ctx: Contexto, d: z.infer<typeof AgendamentoExterno>): Promise<ResultadoExterno> {
     const agora = this.agora();
     const inicio = new Date(d.inicio);
-    const marcadoEm = d.marcadoEm ? new Date(d.marcadoEm) : agora;
+    // dono 02/12: sem data de marcação real, NÃO usa a hora de chegada: vira "importado" (conta só no mês pela data
+    // do atendimento, não como "marcado hoje" nem no ranking do dia).
+    const marcadoEm = d.marcadoEm ? new Date(d.marcadoEm) : null;
     const unidade = this.unidadeExterna(d.unidade);
     const telefone = this.telefoneValido(d.telefone);
     const trinksId = /^\d+$/.test(d.idExterno) ? d.idExterno : null;
@@ -385,25 +389,33 @@ export class ServicoApi {
       return { resultado: 'ja_existia', conversaId: ja.conversaId, atendenteId: (ja.dados.atendenteId as string | undefined) ?? null };
     }
 
-    // 2) A conversa da cliente (sem criar nada que dispare: sem "conversa nova", sem mensagem).
-    const existentes = (await this.conversasDa(ctx)).filter((c) => c.telefone === telefone).sort((a, b) => Number(b.unidade === unidade) - Number(a.unidade === unidade) || b.atualizadaEm.getTime() - a.atualizadaEm.getTime());
-    let conversa = existentes[0];
-    if (!conversa && d.simular) return { resultado: 'criado', conversaId: null, atendenteId: quem?.id ?? null, simulado: true, unidade, atendente };
-    if (!conversa) {
-      const destino = this.unidadePara(unidade);
-      conversa = (await this.o.repo.buscarOuCriarConversa({ empresaId: ctx.empresaId, unidade: destino.unidade, canalId: destino.canalId, telefone, nome: d.nome || undefined, agora })).conversa;
-    }
+    // 2) A conversa da cliente, se já existe. dono 02/12: a importação NÃO cria conversa; a cliente fica na lista de
+    //    clientes (ficha) e o agendamento no histórico dela (evento sem conversa, com empresa e telefone).
+    const conversa = (await this.conversasDa(ctx)).filter((c) => c.telefone === telefone).sort((a, b) => Number(b.unidade === unidade) - Number(a.unidade === unidade) || b.atualizadaEm.getTime() - a.atualizadaEm.getTime())[0];
 
-    // 3) Mesmo horário já registrado nesta conversa nas 48 h (Agendar, IA, "Agendamento confirmado"): repetido.
+    // 3) Mesmo horário já registrado para essa cliente (Agendar, IA, "Agendamento confirmado", outra importação): repetido.
     const chave = (x: Date) => x.toISOString().slice(0, 16);
-    const desde = new Date(marcadoEm.getTime() - 48 * 3600_000);
-    const ate = new Date(Math.max(agora.getTime(), marcadoEm.getTime()) + 48 * 3600_000);
-    const daConversa = this.o.pool
-      ? (await this.o.pool.query<{ id: string; tipo: string; dados: Record<string, unknown> | null }>(`select id::text, tipo, dados from sintonia.eventos where conversa_id = $1 and em between $2 and $3`, [conversa.id, desde, ate])).rows.map((r) => ({ id: r.id as string | undefined, tipo: r.tipo, conversaId: conversa!.id, dados: r.dados ?? undefined }))
-      : (await this.o.repo.eventosEntre(desde, ate)).map((e) => ({ ...e, id: undefined as string | undefined }));
-    const recentes = daConversa.filter(
-      (e) => e.conversaId === conversa!.id && ['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema'].includes(e.tipo) && typeof e.dados?.inicio === 'string' && chave(new Date(String(e.dados.inicio))) === chave(inicio),
-    );
+    const base = marcadoEm ?? inicio;
+    const desde = new Date(Math.min(base.getTime(), inicio.getTime()) - 120 * 86400_000);
+    const ate = new Date(Math.max(agora.getTime(), inicio.getTime()) + 48 * 3600_000);
+    type Ev = { id?: string; tipo: string; conversaId?: string; dados?: Record<string, unknown> };
+    let dela: Ev[];
+    if (this.o.pool) {
+      const { rows } = await this.o.pool.query<{ id: string; tipo: string; dados: Record<string, unknown> | null; conversa_id: string | null }>(
+        `select id::text, tipo, dados, conversa_id::text from sintonia.eventos
+          where em between $2 and $3 and dados ? 'inicio' and left(dados->>'inicio', 16) = $4
+            and (conversa_id = $1::uuid or (conversa_id is null and dados->>'empresaId' = $5 and dados->>'telefone' = $6))`,
+        [conversa?.id ?? null, desde, ate, chave(inicio), ctx.empresaId, telefone],
+      );
+      dela = rows.map((r) => ({ id: r.id, tipo: r.tipo, ...(r.conversa_id ? { conversaId: r.conversa_id } : {}), ...(r.dados ? { dados: r.dados } : {}) }));
+    } else {
+      dela = (await this.o.repo.eventosEntre(desde, ate)).filter((e) => (conversa ? e.conversaId === conversa.id : !e.conversaId && e.dados?.telefone === telefone && e.dados?.empresaId === ctx.empresaId));
+    }
+    const recentes = dela.filter((e) => TIPOS_COM_HORARIO.includes(e.tipo) && typeof e.dados?.inicio === 'string' && chave(new Date(String(e.dados.inicio))) === chave(inicio));
+    const tipo = recentes.length ? 'agendamento_mensagem_repetido' : marcadoEm ? 'agendamento_equipe' : 'agendamento_importado';
+    const resultado = recentes.length ? 'repetido' : 'criado';
+    if (d.simular) return { resultado, conversaId: conversa?.id ?? null, atendenteId: quem?.id ?? null, simulado: true, unidade, atendente };
+
     const dados: Record<string, unknown> = {
       externo: true,
       retroativo: true,
@@ -416,10 +428,11 @@ export class ServicoApi {
       profissional: d.profissional ?? null,
       ...(atendente ? { atendente, marcadoPor: d.marcadoPor } : {}),
       ...(quem ? { atendenteId: quem.id } : {}),
+      ...(marcadoEm ? {} : { marcadoEmDesconhecido: true }),
+      // Sem conversa: empresa e telefone ficam no próprio evento (histórico da cliente; Dashboard e TV contam por aqui).
+      ...(conversa ? {} : { semConversa: true, empresaId: ctx.empresaId, telefone, ...(d.nome ? { nome: d.nome.slice(0, 120) } : {}) }),
     };
-    // Mesmo horário já contado: se ele está sem quem marcou (ou "Usuário desconhecido", mandado do celular), o nome de
-    // quem marcou entra nele, para o ranking da equipe ficar certo.
-    if (d.simular) return { resultado: recentes.length ? 'repetido' : 'criado', conversaId: conversa.id, atendenteId: quem?.id ?? null, simulado: true, unidade, atendente };
+    // Mesmo horário já contado sem quem marcou (ou "Usuário desconhecido"): o nome de quem marcou entra nele.
     if (recentes.length && quem) {
       for (const e of recentes) {
         if (!e.dados || !(semAtendente(e.dados.atendente) || (!e.dados.atendenteId && /^usu[aá]rio desconhecido/i.test(String(e.dados.atendente))))) continue;
@@ -427,13 +440,20 @@ export class ServicoApi {
         break;
       }
     }
-    const tipo = recentes.length ? 'agendamento_mensagem_repetido' : 'agendamento_equipe';
-    await this.o.repo.registrarEvento({ tipo, conversaId: conversa.id, unidade, em: marcadoEm, dados });
-    if (!this.o.pool) this.externosMemoria.set(d.idExterno, { conversaId: conversa.id, dados });
+    if (!conversa) await this.garantirFicha(ctx, telefone, d.nome ?? undefined).catch(() => undefined);
+    await this.o.repo.registrarEvento({ tipo, ...(conversa ? { conversaId: conversa.id } : {}), unidade, em: marcadoEm ?? inicio, dados });
+    if (!this.o.pool) this.externosMemoria.set(d.idExterno, { conversaId: conversa?.id ?? '', dados });
     // dono 02/12 ("cliente que volta = novo ciclo no mesmo lead"): agendamento novo com horário pela frente leva o
-    // lead para Agendado da unidade, em silêncio (sem mensagem nem automação), saindo de Finalizado, Perdido etc.
-    if (tipo === 'agendamento_equipe' && inicio.getTime() > agora.getTime()) await this.novoCiclo(ctx, conversa.id, unidade).catch(() => undefined);
-    return { resultado: recentes.length ? 'repetido' : 'criado', conversaId: conversa.id, atendenteId: quem?.id ?? null };
+    // lead que já existe para Agendado da unidade, em silêncio (sem mensagem nem automação).
+    if (conversa && !recentes.length && inicio.getTime() > agora.getTime()) await this.novoCiclo(ctx, conversa.id, unidade).catch(() => undefined);
+    return { resultado, conversaId: conversa?.id ?? null, atendenteId: quem?.id ?? null };
+  }
+
+  /** dono 02/12: cliente da importação sem conversa: fica na lista de clientes (ficha), sem conversa nenhuma. */
+  private async garantirFicha(ctx: Contexto, telefone: string, nome?: string): Promise<void> {
+    if (!this.o.contatos) return;
+    if (await this.o.contatos.obter(ctx.empresaId, telefone)) return;
+    await this.salvarFicha(ctx, telefone, nome, (nome ? { nome } : {}) as z.infer<typeof EdicaoContato>);
   }
 
   /**
@@ -497,20 +517,21 @@ export class ServicoApi {
     return pelos.length === 1 ? { id: pelos[0]!.id, nome: pelos[0]!.nome } : null;
   }
 
-  private async acharExterno(ctx: Contexto, idExterno: string, trinksId: string | null): Promise<{ conversaId: string; dados: Record<string, unknown>; id?: string } | null> {
+  private async acharExterno(ctx: Contexto, idExterno: string, trinksId: string | null): Promise<{ conversaId: string | null; dados: Record<string, unknown>; id?: string } | null> {
     if (this.o.pool) {
-      const { rows } = await this.o.pool.query<{ id: string; conversa_id: string; dados: Record<string, unknown> }>(
-        `select e.id::text, e.conversa_id::text, e.dados from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
-          where c.empresa_id = $1 and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem_repetido', 'agendamento_sistema')
+      const { rows } = await this.o.pool.query<{ id: string; conversa_id: string | null; dados: Record<string, unknown> }>(
+        `select e.id::text, e.conversa_id::text, e.dados from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
+          where (c.empresa_id = $1 or (e.conversa_id is null and e.dados->>'empresaId' = $1))
+            and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem_repetido', 'agendamento_sistema', 'agendamento_importado')
             and (e.dados->>'idExterno' = $2 or ($3::text is not null and e.dados->>'trinksId' = $3))
           order by (e.dados->>'idExterno' = $2) desc, e.em limit 1`,
         [ctx.empresaId, idExterno, trinksId],
       );
       const r = rows[0];
-      return r ? { id: r.id, conversaId: r.conversa_id, dados: r.dados ?? {} } : null;
+      return r ? { id: r.id, conversaId: r.conversa_id ?? null, dados: r.dados ?? {} } : null;
     }
     const m = this.externosMemoria.get(idExterno);
-    return m ? { conversaId: m.conversaId, dados: m.dados } : null;
+    return m ? { conversaId: m.conversaId || null, dados: m.dados } : null;
   }
 
   private async completarExterno(ja: { id?: string; dados: Record<string, unknown> }, extra: Record<string, unknown>): Promise<void> {

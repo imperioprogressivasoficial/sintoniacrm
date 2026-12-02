@@ -78,6 +78,8 @@ export type TipoEvento =
   | 'agendamento_mensagem_repetido'
   /** ponte-rainha (dono 02/12): comanda fechada no sistema da loja (Espaço Rainha), com o valor pago de verdade. */
   | 'venda_externa'
+  /** ponte-rainha (dono 02/12): agendamento importado sem data de marcação real (conta só no mês pela data do atendimento). */
+  | 'agendamento_importado'
   /** ia-so-aqui: Serena ligada só nesta conversa com a pausa geral (dados.acao: ligou | encerrou; porId, porNome, motivo). Vira linha no histórico. */
   | 'serena_liberada'
   | 'falha';

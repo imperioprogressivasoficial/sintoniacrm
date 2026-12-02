@@ -73,7 +73,7 @@ export class FonteComercialPostgres implements FonteComercial {
     // …ou apagada: o agendamento ficou sem a conversa, com a empresa e o "compareceu" gravados nele (troca-numero.ts).
     p1.push(escopo.empresaId ?? null, escopo.unidades ?? null, Boolean(escopo.donaOuSemDona));
     const n = p1.length;
-    const ondeApagada = `e.conversa_id is null and e.dados->>'conversaApagada' = 'true' and not $${n}::boolean
+    const ondeApagada = `e.conversa_id is null and (e.dados->>'conversaApagada' = 'true' or e.dados->>'semConversa' = 'true') and not $${n}::boolean
       and ($${n - 2}::text is null or e.dados->>'empresaId' = $${n - 2}) and ($${n - 1}::text[] is null or e.unidade = any($${n - 1}::text[]))`;
     const v = await this.pool.query<{ tipo: string; em: Date; unidade: string; dados: Record<string, unknown>; id: string; nome: string | null; responsavel_id: string | null; compareceu: boolean }>(
         `select e.tipo, e.em, coalesce(e.unidade, c.unidade) as unidade, e.dados, coalesce(c.id::text, '') as id, c.nome,

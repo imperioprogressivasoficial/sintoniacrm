@@ -493,48 +493,57 @@ for (const amb of ambientes) {
       expect(api.body).not.toContain('Maria Secreta');
     });
 
-    it('ponte-rainha: agendamento marcado fora entra uma vez, completa quem marcou, não manda nada e não duplica com o da Sintonia', async () => {
+    it('ponte-rainha: agendamento de fora entra uma vez, sem criar conversa, completa quem marcou, não manda nada e não duplica', async () => {
       const t = await montar(amb);
       const { chave } = await t.novaChave(['agendamentos:escrever']);
       const antes = t.enviados.length;
-      const corpo = { idExterno: '900001', origem: 'espaco-rainha', telefone: '5571988550001', nome: 'Maria Ponte', unidade: '240643', inicio: '2026-12-03T10:00:00-03:00', servico: 'Progressiva', profissional: 'Natália', marcadoPor: null, marcadoEm: '2026-12-02T09:12:00-03:00' };
+      const todos = async () => t.repo.eventosEntre(new Date(0), new Date(8.64e15));
+      const corpo = { idExterno: '900001', origem: 'espaco-rainha', telefone: '5571988550001', nome: 'Maria Ponte', unidade: '240643', inicio: '2026-12-03T10:00:00-03:00', servico: 'Progressiva', profissional: 'Natália', marcadoPor: null as string | null, marcadoEm: '2026-12-02T09:12:00-03:00' as string | null };
       const sim = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, simular: true, marcadoPor: 'Carla' });
       expect(sim.json()).toMatchObject({ resultado: 'criado', simulado: true, conversaId: null, unidade: 'sumare', atendente: 'Carla Lima', atendenteId: t.gente.carla.id });
-      expect((await t.repo.listarConversas()).some((c) => c.telefone === '5571988550001')).toBe(false); // simular não grava nada
+      expect((await todos()).some((e) => e.dados?.idExterno === '900001')).toBe(false); // simular não grava nada
+      // Cliente sem conversa: NÃO cria conversa; o agendamento fica no histórico dela (empresa e telefone no evento).
       const r1 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', corpo);
       expect(r1.statusCode).toBe(200);
-      expect(r1.json()).toMatchObject({ resultado: 'criado', atendenteId: null });
-      const conv = await t.repo.buscarConversa(r1.json().conversaId);
-      expect(conv?.unidade).toBe('sumare');
-      if (t.relogio.t < new Date('2026-12-03T13:00:00Z')) expect(conv?.etapa).toBe('agendada'); // novo ciclo: lead vai para Agendado, em silêncio
+      expect(r1.json()).toMatchObject({ resultado: 'criado', conversaId: null, atendenteId: null });
+      expect((await t.repo.listarConversas()).some((c) => c.telefone === '5571988550001')).toBe(false);
       // De novo, agora com quem marcou: só completa.
       const r2 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, marcadoPor: 'carla' });
-      expect(r2.json()).toMatchObject({ resultado: 'atualizado', conversaId: r1.json().conversaId, atendenteId: t.gente.carla.id });
+      expect(r2.json()).toMatchObject({ resultado: 'atualizado', conversaId: null, atendenteId: t.gente.carla.id });
       expect((await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, marcadoPor: 'Carla Lima' })).json().resultado).toBe('ja_existia');
-      const evs = (await t.repo.eventosEntre(new Date(0), new Date(8.64e15))).filter((e) => e.conversaId === r1.json().conversaId && e.tipo.startsWith('agendamento'));
+      const evs = (await todos()).filter((e) => e.dados?.telefone === '5571988550001' && e.tipo.startsWith('agendamento'));
       expect(evs).toHaveLength(1);
       expect(evs[0]).toMatchObject({ tipo: 'agendamento_equipe', unidade: 'sumare' });
-      expect(evs[0]!.dados).toMatchObject({ externo: true, trinksId: '900001', atendente: 'Carla Lima', atendenteId: t.gente.carla.id });
-      // Mesmo horário que a Sintonia já tinha registrado (outro id): repetido, não conta.
+      expect(evs[0]!.conversaId ?? null).toBeNull();
+      expect(evs[0]!.dados).toMatchObject({ externo: true, semConversa: true, empresaId: 'imperio', trinksId: '900001', atendente: 'Carla Lima', atendenteId: t.gente.carla.id });
+      // Mesmo horário da mesma cliente (outro id): repetido, não conta.
       const r3 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, idExterno: 'rainha:77', marcadoPor: 'Carla' });
       expect(r3.json().resultado).toBe('repetido');
-      // "Usuário desconhecido (iPhone)" num agendamento do mesmo horário: quem marcou entra no lugar.
+      // Sem data de marcação: "importado" (conta só pela data do atendimento), nunca com a hora de chegada.
+      const r5 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, idExterno: '900020', inicio: '2026-12-20T15:00:00-03:00', marcadoEm: null });
+      expect(r5.json().resultado).toBe('criado');
+      const imp = (await todos()).find((e) => e.dados?.idExterno === '900020');
+      expect(imp).toMatchObject({ tipo: 'agendamento_importado' });
+      expect(imp!.em.toISOString()).toBe('2026-12-20T18:00:00.000Z');
+      // Cliente que JÁ tem conversa: entra nela e o lead vai para Agendado (novo ciclo, em silêncio).
+      const conv = (await t.repo.buscarOuCriarConversa({ empresaId: 'imperio', unidade: 'sumare', canalId: 'imperio-sumare', telefone: '5571988550009', agora: t.relogio.t })).conversa;
       const outra = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, idExterno: '900010', telefone: '5571988550009', marcadoPor: null });
-      const cid = outra.json().conversaId;
-      await t.repo.registrarEvento({ tipo: 'agendamento_mensagem', conversaId: cid, unidade: 'sumare', em: new Date('2026-12-02T12:00:00Z'), dados: { inicio: '2026-12-04T13:00:00.000Z', atendente: 'Usuário desconhecido (iPhone)' } });
+      expect(outra.json()).toMatchObject({ resultado: 'criado', conversaId: conv.id });
+      if (t.relogio.t < new Date('2026-12-03T13:00:00Z')) expect((await t.repo.buscarConversa(conv.id))?.etapa).toBe('agendada');
+      // "Usuário desconhecido (iPhone)" num agendamento do mesmo horário: quem marcou entra no lugar.
+      await t.repo.registrarEvento({ tipo: 'agendamento_mensagem', conversaId: conv.id, unidade: 'sumare', em: new Date('2026-12-02T12:00:00Z'), dados: { inicio: '2026-12-04T13:00:00.000Z', atendente: 'Usuário desconhecido (iPhone)' } });
       const r4 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, idExterno: '900011', telefone: '5571988550009', inicio: '2026-12-04T10:00:00-03:00', marcadoPor: 'Carla' });
       expect(r4.json().resultado).toBe('repetido');
-      const msg = (await t.repo.eventosEntre(new Date(0), new Date(8.64e15))).find((e) => e.conversaId === cid && e.tipo === 'agendamento_mensagem');
-      if (!t.pool) expect(msg?.dados).toMatchObject({ atendente: 'Carla Lima', atendenteId: t.gente.carla.id });
-      else expect(msg?.dados).toMatchObject({ atendente: 'Carla Lima' });
+      const msg = (await todos()).find((e) => e.conversaId === conv.id && e.tipo === 'agendamento_mensagem');
+      expect(msg?.dados).toMatchObject({ atendente: 'Carla Lima' });
       expect(t.enviados.length).toBe(antes); // nenhuma mensagem
       // Comanda fechada (valor pago real): na conversa achada pelo telefone, uma vez só; sem conversa, não cria.
-      const fc = { idExterno: 'c-1', origem: 'espaco-rainha', telefone: '5571988550001', unidade: '240643', total: 269.9, itens: [{ nome: 'Ultra Liss', tipo: 'servico', quantidade: 1, valor: 269.9 }], fechadoEm: '2026-12-03T13:40:00-03:00' };
+      const fc = { idExterno: 'c-1', origem: 'espaco-rainha', telefone: '5571988550009', unidade: '240643', total: 269.9, itens: [{ nome: 'Ultra Liss', tipo: 'servico', quantidade: 1, valor: 269.9 }], fechadoEm: '2026-12-03T13:40:00-03:00' };
       expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', { ...fc, simular: true })).json()).toMatchObject({ resultado: 'registrado', simulado: true });
-      expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', fc)).json()).toMatchObject({ resultado: 'registrado', conversaId: r1.json().conversaId });
+      expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', fc)).json()).toMatchObject({ resultado: 'registrado', conversaId: conv.id });
       expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', fc)).json().resultado).toBe('ja_existia');
-      expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', { ...fc, idExterno: 'c-2', telefone: '5571900000000' })).json().resultado).toBe('sem_conversa');
-      const vendas = (await t.repo.eventosEntre(new Date(0), new Date(8.64e15))).filter((e) => e.tipo === 'venda_externa');
+      expect((await t.comChave(chave, 'POST', '/api/v1/fechamentos/externos', { ...fc, idExterno: 'c-2', telefone: '5571988550001' })).json().resultado).toBe('sem_conversa');
+      const vendas = (await todos()).filter((e) => e.tipo === 'venda_externa');
       expect(vendas).toHaveLength(1);
       expect(vendas[0]!.dados).toMatchObject({ total: 269.9, externo: true });
       // Unidade desconhecida e chave sem escopo.

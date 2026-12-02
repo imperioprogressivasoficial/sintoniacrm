@@ -79,7 +79,7 @@ function movidaAMao(s: Sinais, desde: Date, funilSistemaId?: string): boolean {
 }
 
 /** Eventos que trazem um horário marcado (dados.inicio). O "repetido" não conta no Dashboard, mas guarda a data. */
-const TIPOS_HORARIO = new Set<string>(['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_mensagem_repetido', 'presenca_pedida']);
+const TIPOS_HORARIO = new Set<string>(['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_mensagem_repetido', 'agendamento_importado', 'presenca_pedida']);
 
 /** Horário marcado pela frente (o mais próximo), que não foi cancelado, remarcado nem pedido para remarcar. */
 export function horarioFuturo(s: Sinais, agora: Date, unidadePadrao: string): { inicio: Date; unidade: string } | undefined {
@@ -337,7 +337,7 @@ const SEM_VOLTA = new Set<Etapa>(['agendada', 'confirmacao', 'compareceu', 'perd
 
 /** confirmacao-presenca: para onde a reorganização pode tirar quem está em Confirmação. */
 const SAI_DA_CONFIRMACAO = new Set<Etapa>(['reagendar', 'compareceu', 'perdida']);
-const TIPOS_AGENDA = new Set(['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_mensagem_repetido', 'presenca_pedida', 'confirmacao']);
+const TIPOS_AGENDA = new Set(['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_mensagem_repetido', 'agendamento_importado', 'presenca_pedida', 'confirmacao']);
 const ehSinal = (e: Evento, desde: Date) =>
   TIPOS_AGENDA.has(e.tipo) ||
   ((e.tipo === 'ia_acao' || e.tipo === 'serena_acao') && (e.dados?.acao === 'cancelou' || e.dados?.acao === 'remarcou')) ||
@@ -378,7 +378,7 @@ export class FonteReorganizarPostgres implements FonteReorganizar {
     const ev = await this.pool.query<{ conversa_id: string; tipo: Evento['tipo']; unidade: string | null; em: Date; dados: Record<string, unknown> | null }>(
       `select conversa_id::text, tipo, unidade, em, dados from sintonia.eventos
         where conversa_id = any($1::uuid[])
-          and (tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_mensagem_repetido', 'presenca_pedida', 'confirmacao')
+          and (tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_mensagem_repetido', 'agendamento_importado', 'presenca_pedida', 'confirmacao')
                or (tipo in ('ia_acao', 'serena_acao') and dados->>'acao' in ('cancelou', 'remarcou'))
                or (tipo in ('etapa_mudou', 'etapa_movida') and em >= $2))
         order by em`,

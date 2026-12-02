@@ -22,7 +22,7 @@ import { randomUUID } from 'node:crypto';
 import { Fotos } from './app/fotos.js';
 import { ArmazemMemoria, ArmazemPostgres, Conexoes } from './conexoes/conexoes.js';
 import { Cofre } from './conexoes/cofre.js';
-import { ContatosMemoria, ContatosPostgres } from './contatos/contatos.js';
+import { contatoVazio, ContatosMemoria, ContatosPostgres } from './contatos/contatos.js';
 import { Midias } from './app/midias.js';
 import { textoDoAnexo, tipoPeloMimetype } from './midia.js';
 import { CanalTeste, canalTesteDa, ehCanalTeste } from './channels/teste.js';
@@ -907,6 +907,71 @@ setTimeout(() => void (async () => {
   log('Ponte Espaço Rainha: diagnóstico do reenvio', rows[0]);
   await rotinas.marcar(nome, rows[0] ?? {});
 })().catch((e) => log('Ponte Espaço Rainha: diagnóstico falhou', String((e as Error)?.message ?? e).slice(0, 200))), 40_000).unref();
+/* ponte-rainha (dono 02/12): uma vez só, com cópia de segurança antes.
+   1) A importação não cria mais conversa: as conversas que ela criou hoje (sem nenhuma mensagem) saem; os agendamentos
+      ficam no histórico da cliente (evento sem conversa, com empresa e telefone) e a cliente fica na lista de clientes.
+   2) O reenvio das 05:12–05:18 UTC veio sem data de marcação (a ponte mandou a hora de chegada): esses viram
+      "importados" (contam só no mês pela data do atendimento, não como marcados hoje). */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'limpar-importacao-rainha-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const cli = await pool.connect();
+  let removidas = 0;
+  let corrigidos = 0;
+  const fichas: Array<{ telefone: string; nome: string | null }> = [];
+  try {
+    await cli.query('begin');
+    await cli.query(`create table if not exists sintonia.backup_importacao_rainha (id bigserial primary key, tabela text not null, linha jsonb not null, criado_em timestamptz not null default now())`);
+    const cand = (await cli.query<{ id: string; telefone: string; nome: string | null }>(
+      `select c.id::text, c.telefone, c.nome from sintonia.conversas c
+        where c.empresa_id = $1 and c.criada_em >= '2026-12-02T04:50:00Z'
+          and not exists (select 1 from sintonia.mensagens m where m.conversa_id = c.id)
+          and exists (select 1 from sintonia.eventos e where e.conversa_id = c.id and e.dados->>'origem' = 'espaco-rainha')`,
+      [cfg.SINTONIA_EMPRESA_ID],
+    )).rows;
+    const ids = cand.map((c) => c.id);
+    if (ids.length) {
+      await cli.query(`insert into sintonia.backup_importacao_rainha (tabela, linha) select 'conversas', to_jsonb(c) from sintonia.conversas c where c.id = any($1::uuid[])`, [ids]);
+      await cli.query(`insert into sintonia.backup_importacao_rainha (tabela, linha) select 'conversa_tags', to_jsonb(t) from sintonia.conversa_tags t where t.conversa_id = any($1::uuid[])`, [ids]);
+      await cli.query(`insert into sintonia.backup_importacao_rainha (tabela, linha) select 'eventos', to_jsonb(e) from sintonia.eventos e where e.conversa_id = any($1::uuid[])`, [ids]);
+      // Agendamentos: ficam, sem conversa, com empresa, telefone e nome da cliente.
+      await cli.query(
+        `update sintonia.eventos e set conversa_id = null,
+                dados = coalesce(e.dados, '{}'::jsonb) || jsonb_build_object('semConversa', true, 'empresaId', c.empresa_id, 'telefone', c.telefone) || case when c.nome is null then '{}'::jsonb else jsonb_build_object('nome', c.nome) end
+           from sintonia.conversas c
+          where e.conversa_id = c.id and c.id = any($1::uuid[]) and e.tipo like 'agendamento%'`,
+        [ids],
+      );
+      // O resto (movimentos de etapa da própria importação) sai junto com a conversa.
+      await cli.query(`delete from sintonia.eventos where conversa_id = any($1::uuid[])`, [ids]);
+      removidas = (await cli.query(`delete from sintonia.conversas where id = any($1::uuid[])`, [ids])).rowCount ?? 0;
+      fichas.push(...cand.map((c) => ({ telefone: c.telefone, nome: c.nome })));
+    }
+    await cli.query(`insert into sintonia.backup_importacao_rainha (tabela, linha) select 'eventos_data', to_jsonb(e) from sintonia.eventos e
+                      where e.dados->>'origem' = 'espaco-rainha' and e.tipo = 'agendamento_equipe' and e.em >= '2026-12-02T05:12:00Z' and e.em < '2026-12-02T05:18:00Z'`);
+    corrigidos = (await cli.query(
+      `update sintonia.eventos set tipo = 'agendamento_importado', em = (dados->>'inicio')::timestamptz, dados = dados || '{"marcadoEmDesconhecido": true}'::jsonb
+        where dados->>'origem' = 'espaco-rainha' and tipo = 'agendamento_equipe' and em >= '2026-12-02T05:12:00Z' and em < '2026-12-02T05:18:00Z'
+          and dados ? 'inicio' and (dados->>'inicio') ~ '^\\d{4}-\\d{2}-\\d{2}T'`,
+    )).rowCount ?? 0;
+    await cli.query('commit');
+  } catch (e) {
+    await cli.query('rollback').catch(() => undefined);
+    throw e;
+  } finally {
+    cli.release();
+  }
+  // A cliente fica na lista de clientes (ficha), sem conversa.
+  let fichasNovas = 0;
+  for (const f of fichas) {
+    if (await armazemContatos.obter(cfg.SINTONIA_EMPRESA_ID, f.telefone).catch(() => undefined)) continue;
+    await armazemContatos.salvar(cfg.SINTONIA_EMPRESA_ID, contatoVazio(f.telefone, f.nome ?? undefined), 'Espaço Rainha (importação)').then(() => fichasNovas++).catch(() => undefined);
+  }
+  log('Importação do Espaço Rainha: limpeza', { conversasRemovidas: removidas, fichasCriadas: fichasNovas, agendamentosSemDataCorrigidos: corrigidos });
+  await rotinas.marcar(nome, { conversasRemovidas: removidas, fichasCriadas: fichasNovas, corrigidos });
+})().catch((e) => log('Importação do Espaço Rainha: limpeza falhou', String((e as Error)?.message ?? e).slice(0, 200))), 50_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
@@ -1637,15 +1702,16 @@ const app = criarServidor({
       const { rows } = await pool.query<{ unidade: string; n: number }>(
         `with ag as (
            select coalesce(nullif(e.dados->>'unidade', ''), e.unidade, c.unidade) as unidade,
-                  coalesce(e.dados->>'trinksId', e.conversa_id::text || '|' || to_char((e.dados->>'inicio')::timestamptz at time zone 'America/Bahia', 'YYYY-MM-DD"T"HH24:MI')) as chave,
+                  coalesce(e.dados->>'trinksId', coalesce(e.conversa_id::text, e.dados->>'telefone') || '|' || to_char((e.dados->>'inicio')::timestamptz at time zone 'America/Bahia', 'YYYY-MM-DD"T"HH24:MI')) as chave,
                   e.conversa_id, (e.dados->>'inicio')::timestamptz as inicio, e.em
-             from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
-            where c.empresa_id = $1 and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema')
+             from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
+            where (c.empresa_id = $1 or (e.conversa_id is null and e.dados->>'empresaId' = $1))
+              and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema', 'agendamento_importado')
               and e.dados ? 'inicio' and (e.dados->>'inicio') ~ '^\\d{4}-\\d{2}-\\d{2}T'
               and (e.dados->>'inicio')::timestamptz >= $2 and (e.dados->>'inicio')::timestamptz < $3
          )
          select unidade, count(distinct chave)::int as n from ag
-          where not exists (select 1 from sintonia.eventos x where x.conversa_id = ag.conversa_id and x.tipo in ('ia_acao', 'serena_acao')
+          where ag.conversa_id is null or not exists (select 1 from sintonia.eventos x where x.conversa_id = ag.conversa_id and x.tipo in ('ia_acao', 'serena_acao')
                               and x.dados->>'acao' in ('cancelou', 'remarcou') and x.em >= ag.em
                               and left(x.dados->>'inicio', 16) = to_char(ag.inicio at time zone 'America/Bahia', 'YYYY-MM-DD"T"HH24:MI'))
           group by unidade`,

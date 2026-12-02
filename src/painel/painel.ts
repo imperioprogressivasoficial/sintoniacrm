@@ -100,7 +100,10 @@ export class PainelMemoria implements FontePainel {
   async periodo(inicio: Date, fim: Date, escopo: EscopoVisao, ate: Date): Promise<DadosPeriodo> {
     const conversas = await this.conversasNoEscopo(escopo);
     const limite = new Date(Math.max(fim.getTime(), ate.getTime()) + 1);
-    const todos = (await this.repo.eventosEntre(inicio, limite)).filter((e) => e.conversaId && conversas.has(e.conversaId));
+    // dono 02/12: agendamento importado sem conversa (ponte Espaço Rainha) conta pela empresa e unidade gravadas nele.
+    const semConversa = (e: { conversaId?: string; unidade?: string; dados?: Record<string, unknown> }) =>
+      !e.conversaId && e.dados?.semConversa === true && !escopo.donaOuSemDona && (!escopo.empresaId || e.dados?.empresaId === escopo.empresaId) && (!escopo.unidades || escopo.unidades.includes(String(e.unidade ?? '')));
+    const todos = (await this.repo.eventosEntre(inicio, limite)).filter((e) => (e.conversaId && conversas.has(e.conversaId)) || semConversa(e));
     const dentro = todos.filter((e) => e.em.getTime() < fim.getTime());
     const r: DadosPeriodo = {
       leads: 0,
