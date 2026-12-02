@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 23:45 UTC (20:45 na Bahia)
-commit: 3c64e77
-pacote sha256: a93a7db989cfbefeb7da64dfb70ab6813e917db22af3cceccf1d80ffce15692a
+data: 2026-12-02 23:51 UTC (20:51 na Bahia)
+commit: 9ac8d40
+pacote sha256: edc740510ce3facfa22b4a8800d8dd4ff1fd61f6919ceac31efed0c71a9ae203
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-3c64e77.b64); pode apagar depois.
-observação: em cima do fd28ed6. Entra: a tabela de preços vai junto também quando a cliente cita valor (anúncio) ou a resposta fala de preço.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9ac8d40.b64); pode apagar depois.
+observação: em cima do 3c64e77. Entra: imagem "Transformação Completa (anúncio)" em Empresa › Documentos (semente) e envio automático para quem chega pelo anúncio da Transformação (fotoDoAnuncio).

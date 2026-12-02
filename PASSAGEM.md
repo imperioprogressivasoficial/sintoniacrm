@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 23:51 UTC: no ar 9ac8d40. fotoDoAnuncio (agente.ts): anúncio de chegada com "transformação" → manda o documento "Transformação Completa (anúncio)" uma vez por conversa; a tabela não vai junto nessa resposta. Cuidado: há uma cópia velha em .claude/worktrees/agent-* que o vitest também roda (falhas de lá não são do projeto).
+
 - 02/12 23:45 UTC: no ar 3c64e77. tabelaSePerguntouPreco devolve 'pergunta' | 'preco' | false; 'preco' (ela citou R$ ou a resposta tem R$) manda a tabela sem trocar o texto; 'pergunta' troca lista de valores pela frase.
 
 - 02/12 23:17 UTC: no ar fd28ed6. Decisão FINAL do dono para a meta: todos os agendamentos com ATENDIMENTO no mês, cliente + dia, TODAS as situações (cancelados e faltas inclusos, válidos mostrados à parte) — igual ao Espaço Rainha (~899). Sintonia tem 664; Trinks 897 às 20:04. Falta a ponte reenviar dezembro.
