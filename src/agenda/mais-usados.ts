@@ -19,7 +19,19 @@ export interface MaisUsados {
   profissionais: ItemMaisUsado[];
 }
 
-const TIPOS = ['agendamento_ia', 'agendamento_equipe'];
+/* agendar-servicos (dono 01/12): agendamento_mensagem (a mensagem "Agendamento confirmado" mandada à mão) também conta;
+   ele só é gravado quando a conversa ainda não tinha agendamento contado nas últimas 24 h (o repetido é
+   agendamento_mensagem_repetido e fica de fora), então não conta o mesmo horário duas vezes. */
+const TIPOS = ['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem'];
+
+/**
+ * agendar-servicos (dono 01/12: "já deixa os mais escolhidos: Progressiva Essencial, Progressiva Ultra Liss, Avaliação
+ * gratuita e Retoque. O mais escolhido vai ranqueando"): os serviços que o passo "Serviço" do Agendar mostra no topo
+ * antes de qualquer agendamento contado. A tela casa pelo nome sem acento nem maiúscula e por palavras (então
+ * "Progressiva Essencial" acha "Progressiva Espelhada Essencial"), junta com os mais marcados da unidade e reordena
+ * pelo número de vezes. Para mudar a lista inicial, mude aqui (o servidor manda para a tela em /api/agenda/mais-usados).
+ */
+export const SERVICOS_EM_DESTAQUE: readonly string[] = ['Progressiva Essencial', 'Progressiva Ultra Liss', 'Avaliação Gratuita', 'Retoque'];
 const LIMITE = 30;
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 

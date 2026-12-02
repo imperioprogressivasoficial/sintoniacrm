@@ -14,7 +14,7 @@ import type { Contas } from '../auth/contas.js';
 import type { Repositorio } from '../store/repositorio.js';
 import { agendamentosEntre } from '../agenda/agenda-dia.js';
 import { conversasDasClientes, mesclarAgenda, type AgendaExterna } from '../agenda/agenda-externa.js';
-import { maisUsadosDaUnidade } from '../agenda/mais-usados.js'; // Agendar da conversa (agendar-ficha.js)
+import { maisUsadosDaUnidade, SERVICOS_EM_DESTAQUE } from '../agenda/mais-usados.js'; // Agendar da conversa (agendar-ficha.js)
 import { ErroLeads, PedidoImportacao, unidadesLeads, type Leads } from '../leads/leads.js';
 import { ICONES } from '../rastreio/rastreio.js';
 import { PERIODOS_RELATORIO, RELATORIOS, type NomeRelatorio, type Relatorios } from '../relatorios/relatorios.js';
@@ -193,8 +193,9 @@ export function registrarExtras(app: FastifyInstance, o: OpcoesExtras): void {
   app.get('/api/agenda/mais-usados', async (req) => {
     const { unidade } = z.object({ unidade: Unidade }).parse(req.query);
     const unidades = req.usuario ? escopoDe(req.usuario).unidades : undefined;
-    if (unidades && !unidades.includes(unidade)) return { servicos: [], profissionais: [] };
-    return maisUsadosDaUnidade(o.repo, o.empresaId, unidade, new Date(agora().getTime() - 120 * DIA));
+    const destaque = [...SERVICOS_EM_DESTAQUE]; // agendar-servicos: a lista inicial do topo do passo "Serviço"
+    if (unidades && !unidades.includes(unidade)) return { servicos: [], profissionais: [], destaque };
+    return { ...(await maisUsadosDaUnidade(o.repo, o.empresaId, unidade, new Date(agora().getTime() - 120 * DIA))), destaque };
   });
 
   app.get('/api/agenda/agendamentos', async (req) => {
