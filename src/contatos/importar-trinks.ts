@@ -27,6 +27,9 @@ import { limparNome, nomeEhReal } from './nome.js';
  *
  * Para o perfil da cliente (tipo-cliente): `resumoContatos()` ou a view sintonia.trinks_clientes_resumo
  * (telefone, unidades, ids_trinks, visitas_ano, ultima_visita).
+ * historico-trinks (dono 02/12, migração 819): cada visita guarda também serviço, profissional e valor (vêm na mesma
+ * página da agenda, sem chamada a mais). `historico(telefone)` lista os atendimentos da cliente para a ficha; as visitas
+ * gravadas antes ganham o detalhe na próxima importação completa (upsert que só completa, nunca apaga).
  */
 
 export const QUEM_IMPORTA = 'Importação do Trinks';
@@ -112,6 +115,19 @@ export interface VisitaTrinks {
   agendamentoId: number;
   clienteId: number;
   dia: string;
+  /** historico-trinks (dono 02/12): o que foi feito, com quem e quanto, como o Trinks devolve na agenda (sem chamada a mais). */
+  servico?: string | null;
+  profissional?: string | null;
+  valor?: number | null;
+}
+
+/** historico-trinks: um atendimento concluído da cliente, para a ficha (Clientes › Do Trinks). */
+export interface ItemHistoricoTrinks {
+  unidade: string;
+  dia: string;
+  servico: string | null;
+  profissional: string | null;
+  valor: number | null;
 }
 
 /** O que o perfil da cliente (tipo-cliente) usa: por contato (telefone). */
@@ -154,7 +170,20 @@ export interface ArmazemImportacaoTrinks {
   apagarVisitasAntes(empresaId: string, dia: string): Promise<void>;
   resumoContatos(empresaId: string, telefones?: string[], hoje?: string): Promise<ResumoTrinksContato[]>;
   listarBase(empresaId: string, f: FiltroBase, hoje?: string): Promise<{ total: number; itens: ItemBase[] }>;
+  /** historico-trinks: atendimentos concluídos da cliente (pelo telefone), do mais novo para o mais antigo. */
+  historico(empresaId: string, telefone: string, unidades?: string[]): Promise<ItemHistoricoTrinks[]>;
 }
+
+/** historico-trinks: texto curto e limpo (o Trinks manda nome de serviço e profissional livres). */
+const textoCurto = (v: unknown): string | null => {
+  const t = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  return t || null;
+};
+/** historico-trinks: valor em reais com 2 casas; o que não é número fica nulo. */
+const valorReais = (v: unknown): number | null => {
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
+};
 
 export class ErroImportacao extends Error {
   constructor(
@@ -503,7 +532,16 @@ export class ImportadorTrinks {
       const clienteId = ag.cliente?.id;
       const dia = String(ag.dataHoraInicio ?? '').slice(0, 10);
       if (typeof clienteId !== 'number' || !/^\d{4}-\d{2}-\d{2}$/.test(dia)) continue;
-      if (visitaConcluida(ag, agora)) concluidas.push({ agendamentoId: ag.id, clienteId, dia });
+      if (visitaConcluida(ag, agora)) {
+        concluidas.push({
+          agendamentoId: ag.id,
+          clienteId,
+          dia,
+          servico: textoCurto(ag.servico?.nome),
+          profissional: textoCurto(ag.profissional?.nome),
+          valor: valorReais(ag.valor),
+        });
+      }
       else nao.push(ag.id);
     }
     try {
@@ -519,6 +557,11 @@ export class ImportadorTrinks {
 
   listarBase(f: FiltroBase): Promise<{ total: number; itens: ItemBase[] }> {
     return this.o.armazem.listarBase(this.o.empresaId, f, dataISO(this.agora()));
+  }
+
+  /** historico-trinks: os atendimentos concluídos da cliente (só das unidades que quem pede vê). */
+  historico(telefone: string, unidades?: string[]): Promise<ItemHistoricoTrinks[]> {
+    return this.o.armazem.historico(this.o.empresaId, telefone, unidades);
   }
 }
 
@@ -579,8 +622,17 @@ export class ArmazemImportacaoTrinksMemoria implements ArmazemImportacaoTrinks {
     let novas = 0;
     for (const v of concluidas) {
       const k = `${empresaId}|${unidade}|${v.agendamentoId}`;
-      if (!this.visitas.has(k)) novas++;
-      this.visitas.set(k, { ...v, unidade, empresaId });
+      const antes = this.visitas.get(k);
+      if (!antes) novas++;
+      // historico-trinks: a visita que já existia ganha o detalhe que faltava (nunca perde o que tinha).
+      this.visitas.set(k, {
+        ...v,
+        servico: v.servico ?? antes?.servico ?? null,
+        profissional: v.profissional ?? antes?.profissional ?? null,
+        valor: v.valor ?? antes?.valor ?? null,
+        unidade,
+        empresaId,
+      });
     }
     for (const id of nao) this.visitas.delete(`${empresaId}|${unidade}|${id}`);
     return novas;
@@ -620,6 +672,19 @@ export class ArmazemImportacaoTrinksMemoria implements ArmazemImportacaoTrinks {
     }
     itens.sort((a, b) => (b.ultimaVisita ?? '').localeCompare(a.ultimaVisita ?? '') || (a.nome ?? '').localeCompare(b.nome ?? '', 'pt-BR'));
     return { total: itens.length, itens: itens.slice(f.pagina * f.porPagina, (f.pagina + 1) * f.porPagina) };
+  }
+  async historico(empresaId: string, telefone: string, unidades?: string[]) {
+    const ligados = new Set<string>();
+    for (const [k, tel] of this.clientes) {
+      const [emp, unidade, id] = k.split('|') as [string, string, string];
+      if (emp === empresaId && tel === telefone && (!unidades || unidades.includes(unidade))) ligados.add(`${unidade}|${id}`);
+    }
+    const itens: ItemHistoricoTrinks[] = [];
+    for (const v of this.visitas.values()) {
+      if (v.empresaId !== empresaId || !ligados.has(`${v.unidade}|${v.clienteId}`)) continue;
+      itens.push({ unidade: v.unidade, dia: v.dia, servico: v.servico ?? null, profissional: v.profissional ?? null, valor: v.valor ?? null });
+    }
+    return itens.sort((a, b) => b.dia.localeCompare(a.dia) || a.unidade.localeCompare(b.unidade));
   }
 }
 
@@ -752,13 +817,32 @@ export class ArmazemImportacaoTrinksPostgres implements ArmazemImportacaoTrinks 
   async gravarVisitas(empresaId: string, unidade: string, concluidas: VisitaTrinks[], nao: number[]) {
     let novas = 0;
     if (concluidas.length) {
-      const r = await this.pool.query(
-        `insert into sintonia.trinks_visitas (empresa_id, unidade, agendamento_id, cliente_id, dia)
-         select $1, $2, x.a, x.c, x.d from unnest($3::bigint[], $4::bigint[], $5::date[]) as x(a, c, d)
-         on conflict (empresa_id, unidade, agendamento_id) do nothing`,
-        [empresaId, unidade, concluidas.map((v) => v.agendamentoId), concluidas.map((v) => v.clienteId), concluidas.map((v) => v.dia)],
+      // historico-trinks: a visita que já existia só ganha o detalhe que faltava ou mudou (nunca apaga o que tinha);
+      // "novas" conta só as que entraram agora (xmax = 0), como antes.
+      const { rows } = await this.pool.query<{ novo: boolean }>(
+        `insert into sintonia.trinks_visitas as t (empresa_id, unidade, agendamento_id, cliente_id, dia, servico, profissional, valor)
+         select $1, $2, x.a, x.c, x.d, x.s, x.p, x.v
+           from unnest($3::bigint[], $4::bigint[], $5::date[], $6::text[], $7::text[], $8::numeric[]) as x(a, c, d, s, p, v)
+         on conflict (empresa_id, unidade, agendamento_id) do update set
+           servico = coalesce(excluded.servico, t.servico),
+           profissional = coalesce(excluded.profissional, t.profissional),
+           valor = coalesce(excluded.valor, t.valor)
+         where (excluded.servico is not null and excluded.servico is distinct from t.servico)
+            or (excluded.profissional is not null and excluded.profissional is distinct from t.profissional)
+            or (excluded.valor is not null and excluded.valor is distinct from t.valor)
+         returning (xmax = 0) as novo`,
+        [
+          empresaId,
+          unidade,
+          concluidas.map((v) => v.agendamentoId),
+          concluidas.map((v) => v.clienteId),
+          concluidas.map((v) => v.dia),
+          concluidas.map((v) => v.servico ?? null),
+          concluidas.map((v) => v.profissional ?? null),
+          concluidas.map((v) => v.valor ?? null),
+        ],
       );
-      novas = r.rowCount ?? 0;
+      novas = rows.filter((r) => r.novo).length;
     }
     if (nao.length) {
       await this.pool.query('delete from sintonia.trinks_visitas where empresa_id = $1 and unidade = $2 and agendamento_id = any($3::bigint[])', [
@@ -834,5 +918,18 @@ export class ArmazemImportacaoTrinksPostgres implements ArmazemImportacaoTrinks 
         ultimaVisita: r.ultima_visita,
       })),
     };
+  }
+
+  async historico(empresaId: string, telefone: string, unidades?: string[]) {
+    const { rows } = await this.pool.query<{ unidade: string; dia: string; servico: string | null; profissional: string | null; valor: string | null }>(
+      `select v.unidade, to_char(v.dia, 'YYYY-MM-DD') as dia, v.servico, v.profissional, v.valor
+         from sintonia.trinks_clientes c
+         join sintonia.trinks_visitas v on v.empresa_id = c.empresa_id and v.unidade = c.unidade and v.cliente_id = c.cliente_id
+        where c.empresa_id = $1 and c.telefone = $2 and ($3::text[] is null or c.unidade = any($3::text[]))
+        order by v.dia desc, v.unidade
+        limit 500`,
+      [empresaId, telefone, unidades ?? null],
+    );
+    return rows.map((r) => ({ unidade: r.unidade, dia: r.dia, servico: r.servico, profissional: r.profissional, valor: r.valor === null ? null : Number(r.valor) }));
   }
 }
