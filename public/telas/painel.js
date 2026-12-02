@@ -917,13 +917,16 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     // Banco (celular): curva ondulada como no modelo 3 — suaviza o desenho (o toque no gráfico mostra o valor real do dia).
     const suave = (arr) => { let v = arr; for (let k = 0; k < 2; k++) v = v.map((x, i) => ((v[i - 1] ?? x) + 2 * x + (v[i + 1] ?? x)) / 4); return v; };
     const vDes = sr.banco ? suave(vis.map((p) => p.v)) : vis.map((p) => p.v);
-    const max = sr.banco ? Math.max(1, ...vDes) * 1.08 : teto(Math.max(1, ...vis.map((p) => Math.max(p.v, p.v2 || 0))));
+    // dono 02/12 ("gráfico no mobile está passando"): a escala leva em conta também a linha de comparação (ontem),
+    // senão ela sobe por cima do número grande.
+    const vDes2 = sr.nome2 ? (sr.banco ? suave(vis.map((p) => p.v2 || 0)) : vis.map((p) => p.v2 || 0)) : [];
+    const max = sr.banco ? Math.max(1, ...vDes, ...vDes2) * 1.08 : teto(Math.max(1, ...vis.map((p) => Math.max(p.v, p.v2 || 0))));
     const esq = sr.banco ? 2 : 12, dir = sr.banco ? 8 : 12, topo = 16, baixo = 24;
     const W = largura - esq - dir, H = altura - topo - baixo;
     const x = (i) => esq + (pontos.length > 1 ? (i / (pontos.length - 1)) * W : W / 2);
     const y = (v) => topo + H - (v / max) * H;
     const pts1 = vis.map((p, i) => [x(i), y(vDes[i])]);
-    const pts2 = sr.nome2 ? vis.map((p, i) => [x(i), y(p.v2 || 0)]) : null;
+    const pts2 = sr.nome2 ? vis.map((p, i) => [x(i), y(vDes2[i] ?? 0)]) : null;
     const soma = vis.reduce((a, p) => a + p.v, 0);
     const media = vis.length ? soma / vis.length : 0;
     const fmtV = (v) => (sr.tipo === 'brl' ? (s.ocultar ? 'R$ •••' : brlCurto(v)) : fmtN(Math.round(v * 10) / 10));
