@@ -1090,7 +1090,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   }
   const metaValorDe = (c) => (c.V?.podeVerValor && c.V.de === 'equipe' ? s.comercial?.metas?.equipe?.meta?.valor || null : null);
   const opcoesMeta = (c) => [{ id: 'agendamentos', nome: 'Agendamentos', nota: c.meta?.meta ? '' : 'sem meta' }, ...(metaValorDe(c) ? [{ id: 'vendido', nome: 'Vendido (R$)', nota: 'Comercial' }] : [])];
-  const metaEscolhida = (c, b) => (b.metrica === 'agendamentos' ? 'agendamentos' : b.metrica === 'vendido' && metaValorDe(c) ? 'vendido' : metaValorDe(c) ? 'vendido' : 'agendamentos');
+  /* dono 02/12 ("essa meta aqui é de agendamento"): o cartão mostra a meta de agendamentos; a de valor (R$) só quando escolhida no cartão. */
+  const metaEscolhida = (c, b) => (b.metrica === 'vendido' && metaValorDe(c) ? 'vendido' : 'agendamentos');
 
   function corpoMeta(ui, c, b) {
     const el = ui.el;
