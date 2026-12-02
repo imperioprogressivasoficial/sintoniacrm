@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 15:56 UTC (12:56 na Bahia)
-commit: 470c0df
-pacote sha256: 2719adf33c64216d0efad0e748c5a5c3f4f484d216a35e29dd841e0536eb0f02
+data: 2026-12-02 16:00 UTC (13:00 na Bahia)
+commit: b0fcc7e
+pacote sha256: cd864301ee0a5980dfe9a63a89841409188b5f0c3845f4b2f591b4e6cad43457
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-470c0df.b64); pode apagar depois.
-observação: em cima do 9450d7d. Entra: gráfico do painel no celular com a escala considerando a linha de ontem.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-b0fcc7e.b64); pode apagar depois.
+observação: em cima do 470c0df. Entra: filtro com a Serena pausada se chama "Serena atendendo".
