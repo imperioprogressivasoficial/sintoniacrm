@@ -1380,6 +1380,30 @@ setTimeout(() => void (async () => {
   log('Ultra Liss na base', ultra);
   await rotinas.marcar(nome, { desfeitos, recusados });
 })().catch((e) => log('Ultra Liss 199,90: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 40_000).unref();
+/* dono 02/12 ("cliente: tempo ideal é 90 dias de retorno, coloque isso na memória"): uma vez, uma pergunta frequente na
+   base da Serena; e o que a base já dizia sobre retorno fica no registro (para não haver dois prazos). */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'base-retorno-90-dias-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const E = cfg.SINTONIA_EMPRESA_ID;
+  const antes = (await pool.query<{ chave: string; conteudo: string }>(`select chave, conteudo from sintonia.base_secoes where empresa_id = $1 and conteudo ~* 'retorno|manuten|retoque|voltar'`, [E])).rows
+    .flatMap((r) => r.conteudo.split('\n').filter((l) => /(retorno|manuten|retoque|voltar)/i.test(l) && /(dia|semana|m[eê]s)/i.test(l)).map((l) => `${r.chave}: ${l.trim().slice(0, 200)}`));
+  const faqs = (await pool.query<{ pergunta: string; resposta: string }>(`select pergunta, resposta from sintonia.base_faq where empresa_id = $1 and concat_ws(' ', pergunta, resposta) ~* 'retorno|manuten|retoque|voltar'`, [E])).rows
+    .map((f) => `${f.pergunta.slice(0, 100)} → ${f.resposta.slice(0, 160)}`);
+  log('Retorno na base (antes)', { secoes: antes, faqs });
+  const ja = faqs.some((f) => /90 dias/.test(f));
+  if (!ja) {
+    const ordem = (await pool.query<{ n: number }>(`select coalesce(max(ordem), 0)::int + 1 as n from sintonia.base_faq where empresa_id = $1`, [E])).rows[0]?.n ?? 0;
+    await pool.query(
+      `insert into sintonia.base_faq (id, empresa_id, pergunta, resposta, ordem, criada_em, atualizada_em, atualizada_por) values ($1, $2, $3, $4, $5, now(), now(), $6)`,
+      [randomUUID(), E, 'Depois do alisamento, quando devo voltar (retorno / retoque)?', 'O tempo ideal de retorno é de 90 dias depois do procedimento. Lembre a cliente disso depois do atendimento e quando ela perguntar quando voltar.', ordem, 'Bruno (pela Sintonia)'],
+    );
+  }
+  log('Retorno de 90 dias na base', { gravado: !ja });
+  await rotinas.marcar(nome, { gravado: !ja });
+})().catch((e) => log('Retorno de 90 dias: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 40_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
