@@ -102,6 +102,10 @@ export function contextoDaConversa(c: Conversa, agora: Date, extra: { nomeIa?: s
       : `A equipe está fora do horário de atendimento agora${abre ? `; volta ${dataISO(abre) === dataISO(agora) ? 'hoje' : `${nomeDiaSemana(abre)} (${dataISO(abre)})`} às ${horaHHmm(abre)}` : ''}.`,
     comAgenda.length ? `${sem ? 'Unidades' : 'Outras unidades'} que marcam horário: ${comAgenda.map((x) => `${unidadeDe(x).nome} (${x})`).join(', ')}. Se a cliente quiser outra unidade, use a unidade dela nas ferramentas${sem ? '' : ' (e definir_unidade)'}.` : '',
     `Cliente: ${c.nome ? `"${c.nome}" é como ela aparece no WhatsApp (pode ser apelido ou frase, ex.: "Deus é fiel"): NUNCA chame a cliente por esse nome; use só o nome que ela mesma disser ou o nome do cadastro em <cliente_conhecida>` : 'nome ainda não informado'}. Etapa no funil: ${NOME_ETAPA[c.etapa]}.`,
+    // dono 02/12: a Serena sabe em que etapa a cliente está (ex.: já Agendado pela recepção) e não recomeça o agendamento.
+    c.etapa === 'agendada' || c.etapa === 'confirmacao'
+      ? `Etapa da conversa: ${c.etapa === 'confirmacao' ? 'Confirmação' : 'Agendado'}${c.unidade ? ` (${unidadeDe(c.unidade).nome})` : ''}. Ela JÁ TEM horário marcado (pela equipe, pela recepção ou pela agenda): não recomece o agendamento, não pergunte unidade nem nome; responda o que ela perguntar e, se ela quiser saber o horário, use ver_agendamentos_da_cliente.`
+      : c.etapa === 'compareceu' ? 'Etapa da conversa: Finalizado (ela já foi atendida). Não recomece o agendamento sem ela pedir.' : '',
     extra.nomeIa ? `Seu nome (para se apresentar): ${extra.nomeIa}.` : '',
     c.resumo ? `Resumo do histórico: ${c.resumo}` : '',
     '</contexto>',
