@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 16:05 UTC (13:05 na Bahia)
-commit: 9f5704a
-pacote sha256: f03f8d56bbd5d5f229c9550baaf5266fdce786f556cefe2d7896c690f1c9f1c8
+data: 2026-12-02 16:12 UTC (13:12 na Bahia)
+commit: 9ebc94d
+pacote sha256: 5dfeb0989dfcc84a9726adbf93515e5009fab9310d69ac742afaeff295551090
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9f5704a.b64); pode apagar depois.
-observação: em cima do b0fcc7e (381b47d entrou junto). Entra: 2 aprendizados com 199,90 desfeitos (cópia em sintonia.backup_ultra_liss); progressiva/alisamento sem preço do cadastro da agenda (catálogo, ver_servicos, agendar).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9ebc94d.b64); pode apagar depois.
+observação: em cima do 9f5704a. Entra: pergunta frequente na base da Serena "retorno ideal de 90 dias" (a base já dizia 90 dias em regras-comerciais).
