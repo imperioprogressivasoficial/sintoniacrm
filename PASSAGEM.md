@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 13:27 UTC: no ar 5f46030. Balão "Serena está digitando" (.ia-dig em app.html) do lado direito.
+
 - 02/12 13:20 UTC: no ar f0d70c5. Dono: "aqui não fazemos isso de oferecer horários". Regra 'Proativa na unidade' não manda mais consultar/oferecer horários; nova regra 'Seguir o roteiro' (horário só quando ela pedir ou o roteiro chegar no agendamento).
 
 - 02/12 13:10 UTC: no ar 8031ea2. Central de criativos: sem token ads_read, o gasto vem do BI (conexões metaGastoUrl + metaGastoChave segredo; cabeçalho x-bi-chave; cache 10 min). porDia na resposta de /api/rastreio/criativos (gasto do BI por dia; leads/agendamentos/finalizados pelo dia de chegada). Endereço preenchido por rotina; a CHAVE do BI o dono cola em Conexões › Anúncios › Gasto pelo BI.
