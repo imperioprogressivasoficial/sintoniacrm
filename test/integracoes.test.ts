@@ -506,6 +506,7 @@ for (const amb of ambientes) {
       expect(r1.json()).toMatchObject({ resultado: 'criado', atendenteId: null });
       const conv = await t.repo.buscarConversa(r1.json().conversaId);
       expect(conv?.unidade).toBe('sumare');
+      if (t.relogio.t < new Date('2026-12-03T13:00:00Z')) expect(conv?.etapa).toBe('agendada'); // novo ciclo: lead vai para Agendado, em silêncio
       // De novo, agora com quem marcou: só completa.
       const r2 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, marcadoPor: 'carla' });
       expect(r2.json()).toMatchObject({ resultado: 'atualizado', conversaId: r1.json().conversaId, atendenteId: t.gente.carla.id });

@@ -882,6 +882,31 @@ async function removerLais(): Promise<void> {
   log('Remover a usuária Laís: acesso desativado', { usuario: u.id });
   await rotinas.marcar(nome, { removida: true, usuario: u.id });
 }
+/* ponte-rainha (02/12): diagnóstico único do reenvio de dezembro (só contagens no registro, nada pessoal). */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'diagnostico-ponte-rainha-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const { rows } = await pool.query<Record<string, number>>(`
+    with ext as (
+      select e.conversa_id, min(e.em) as em, min(e.id) as primeiro_id from sintonia.eventos e
+       where e.dados->>'origem' = 'espaco-rainha' and e.tipo in ('agendamento_equipe', 'agendamento_mensagem_repetido') group by e.conversa_id
+    ), conv as (
+      select c.id, c.telefone, c.empresa_id,
+             exists (select 1 from sintonia.mensagens m where m.conversa_id = c.id) as tem_mensagem,
+             exists (select 1 from sintonia.eventos x where x.conversa_id = c.id and x.id < ext.primeiro_id) as tinha_historia
+        from ext join sintonia.conversas c on c.id = ext.conversa_id
+    )
+    select (select count(*) from sintonia.eventos where dados->>'origem' = 'espaco-rainha')::int as eventos,
+           (select count(*) from conv)::int as conversas,
+           (select count(*) from conv where tem_mensagem or tinha_historia)::int as ja_existiam,
+           (select count(*) from conv where not tem_mensagem and not tinha_historia)::int as criadas_pela_rota,
+           (select count(*) from conv where exists (select 1 from sintonia.conversas o where o.empresa_id = conv.empresa_id and o.telefone = conv.telefone and o.id <> conv.id))::int as com_outra_conversa_mesmo_telefone,
+           (select count(*) from conv where exists (select 1 from sintonia.conversas o where o.empresa_id = conv.empresa_id and o.id <> conv.id and right(regexp_replace(o.telefone, '\\D', '', 'g'), 8) = right(conv.telefone, 8)))::int as com_outra_conversa_mesmo_final`);
+  log('Ponte Espaço Rainha: diagnóstico do reenvio', rows[0]);
+  await rotinas.marcar(nome, rows[0] ?? {});
+})().catch((e) => log('Ponte Espaço Rainha: diagnóstico falhou', String((e as Error)?.message ?? e).slice(0, 200))), 40_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();

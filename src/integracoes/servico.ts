@@ -46,7 +46,7 @@ export interface Contexto {
 
 export interface OpcoesServicoApi {
   repo: Repositorio;
-  sintonia: Pick<Sintonia, 'equipeEnviou' | 'mudarModo' | 'renomearCliente'>;
+  sintonia: Pick<Sintonia, 'equipeEnviou' | 'mudarModo' | 'renomearCliente'> & Partial<Pick<Sintonia, 'comConversa'>>;
   /** Por qual número a unidade fala (o mesmo da tela "Nova conversa"). */
   canalDa?: (unidade: UnidadeId) => { canalId: string } | { erro: string };
   modoInicial?: () => Promise<ModoAtendimento>;
@@ -430,6 +430,9 @@ export class ServicoApi {
     const tipo = recentes.length ? 'agendamento_mensagem_repetido' : 'agendamento_equipe';
     await this.o.repo.registrarEvento({ tipo, conversaId: conversa.id, unidade, em: marcadoEm, dados });
     if (!this.o.pool) this.externosMemoria.set(d.idExterno, { conversaId: conversa.id, dados });
+    // dono 02/12 ("cliente que volta = novo ciclo no mesmo lead"): agendamento novo com horário pela frente leva o
+    // lead para Agendado da unidade, em silêncio (sem mensagem nem automação), saindo de Finalizado, Perdido etc.
+    if (tipo === 'agendamento_equipe' && inicio.getTime() > agora.getTime()) await this.novoCiclo(ctx, conversa.id, unidade).catch(() => undefined);
     return { resultado: recentes.length ? 'repetido' : 'criado', conversaId: conversa.id, atendenteId: quem?.id ?? null };
   }
 
@@ -458,6 +461,17 @@ export class ServicoApi {
     await this.o.repo.registrarEvento({ tipo: 'venda_externa', conversaId: conversa.id, unidade: unidade ?? conversa.unidade, em: new Date(d.fechadoEm), dados });
     if (!this.o.pool) this.externosMemoria.set(idExterno, { conversaId: conversa.id, dados });
     return { resultado: 'registrado', conversaId: conversa.id };
+  }
+
+  private async novoCiclo(ctx: Contexto, conversaId: string, unidade: UnidadeId): Promise<void> {
+    const funis = this.o.funis?.(ctx.empresaId);
+    const trava = this.o.sintonia.comConversa?.bind(this.o.sintonia);
+    if (!funis || !trava) return;
+    await trava(conversaId, async (c) => {
+      if (c.empresaId !== ctx.empresaId || c.etapa === 'agendada' || c.etapa === 'confirmacao') return;
+      const mudou = await funis.moverNoSistema(c, 'agendada', { motivo: 'agendamento_externo', por: 'Espaço Rainha', unidade, silencio: { dados: { pela: 'regra', regra: 'agendamento_externo' } } });
+      if (mudou) await this.o.repo.salvarConversa(c);
+    });
   }
 
   private unidadeExterna(u: string): UnidadeId {
