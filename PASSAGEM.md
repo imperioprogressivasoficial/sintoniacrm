@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 13:20 UTC: no ar f0d70c5. Dono: "aqui não fazemos isso de oferecer horários". Regra 'Proativa na unidade' não manda mais consultar/oferecer horários; nova regra 'Seguir o roteiro' (horário só quando ela pedir ou o roteiro chegar no agendamento).
+
 - 02/12 13:10 UTC: no ar 8031ea2. Central de criativos: sem token ads_read, o gasto vem do BI (conexões metaGastoUrl + metaGastoChave segredo; cabeçalho x-bi-chave; cache 10 min). porDia na resposta de /api/rastreio/criativos (gasto do BI por dia; leads/agendamentos/finalizados pelo dia de chegada). Endereço preenchido por rotina; a CHAVE do BI o dono cola em Conexões › Anúncios › Gasto pelo BI.
 
 - 02/12 12:52 UTC: no ar 82a557e (PR #2 histórico-trinks mesclado, migração 819). Importação completa do Trinks (rotina importacao-trinks-detalhe-2026-12-02-completa) começa quando a diária que estava no passo 5/6 terminar; segue a cota do segundo plano (129 chamadas/dia de 10 mil/mês) e espera sozinha. Andamento no registro: 'Importação completa do Trinks (detalhe): andamento'. Antes: Norte 6950 visitas, Sumaré 8339, 0 com detalhe; chamadas no mês 461 gente + 187 fundo. Chip 7816 desligado há 61 min às 12:44 UTC.

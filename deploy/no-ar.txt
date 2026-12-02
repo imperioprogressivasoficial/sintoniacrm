@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 13:10 UTC (10:10 na Bahia)
-commit: 8031ea2
-pacote sha256: 0a3d95662afdcf4aa97542d58c1d001488657ac0cacc7c848378fb0c0c241f8b
+data: 2026-12-02 13:20 UTC (10:20 na Bahia)
+commit: f0d70c5
+pacote sha256: c503b1e29dc43613bf9756807f3110125c84f92fdadd0204f10aa6736936f70a
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-8031ea2.b64); pode apagar depois.
-observação: em cima do 82a557e. Entra: gasto da Meta pelo BI do n8n na Central de criativos (Conexões › Anúncios › Gasto pelo BI; endereço preenchido, falta a chave) e investimento por dia com custo por lead, por agendamento e CPA.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-f0d70c5.b64); pode apagar depois.
+observação: em cima do 8031ea2. Entra: IA segue o roteiro da base e não oferece horário só porque a cliente escolheu a unidade (regra "Proativa na unidade" corrigida).
