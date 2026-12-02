@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 17:45 UTC (14:45 na Bahia)
-commit: 698e6ae
-pacote sha256: d42734cc2b0deb49dbc4370a2e9285ccdcd11c8a089e8f3a21740d2b7f8e74b4
+data: 2026-12-02 18:20 UTC (15:20 na Bahia)
+commit: 3c28d3c
+pacote sha256: 79840078983524bd0a298fa987066b9e40c6d2d020ffe3626b9605e7eabf6518
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-698e6ae.b64); pode apagar depois.
-observação: em cima do d605891. Entra: busca de Conexões sem preenchimento automático do navegador (e-mail na busca é ignorado; campos de senha com new-password).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-3c28d3c.b64); pode apagar depois.
+observação: em cima do 698e6ae. Entra: WhatsApp oficial com "Conectar com o Facebook" (cadastro incorporado: FB.login com config_id, troca do code, subscribed_apps, register com PIN); app da Meta (metaAppId, metaConfigId, metaAppChave) uma vez; CSP libera connect.facebook.net e facebook.com.

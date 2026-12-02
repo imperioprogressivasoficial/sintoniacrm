@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 18:20 UTC: no ar 3c28d3c. Conexões › WhatsApp oficial: botão Conectar com o Facebook por loja (POST /api/conexoes/meta/:unidade/cadastro) e bloco 'App da Meta (uma vez só)' (GET/PUT /api/conexoes/meta/cadastro). Falta o dono criar no app da Meta a configuração do cadastro incorporado e colar App ID, ID da configuração e chave secreta. Para outras empresas: virar Tech Provider.
+
 - 02/12 17:45 UTC: no ar 698e6ae. catalogo-conexoes.js: busca com autocomplete off e guarda contra e-mail; semAutofill() põe new-password nos campos de senha.
 
 - 02/12 17:31 UTC: no ar d605891. Dono: campanha "Seu Primeiro Alisamento" acabou (não vale em dezembro): configIa.tabelaAgendamento = Liso Infinito para as duas; base 'tabela-seu-primeiro-alisamento' com aviso de encerrada (backup_base_secoes); regra 'Campanha encerrada' em regras-atendimento.ts (tirar quando a campanha voltar). Foto da Natália gravada.
