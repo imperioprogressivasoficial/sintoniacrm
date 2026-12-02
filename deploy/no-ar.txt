@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 13:37 UTC (10:37 na Bahia)
-commit: 9791833
-pacote sha256: fc8f2a83e318aa3913698260bdda01b66a019b474781e625c597ab66f67c4336
+data: 2026-12-02 14:05 UTC (11:05 na Bahia)
+commit: a699177
+pacote sha256: 7fbc1e73dcc82ecabc217e288b38f5d5b792c20af6321fde5a43fd019c713f53
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9791833.b64); pode apagar depois.
-observação: em cima do c1cd6a4 (3366d1c entrou junto). Entra: cadastro de cliente nova recusado pelo Trinks (400) não derruba o agendamento (confere pelo telefone; senão cria só com nome e telefone e põe e-mail/nascimento na observação); diagnósticos únicos do caso das 12:33 UTC.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-a699177.b64); pode apagar depois.
+observação: em cima do 9791833. Entra: com a Serena pausada, o filtro "IA atendendo" (botão amarelo "Serena só aqui" e Filtros › IA atendendo) lista as conversas com a Serena ligada só nelas; tocar filtra, não pergunta se liga.
