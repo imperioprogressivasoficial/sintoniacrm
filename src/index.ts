@@ -1351,7 +1351,7 @@ setTimeout(() => void (async () => {
 setTimeout(() => void (async () => {
   if (!pool) return;
   const rotinas = new RotinasUnicasPostgres(pool);
-  const nome = 'corrigir-ultra-liss-199-2026-12-02';
+  const nome = 'corrigir-ultra-liss-199-2026-12-02b';
   if (await rotinas.feita(nome)) return;
   const E = cfg.SINTONIA_EMPRESA_ID;
   const R = `199[,.]9`;
@@ -1375,6 +1375,9 @@ setTimeout(() => void (async () => {
     produtos: (await pool.query(`select nome, preco from sintonia.produtos where empresa_id = $1 and preco::text ~ '^199\\.9'`, [E]).catch(() => ({ rows: [] }))).rows,
   };
   log('Ultra Liss 199,90: onde aparecia', onde);
+  const ultra = (await pool.query<{ chave: string; conteudo: string }>(`select chave, conteudo from sintonia.base_secoes where empresa_id = $1 and conteudo ~* 'ultra'`, [E]).catch(() => ({ rows: [] }))).rows
+    .flatMap((r) => r.conteudo.split('\n').filter((l) => /ultra/i.test(l)).map((l) => `${r.chave}: ${l.trim().slice(0, 160)}`));
+  log('Ultra Liss na base', ultra);
   await rotinas.marcar(nome, { desfeitos, recusados });
 })().catch((e) => log('Ultra Liss 199,90: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 40_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
