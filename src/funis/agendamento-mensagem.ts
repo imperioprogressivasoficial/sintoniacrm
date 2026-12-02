@@ -307,7 +307,23 @@ export class AgendamentoMensagem {
     return m.em.getTime() >= agora.getTime() - ATRASADA_MIN * MIN && !foraDoPrazo(r, agora);
   }
 
-  private async tratar(c: Conversa, m: { texto: string; em: Date; atendente?: string; atendenteId?: string }): Promise<ResultadoAgendamentoMensagem> {
+  /**
+   * dono 01/12 (Fátima: "Agendamento confirmado" às 17:36 e às 18:36 foi para Follow up): antes do "não respondeu",
+   * a última mensagem da loja é conferida de novo; se for a confirmação, a conversa vai para Agendado (vale mesmo
+   * que a mensagem não seja mais "nova"). Já sob a trava da conversa.
+   */
+  async recuperar(c: Conversa, m: { texto: string; em: Date; atendente?: string }): Promise<ResultadoAgendamentoMensagem> {
+    try {
+      const r = await this.tratar(c, m, true);
+      if (r === 'movida') this.log('Agendamento confirmado: movida para Agendado na conferência antes do "não respondeu"');
+      return r;
+    } catch (e) {
+      this.log('Falha ao conferir a confirmação antes do "não respondeu"', String(e));
+      return 'nao_e';
+    }
+  }
+
+  private async tratar(c: Conversa, m: { texto: string; em: Date; atendente?: string; atendenteId?: string }, semAtraso = false): Promise<ResultadoAgendamentoMensagem> {
     if (c.empresaId !== this.o.empresaId || !m.texto) return 'nao_e';
     const cfg = await this.o.config();
     if (!cfg.ligado) return 'desligado';
@@ -316,7 +332,7 @@ export class AgendamentoMensagem {
     if (!r) return 'nao_e';
     if (/@g\.us$|-/.test(c.telefone) || c.telefone.replace(/\D/g, '').length > 15) return 'grupo';
     // Só mensagem nova: a que chega atrasada (aparelho que ficou sem internet, sincronização) não move.
-    if (m.em.getTime() < agora.getTime() - ATRASADA_MIN * MIN) return 'atrasada';
+    if (!semAtraso && m.em.getTime() < agora.getTime() - ATRASADA_MIN * MIN) return 'atrasada';
     const fora = foraDoPrazo(r, agora);
     if (fora) return fora;
 

@@ -207,6 +207,16 @@ describe.each(ambientes)('mensagem de agendamento confirmado move para Agendado 
     if (m.pool) expect(Number((await m.pool.query('select count(*) from sintonia.automacao_execucoes')).rows[0].count)).toBe(execAntes);
   });
 
+  it('dono 01/12 (Fátima): a confirmação antiga, conferida antes do "não respondeu", move para Agendado', async () => {
+    const { m, servico } = await montar();
+    const c = await m.conversa('norte', 'Fatima');
+    const em = m.relogio.t;
+    m.avancar(90); // passou da janela de "mensagem nova"
+    const r = await m.sintonia.comConversa(c.id, (x) => servico.recuperar(x, { texto: 'Agendamento confirmado👑\nData: 30/11 Amanhã\nHorário: 09:00', em }));
+    expect(r).toBe('movida');
+    expect((await m.buscar(c.id)).etapa).toBe('agendada');
+  });
+
   it('dono 01/12: agendou pelo botão Agendar (sem mensagem): o atendimento fica finalizado e lido; desligado não', async () => {
     const { m, servico, leituras, finalizacoes } = await montar();
     const c = await m.conversa('norte', 'Gal');

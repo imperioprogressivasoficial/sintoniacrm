@@ -248,7 +248,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
 
   function contador(n) {
     st.naoLidas = n;
-    const total = n + (window.SintoniaContatoEquipe?.naoLidas?.() || 0); /* contato-equipe: soma as mensagens dos contatos da equipe no WhatsApp */
+    // dono 01/12 ("não lido individualmente"): o número é de conversas (salas e contatos) com mensagem não lida, não de mensagens.
+    const salas = st.salas.length ? st.salas.filter((x) => x.naoLidas > 0).length : (n > 0 ? 1 : 0);
+    const total = salas + (window.SintoniaContatoEquipe?.naoLidas?.() || 0); /* contato-equipe: contatos da equipe no WhatsApp com mensagem nova */
     const q = $('lt-chat-equipe-qtd');
     if (q) { q.hidden = !total; q.textContent = total > 99 ? '99+' : String(total); }
     window.SintoniaAbasConversas?.contar?.('chat-equipe', total);
@@ -315,8 +317,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const s = st.salas.find((x) => x.id === id);
     if (!s || !s.naoLidas || document.hidden) return;
     try { await st.ui.post(`/api/equipe/chat/salas/${id}/lida`); } catch { return; }
-    contador(Math.max(0, st.naoLidas - s.naoLidas));
+    const eram = s.naoLidas;
     s.naoLidas = 0;
+    contador(Math.max(0, st.naoLidas - eram));
     desenharLista();
   }
 

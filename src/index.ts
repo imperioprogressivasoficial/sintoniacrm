@@ -766,6 +766,34 @@ const agendamentoMensagem = new AgendamentoMensagem({
   marcarSilenciosa: (id, tagId, em) => armazemReorganizar.marcarSilenciosa(id, tagId, em),
   log,
 });
+/* dono 01/12 (Fátima): antes do "não respondeu" mover para Follow up, confere se a última mensagem da loja (equipe ou IA)
+   é o "Agendamento confirmado": se for, vai para Agendado (e conta), em vez de Follow up. */
+regrasFunil.ligarAntesDeSemResposta(async (id) => {
+  const ms = await repo.mensagens(id, 10);
+  const ult = [...ms].reverse().find((m) => m.autor === 'equipe' || m.autor === 'ia');
+  if (!ult?.texto || !/agendamento\s+confirmado/i.test(ult.texto)) return false;
+  const r = await sintonia.comConversa(id, (c) => agendamentoMensagem.recuperar(c, { texto: ult.texto, em: ult.em, ...(ult.autorNome ? { atendente: ult.autorNome } : {}) }));
+  return r === 'movida' || r === 'igual';
+});
+/* Uma vez: quem já foi para Follow up depois de receber "Agendamento confirmado" (ex.: Fátima) volta para Agendado. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'recuperar-confirmados-em-follow-up-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const em = (await repo.listarConversas({ empresaId: cfg.SINTONIA_EMPRESA_ID })).filter((c) => c.etapa === 'sem_resposta' && !c.arquivadaEm);
+  let voltaram = 0;
+  for (const c of em) {
+    const ms = await repo.mensagens(c.id, 10);
+    const ult = [...ms].reverse().find((m) => m.autor === 'equipe' || m.autor === 'ia');
+    if (!ult?.texto || !/agendamento\s+confirmado/i.test(ult.texto)) continue;
+    if ((c.ultimaMensagemCliente?.getTime() ?? 0) > ult.em.getTime()) continue;
+    const r = await sintonia.comConversa(c.id, (x) => agendamentoMensagem.recuperar(x, { texto: ult.texto, em: ult.em, ...(ult.autorNome ? { atendente: ult.autorNome } : {}) })).catch(() => 'nao_e' as const);
+    if (r === 'movida') voltaram++;
+  }
+  log('Confirmados que estavam em Follow up', { olhadas: em.length, voltaram });
+  await rotinas.marcar(nome, { olhadas: em.length, voltaram });
+})().catch((e) => log('Recuperar confirmados em Follow up: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 35_000).unref();
 /* dono 01/12 ("a quantidade de agendamentos de hoje, com base nas mensagens 'Agendamento confirmado' enviadas hoje"):
    ao subir, uma vez por dia, confere as mensagens da equipe de HOJE com o texto da regra e conta as que ainda não
    viraram agendamento (enviadas antes da regra existir, durante um reinício...). Só conta: não move etapa nem manda nada. */

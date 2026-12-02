@@ -423,10 +423,18 @@ export class RegrasFunil {
     return Boolean(r);
   }
 
+  /** dono 01/12: ligado depois (o reconhecimento da mensagem padrão nasce depois das regras). true = já tratou. */
+  private antesDeSemResposta?: (conversaId: string) => Promise<boolean>;
+  ligarAntesDeSemResposta(fn: (conversaId: string) => Promise<boolean>): void {
+    this.antesDeSemResposta = fn;
+  }
+
   private async semResposta(cfg: RegrasFunilCfg, agora: Date): Promise<number> {
     const antes = new Date(agora.getTime() - cfg.semResposta.minutos * MIN);
     let n = 0;
     for (const x of await this.o.fonte.semResposta(this.o.empresaId, antes, POR_VOLTA)) {
+      // dono 01/12: a última mensagem da loja foi "Agendamento confirmado"? Vai para Agendado, não para Follow up.
+      if (this.antesDeSemResposta && (await this.antesDeSemResposta(x.conversaId).catch(() => false))) continue;
       // Sob a trava: ainda em atendimento e a cliente não escreveu depois da resposta da loja.
       const ok = await this.mover(x.conversaId, 'sem_resposta', (c) => c.etapa === 'em_conversa' && (c.ultimaMensagemCliente?.getTime() ?? 0) <= x.desde.getTime(), 'sem_resposta');
       if (ok) n++;

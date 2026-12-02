@@ -251,6 +251,6 @@
     addEventListener('sintonia:fotos', () => window.SintoniaTelas?.equipe?.redesenhar?.());
   }
 
-  window.SintoniaContatoEquipe = { acoes, fazer, mover, conversa, topo, secao, abrir, naoLidas: () => st.naoLidas, recarregar: () => carregar(true) };
+  window.SintoniaContatoEquipe = { acoes, fazer, mover, conversa, topo, secao, abrir, naoLidas: () => (st.contatos.length ? st.contatos.filter((c) => c.naoLidas > 0).length : st.naoLidas > 0 ? 1 : 0), /* dono 01/12: contatos com mensagem nova */ recarregar: () => carregar(true) };
   iniciar();
 })();

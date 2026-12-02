@@ -177,7 +177,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     s.arquivadas = r.arquivadas || { total: 0, naoLidas: 0 };
     s.buscando = Boolean(r.buscando);
     s.carregou = true;
-    atualizarMenu(Number(r.naoLidas) || 0);
+    atualizarMenu(s.grupos.filter((g) => g.naoLidas > 0).length); // dono 01/12: o número é de grupos com mensagem não lida, não de mensagens
     if (s.raiz && ativa()) desenharLista();
   }
 
