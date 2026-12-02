@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 01:01 UTC (22:01 de 01/12 na Bahia)
-commit: c06f72e
-pacote sha256: 7f5ff7621fe6b17cacc691ac50173f1a6793396bf8a8f247916033a98a4dcb2e
+data: 2026-12-02 (UTC) ~01:50
+commit: dfa8863
+pacote sha256: 43fab48974ada9e9e43b548f9b63c8a55c0e74070f994e23761fe14a65ef54a2
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-c06f72e.b64); pode apagar depois.
-observação: em cima do 992c98c. Entra: merge midia-sob-demanda (817), merge meta-trinks (816, webhook /webhooks/trinks/<token>), destravar chip calado (webhook + /instance/restart).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-dfa8863.b64); pode apagar depois.
+observação: em cima do c06f72e. Entra: POST /api/v1/agendamentos/externos (ponte Espaço Rainha), migração 818 (índices idExterno/trinksId).
