@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 23:45 UTC: no ar 3c64e77. tabelaSePerguntouPreco devolve 'pergunta' | 'preco' | false; 'preco' (ela citou R$ ou a resposta tem R$) manda a tabela sem trocar o texto; 'pergunta' troca lista de valores pela frase.
+
 - 02/12 23:17 UTC: no ar fd28ed6. Decisão FINAL do dono para a meta: todos os agendamentos com ATENDIMENTO no mês, cliente + dia, TODAS as situações (cancelados e faltas inclusos, válidos mostrados à parte) — igual ao Espaço Rainha (~899). Sintonia tem 664; Trinks 897 às 20:04. Falta a ponte reenviar dezembro.
 
 - 02/12 23:13 UTC: no ar 2986281. Dono escolheu: meta = todos marcados no mês (Sintonia + recepção), pela data de MARCAÇÃO, cliente único no mês (contarAgendamentosDoMes porMarcacao). Isso substitui o pedido da manhã (data do atendimento). Dezembro até 02/12: 195 (Norte 80, Sumaré 110, 5 sem unidade).
