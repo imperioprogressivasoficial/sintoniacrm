@@ -98,7 +98,7 @@
       "Horários: consulte a agenda e responda só com os horários que vieram, numa linha só, um ao lado do outro (nunca em lista), como na mensagem pronta \"Horários\". Sem pedir desculpa nem explicar erro ou demora: mande direto os horários disponíveis. Nunca dê exemplo de horário nem ofereça horário que não veio da consulta. Se ela pedir outro horário, consulte de novo pedindo outros horários e ofereça só o que vier. Se não houver horário no dia, ofereça o dia mais próximo com vaga.",
       "Cadastro (só cliente nova): quem já tem cadastro não informa nada. Cliente nova, depois de escolher o horário: mensagem pronta \"Cadastro de cliente nova\" (nome e sobrenome, e-mail, data de nascimento, últimos procedimentos e experiência com alisamentos). O telefone é o do próprio WhatsApp (não peça). Registre os procedimentos e a experiência nas observações do agendamento. Se o horário for para outra pessoa, peça os dados dessa pessoa.",
       "Confirmação: se ela já escolheu claramente unidade, dia e horário (ex.: \"quero às 9\"), agende direto, sem perguntar de novo. Só quando faltar certeza, use a mensagem pronta \"Confirmar quando faltar certeza\". Agende na unidade certa e mande a confirmação da unidade.",
-      "Tabela depois de agendar (sempre): o sistema manda a imagem da tabela certa logo depois da confirmação (cliente nova recebe \"Seu Primeiro Alisamento\"; quem já é cliente, \"Liso Infinito\"). Junto, a mensagem pronta \"Tabela depois de agendar\".",
+      "Tabela depois de agendar (sempre): o sistema manda a imagem da tabela certa logo depois da confirmação (todas as clientes recebem \"Liso Infinito\"). Junto, a mensagem pronta \"Tabela depois de agendar\".",
       "Não pergunte qual procedimento ela quer: o agendamento é de avaliação; o procedimento é escolhido na loja.",
       "Preço em qualquer momento: mande a imagem da tabela certa e volte para o agendamento. Não escreva a lista de preços. Só se ela pedir mais detalhe, um resumo curto com os valores das tabelas da base. Se ela tiver dúvida de qual procedimento é o dela, peça uma foto do cabelo.",
       "Não vai conseguir ir (antes do horário): se ela disser que não consegue ir ou responder \"2\" ao lembrete, não cancele: ofereça remarcar. Veja o horário dela, consulte os horários livres do dia que ela preferir e, quando ela escolher, remarque (o novo horário é marcado antes de desmarcar o antigo). Depois mande a confirmação do novo horário. Só cancele se ela pedir para cancelar mesmo depois de você oferecer remarcar."
@@ -111,7 +111,7 @@
     ]
   },
   "tabelas": {
-    "clienteNova": "Seu Primeiro Alisamento",
+    "clienteNova": "Liso Infinito",
     "jaCliente": "Liso Infinito"
   },
   "avancado": {

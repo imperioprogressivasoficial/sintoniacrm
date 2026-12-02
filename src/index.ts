@@ -1447,6 +1447,43 @@ setTimeout(() => void (async () => {
   log('Apagar a Laís', { apagada, conversasSemResponsavel: conversas });
   await rotinas.marcar(nome, { apagada, conversas });
 })().catch((e) => log('Apagar a Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 35_000).unref();
+/* dono 02/12: 1) "primeiro alisamento pausou, a campanha acabou, não tem esse mês": cliente nova recebe a tabela Liso
+   Infinito (igual a quem já é cliente) e a seção da campanha na base fica marcada como encerrada (cópia antes).
+   2) "passa a foto para a Natália": a foto que entrou por engano na Laís (cópia do cadastro apagado) vai para a Natália,
+   só se ela estiver sem foto. Uma vez. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'fim-primeiro-alisamento-e-foto-natalia-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const E = cfg.SINTONIA_EMPRESA_ID;
+  const r: Record<string, unknown> = {};
+  // 1) campanha
+  const ia = await empresa.configIa();
+  const ja = ia.tabelaAgendamento.jaCliente || 'Liso Infinito';
+  if (ia.tabelaAgendamento.clienteNova !== ja) {
+    await empresa.alterarConfigIa({ tabelaAgendamento: { clienteNova: ja, jaCliente: ja } }, 'Bruno (campanha Seu Primeiro Alisamento encerrada)');
+    r.tabelaClienteNova = ja;
+  }
+  await pool.query(`create table if not exists sintonia.backup_base_secoes (id bigserial primary key, linha jsonb not null, criado_em timestamptz not null default now())`);
+  await pool.query(`insert into sintonia.backup_base_secoes (linha) select to_jsonb(b) from sintonia.base_secoes b where b.empresa_id = $1 and b.chave = 'tabela-seu-primeiro-alisamento'`, [E]);
+  r.secaoCampanha = (await pool.query(
+    `update sintonia.base_secoes set conteudo = $2, atualizada_em = now(), atualizada_por = 'Bruno (campanha encerrada)' where empresa_id = $1 and chave = 'tabela-seu-primeiro-alisamento'`,
+    [E, 'CAMPANHA ENCERRADA (pausada em dezembro de 2026): a tabela "Seu Primeiro Alisamento" e os preços dela NÃO valem. Não ofereça essa campanha nem esses valores. Para todas as clientes, novas ou não, vale a tabela Liso Infinito.'],
+  )).rowCount;
+  // 2) foto
+  const sem = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  const nat = (await contas.listarUsuarios(E)).filter((u) => u.ativo && sem(u.nome).split(/\s+/)[0] === 'natalia');
+  const foto = (await pool.query<{ foto: Buffer; foto_tipo: string }>(
+    `select foto, foto_tipo from sintonia.backup_usuarios_apagados where foto is not null and linha->>'empresa_id' = $1 and lower(linha->>'nome') like 'la%s%' order by id desc limit 1`, [E],
+  )).rows[0];
+  if (nat.length === 1 && foto && !(await contas.fotoDe(nat[0]!.id))) {
+    await contas.salvarFotoDe(nat[0]!.id, { conteudo: foto.foto, tipo: foto.foto_tipo || 'image/jpeg' }, new Date());
+    r.fotoNatalia = 'gravada';
+  } else r.fotoNatalia = { natalias: nat.length, temCopia: Boolean(foto) };
+  log('Fim do Primeiro Alisamento e foto da Natália', r);
+  await rotinas.marcar(nome, r);
+})().catch((e) => log('Fim do Primeiro Alisamento / foto: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 35_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();

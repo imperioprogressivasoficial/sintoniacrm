@@ -208,7 +208,7 @@ describe('serena-config: a Império vem preenchida com o que já usa', () => {
     expect(j.agendamento.dadosClienteNova.join(' ')).toContain('alisamentos capilares');
     expect(j.mensagens.confirmacao.map((c) => c.unidade).sort()).toEqual(['norte', 'sumare']);
     for (const c of j.mensagens.confirmacao) expect(c.texto).toMatch(/^Agendamento confirmado👑\nData: \[DATA\]\nHorário: \[HORÁRIO\]\n📍/);
-    expect(tabelasDaSemente('imperio')).toEqual({ clienteNova: 'Seu Primeiro Alisamento', jaCliente: 'Liso Infinito' });
+    expect(tabelasDaSemente('imperio')).toEqual({ clienteNova: 'Liso Infinito', jaCliente: 'Liso Infinito' }); // dono 02/12: campanha Seu Primeiro Alisamento encerrada
     // Sem horário de exemplo na mensagem pronta (a IA só fala horário que veio da agenda).
     expect(JSON.stringify(j.mensagens.modelos)).not.toMatch(/9h, 12h30/);
     // dono 28/11: os emojis das mensagens prontas da equipe (👑 📍 ✨ ⏰ 🕰️ ❤️) passam; rosto continua fora.
