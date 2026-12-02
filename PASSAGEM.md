@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- PENDENTE (dono 02/12, não fazer até ele pedir): organizar o sistema para parecer um CRM completo e coeso (hoje "parece que foi só cuspido": telas soltas, clica num lugar e noutro). Quando pedir, começar com modelos para ele comparar.
+
 - 02/12 19:15 UTC: no ar 3870c16. Acessos: botão Definir senha (a gestão digita a senha; regra de 10+ caracteres com letras e números continua). Senhas nunca no código nem nos arquivos do projeto: o dono define pela tela.
 
 - 02/12 18:40 UTC: no ar 7fa26e3. Dono: WhatsApp oficial sem separar por loja (vai ser um chip só). Cartão único usa a 1ª unidade (UNIDADES[0]); modelos-oficiais.js monta em #mo-lugar (dentro de Avançado).
