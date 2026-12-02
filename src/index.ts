@@ -1,3 +1,4 @@
+import { assinaturaDeImagem } from './auth/equipe.js';
 import { LeiturasMemoria, LeiturasPostgres } from './app/leituras.js';
 import { ConversasPessoaisMemoria, ConversasPessoaisPostgres } from './conversa/pessoal.js'; /* conversa-extra */
 import { LayoutsPainelMemoria, LayoutsPainelPostgres } from './painel/layout.js';
@@ -1208,6 +1209,39 @@ setTimeout(() => void (async () => {
   log('Meta de valor do mês gravada', { antes, agora: 600_000 });
   await rotinas.marcar(nome, { antes, agora: 600_000 });
 })().catch((e) => log('Meta de valor: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 50_000).unref();
+/* dono 02/12: fotos das atendentes copiadas do Espaço Rainha (pasta /fotos-rainha, só leitura). Uma vez: casa pelo nome
+   (arquivo "nome-sobrenome-....jpg" com a pessoa ativa de mesmo primeiro nome; com mais de uma, pelo segundo nome também),
+   grava só em quem está sem foto. No registro: primeiro nome e o que aconteceu. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'fotos-atendentes-rainha-2026-12-02';
+  if (await rotinas.feita(nome)) return;
+  const { readdir, readFile } = await import('node:fs/promises');
+  const pasta = '/fotos-rainha';
+  const arquivos = (await readdir(pasta).catch(() => [] as string[])).filter((f) => /\.(jpe?g|png|webp)$/i.test(f));
+  if (!arquivos.length) { log('Fotos das atendentes: pasta vazia ou sem acesso'); return; }
+  const sem = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  const ativos = (await contas.listarUsuarios(cfg.SINTONIA_EMPRESA_ID)).filter((u) => u.ativo);
+  const resultado: Array<{ arquivo: string; pessoa: string | null; resultado: string }> = [];
+  for (const arq of arquivos) {
+    const partes = sem(arq.replace(/\.[a-z]+$/i, '')).split(/[-_\s]+/).filter(Boolean);
+    let achadas = ativos.filter((u) => sem(u.nome).split(/\s+/)[0] === partes[0]);
+    if (achadas.length > 1 && partes[1]) achadas = achadas.filter((u) => sem(u.nome).split(/\s+/).includes(partes[1]!));
+    const primeiro = partes[0] ?? arq;
+    if (achadas.length !== 1) { resultado.push({ arquivo: primeiro, pessoa: null, resultado: achadas.length ? 'mais de uma pessoa com esse nome' : 'ninguém ativo com esse nome' }); continue; }
+    const u = achadas[0]!;
+    const quem = u.nome.split(/\s+/)[0] ?? '';
+    if (await contas.fotoDe(u.id)) { resultado.push({ arquivo: primeiro, pessoa: quem, resultado: 'já tinha foto (mantida)' }); continue; }
+    const conteudo = await readFile(`${pasta}/${arq}`).catch(() => null);
+    const tipo = /\.png$/i.test(arq) ? 'image/png' : /\.webp$/i.test(arq) ? 'image/webp' : 'image/jpeg';
+    if (!conteudo || conteudo.length > 1024 * 1024 || !assinaturaDeImagem(conteudo, tipo)) { resultado.push({ arquivo: primeiro, pessoa: quem, resultado: !conteudo ? 'não deu para ler' : conteudo.length > 1024 * 1024 ? 'foto grande demais' : 'não é imagem válida' }); continue; }
+    await contas.salvarFotoDe(u.id, { conteudo, tipo }, new Date());
+    resultado.push({ arquivo: primeiro, pessoa: quem, resultado: `foto gravada (${Math.round(conteudo.length / 1024)} KB)` });
+  }
+  log('Fotos das atendentes (Espaço Rainha)', resultado);
+  await rotinas.marcar(nome, { arquivos: arquivos.length, gravadas: resultado.filter((r) => r.resultado.startsWith('foto gravada')).length });
+})().catch((e) => log('Fotos das atendentes: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 40_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
