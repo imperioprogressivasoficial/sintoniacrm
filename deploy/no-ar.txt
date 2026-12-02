@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-01 21:20 UTC (na Bahia -3h)
-commit: 41e05c6
-pacote sha256: 53e1294f0f5597a2e51e816872cbfae4f9c564dfd786c98540108ec96ebb6521
+data: 2026-12-02 (UTC) ~21:45 de 01/12 na Bahia
+commit: 41ffc9b
+pacote sha256: d0df8ed16a6407444cc5e6b6668cec0c56a8d592416b313956246c0c40a3bf8f
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-41e05c6.b64); pode apagar depois.
-observação: em cima do eb1390a. Entra: criativo do anúncio na conversa (public/telas/anuncio-na-conversa.js) e rotina única que desativa a usuária Laís.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-41ffc9b.b64); pode apagar depois.
+observação: em cima do 41e05c6. Entra: conferência da confirmação antes do "não respondeu" (+ correção única), abas contam contatos não lidos.
