@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 15:50 UTC (12:50 na Bahia)
-commit: 9450d7d
-pacote sha256: 06931c9d02178b188fc5f450086b8315578cda26f3ca78c60b7f52bafb7afadc
+data: 2026-12-02 15:56 UTC (12:56 na Bahia)
+commit: 470c0df
+pacote sha256: 2719adf33c64216d0efad0e748c5a5c3f4f484d216a35e29dd841e0536eb0f02
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9450d7d.b64); pode apagar depois.
-observação: em cima do a699177. Entra: cartão Meta do mês volta a mostrar agendamentos por padrão; a meta em R$ só quando escolhida no cartão (⋯ › Vendido).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-470c0df.b64); pode apagar depois.
+observação: em cima do 9450d7d. Entra: gráfico do painel no celular com a escala considerando a linha de ontem.

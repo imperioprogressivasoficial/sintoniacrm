@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 15:56 UTC: no ar 470c0df. painel.js desenharCurva: no banco (celular) o max inclui a linha de comparação (vDes2, suavizada).
+
 - 02/12 15:50 UTC: no ar 9450d7d. painel.js metaEscolhida: padrão agendamentos (dono: "essa meta aqui é de agendamento").
 
 - 02/12 14:05 UTC: no ar a699177. iaAtendendo/sqlIaAtendendo em lista-filtrada.ts (ctx.soAqui vindo de serenaPausaDesde); app.html iaAtende(c); serena-chave.js: chip pausado = 'Serena só aqui' e só filtra.
