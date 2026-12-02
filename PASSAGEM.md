@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 13:37 UTC: no ar 9791833. agendar.ts: criarSeguro (400 no cadastro → busca pelo telefone → cria sem e-mail/nascimento e põe na observação). Teste test/agendar-cadastro-recusado.test.ts. Caso Catiane: telefone e e-mail não existiam na base (não era duplicado; suspeita: formato da data de nascimento); a equipe agendou às 12:55 UTC pelo Espaço Rainha (09/12 15h30).
+
 - 02/12 13:15 UTC: no ar c1cd6a4. Catiane (Norte, 09/12 15h30, cliente nova): a IA não conseguiu gravar às 12:33 UTC e passou para a equipe; o erro exato se perdeu (registro zerado na publicação de 12:44). Agora o motivo da passagem leva '[o sistema recusou: ...]'.
 
 - 02/12 13:35 UTC: no ar 901412c. Regra 'Pedir dados sem insistir': buscar_cliente pelo número antes de pedir dados; pede uma vez; lembra uma vez depois de 3 mensagens da cliente.

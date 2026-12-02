@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 13:15 UTC (10:15 na Bahia)
-commit: c1cd6a4
-pacote sha256: 5e2fc88a24ac5eff7f05db78f56ff44f26c71a5e985fc83bb79f4269f5c45d74
+data: 2026-12-02 13:37 UTC (10:37 na Bahia)
+commit: 9791833
+pacote sha256: fc8f2a83e318aa3913698260bdda01b66a019b474781e625c597ab66f67c4336
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-c1cd6a4.b64); pode apagar depois.
-observação: em cima do 901412c. Entra: passagem para a equipe leva o motivo que a ferramenta recusou (sessao.falhas); diagnóstico único das passagens de 12:20–12:45 UTC.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9791833.b64); pode apagar depois.
+observação: em cima do c1cd6a4 (3366d1c entrou junto). Entra: cadastro de cliente nova recusado pelo Trinks (400) não derruba o agendamento (confere pelo telefone; senão cria só com nome e telefone e põe e-mail/nascimento na observação); diagnósticos únicos do caso das 12:33 UTC.
