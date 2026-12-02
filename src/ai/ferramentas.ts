@@ -90,7 +90,7 @@ export const FERRAMENTAS_LEITURA: Ferramenta[] = [
   ),
   def(
     'buscar_cliente',
-    'Procura o cadastro da cliente na agenda do salão pelo telefone e/ou nome. O bloco <cliente_conhecida> já traz a busca pelo número do WhatsApp: use esta ferramenta quando o horário for para OUTRA pessoa (com o telefone ou nome dela) ou quando o bloco disser que a agenda não respondeu.',
+    'Procura o cadastro da cliente na agenda do salão pelo telefone e/ou nome. O bloco <cliente_conhecida> já traz a busca pelo número do WhatsApp: use esta ferramenta quando o horário for para OUTRA pessoa (com o telefone ou nome dela), quando o bloco disser que a agenda não respondeu, ou antes de pedir os dados de cliente nova (telefone null, na unidade que ela escolheu).',
     {
       unidade: unidadeProp,
       telefone: { type: ['string', 'null'], description: 'Telefone com DDD (null = o número desta conversa)' },
