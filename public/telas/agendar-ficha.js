@@ -79,13 +79,26 @@
   const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
   const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const meioDia = (v) => new Date(v + 'T12:00:00');
-  const hoje = () => iso(new Date());
+  /* agendar-servicos (dono 01/12): "hoje" no fuso da Bahia, o mesmo do servidor (um aparelho em outro fuso não apaga
+     nem libera um dia a mais no calendário). */
+  const FUSO = 'America/Bahia';
+  const diaNoFuso = (ms) => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: FUSO, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)); } catch { return iso(new Date(ms)); } };
+  const hoje = () => diaNoFuso(Date.now());
+  const maisDias = (v, n) => { const d = meioDia(v); d.setDate(d.getDate() + n); return iso(d); };
+  /** "9:00", "09:00:00", "9h", "2026-12-03T09:00:00" → "09:00". Sem jeito de ler: devolve como veio (nunca some). */
+  function hhmm(h) {
+    const t = String(h ?? '').trim();
+    const m = /(?:^|T|\s)(\d{1,2})(?::|h)(\d{2})?/i.exec(t);
+    if (!m) return t;
+    const hh = Number(m[1]), mm = Number(m[2] || 0);
+    return hh > 23 || mm > 59 ? t : `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  }
   const maiuscula = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const diaLongo = (v) => maiuscula(meioDia(v).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }));
   function diaCurto(v) {
     const d = meioDia(v);
     if (v === hoje()) return 'hoje';
-    if (v === iso(new Date(Date.now() + 864e5))) return 'amanhã';
+    if (v === maisDias(hoje(), 1)) return 'amanhã';
     return `${DSEM[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
   }
   const duracao = (m) => { m = Number(m) || 0; if (!m) return ''; if (m < 60) return `${m} min`; const h = Math.floor(m / 60), r = m % 60; return r ? `${h}h${String(r).padStart(2, '0')}` : `${h}h`; };
@@ -479,7 +492,8 @@
       .then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
       .then((j) => {
         const mapa = (l) => new Map((Array.isArray(l) ? l : []).map((x) => [semAcento(x.nome), Number(x.vezes) || 0]));
-        usados.set(u, { servicos: mapa(j.servicos), profissionais: mapa(j.profissionais) });
+        const destaque = Array.isArray(j.destaque) ? j.destaque.filter((x) => typeof x === 'string' && x.trim()) : null;
+        usados.set(u, { servicos: mapa(j.servicos), profissionais: mapa(j.profissionais), destaque });
         if (st.pagina === 'servico' || st.pagina === 'prof') desenhar();
       });
   }
@@ -491,6 +505,48 @@
     const rec = recentes(tipo);
     const pos = (n) => { const i = rec.indexOf(semAcento(n)); return i < 0 ? 99 : i; };
     return lista.slice().sort((a, b) => pos(a.nome) - pos(b.nome) || (u.get(semAcento(b.nome)) || 0) - (u.get(semAcento(a.nome)) || 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
+  /* agendar-servicos (dono 01/12: "quando a pessoa for selecionar um serviço, já deixa os mais escolhidos: Progressiva
+     Essencial, Progressiva Ultra Liss, Avaliação gratuita e Retoque. O mais escolhido vai ranqueando. Os primeiros; o
+     resto a pessoa tem que buscar"). No topo do passo Serviço ficam só os EM DESTAQUE (de MIN_DESTAQUE a MAX_DESTAQUE):
+     a lista inicial (SERVICOS_EM_DESTAQUE em src/agenda/mais-usados.ts, vem em /api/agenda/mais-usados; DESTAQUE_PADRAO
+     abaixo se o servidor não mandar) junto com os mais marcados da unidade, em ordem de vezes. Os outros só aparecem
+     ao buscar ou em "Ver todos". */
+  const DESTAQUE_PADRAO = ['Progressiva Essencial', 'Progressiva Ultra Liss', 'Avaliação Gratuita', 'Retoque'];
+  const MIN_DESTAQUE = 4, MAX_DESTAQUE = 6;
+  const palavras = (n) => semAcento(n).replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter(Boolean);
+  /** O serviço do catálogo que casa com um nome da lista inicial: igual (sem acento/maiúscula); senão o que tem todas as
+   *  palavras (juntas ou não: "ultra liss" acha "Ultraliss"), o de nome mais curto. Nunca repete um já usado. */
+  function casarServico(lista, nome, usados) {
+    const alvo = semAcento(nome);
+    const livres = lista.filter((s) => !usados.has(String(s.id)));
+    const igual = livres.find((s) => semAcento(s.nome) === alvo);
+    if (igual) return igual;
+    const ps = palavras(nome);
+    if (!ps.length) return null;
+    const cabe = livres.filter((s) => { const ws = palavras(s.nome); const junto = ws.join(''); return ps.every((p) => ws.includes(p) || junto.includes(p)); });
+    return cabe.sort((a, b) => palavras(a.nome).length - palavras(b.nome).length || a.nome.length - b.nome.length || a.nome.localeCompare(b.nome, 'pt-BR'))[0] || null;
+  }
+  /** Os serviços em destaque desta unidade, na ordem em que aparecem. */
+  function destaquesServico(lista) {
+    const u = usados.get(st.unidade);
+    const vezes = u?.servicos || new Map();
+    const iniciais = u?.destaque?.length ? u.destaque : DESTAQUE_PADRAO;
+    const pegos = new Set();
+    const cands = [];
+    iniciais.forEach((nome, i) => { const s = casarServico(lista, nome, pegos); if (s) { pegos.add(String(s.id)); cands.push({ s, ordem: i }); } });
+    // os mais marcados da unidade (pelo nome; os eventos guardam o nome, não o id)
+    for (const [nome, n] of vezes) {
+      if (!(n > 0)) continue;
+      const s = lista.find((x) => semAcento(x.nome) === nome && !pegos.has(String(x.id)));
+      if (s) { pegos.add(String(s.id)); cands.push({ s, ordem: 100 }); }
+    }
+    const n = (s) => vezes.get(semAcento(s.nome)) || 0;
+    cands.sort((a, b) => n(b.s) - n(a.s) || a.ordem - b.ordem || a.s.nome.localeCompare(b.s.nome, 'pt-BR'));
+    const top = cands.slice(0, MAX_DESTAQUE).map((x) => x.s);
+    // menos de MIN_DESTAQUE (catálogo sem esses nomes e sem histórico): completa em ordem alfabética
+    if (top.length < MIN_DESTAQUE) for (const s of lista.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))) { if (top.length >= MIN_DESTAQUE) break; if (!top.includes(s)) top.push(s); }
+    return top;
   }
   const temHistorico = (tipo, tipoUsados) => (usados.get(st.unidade)?.[tipoUsados]?.size || 0) + recentes(tipo).length > 0;
   function filtrar(lista, tipo, tipoUsados, max = MAX) {
@@ -515,26 +571,45 @@
   /* agendar-fluxo (dono 01/12): a profissional vem DEPOIS do horário, então os horários do dia são sempre os de
      QUALQUER profissional (união; sem profissionalId) — trocar a profissional não busca de novo. */
   const chaveHoras = () => [st.unidade, st.servicoId, st.data].join('|');
+  /* agendar-servicos (dono 01/12: "fica botando que os dias/horários estão ocupados e às vezes não estão"):
+     - a lista do dia vale por FRESCO (depois disso, abrir o dia de novo confere outra vez);
+     - o calendário só risca um dia com consulta recente (< VISTO_VALE), que voltou OK e vazia, do mesmo serviço e unidade,
+       de todas as profissionais (sem profissionalId) e com a lista em dia (sem x-agenda-desatualizada). Erro, limite do
+       Trinks ou dia fora da janela que a agenda mostra: NÃO risca (na dúvida, não risca) e apaga o que se sabia do dia. */
+  const FRESCO = 3 * 60 * 1000;
+  const VISTO_VALE = 10 * 60 * 1000;
+  const JANELA_DIAS = 120; // o servidor só consulta até 120 dias à frente (src/agenda/agendar.ts, horariosLivres)
+  const foraDaJanela = (v) => Boolean(v) && v > maisDias(hoje(), JANELA_DIAS);
+  /** Os horários do dia escolhido estão carregados, certos (mesmo serviço/unidade/dia) e recentes. */
+  const horasOk = () => st.horas.estado === 'ok' && st.horas.chave === chaveHoras() && Date.now() - (st.horas.em || 0) < VISTO_VALE;
   async function carregarHoras(forcar) {
     if (!st.servicoId || !st.data || !agendaPronta()) { st.horas = { chave: '', estado: '', lista: [], erro: '' }; carregarDisp(); return; }
     const chave = chaveHoras();
-    if (!forcar && st.horas.chave === chave && st.horas.estado !== 'erro') return;
-    st.horas = { chave, estado: 'carregando', lista: [], erro: '' };
-    carregarDisp();
-    desenhar();
+    if (!forcar && st.horas.chave === chave && (st.horas.estado === 'carregando' || st.horas.recarregando || (st.horas.estado === 'ok' && Date.now() - (st.horas.em || 0) < FRESCO))) return;
+    const antes = st.horas.chave === chave && st.horas.estado === 'ok' ? st.horas : null; // em dia, mas velha: mostra até a nova chegar
+    st.horas = antes ? { ...antes, recarregando: true } : { chave, estado: 'carregando', lista: [], erro: '' };
+    if (!antes) { carregarDisp(); desenhar(); }
+    if (foraDaJanela(st.data)) { // o servidor devolveria lista vazia: não é "sem horário"
+      st.horas = { chave, estado: 'longe', lista: [], erro: '' };
+      st.diasVistos.delete(chave); carregarDisp(); desenhar(); return;
+    }
     try {
       const q = new URLSearchParams({ unidade: st.unidade, data: st.data, servicoId: String(st.servicoId) });
-      const { j: l } = await pedir('/api/agenda/horarios?' + q);
+      const { j: l, desatualizada } = await pedir('/api/agenda/horarios?' + q);
       if (st.horas.chave !== chave) return;
-      st.horas = { chave, estado: 'ok', lista: Array.isArray(l) ? l : [], erro: '' };
-      st.diasVistos.set(chave, porHora().size); // pontinho no calendário (só o que já veio)
+      st.horas = { chave, estado: 'ok', lista: Array.isArray(l) ? l : [], erro: '', em: Date.now() };
+      if (desatualizada) st.diasVistos.delete(chave);
+      else st.diasVistos.set(chave, { n: porHora().size, em: Date.now() }); // pontinho/riscado no calendário (só o que já veio)
     } catch (x) {
       if (st.horas.chave !== chave) return;
-      st.horas = { chave, estado: 'erro', lista: [], erro: fraseErro(x, 'os horários') };
+      const limite = x.status === 429 || x.codigo === 'agenda_no_limite';
+      st.horas = { chave, estado: 'erro', lista: [], erro: fraseErro(x, 'os horários'), limite, ate: x.ate || null };
+      st.diasVistos.delete(chave); // falhou: não sabe mais nada desse dia (nem livre, nem lotado)
     }
     carregarDisp();
-    // a hora escolhida ainda está livre? (com a profissional escolhida, se ela ainda estiver livre)
-    if (st.hora) { if (opcoesDaHora(st.hora).length) escolherHora(st.hora); else limparHora(); }
+    // a hora escolhida ainda está livre? (com a profissional escolhida, se ela ainda estiver livre). Só com a lista OK:
+    // uma consulta que falhou não tira a hora escolhida (o servidor confere de novo ao agendar).
+    if (st.hora && st.horas.estado === 'ok') { if (opcoesDaHora(st.hora).length) escolherHora(st.hora); else limparHora(); }
     aplicarDesejoHora();
     desenhar();
   }
@@ -551,13 +626,13 @@
   function porHora() {
     const m = new Map();
     for (const p of st.horas.lista) for (const h0 of p.horarios || []) {
-      const h = String(h0).padStart(5, '0');
+      const h = hhmm(h0); // "9:00" e "09:00" são o mesmo horário (antes um pedido "9:00" aparecia como ocupado)
       if (!m.has(h)) m.set(h, []);
       m.get(h).push({ profissionalId: p.profissionalId, profissional: p.profissional || '' });
     }
     return m;
   }
-  const opcoesDaHora = (h) => porHora().get(h) || [];
+  const opcoesDaHora = (h) => porHora().get(hhmm(h)) || [];
   function limparHora() { st.hora = ''; st.horaProfId = null; st.horaProf = ''; }
   const mesmoId = (a, b) => a != null && b != null && String(a) === String(b);
   /** Escolhe a hora. Com uma profissional escolhida que não está livre nessa hora, volta para "Qualquer uma" (e avisa). */
@@ -565,7 +640,7 @@
     const ops = opcoesDaHora(h); if (!ops.length) return;
     if (st.profId && !ops.some((x) => mesmoId(x.profissionalId, st.profId))) { st.profSaiu = profAtual()?.nome || st.horaProf || 'A profissional escolhida'; st.profId = ''; }
     const o = op || (st.profId ? ops.find((x) => mesmoId(x.profissionalId, st.profId)) : null) || ops.find((x) => mesmoId(x.profissionalId, st.horaProfId)) || ops[0];
-    st.hora = h; st.horaProfId = o.profissionalId; st.horaProf = o.profissional || '';
+    st.hora = hhmm(h); st.horaProfId = o.profissionalId; st.horaProf = o.profissional || '';
   }
 
   // ---------------------------------------------------------------- limite do sistema de agenda (trinks-limite)
@@ -632,7 +707,7 @@
     void carregarHoras();
   }
   function aplicarDesejoHora() {
-    const { hora: h, horaIa } = st.desejo; if (!h || st.horas.estado !== 'ok' || st.horas.chave !== chaveHoras()) return;
+    const { hora: h, horaIa } = st.desejo; if (!h || !horasOk()) return;
     st.desejo.hora = ''; st.desejo.horaIa = false;
     if (horaIa && st.mexeu.has('hora')) return;
     if (opcoesDaHora(h).length) { escolherHora(h); if (horaIa) st.ia.add('hora'); }
@@ -643,7 +718,7 @@
     if (s.data && s.data !== st.data) return 'outro-dia';
     if (!st.servicoId) return 'sem-servico';
     if (st.horas.estado === 'carregando' || st.horas.chave !== chaveHoras()) return 'conferindo';
-    if (st.horas.estado !== 'ok') return '';
+    if (!horasOk()) return ''; // erro, limite ou lista velha: não diz que está ocupado
     return opcoesDaHora(s.hora).length ? 'livre' : 'ocupado';
   }
 
@@ -668,7 +743,8 @@
   function ir(pagina, focar) {
     st.pagina = pagina; st.termo = ''; st.erro = ''; st.focar = focar || null;
     if (pagina === 'ficha') st.trilha = [];
-    if (pagina === 'diahora') st.calMes = null; // o calendário abre no mês do dia escolhido
+    if (pagina === 'diahora') { st.calMes = null; void carregarHoras(); } // o calendário abre no mês do dia escolhido; lista velha: confere de novo
+    if (pagina === 'servico') st.verTodos = false;
     desenhar(); form.scrollTop = 0; dlg.scrollTop = 0;
   }
   const voltar = (foco) => ir('ficha', foco);
@@ -855,8 +931,9 @@
     else if (!st.servicoId) lHora = { v: 'Escolha o serviço antes', falta: true };
     else if (st.hora) lHora = { v: st.hora };
     else if (st.horas.estado === 'carregando') lHora = { v: 'Buscando horários livres…', espera: true };
-    else if (st.horas.estado === 'erro') lHora = { v: 'Não carregou — toque para tentar de novo', d: st.horas.erro, falta: true };
-    else if (st.horas.estado === 'ok' && !porHora().size) lHora = { v: 'Sem horário livre nesse dia', d: 'Toque para trocar o dia', falta: true };
+    else if (st.horas.estado === 'erro') lHora = { v: 'Não consegui conferir os horários agora', d: 'Toque para tentar de novo', falta: true };
+    else if (st.horas.estado === 'longe') lHora = { v: 'Esse dia ainda não abriu na agenda', d: `Dá para ver até ${JANELA_DIAS} dias à frente. Toque para trocar o dia`, falta: true };
+    else if (horasOk() && !porHora().size) lHora = { v: 'Sem horário livre nesse dia', d: 'Toque para trocar o dia', falta: true }; // só com a consulta OK, recente e vazia
     else lHora = { v: 'Escolher horário', falta: true };
     // Profissional (agendar-fluxo: por último; diz se está livre no horário escolhido)
     const lProf = linhaProf(pronto);
@@ -900,20 +977,30 @@
     return null;
   }
   /** Lista com busca (a partir de 3 letras), os mais marcados primeiro e só `max` à vista; `item` desenha cada opção. */
-  function paginaLista({ titulo, passo, classe, tipo, tipoUsados, c, oque, placeholder, vazio, valor, qualquer, max = MAX, item, escolher, recarregar, rodape }) {
+  function paginaLista({ titulo, passo, classe, tipo, tipoUsados, c, oque, placeholder, vazio, valor, qualquer, max = MAX, item, escolher, recarregar, rodape, inicial, maxBusca, rotuloInicial }) {
     const cab = [cabecalho(titulo, true), passos(passo)];
     const espera = estadoLista(c, oque, recarregar);
     if (espera) { por(cab, espera, rodape); return; }
     const campo = el('input', { type: 'search', id: 'agf-busca', placeholder, 'aria-label': placeholder, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', value: st.termo });
     const lista = el('div', { class: classe, role: 'listbox', 'aria-label': titulo, id: 'agf-opcoes' });
     const nota = el('div', { class: 'agf-nota', 'aria-live': 'polite' });
+    const secao = inicial ? el('div', { class: 'agf-sec', id: 'agf-sec-lista' }, el('span', { text: '' })) : null;
+    const verTodos = inicial ? el('button', { type: 'button', class: 'agf-link agf-ver-todos', id: 'agf-ver-todos', onclick: () => { st.verTodos = !st.verTodos; st.termo = ''; campo.value = ''; desenharLista(); } }) : null;
     function desenharLista() {
-      const f = filtrar(c.lista, tipo, tipoUsados, max);
+      let f;
+      if (inicial && semAcento(st.termo).length < MIN_BUSCA) {
+        // agendar-servicos: sem busca, só os em destaque (ou todos, em ordem alfabética, com "Ver todos")
+        const todos = c.lista.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+        const l = st.verTodos ? todos : inicial(c.lista);
+        f = { lista: l, total: c.lista.length, achados: c.lista.length, buscou: false, mostrados: l.length };
+      } else f = filtrar(c.lista, tipo, tipoUsados, inicial ? (maxBusca || max) : max);
+      if (secao) { secao.hidden = f.buscou; secao.firstChild.textContent = st.verTodos ? `Todos os serviços (${f.total})` : (rotuloInicial || 'Mais escolhidos'); }
+      if (verTodos) { verTodos.hidden = f.buscou || f.total <= (f.mostrados ?? 0) && !st.verTodos; verTodos.textContent = st.verTodos ? 'Mostrar só os mais escolhidos' : `Ver todos os ${f.total} serviços`; }
       const ops = [];
       if (qualquer && !f.buscou) ops.push({ id: '', nome: qualquer });
       // o escolhido aparece sempre (mesmo fora dos que cabem)
       const atual = c.lista.find((x) => String(x.id) === String(valor));
-      if (atual && !f.buscou && !f.lista.includes(atual)) { f.lista.unshift(atual); if (f.lista.length > max) f.lista.pop(); }
+      if (atual && !f.buscou && !f.lista.includes(atual)) { f.lista = [atual, ...f.lista]; if (!inicial && f.lista.length > max) f.lista.pop(); }
       ops.push(...f.lista);
       lista.hidden = !ops.length;
       lista.replaceChildren(...ops.map((it) => {
@@ -928,9 +1015,11 @@
         return b;
       }));
       let t = '';
+      const maxB = inicial ? (maxBusca || max) : max;
       if (!f.total) t = vazio;
       else if (f.buscou && !f.achados) t = `Nada com “${st.termo.trim()}”. Tente outra palavra.`;
-      else if (f.buscou && f.achados > max) t = `Mais ${f.achados - max} — continue digitando.`;
+      else if (f.buscou && f.achados > maxB) t = `Mais ${f.achados - maxB} — continue digitando.`;
+      else if (inicial && !f.buscou) t = st.verTodos || f.total <= f.mostrados ? '' : semAcento(st.termo).length ? `Digite ${MIN_BUSCA} letras para buscar entre os ${f.total}.` : `Não está aqui? Busque acima ou veja todos.`;
       else if (!f.buscou && f.total > max) t = semAcento(st.termo).length ? `Digite ${MIN_BUSCA} letras para buscar entre os ${f.total}.` : `${temHistorico(tipo, tipoUsados) ? 'Os mais marcados aqui' : 'Os primeiros em ordem alfabética'}. Busque para ver os outros ${f.total - max}.`;
       nota.textContent = t; nota.hidden = !t;
     }
@@ -940,8 +1029,8 @@
       else if (e.key === 'ArrowDown') { e.preventDefault(); lista.querySelector('.agf-escolha')?.focus(); }
     });
     por(cab,
-      c.lista.length > max ? el('label', { class: 'agf-busca' }, el('span', { html: IC.lupa, style: 'display:grid' }), campo) : null,
-      lista, nota, notaGuardada(c), rodape);
+      c.lista.length > max || inicial ? el('label', { class: 'agf-busca' }, el('span', { html: IC.lupa, style: 'display:grid' }), campo) : null,
+      secao, lista, nota, verTodos, notaGuardada(c), rodape);
     desenharLista();
   }
 
@@ -956,8 +1045,9 @@
   function paginaServico() {
     const depois = () => seguir(horaFalta() ? 'diahora' : 'ficha', 'agf-l-servico');
     paginaLista({
-      titulo: 'Escolha o serviço', passo: 'servico', classe: 'agf-cartoes', tipo: 'servico', tipoUsados: 'servicos', c: cat().servicos, oque: 'serviços', placeholder: 'Buscar serviço',
+      titulo: 'Escolha o serviço', passo: 'servico', classe: 'agf-cartoes', tipo: 'servico', tipoUsados: 'servicos', c: cat().servicos, oque: 'serviços', placeholder: 'Buscar outro serviço',
       vazio: 'Nenhum serviço disponível nesta unidade.', valor: st.servicoId,
+      inicial: destaquesServico, maxBusca: 8, rotuloInicial: 'Mais escolhidos',
       item: (s, sel) => cartaoServico(s, sel),
       recarregar: () => void carregarLista('servicos', true),
       rodape: rodapePasso(Boolean(st.servicoId), depois),
@@ -1024,7 +1114,8 @@
     const diasNoMes = new Date(a, m, 0, 12).getDate();
     const mudar = (n) => { const d = new Date(a, m - 1 + n, 1, 12); st.calMes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; desenhar(); };
     const titulo = maiuscula(primeiro.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }));
-    const visto = (v) => st.diasVistos.get([st.unidade, st.servicoId, v].join('|'));
+    /* agendar-servicos: só o que foi conferido há pouco, com a consulta OK (ver carregarHoras); o resto fica neutro */
+    const visto = (v) => { if (foraDaJanela(v)) return undefined; const x = st.diasVistos.get([st.unidade, st.servicoId, v].join('|')); return x && Date.now() - x.em < VISTO_VALE ? x.n : undefined; };
     let temLivre = false, temLotado = false;
     const cels = [];
     for (let i = 0; i < primeiro.getDay(); i++) cels.push(el('span', { 'aria-hidden': 'true' }));
@@ -1054,7 +1145,7 @@
         el('b', { text: titulo, 'aria-live': 'polite' }),
         el('button', { type: 'button', class: 'agf-cal-nav', id: 'agf-cal-prox', 'aria-label': 'Próximo mês', onclick: () => mudar(1) }, el('span', { html: IC.seta, style: 'display:grid' }))),
       grade,
-      temLivre || temLotado ? el('div', { class: 'agf-cal-leg' }, temLivre ? el('span', {}, el('i'), 'Tem horário livre') : null, temLotado ? el('span', { text: 'Riscado: sem horário livre' }) : null) : null);
+      temLivre || temLotado ? el('div', { class: 'agf-cal-leg' }, temLivre ? el('span', {}, el('i'), 'Tem horário livre') : null, temLotado ? el('span', { text: 'Riscado: conferido agora, sem horário livre' }) : null) : null);
   }
   function paginaDiaHora() {
     const sv = servicoAtual();
@@ -1078,7 +1169,7 @@
     // o que a IA entendeu sobre o horário
     const s = st.sug;
     const sit = situacaoPedida();
-    if (s?.hora && String(s.hora).padStart(5, '0') >= '06:00' && !st.outra && sit && sit !== 'sem-servico') { // dono 01/12: "01:00" lido errado não aparece
+    if (s?.hora && hhmm(s.hora) >= '06:00' && !st.outra && sit && sit !== 'sem-servico') { // dono 01/12: "01:00" lido errado não aparece
       if (sit === 'outro-dia') {
         partes.push(el('div', { class: 'agf-ia-nota agf-ia-passo' }, el('span', { class: 'agf-ia', text: '✦ IA' }), el('span', { text: ` Ela pediu ${s.hora} em ${diaCurto(s.data)}.` }),
           s.data >= hoje() ? el('button', { type: 'button', class: 'agf-mini', text: 'Ver esse dia', onclick: () => { st.data = s.data; st.calMes = null; limparHora(); st.ia.add('data'); st.mexeu.delete('hora'); st.desejo.hora = s.hora; st.desejo.horaIa = true; desenhar(); void carregarHoras(); } }) : null));
@@ -1088,14 +1179,21 @@
       }
     }
     // horários do dia escolhido: de qualquer profissional (a profissional vem no próximo passo)
-    const m = sv && st.horas.estado === 'ok' ? porHora() : null;
+    const certo = sv && horasOk();
+    const m = certo ? porHora() : null;
     if (st.data) partes.push(el('div', { class: 'agf-dia-esc', id: 'agf-dia-esc' }, el('span', { text: diaLongo(st.data) }), m ? el('small', { text: m.size ? `${m.size} horário${m.size > 1 ? 's' : ''} livre${m.size > 1 ? 's' : ''}` : '' }) : null));
     if (!sv) partes.push(el('div', { class: 'agf-estado' }, el('span', { text: 'Escolha o serviço para ver os horários livres.' }), el('button', { type: 'button', class: 'agf-mini', text: 'Escolher serviço', onclick: () => seguir('servico', 'busca') })));
-    else if (st.horas.estado === 'carregando' || !st.horas.estado) partes.push(el('div', { class: 'agf-estado', 'aria-live': 'polite', text: 'Buscando horários livres…' }));
-    else if (st.horas.estado === 'erro') partes.push(el('div', { class: 'agf-estado agf-mal', role: 'alert' }, el('span', { text: st.horas.erro }), el('button', { type: 'button', class: 'agf-mini', text: 'Tentar de novo', onclick: () => void carregarHoras(true) })));
+    else if (st.horas.estado === 'longe') partes.push(el('div', { class: 'agf-estado', role: 'status' }, el('b', { text: 'Esse dia ainda não abriu na agenda.' }), el('span', { text: `Dá para ver os horários até ${JANELA_DIAS} dias à frente. Escolha um dia mais perto.` })));
+    else if (st.horas.estado === 'erro') {
+      /* agendar-servicos (dono 01/12): falhou ou está no limite: NÃO é "sem horário" */
+      const ate = st.horas.ate ? hhmmDe(st.horas.ate) : '';
+      const motivo = st.horas.limite ? `${sistemaDaUnidade().nome ? `O ${sistemaDaUnidade().nome}` : 'O sistema de agenda'} está no limite de consultas${ate ? ` até ${ate}` : ' agora'}. Os horários podem estar livres.` : st.horas.erro;
+      partes.push(el('div', { class: 'agf-estado agf-mal', role: 'alert', id: 'agf-horas-erro' }, el('b', { text: 'Não consegui conferir os horários agora' }), motivo ? el('span', { text: motivo }) : null,
+        el('button', { type: 'button', class: 'agf-mini', id: 'agf-horas-de-novo', text: 'Tentar de novo', onclick: () => void carregarHoras(true) })));
+    } else if (!certo) partes.push(el('div', { class: 'agf-estado', 'aria-live': 'polite', text: 'Buscando horários livres…' }));
     else {
       const horas = [...m.keys()].sort();
-      const pedida = s?.hora && !st.outra && (!s.data || s.data === st.data) ? s.hora : '';
+      const pedida = s?.hora && !st.outra && (!s.data || s.data === st.data) ? hhmm(s.hora) : '';
       if (!horas.length) partes.push(el('div', { class: 'agf-estado', text: 'Sem horário livre nesse dia. Escolha outro dia no calendário.' }));
       const turnos = [['Manhã', (h) => h < '12:00'], ['Tarde', (h) => h >= '12:00' && h < '18:00'], ['Noite', (h) => h >= '18:00']];
       for (const [nome, cabe] of turnos) {

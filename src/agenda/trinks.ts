@@ -1,5 +1,5 @@
 import { normalizarCelular, partesTrinks } from '../util/telefone.js';
-import { MIN, HORA } from '../util/tempo.js';
+import { MIN, HORA, normalizarHora } from '../util/tempo.js';
 import { ClienteHttpFila, type ConfigLimite, type MetodoHttp } from './fila-http.js';
 import {
   ErroAgenda,
@@ -253,7 +253,8 @@ export class ClienteTrinks extends ClienteHttpFila implements SistemaAgenda {
       profissionalId: dados.profissionalId,
     });
     const prof = agenda.find((p) => p.id === dados.profissionalId);
-    if (!prof?.horariosVagos?.includes(dados.hora)) {
+    const hora = normalizarHora(dados.hora); // "9:00" do Trinks e "09:00" da tela são o mesmo horário
+    if (!hora || !prof?.horariosVagos?.some((h) => normalizarHora(h) === hora)) {
       throw new ErroTrinks(409, `O horário ${dados.hora} de ${dados.data} não está mais livre.`);
     }
     const r = await this.pedir<{ id: number }>(estabelecimentoId, 'POST', '/v1/agendamentos', {
@@ -261,7 +262,7 @@ export class ClienteTrinks extends ClienteHttpFila implements SistemaAgenda {
         clienteId: dados.clienteId,
         servicoId: dados.servicoId,
         profissionalId: dados.profissionalId,
-        dataHoraInicio: `${dados.data}T${dados.hora}:00`,
+        dataHoraInicio: `${dados.data}T${hora}:00`,
         duracaoEmMinutos: dados.duracaoEmMinutos,
         valor: dados.valor,
         observacoes: dados.observacoes,

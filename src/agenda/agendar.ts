@@ -3,7 +3,7 @@ import { ehRoteador, ErroAgenda, NOMES_SISTEMA, type AgendaDaUnidade, type Dados
 import { espelhoAtivo } from './espelho.js';
 import { aposAgendar, vinculoDaConversa } from './cliente-agenda.js';
 import { unidadeDe } from '../unidades.js';
-import { deDataEHora, dataISO, DIA, horaHHmm } from '../util/tempo.js';
+import { deDataEHora, dataISO, DIA, horaHHmm, normalizarHora } from '../util/tempo.js';
 
 /**
  * Um único caminho para marcar horário no sistema de agenda da unidade (Trinks, Avec ou AppBarber),
@@ -193,11 +193,16 @@ export async function horariosLivres(
     ? doEspelho.filter((p) => !profissionalId || p.profissionalId === profissionalId).map((p) => ({ id: p.profissionalId, nome: p.profissional, horariosVagos: p.horarios }))
     : await sistema.horariosVagos(local, data, { servicoId, profissionalId });
   const limite = agora.getTime() + 30 * 60_000;
+  /* agendar-servicos (dono 01/12: "fica botando que os horários estão ocupados e às vezes não estão"): a hora vem
+     normalizada ("9:00"/"09:00:00" → "09:00"), sem repetir, em ordem; o corte de "já passou" é pelo relógio da Bahia
+     (deDataEHora), nunca por comparação de texto. Hora que não dá para ler não derruba a lista inteira. */
   return lista
     .map((p) => ({
       profissionalId: p.id,
       profissional: p.nome,
-      horarios: (p.horariosVagos ?? []).filter((h) => deDataEHora(data, h).getTime() > limite),
+      horarios: [...new Set((p.horariosVagos ?? []).map(normalizarHora).filter((h): h is string => Boolean(h)))]
+        .filter((h) => deDataEHora(data, h).getTime() > limite)
+        .sort(),
     }))
     .filter((p) => p.horarios.length > 0);
 }

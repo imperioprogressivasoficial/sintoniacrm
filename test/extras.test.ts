@@ -315,11 +315,16 @@ for (const amb of ambientes) {
       await ag(marta.id, 2, 'norte', 'Progressiva', 'Rafa');
       await ag(joana.id, 3, 'norte', 'PROGRESSIVA', 'Lia'); // maiúsculas não separam
       await ag(paula.id, 4, 'sumare', 'Hidratação', 'Bia');
+      // agendar-servicos: a mensagem "Agendamento confirmado" conta; a repetida não
+      const lu = await g.conversa('norte', 'Lu');
+      await g.repo.registrarEvento({ tipo: 'agendamento_mensagem', conversaId: lu.id, unidade: 'norte', em: quinta(8), dados: { servico: 'Escova' } });
+      await g.repo.registrarEvento({ tipo: 'agendamento_mensagem_repetido', conversaId: lu.id, unidade: 'norte', em: quinta(11, 55), dados: { servico: 'Escova' } });
       const r = (await g.como(g.gente.admin, 'GET', '/api/agenda/mais-usados?unidade=norte')).json();
-      expect(r.servicos.map((x: { nome: string; vezes: number }) => [x.nome.toLowerCase(), x.vezes])).toEqual([['progressiva', 2], ['escova', 1]]);
+      expect(r.servicos.map((x: { nome: string; vezes: number }) => [x.nome.toLowerCase(), x.vezes]).sort()).toEqual([['escova', 2], ['progressiva', 2]]);
+      expect(r.destaque).toEqual(['Progressiva Essencial', 'Progressiva Ultra Liss', 'Avaliação Gratuita', 'Retoque']);
       expect(r.profissionais).toEqual([{ nome: 'Lia', vezes: 2 }, { nome: 'Rafa', vezes: 1 }]);
       // Atendente do Norte não vê o Sumaré: listas vazias (a tela usa a ordem alfabética).
-      expect((await g.como(g.gente.bia, 'GET', '/api/agenda/mais-usados?unidade=sumare')).json()).toEqual({ servicos: [], profissionais: [] });
+      expect((await g.como(g.gente.bia, 'GET', '/api/agenda/mais-usados?unidade=sumare')).json()).toEqual({ servicos: [], profissionais: [], destaque: ['Progressiva Essencial', 'Progressiva Ultra Liss', 'Avaliação Gratuita', 'Retoque'] });
       expect((await g.como(g.gente.admin, 'GET', '/api/agenda/mais-usados?unidade=sumare')).json().servicos).toEqual([{ nome: 'Hidratação', vezes: 1 }]);
       // Mais de 120 dias depois, não conta mais.
       g.mover(new Date(quinta(10).getTime() + 121 * 864e5));
