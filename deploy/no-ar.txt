@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 (UTC) ~21:45 de 01/12 na Bahia
-commit: 41ffc9b
-pacote sha256: d0df8ed16a6407444cc5e6b6668cec0c56a8d592416b313956246c0c40a3bf8f
+data: 2026-12-02 00:25 UTC (21:25 de 01/12 na Bahia)
+commit: 560bf9c
+pacote sha256: 2fc679c3dad1b1e2a68df1065584d2b2860aa4243f09954763c9765cd89e52a1
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-41ffc9b.b64); pode apagar depois.
-observação: em cima do 41e05c6. Entra: conferência da confirmação antes do "não respondeu" (+ correção única), abas contam contatos não lidos.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-560bf9c.b64); pode apagar depois.
+observação: em cima do 41ffc9b. Entra: confirmação na legenda da foto ([foto] ...) é reconhecida; correção única: 2 conversas voltaram de Follow up para Agendado.
