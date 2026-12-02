@@ -65,6 +65,11 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   .ac-zap svg, .ac-botao svg { width: 18px; height: 18px; flex: none; }
   .ac-foto-linha { display: flex; align-items: center; gap: 12px; } .ac-foto-linha .ac-ini { width: 56px; height: 56px; font-size: 18px; }
   .ac-acoes.ac-separa { border-top: 1px solid var(--vidro-borda); padding-top: 12px; }
+  /* dono 02/12: Definir senha */
+  .ac-senha-def { display: grid; gap: 10px; padding: 12px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--vidro-borda); }
+  .ac-senha-def[hidden] { display: none; }
+  .ac-senha-def label { display: grid; gap: 6px; font-size: 13.5px; font-weight: 600; }
+  .ac-senha-def label.ac-marca { display: flex; align-items: center; gap: 8px; font-weight: 500; }
   .ac-dica-campo { font-weight: 500; font-size: 12px; color: var(--sub); }
   .ac-dlg p.info, .ac-dlg .ac-erro { margin: 0; } .ac-dlg .ac-erro:empty { display: none; }
   .ac-dlg .ac-grupo { margin: 4px 0 0; }
@@ -530,13 +535,39 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       try { const r = await enviar(`/api/acessos/usuarios/${p.id}/link`, 'POST', {}); d.close(); carregar(); mostrarLink(r.tipo === 'convite' ? 'Convite novo' : 'Link para senha nova', r, p.nome); }
       catch (x) { erro.textContent = x.message; bLink.disabled = false; }
     } }) : null;
+    /* dono 02/12: a gestão define a senha da pessoa (ela entra direto, sem link). Pede para trocar no primeiro acesso. */
+    const caixaSenha = h('div', { class: 'ac-senha-def', hidden: true });
+    const bSenha = p.ativo ? h('button', { class: 'ac-botao leve', type: 'button', text: 'Definir senha', onclick: () => {
+      if (!caixaSenha.hidden) { caixaSenha.hidden = true; return; }
+      const nova = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Pelo menos 10 caracteres, com letras e números', 'aria-label': `Senha nova de ${primeiro}` });
+      const ver = h('input', { type: 'checkbox', onchange: (e) => { nova.type = e.target.checked ? 'text' : 'password'; } });
+      const trocar = h('input', { type: 'checkbox', checked: true });
+      const salvar = h('button', { class: 'ac-botao', type: 'button', text: 'Salvar senha', onclick: async () => {
+        erro.textContent = '';
+        if (!nova.value.trim()) { erro.textContent = 'Digite a senha.'; nova.focus(); return; }
+        salvar.disabled = true;
+        try {
+          await enviar(`/api/equipe/${p.id}/senha`, 'POST', { senha: nova.value });
+          await enviar(`/api/acessos/usuarios/${p.id}`, 'PATCH', { trocarSenha: trocar.checked }).catch(() => undefined);
+          caixaSenha.hidden = true; toast(`Senha de ${primeiro} definida${trocar.checked ? ' (vai trocar no primeiro acesso)' : ''}.`); carregar();
+        } catch (x) { erro.textContent = x.message; }
+        finally { salvar.disabled = false; }
+      } });
+      caixaSenha.replaceChildren(
+        h('label', {}, `Senha nova de ${primeiro}`, nova),
+        h('label', { class: 'ac-marca' }, ver, ' Mostrar a senha'),
+        h('label', { class: 'ac-marca' }, trocar, ' Pedir para trocar no primeiro acesso'),
+        h('div', { class: 'ac-acoes' }, salvar));
+      caixaSenha.hidden = false; nova.focus();
+    } }) : null;
     const situacao = !p.ativo ? 'Acesso desativado' : p.nuncaEntrou ? (p.convite ? `Convite em aberto até ${ateQuando(p.convite.expiraEm)}` : 'Ainda não entrou (o convite venceu: gere um novo)') : `Último acesso ${quando(p.ultimoAcesso)}`;
     const d = janela(p.nome, h('p', { class: 'info', text: `${PAPEL[p.papel]} · ${situacao}` }), f,
       h('h3', { class: 'ac-grupo', text: 'Senha e aparelhos' }),
       h('p', { class: 'info', text: dados.envio?.email ? 'O link vai para o e-mail da pessoa e aparece aqui para copiar ou mandar pelo WhatsApp.' : 'O e-mail do sistema não está ligado: o link aparece aqui para copiar ou mandar pelo WhatsApp.' }),
       sessoes,
-      h('div', { class: 'ac-acoes' }, bLink,
+      h('div', { class: 'ac-acoes' }, bSenha, bLink,
         p.ativo ? h('button', { class: 'ac-botao leve', type: 'button', text: 'Desconectar de tudo', onclick: async () => { try { await enviar(`/api/acessos/usuarios/${p.id}/desconectar`, 'POST'); toast('Desconectada de todos os aparelhos.'); carregarSessoes(); } catch (x) { erro.textContent = x.message; } } }) : null),
+      caixaSenha,
       h('div', { class: 'ac-acoes ac-separa' }, bAtivar, bApagar));
     carregarSessoes();
   }
