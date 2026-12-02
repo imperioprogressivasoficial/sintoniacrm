@@ -1094,8 +1094,9 @@ async function contarAgendamentosDoMes(ini: Date, fim: Date, us?: string[], o: {
                    else 'agendado' end as status
          from ag
      ), dia as (
-       select distinct on (cliente, dia) unidade, status from sit
-        order by cliente, dia, case status when 'finalizado' then 1 when 'confirmado' then 2 when 'agendado' then 3 when 'passou' then 4 when 'faltou' then 5 else 6 end
+       /* dono 02/12 ("cliente único"): marcados no mês contam 1 por cliente no mês; pela data do atendimento, 1 por cliente e dia. */
+       select distinct on (cliente${o.porMarcacao ? '' : ', dia'}) unidade, status from sit
+        order by cliente${o.porMarcacao ? '' : ', dia'}, case status when 'finalizado' then 1 when 'confirmado' then 2 when 'agendado' then 3 when 'passou' then 4 when 'faltou' then 5 else 6 end
      )
      select unidade, status, count(*)::int as n from dia group by unidade, status`,
     [cfg.SINTONIA_EMPRESA_ID, ini, fim],
@@ -1581,7 +1582,7 @@ setTimeout(() => void (async () => {
 setTimeout(() => void (async () => {
   if (!pool) return;
   const rotinas = new RotinasUnicasPostgres(pool);
-  const nome = 'meta-marcados-no-mes-2026-12-02';
+  const nome = 'meta-marcados-no-mes-2026-12-02b';
   if (await rotinas.feita(nome)) return;
   const r = await contarAgendamentosDoMes(new Date('2026-12-01T03:00:00Z'), new Date('2027-01-01T03:00:00Z'), undefined, { porMarcacao: true });
   log('Meta de dezembro (marcados no mês)', JSON.stringify({ total: r.total, porUnidade: r.porUnidade.map((u) => [u.unidade, u.total]), porStatus: r.porStatus, cancelados: r.cancelados, faltas: r.faltas }));
