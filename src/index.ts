@@ -1322,7 +1322,7 @@ setTimeout(() => void (async () => {
 setTimeout(() => void (async () => {
   if (!pool) return;
   const rotinas = new RotinasUnicasPostgres(pool);
-  const nome = 'diagnostico-cadastro-recusado-2026-12-02';
+  const nome = 'diagnostico-cadastro-recusado-2026-12-02b';
   if (await rotinas.feita(nome)) return;
   const ev = (await pool.query<{ motivo: string; telefone: string; unidade: string }>(
     `select e.dados->>'motivo' as motivo, c.telefone, c.unidade from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
@@ -1340,6 +1340,9 @@ setTimeout(() => void (async () => {
     emailNaFichaDela: email ? await q(`select count(*)::int as n from sintonia.contatos where empresa_id = $1 and lower(email) = $2 and telefone = $3`, [cfg.SINTONIA_EMPRESA_ID, email, ev.telefone]) : null,
     agendamentosDela: await q(`select count(*)::int as n from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id where c.empresa_id = $1 and c.telefone = $2 and e.tipo like 'agendamento%'`, [cfg.SINTONIA_EMPRESA_ID, ev.telefone]),
   };
+  const quais = (await pool.query(`select e.tipo, e.em, e.dados->>'inicio' as inicio, e.dados->>'origem' as origem, e.dados->>'por' as por, coalesce(e.dados->>'trinksId', e.dados->>'agendamentoId', '') <> '' as tem_id
+      from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id where c.empresa_id = $1 and c.telefone = $2 and (e.tipo like 'agendamento%' or e.tipo in ('etapa_mudou', 'etapa_reorganizada')) order by e.em`, [cfg.SINTONIA_EMPRESA_ID, ev.telefone])).rows;
+  log('Cadastro recusado: agendamentos e etapas dela', quais);
   log('Cadastro recusado (12:33 UTC): conferência', r);
   await rotinas.marcar(nome, { feito: true });
 })().catch((e) => log('Cadastro recusado: conferência falhou', String((e as Error)?.message ?? e).slice(0, 200))), 35_000).unref();
