@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 16:56 UTC (13:56 na Bahia)
-commit: a135d53
-pacote sha256: 6f0958d553139e88d57a61553ebc05886910fe6d2d48bfd8c97c86872111905a
+data: 2026-12-02 17:31 UTC (14:31 na Bahia)
+commit: d605891
+pacote sha256: 8ed828e7f33290a5114e172b10932c4b2047b146ddf67fe82e590b1ba687852a
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-a135d53.b64); pode apagar depois.
-observação: em cima do 17b86b4. Entra: chip "desligado" há mais de 30 min avisa a gestão (sino + push), 1x por dia no horário da loja. Primeiro aviso saiu às 16:56 UTC (PRIMEIRA EX, parado há 19 h).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-d605891.b64); pode apagar depois.
+observação: em cima do a135d53. Entra: campanha Seu Primeiro Alisamento encerrada (tabela de cliente nova = Liso Infinito; seção da base marcada encerrada, cópia em sintonia.backup_base_secoes; regra "Campanha encerrada"); foto da Natália gravada (veio da cópia da Laís).
