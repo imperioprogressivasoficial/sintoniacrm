@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 22:55 UTC (19:55 na Bahia)
-commit: 4b93217
-pacote sha256: 83943518e3de078051e4503f0d8eed67b5c6a1f670a7b4f094c85403cb80b5ba
+data: 2026-12-02 23:00 UTC (20:00 na Bahia)
+commit: 1d8df87
+pacote sha256: 2b5bf3cca5c7a09fd5c278809bb471ca97cb16804332d25173a5bfadf22e2474
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-4b93217.b64); pode apagar depois.
-observação: em cima do b4773e2. Entra: contexto da IA com a etapa (Agendado/Confirmação/Finalizado); regras "Já sendo atendida" e "Não repetir pergunta".
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-1d8df87.b64); pode apagar depois.
+observação: em cima do 4b93217. Entra: preço da progressiva "a partir de R$ 199,90" + tabela (regra, frase de reserva, modelos; 1 agente atualizado no banco).

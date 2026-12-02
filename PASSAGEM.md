@@ -52,6 +52,8 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 02/12 23:00 UTC: no ar 1d8df87. Dono: preço com "a partir de" como o corte: "A progressiva é a partir de R$ 199,90. Segue nossa tabela do Liso Infinito" (199,90 = Essencial, menor da tabela).
+
 - 02/12 22:55 UTC: no ar 4b93217. prompt.ts contextoDaConversa informa a etapa (agendada/confirmacao/compareceu); regras novas 'Já sendo atendida' (passa para humano) e 'Não repetir pergunta'.
 
 - 02/12 20:21 UTC: no ar b4773e2. Caso da cliente com Serena só aqui (Sumaré, 07/12 13h): agendamento feito pela recepção no Espaço Rainha (agendamento_equipe externo, existe no Trinks); a mensagem de agendamento confirmado não sai para externos (dados.externo) até o dono decidir. Perguntado se liga para os novos.
