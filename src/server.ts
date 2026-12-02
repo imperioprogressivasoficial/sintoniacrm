@@ -104,7 +104,7 @@ export interface DependenciasServidor {
     anuncio?: { adId?: string; titulo?: string; texto?: string; url?: string; miniaturaUrl?: string; ctwaClid?: string };
   }) => Promise<void>;
   /** Baixador de mídias recebidas (fotos, áudios...): avisado para tentar de novo. */
-  midias?: { avisar(): void };
+  midias?: { avisar(): void; baixarAgora?(mensagemId: string): Promise<import('./app/midias.js').ResultadoBaixar> };
   /** Tags, aba IA (configuração, treinamento, testar), painel completo e empresa. */
   /** Sino, notificações e push (Web Push). */
   notificacoes?: OpcoesNotificacoes;
@@ -660,7 +660,7 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
 
   /** velocidade: miniatura nas até 40 fotos/vídeos mais novos que ainda podem aparecer sem a foto (a lista nunca leva). */
   const comMiniaturas = async (ms: Mensagem[]): Promise<Mensagem[]> => {
-    const visuais = ms.filter((m) => m.anexo && (m.anexo.tipo === 'imagem' || m.anexo.tipo === 'video') && (m.anexo.situacao === 'pendente' || m.anexo.situacao === 'pronta')).slice(-40);
+    const visuais = ms.filter((m) => m.anexo && (m.anexo.tipo === 'imagem' || m.anexo.tipo === 'video') && ['pendente', 'pronta', 'sob_demanda', 'expirada'].includes(m.anexo.situacao)).slice(-40); /* midia-sob-demanda: a prévia do "Baixar" */
     if (!visuais.length) return ms;
     const mapa = (await d.repo.miniaturas?.(visuais.map((m) => m.id)).catch(() => null)) ?? new Map<string, string>();
     if (!mapa.size) return ms;

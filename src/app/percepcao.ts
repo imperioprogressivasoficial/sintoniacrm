@@ -9,6 +9,7 @@ import type { ArmazemTranscricoes, Transcritor } from '../conversa/transcricao.j
  *   (uma vez: fica guardada, e a equipe também vê na conversa).
  * - Foto da cliente: vai como imagem para a IA (os modelos Claude enxergam), só as que ainda não foram respondidas,
  *   no máximo 4 e até 3,5 MB cada.
+ * - Foto que espera o "Baixar" (midia-sob-demanda): baixada na hora, só a que a IA vai ver (`baixar`).
  * - Mídia ainda baixando, que acabou de chegar: `esperar` = true (a Sintonia espera uns segundos antes de responder,
  *   para não responder "não consigo ouvir" a um áudio que chega em 2 s).
  * Falha aqui nunca impede a resposta: a mídia fica só com o marcador, como antes.
@@ -22,6 +23,11 @@ export interface OpcoesPercepcao {
   transcricaoLigada?: () => boolean;
   /** Mandar fotos para a IA (padrão: sim). */
   verFotos?: boolean;
+  /**
+   * midia-sob-demanda: foto da cliente que não baixou sozinha (espera o "Baixar"): a IA baixa na hora, só a que vai ver
+   * (fotos novas, sem resposta), e ela fica guardada (a equipe também passa a ver). Ausente = a IA segue só com o "[foto]".
+   */
+  baixar?: (mensagemId: string) => Promise<{ anexo: { mimetype?: string }; conteudo: Buffer | null } | undefined>;
   /** Quanto tempo esperar uma mídia recém-chegada terminar de baixar (padrão 40 s). */
   esperaMidiaMs?: number;
   log?: (msg: string, extra?: unknown) => void;
@@ -56,7 +62,8 @@ export class PercepcaoIa {
         if (agora.getTime() - m.em.getTime() < espera && (a.tipo === 'audio' || a.tipo === 'imagem')) esperar = true;
         continue;
       }
-      if (a.situacao !== 'pronta') continue;
+      const sobDemanda = a.situacao === 'sob_demanda' && a.tipo === 'imagem' && this.o.verFotos !== false && Boolean(this.o.baixar);
+      if (a.situacao !== 'pronta' && !sobDemanda) continue;
       try {
         if (a.tipo === 'audio' && !percepcao.get(m.id)?.transcricao && this.o.transcritor && this.o.transcricoes && (this.o.transcricaoLigada?.() ?? true)) {
           const md = await this.o.repo.midia(m.id);
@@ -68,7 +75,7 @@ export class PercepcaoIa {
             }
           }
         } else if (a.tipo === 'imagem' && this.o.verFotos !== false) {
-          const md = await this.o.repo.midia(m.id);
+          const md = sobDemanda ? await this.o.baixar!(m.id) : await this.o.repo.midia(m.id);
           const tipo = (md?.anexo.mimetype ?? a.mimetype ?? '').split(';')[0]!.trim().toLowerCase();
           if (md?.conteudo && TIPOS_FOTO.has(tipo) && md.conteudo.length <= LIMITE_FOTO_IA) {
             percepcao.set(m.id, { ...percepcao.get(m.id), imagem: { base64: md.conteudo.toString('base64'), mimetype: tipo } });

@@ -411,10 +411,12 @@ export class RepositorioPostgres implements Repositorio {
          from sintonia.mensagens m where m.id_externo = $2 and m.conversa_id = $1
        on conflict (mensagem_id) do update
          -- Já existia e falhou (ex.: antes não havia a mensagem completa): com a referência nova, tenta de novo do zero.
-         set ref_canal = excluded.ref_canal, situacao = 'pendente', tentativas = 0, erro = null, proxima_tentativa = excluded.proxima_tentativa,
+         -- midia-sob-demanda: foto/vídeo que fica para o clique continua esperando o clique (só ganha a referência nova).
+         set ref_canal = excluded.ref_canal, situacao = case when excluded.situacao = 'sob_demanda' then 'sob_demanda' else 'pendente' end,
+             tentativas = 0, erro = null, proxima_tentativa = excluded.proxima_tentativa,
              miniatura = coalesce(sintonia.midias.miniatura, excluded.miniatura), largura = coalesce(sintonia.midias.largura, excluded.largura),
              altura = coalesce(sintonia.midias.altura, excluded.altura)
-         where sintonia.midias.situacao in ('falhou', 'pendente') and excluded.ref_canal is not null
+         where sintonia.midias.situacao in ('falhou', 'pendente', 'sob_demanda', 'expirada') and excluded.ref_canal is not null
            and sintonia.midias.ref_canal is distinct from excluded.ref_canal
        returning mensagem_id`,
       [conversaId, idExterno, a.tipo, a.mimetype ?? null, a.nomeArquivo ?? null, a.duracaoSeg ?? null, a.legenda ?? null, a.tamanho ?? null, a.voz ?? false, a.situacao, o.ref ?? null, o.proxima ?? null,
@@ -504,6 +506,27 @@ export class RepositorioPostgres implements Repositorio {
         ...(r.ref_canal ? { ref: r.ref_canal } : {}),
       }),
     );
+  }
+
+  async reservarMidia(mensagemId: string, agora: Date, reservaMs = 5 * 60_000) {
+    // midia-sob-demanda: um "update" só, condicionado à situação: dois cliques (ou dois processos) nunca baixam a mesma.
+    const { rows } = await this.pool.query<{ mensagem_id: string; conversa_id: string; canal_id: string; id_externo: string; tentativas: number; ref_canal: string | null }>(
+      `update sintonia.midias md
+          set situacao = 'pendente', tentativas = 1, erro = null,
+              proxima_tentativa = $2::timestamptz + make_interval(secs => $3::double precision / 1000)
+         from sintonia.mensagens m, sintonia.conversas c
+        where md.mensagem_id = $1 and m.id = md.mensagem_id and c.id = m.conversa_id
+          and md.situacao in ('sob_demanda', 'expirada', 'falhou') and m.id_externo is not null
+       returning md.mensagem_id, m.conversa_id, coalesce(m.canal_id, c.canal_id) as canal_id, m.id_externo, md.tentativas, md.ref_canal`,
+      [mensagemId, agora, reservaMs],
+    );
+    const r = rows[0];
+    if (!r) return undefined;
+    return { mensagemId: r.mensagem_id, conversaId: r.conversa_id, canalId: r.canal_id, idExterno: r.id_externo, tentativas: r.tentativas, ...(r.ref_canal ? { ref: r.ref_canal } : {}) };
+  }
+
+  async midiaNaoBaixada(mensagemId: string, situacao: 'sob_demanda' | 'expirada', erro: string) {
+    await this.pool.query(`update sintonia.midias set situacao = $2, erro = $3 where mensagem_id = $1 and situacao = 'pendente'`, [mensagemId, situacao, erro.slice(0, 1000)]);
   }
 
   async rebaixarMidia(mensagemId: string, agora: Date) {

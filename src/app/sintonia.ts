@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { ehContatoEquipe, type Anexo, type Conversa, type Etapa, type ModoAtendimento, type UnidadeId } from '../domain.js';
 import type { AlvoMensagem, AnexoRecebido, CanalWhatsApp, EnvioResultado, MensagemRecebida, MidiaEnvio, ModeloAprovado, ModeloEnvio, StatusRecebido } from '../channels/tipos.js';
 import { FORA_DA_JANELA, textoDoModelo } from '../channels/meta.js';
-import { HISTORICO_MIDIA, LIMITE_MIDIA, textoDoAnexo } from '../midia.js';
+import { ehSobDemanda, HISTORICO_MIDIA, LIMITE_MIDIA, textoDoAnexo } from '../midia.js';
 import { VALIDADE_DIGITANDO_MS, type Evento, type Repositorio, type Tarefa } from '../store/repositorio.js';
 import { bloqueioPorDigitacao, viraDonaAoResponder, type Quem } from '../auth/acesso.js';
 import type { PedidoAgente, RespostaAgente } from '../ai/agente.js';
@@ -112,6 +112,12 @@ export interface DependenciasSintonia {
   avisarEquipe?: (texto: string, conversa: Conversa) => Promise<void>;
   /** Baixador de mídias: avisado quando chega foto/áudio/vídeo/documento para baixar (sem esperar o relógio). */
   midias?: { avisar(): void };
+  /**
+   * midia-sob-demanda (dono 01/12: "para não sobrecarregar o servidor, tira o download automático de imagens e vídeos"):
+   * true = foto e vídeo recebidos da cliente não baixam sozinhos; ficam com a miniatura e o botão "Baixar" na conversa.
+   * Lido a cada mensagem (Conexões › Fotos e vídeos). Ausente = baixa tudo sozinho, como antes (testes).
+   */
+  midiaSobDemanda?: () => boolean;
   log?: (msg: string, extra?: unknown) => void;
   /** api-oficial: modelos aprovados fora da janela de 24 h e custo dos números oficiais (src/api-oficial). */
   modelosOficiais?: ModelosOficiaisSintonia;
@@ -434,7 +440,8 @@ export class Sintonia {
       }
       // A mensagem (com os dados da mídia) é gravada primeiro; o arquivo é baixado depois, fora daqui.
       const mensagemId = randomUUID();
-      const anexo = msg.anexo ? anexoInicial(msg.anexo, numero.canal) : undefined;
+      // midia-sob-demanda: foto/vídeo da cliente espera o "Baixar"; o que a loja mandou do celular continua aparecendo sozinho.
+      const anexo = msg.anexo ? anexoInicial(msg.anexo, numero.canal, !msg.deMim && this.sobDemanda()) : undefined;
       const gravou = await this.d.repo.adicionarMensagem({
         id: mensagemId,
         conversaId: conversa.id,
@@ -598,9 +605,10 @@ export class Sintonia {
     let naFila = 0;
     let baixar = false;
     const unicaHistorico = await this.configUnica();
+    const sobDemanda = this.sobDemanda(); // midia-sob-demanda: no histórico, foto e vídeo (de quem for) ficam para o "Baixar"
     const anexoDoHistorico = (msg: MensagemRecebida, canal: CanalWhatsApp): Anexo | undefined => {
       if (!msg.anexo) return undefined;
-      const a = anexoInicial(msg.anexo, canal);
+      const a = anexoInicial(msg.anexo, canal, sobDemanda);
       if (a.situacao !== 'pendente' || msg.anexo.base64) return a;
       const antiga = agora.getTime() - msg.em.getTime() > HISTORICO_MIDIA.dias * DIA;
       const pesada = (msg.anexo.tamanho ?? 0) > HISTORICO_MIDIA.maxBytes;
@@ -652,6 +660,15 @@ export class Sintonia {
     }
     if (baixar) this.d.midias?.avisar();
     return { conversas: ids.size, mensagens: n, midias };
+  }
+
+  /** midia-sob-demanda: foto e vídeo recebidos esperam o "Baixar"? (configuração lida na hora; erro = não baixa sozinho). */
+  private sobDemanda(): boolean {
+    try {
+      return this.d.midiaSobDemanda?.() ?? false;
+    } catch {
+      return true;
+    }
   }
 
   /** Arquivo que já veio no webhook é guardado na hora. Retorna true se ainda falta baixar. */
@@ -2335,8 +2352,11 @@ export class Sintonia {
   }
 }
 
-/** Situação inicial da mídia recebida: grande demais, sem como baixar, ou pendente (baixa em seguida). */
-function anexoInicial(r: AnexoRecebido, canal: CanalWhatsApp): Anexo {
+/**
+ * Situação inicial da mídia recebida: grande demais, sem como baixar, pendente (baixa em seguida) ou, com `sobDemanda`,
+ * foto/vídeo esperando o clique em "Baixar" (midia-sob-demanda: o arquivo que veio junto no webhook também não é guardado).
+ */
+function anexoInicial(r: AnexoRecebido, canal: CanalWhatsApp, sobDemanda = false): Anexo {
   const a: Anexo = { tipo: r.tipo, situacao: 'pendente' };
   if (r.mimetype) a.mimetype = r.mimetype;
   if (r.nomeArquivo) a.nomeArquivo = r.nomeArquivo;
@@ -2347,6 +2367,7 @@ function anexoInicial(r: AnexoRecebido, canal: CanalWhatsApp): Anexo {
   if (r.largura && r.altura) { a.largura = r.largura; a.altura = r.altura; } /* velocidade */
   if (r.miniatura) a.miniatura = r.miniatura; /* velocidade: miniatura do WhatsApp (guardada junto da mídia) */
   if (r.tamanho !== undefined && r.tamanho > LIMITE_MIDIA) a.situacao = 'grande';
+  else if (sobDemanda && ehSobDemanda(r.tipo) && canal.baixarMidia && (r.ref || !r.base64)) a.situacao = 'sob_demanda';
   else if (!r.base64 && !canal.baixarMidia) a.situacao = 'falhou';
   return a;
 }

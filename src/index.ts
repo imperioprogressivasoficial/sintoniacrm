@@ -513,6 +513,9 @@ const destinosRelatorio = () => (conexoes.destinosRelatorio().length ? conexoes.
 
 // Fotos, áudios, vídeos e documentos recebidos: baixados à parte, sem segurar o texto.
 const midias = new Midias(repo, (canalId) => numeros.find((n) => n.canalId === canalId)?.canal, undefined, log);
+/* midia-sob-demanda (dono 01/12): foto e vídeo da cliente só baixam no "Baixar" (ou quando a IA/Pix precisa ver a foto),
+   a não ser que a gestão ligue "baixar sozinho" em Conexões › Fotos e vídeos. */
+const midiaSobDemanda = () => conexoes.get('midiaAutomatica') !== '1';
 
 // Fichas (contatos) e respostas rápidas (também usadas pela demonstração).
 const armazemContatos = pool ? new ContatosPostgres(pool) : new ContatosMemoria();
@@ -1074,7 +1077,7 @@ const sintonia = new Sintonia({
   juntarMs: filaIa ? Number(process.env.SINTONIA_JUNTAR_MS ?? 3500) : 0, // dono 28/11: responde mais rápido
   ...(process.env.SINTONIA_VOZ_URL ? { voz: new VozKokoro(process.env.SINTONIA_VOZ_URL) } : {}),
   ...(pool ? { apagadasParaTodos: async (id: string) => new Set((await pool!.query<{ mensagem_id: string }>("select mensagem_id from sintonia.mensagem_extras where conversa_id = $1 and apagada = 'todos'", [id])).rows.map((r) => r.mensagem_id)) } : {}),
-  percepcao: new PercepcaoIa({ repo, transcricoes, transcritor, transcricaoLigada, log }),
+  percepcao: new PercepcaoIa({ repo, transcricoes, transcritor, transcricaoLigada, log, baixar: (id) => midias.garantir(id) }), /* midia-sob-demanda */
   crmIa,
   guardaCusto,
   equipeAgora: (c) => cobertura.equipeAgora(c),
@@ -1093,6 +1096,7 @@ const sintonia = new Sintonia({
   log,
   trava,
   midias,
+  midiaSobDemanda,
   configIa: async () => regrasDaConfig(await empresa.configIa()),
   assinaturaIa: async () => (await empresa.configIa()).assinatura, /* assinatura da IA */
   tabelasAgendamento: async () => (await empresa.configIa()).tabelaAgendamento, /* tabela-fim */
@@ -2208,6 +2212,7 @@ const pix = new ServicoPix({
   valorNegocio: (c) => funis.valor(c),
   moverEtapa: (c, alvo, por) => moverEtapaPix(funis, c, alvo, por), /* "Agendado da unidade da conversa" ou etapa fixa */
   leitor: (a) => comContexto({ conversaId: 'pix-comprovante', origem: 'pix' }, () => leitorPix(a)),
+  baixarMidia: (id) => midias.garantir(id), /* midia-sob-demanda: comprovante em foto que esperava o "Baixar" */
   iaLigada: () => iaLigada,
   avisar: async (cob, conversa, titulo, texto) => {
     if (cob.criadaPorId) await notificador.avisarPessoa(cob.criadaPorId, { titulo, texto, conversaId: cob.conversaId, chave: `pix-${cob.id}-${cob.comprovante?.mensagemId ?? ''}` });

@@ -111,3 +111,20 @@ export class ErroMidiaGrande extends Error {
     super(`Arquivo grande demais (${tamanho} bytes)`);
   }
 }
+
+/**
+ * midia-sob-demanda: o WhatsApp/Meta não tem mais o arquivo (endereço vencido ou apagado do servidor deles).
+ * Não adianta tentar de novo: a equipe pede para a cliente mandar outra vez.
+ */
+export class ErroMidiaExpirada extends Error {
+  constructor(motivo = 'O arquivo não está mais disponível no WhatsApp') {
+    super(motivo);
+  }
+}
+
+/**
+ * midia-sob-demanda (dono 01/12: "para não sobrecarregar o servidor, tira o download automático de imagens e vídeos"):
+ * foto e vídeo recebidos ficam só com os dados e a miniatura até alguém clicar em "Baixar" (ou a IA precisar ver a foto).
+ * Áudio, documento e figurinha continuam baixando sozinhos (o áudio é transcrito e ouvido pela IA).
+ */
+export const ehSobDemanda = (tipo: TipoAnexo): boolean => tipo === 'imagem' || tipo === 'video';

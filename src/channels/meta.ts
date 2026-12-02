@@ -16,7 +16,7 @@ import type {
 } from './tipos.js';
 import type { TipoAnexo } from '../domain.js';
 import { normalizarTelefoneWhats } from '../util/telefone.js';
-import { ErroMidiaGrande, LIMITE_MIDIA, textoDoAnexo } from '../midia.js';
+import { ErroMidiaExpirada, ErroMidiaGrande, LIMITE_MIDIA, textoDoAnexo } from '../midia.js';
 import { referenciaDaMeta } from '../rastreio/referencia.js';
 
 /**
@@ -511,10 +511,12 @@ export class CanalMeta implements CanalWhatsApp {
   /** Mídia recebida: GET /{media-id} dá a url (vale 5 min); a url é baixada com o token. */
   async baixarMidia(_phoneNumberId: string, _idExterno: string, ref?: string): Promise<MidiaBaixada> {
     if (!ref) throw new Error('Mensagem sem o id da mídia da Meta');
-    const info = await this.graph.get<{ url?: string; mime_type?: string; file_size?: number }>(encodeURIComponent(ref), 'a mídia');
+    // midia-sob-demanda: o id da mídia vale ~30 dias na Meta; depois ela responde "não existe" (código 100) ou 404/410.
+    const vencida = (e: unknown) => e instanceof ErroMeta && (e.status === 404 || e.status === 410 || e.codigo === 100) ? new ErroMidiaExpirada(`A Meta não tem mais o arquivo: ${e.message}`.slice(0, 300)) : e;
+    const info = await this.graph.get<{ url?: string; mime_type?: string; file_size?: number }>(encodeURIComponent(ref), 'a mídia').catch((e) => { throw vencida(e); });
     if (!info.url) throw new Error('Meta respondeu sem o endereço do arquivo');
     if (info.file_size && info.file_size > LIMITE_MIDIA) throw new ErroMidiaGrande(info.file_size);
-    const resp = await this.graph.baixar(info.url);
+    const resp = await this.graph.baixar(info.url).catch((e) => { throw vencida(e); });
     // Página de erro no lugar do arquivo: não guarda (o baixador tenta de novo), senão o áudio fica "pronto" e mudo.
     const tipoResp = (resp.headers.get('content-type') ?? '').toLowerCase();
     if (/^(text\/html|application\/json)/.test(tipoResp)) throw new Error(`A Meta devolveu uma página (${tipoResp.split(';')[0]}) em vez do arquivo`);

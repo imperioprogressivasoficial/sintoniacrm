@@ -211,6 +211,14 @@ export interface Repositorio {
   reivindicarMidias(agora: Date, limite?: number, reservaMs?: number): Promise<MidiaPendente[]>;
   /** Volta uma mídia que falhou para a fila (botão "tentar de novo"). Retorna false se não estava em falha. */
   rebaixarMidia(mensagemId: string, agora: Date): Promise<boolean>;
+  /**
+   * midia-sob-demanda: alguém clicou em "Baixar" (ou a IA precisa ver a foto). Pega a mídia que está esperando o clique
+   * (sob_demanda), expirada ou que falhou, e marca como baixando (reservada por `reservaMs`, para o baixador do relógio
+   * não pegar a mesma). undefined = já está pronta, baixando, grande, ou não existe.
+   */
+  reservarMidia(mensagemId: string, agora: Date, reservaMs?: number): Promise<MidiaPendente | undefined>;
+  /** midia-sob-demanda: o download pedido não deu certo: volta a esperar o clique (sob_demanda) ou fica expirada. */
+  midiaNaoBaixada(mensagemId: string, situacao: 'sob_demanda' | 'expirada', erro: string): Promise<void>;
   mensagens(conversaId: string, limite?: number): Promise<Mensagem[]>;
   /** origem-auto: as primeiras mensagens da cliente na conversa (texto e hora), da mais antiga para a mais nova. */
   primeirasDaCliente?(conversaId: string, limite: number): Promise<Array<{ texto: string; autor: string; em: Date }>>;
@@ -609,9 +617,9 @@ export class RepositorioMemoria implements Repositorio {
     const ja = this.midias.get(m.id);
     if (ja) {
       // Falhou antes e agora veio a mensagem completa: tenta de novo do zero (igual ao Postgres).
-      if (!o.ref || ja.ref === o.ref || (ja.anexo.situacao !== 'falhou' && ja.anexo.situacao !== 'pendente')) return undefined;
+      if (!o.ref || ja.ref === o.ref || !['falhou', 'pendente', 'sob_demanda', 'expirada'].includes(ja.anexo.situacao)) return undefined;
       Object.assign(ja, { ref: o.ref, tentativas: 0, proxima: o.proxima?.getTime() ?? 0 });
-      ja.anexo = { ...ja.anexo, situacao: 'pendente' };
+      ja.anexo = { ...ja.anexo, situacao: anexo.situacao === 'sob_demanda' ? 'sob_demanda' : 'pendente' }; /* midia-sob-demanda */
       return m.id;
     }
     this.midias.set(m.id, { conversaId, anexo: { ...anexo }, conteudo: null, tentativas: 0, proxima: o.proxima?.getTime() ?? 0, ref: o.ref });
@@ -731,6 +739,24 @@ export class RepositorioMemoria implements Repositorio {
     Object.assign(md, { tentativas: 0, proxima: agora.getTime(), erro: undefined });
     md.anexo = { ...md.anexo, situacao: 'pendente' };
     return true;
+  }
+
+  async reservarMidia(mensagemId: string, agora: Date, reservaMs = 5 * 60_000) {
+    const md = this.midias.get(mensagemId);
+    if (!md || !['sob_demanda', 'expirada', 'falhou'].includes(md.anexo.situacao)) return undefined;
+    const m = this.msgs.find((x) => x.id === mensagemId);
+    const c = this.conversas.get(md.conversaId);
+    if (!m?.idExterno || !c) return undefined;
+    Object.assign(md, { tentativas: 1, proxima: agora.getTime() + reservaMs, erro: undefined });
+    md.anexo = { ...md.anexo, situacao: 'pendente' };
+    return { mensagemId, conversaId: md.conversaId, canalId: m.canalId ?? c.canalId, idExterno: m.idExterno, tentativas: 1, ...(md.ref ? { ref: md.ref } : {}) };
+  }
+
+  async midiaNaoBaixada(mensagemId: string, situacao: 'sob_demanda' | 'expirada', erro: string) {
+    const md = this.midias.get(mensagemId);
+    if (!md || md.anexo.situacao !== 'pendente') return;
+    md.erro = erro;
+    md.anexo = { ...md.anexo, situacao };
   }
 
   private fotos = new Map<string, { conteudo: Buffer | null; tipo: string | null; atualizadaEm: Date }>();

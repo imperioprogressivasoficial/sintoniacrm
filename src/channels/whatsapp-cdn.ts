@@ -1,4 +1,5 @@
 import { createDecipheriv, createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
+import { ErroMidiaExpirada } from '../midia.js';
 
 /**
  * Baixa e abre um arquivo do WhatsApp direto do servidor de mídia dele (mmg.whatsapp.net), sem a Evolution.
@@ -68,6 +69,8 @@ export async function baixarDoWhatsApp(message: unknown, o: { limite: number; fe
   const url = typeof no.url === 'string' && /^https:\/\/[a-z0-9.-]+\.whatsapp\.net\//i.test(no.url) ? no.url : direto;
   if (!url || !/^https:\/\/[a-z0-9.-]+\.whatsapp\.net\//i.test(url)) throw new Error('Mensagem sem o endereço da mídia');
   const resp = await (o.fetchFn ?? fetch)(url, { headers: { 'user-agent': 'WhatsApp/2.24 Sintonia', origin: 'https://web.whatsapp.com' }, signal: AbortSignal.timeout(o.timeoutMs ?? 45_000) });
+  // midia-sob-demanda: 404/410 = o WhatsApp não tem mais o arquivo (venceu).
+  if (resp.status === 404 || resp.status === 410) throw new ErroMidiaExpirada(`WhatsApp não tem mais o arquivo (${resp.status})`);
   if (!resp.ok) throw new Error(`WhatsApp não entregou o arquivo (${resp.status})`);
   const tamanho = Number(resp.headers.get('content-length') ?? 0);
   if (tamanho && tamanho > o.limite + 64) throw new Error('Arquivo grande demais');
