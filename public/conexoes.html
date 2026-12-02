@@ -290,6 +290,7 @@
     <a href="#ia">IA</a>
     <a href="#agenda">Agenda</a>
     <a href="#transcricao">Transcrição</a>
+    <a href="#midias">Fotos e vídeos</a>
     <a href="#relatorio">Relatório</a>
     <a href="#capi">Anúncios</a>
     <a href="#email">E-mail</a>
@@ -464,6 +465,14 @@
       <label>Chave da OpenAI <input id="openaiApiKey" type="password" autocomplete="off" placeholder="sk-..."></label>
       <div class="linha"><button class="botao" data-salvar="openaiApiKey">Salvar</button><button class="botao leve" data-testar="openai">Testar</button><span class="res" id="res-openai" role="status"></span></div>
     </div>
+  </section>
+
+  <!-- midia-sob-demanda (dono 01/12): fotos e vídeos recebidos só baixam no "Baixar" (padrão) -->
+  <section id="midias" aria-labelledby="t-midias">
+    <h2 id="t-midias"><span class="ic tinta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 17 5-4.5 3.5 3 3-2.5L20 17"/></svg></span><span>Fotos e vídeos recebidos<small>Para não sobrecarregar o servidor</small></span></h2>
+    <p>Por padrão, as fotos e os vídeos que as clientes mandam <b>não são baixados sozinhos</b>: na conversa aparece uma prévia com o botão <b>Baixar</b>. Áudios e documentos continuam baixando sozinhos. A IA baixa só a foto que precisa ver para responder.</p>
+    <label>Quando baixar<select id="midiaAutomatica" class="sel"><option value="">Só quando alguém tocar em Baixar (recomendado)</option><option value="1">Baixar sozinho assim que chegar</option></select></label>
+    <div class="linha"><button class="botao" data-salvar="midiaAutomatica">Salvar</button><span class="res" role="status"></span></div>
   </section>
 
   <section id="relatorio" aria-labelledby="t-relatorio">

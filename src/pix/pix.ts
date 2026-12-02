@@ -436,6 +436,8 @@ export interface OpcoesPix {
   /** Move o negócio para a etapa (moverEtapaPix com o Funis). Devolve o nome da etapa em que o negócio ficou. */
   moverEtapa?: (c: Conversa, alvo: AlvoEtapaPix, por: string) => Promise<string | null>;
   leitor?: LeitorComprovante;
+  /** midia-sob-demanda: foto do comprovante que não baixou sozinha (espera o "Baixar"): baixa na hora para ler. */
+  baixarMidia?: (mensagemId: string) => Promise<{ conteudo?: Buffer | null; anexo: { mimetype?: string } } | undefined>;
   /** A IA está ligada (sem IA não lê comprovante). */
   iaLigada?: () => boolean;
   /** Aviso para a equipe (sino): comprovante chegou. */
@@ -708,7 +710,9 @@ export class ServicoPix {
     for (const m of candidatas) {
       const lidas = [...cob.lidas, m.id];
       cob.lidas = lidas;
-      const md = m.anexo!.situacao === 'pronta' ? await this.o.repo.midia(m.id).catch(() => undefined) : undefined;
+      const sit = m.anexo!.situacao;
+      const md = sit === 'pronta' ? await this.o.repo.midia(m.id).catch(() => undefined)
+        : sit === 'sob_demanda' && this.o.baixarMidia ? await this.o.baixarMidia(m.id).catch(() => undefined) : undefined; /* midia-sob-demanda */
       const tipo = (md?.anexo.mimetype ?? m.anexo!.mimetype ?? '').split(';')[0]!.trim().toLowerCase();
       if (!md?.conteudo || !TIPOS_COMPROVANTE.test(tipo) || md.conteudo.length > LIMITE_COMPROVANTE) {
         await this.o.armazem.mudar(cob.empresaId, cob.id, ['aguardando'], { lidas });

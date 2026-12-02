@@ -80,6 +80,7 @@ const SalvarFixo = z.object({
   evolutionUrl: z.union([z.literal(''), z.string().url().max(300)]).optional(),
   evolutionApiKey: z.string().max(400).optional(),
   relatorioDestinos: z.string().max(400).optional(),
+  midiaAutomatica: z.enum(['', '0', '1']).optional(), /* midia-sob-demanda */
   ...CamposSociais,
   asaasApiKey: Segredo,
   asaasWebhookToken: Segredo,

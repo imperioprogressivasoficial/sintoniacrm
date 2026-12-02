@@ -220,6 +220,21 @@
   .girando { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--sub) 35%, transparent); border-top-color: var(--verde-forte); animation: girar .9s linear infinite; flex: none; }
   @keyframes girar { to { transform: rotate(360deg); } }
   .mid-espera { display: grid; place-items: center; gap: 8px; width: min(240px, 60vw); height: 150px; border-radius: 6px; background: var(--midia-caixa); color: var(--sub); font-size: 12.5px; text-align: center; padding: 10px; box-sizing: border-box; }
+  /* midia-sob-demanda: foto/vídeo que não baixou sozinho: prévia (miniatura do WhatsApp ou ícone) + botão "Baixar" */
+  .mid-sob { position: relative; }
+  .mid-sob-ic { display: block; width: 38px; height: 38px; color: var(--sub); opacity: .75; }
+  .mid-sob-ic svg { display: block; width: 100%; height: 100%; }
+  .mid-sob-rodape { display: grid; justify-items: center; gap: 6px; margin: 0 0 10px; padding: 0 8px; }
+  .mid-baixar { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 14px; border: 0; border-radius: 999px; background: rgba(7, 29, 51, .66); color: #fff; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .mid-baixar:hover:not(:disabled) { background: rgba(7, 29, 51, .8); }
+  .mid-baixar:focus-visible { outline: 2px solid var(--verde-forte); outline-offset: 2px; }
+  .mid-baixar:disabled { cursor: progress; }
+  .mid-baixar-ic svg { display: block; width: 16px; height: 16px; }
+  .mid-baixar .girando { width: 14px; height: 14px; border-width: 2px; border-color: rgba(255,255,255,.35); border-top-color: #fff; }
+  .mid-sob-info { max-width: 100%; padding: 4px 10px; border-radius: 8px; background: rgba(7, 29, 51, .66); color: #fff; font-size: 12px; line-height: 1.35; }
+  .mid-sob-info:empty { display: none; }
+  .mid-sob-dur { position: absolute; top: 8px; left: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(7, 29, 51, .55); color: #fff; font-size: 11.5px; font-weight: 500; }
+  .mid-sob-dur svg { width: 12px; height: 12px; }
   .visor { position: fixed; inset: 0; z-index: 60; background: var(--visor-fundo); color: var(--visor-txt); display: flex; flex-direction: column; }
   .visor .barra-visor { display: flex; align-items: center; gap: 8px; padding: 10px 12px calc(10px) 16px; padding-top: calc(10px + env(safe-area-inset-top)); }
   .visor .barra-visor span { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2725,6 +2740,8 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     /* velocidade: a miniatura que o WhatsApp manda junto aparece na hora, desfocada, até a foto de verdade chegar */
     const mini = (a.tipo === 'imagem' || a.tipo === 'video') && typeof a.miniatura === 'string' && a.miniatura.length < 16000 && /^[A-Za-z0-9+/]+=*$/.test(a.miniatura) ? 'data:image/jpeg;base64,' + a.miniatura : '';
     const proporcao = a.largura > 0 && a.altura > 0 ? `${a.largura} / ${a.altura}` : '';
+    /* midia-sob-demanda (dono 01/12): foto/vídeo da cliente só baixa no clique; até lá, a prévia e o "Baixar" */
+    if ((a.situacao === 'sob_demanda' || a.situacao === 'expirada') && (a.tipo === 'imagem' || a.tipo === 'video')) return noSobDemanda(a, url, mini, proporcao);
     if (a.situacao === 'pendente' && mini) {
       const cx = el('div', { class: 'mid-espera mid-mini', role: 'img', 'aria-label': (a.tipo === 'video' ? 'Vídeo' : 'Foto') + ' baixando' },
         el('img', { src: mini, alt: '', 'aria-hidden': 'true', decoding: 'async' }), el('span', { class: 'mid-mini-txt', text: 'Baixando…' }));
@@ -2736,6 +2753,13 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
         : linhaDoc(a, 'Baixando…', el('span', { class: 'girando' }));
     }
     if (a.situacao === 'grande') return linhaDoc(a, `Arquivo grande demais para guardar${a.tamanho ? ' (' + tamanhoTxt(a.tamanho) + ')' : ''}. Veja no celular da loja.`);
+    if (a.situacao === 'sob_demanda' || a.situacao === 'expirada') { /* midia-sob-demanda: outro tipo (raro): mesma linha de documento */
+      const tentar = el('button', { type: 'button', text: 'Baixar', onclick: async (e) => {
+        e.currentTarget.disabled = true;
+        try { await post(`${url}/baixar-agora`); await atualizar(); } catch (x) { e.currentTarget.disabled = false; toast(x.message); }
+      } });
+      return linhaDoc(a, a.situacao === 'expirada' ? 'Não está mais disponível no WhatsApp' : 'Arquivo não baixado', tentar);
+    }
     if (a.situacao === 'falhou') {
       /* atendimento-extra: também vale para fotos e áudios antigos do histórico, que ficam para baixar com o botão. */
       const tentar = el('button', { type: 'button', text: 'Baixar', onclick: async (e) => {
@@ -2767,6 +2791,48 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     if (a.tipo === 'audio') return playerAudio(url, a, m, c);
     const sub = [extDe(a.nomeArquivo, a.mimetype), tamanhoTxt(a.tamanho)].filter(Boolean).join(' · ');
     return linhaDoc(a, sub || 'Documento', el('span', { class: 'baixar', html: BAIXAR }), url + '?baixar=1');
+  }
+  /* midia-sob-demanda: ícones da prévia sem miniatura */
+  const ICONE_FOTO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 17 5-4.5 3.5 3 3-2.5L20 17"/></svg>';
+  const ICONE_VIDEO = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h7A2.5 2.5 0 0 1 16 6.5V9l4-2.6v11.2L16 15v2.5a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 4 17.5Z"/></svg>';
+  const AVISO_EXPIRADA = 'Não está mais disponível no WhatsApp. Peça para a cliente mandar de novo.';
+  /**
+   * midia-sob-demanda: foto/vídeo recebido que não baixou sozinho (para não sobrecarregar o servidor).
+   * Prévia: a miniatura que o WhatsApp manda (sem custo) ou um ícone. "Baixar (tamanho)" pede ao servidor, que baixa
+   * na hora; enquanto isso, "Baixando…"; deu certo, a conversa atualiza e a foto/vídeo aparece. Erro: aviso simples e
+   * "Tentar de novo"; arquivo que o WhatsApp já apagou: aviso claro.
+   */
+  function noSobDemanda(a, url, mini, proporcao) {
+    const video = a.tipo === 'video';
+    const cx = el('div', { class: 'mid-espera mid-sob' + (mini ? ' mid-mini' : ' fz-veu'), role: 'group', 'aria-label': (video ? 'Vídeo' : 'Foto') + ' não baixado' + (video ? '' : 'a') });
+    if (mini) cx.append(el('img', { src: mini, alt: '', 'aria-hidden': 'true', decoding: 'async' }));
+    else cx.append(el('span', { class: 'mid-sob-ic', 'aria-hidden': 'true', html: video ? ICONE_VIDEO : ICONE_FOTO }));
+    if (proporcao) cx.style.setProperty('--fz-proporcao', proporcao);
+    if (video) cx.append(el('span', { class: 'mid-sob-dur', html: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10-6.5Z"/></svg>' }, a.duracaoSeg ? el('span', { text: duracao(a.duracaoSeg) }) : null));
+    const info = el('span', { class: 'mid-sob-info', role: 'status' });
+    const botao = el('button', { type: 'button', class: 'mid-baixar' });
+    const rotulo = (txt) => botao.replaceChildren(el('span', { class: 'mid-baixar-ic', 'aria-hidden': 'true', html: BAIXAR }), el('span', { text: txt }));
+    const tam = a.tamanho ? ' (' + tamanhoTxt(a.tamanho) + ')' : '';
+    if (a.situacao === 'expirada') { info.textContent = AVISO_EXPIRADA; rotulo('Tentar de novo'); }
+    else rotulo('Baixar' + tam);
+    botao.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (botao.disabled) return;
+      botao.disabled = true; info.textContent = '';
+      botao.replaceChildren(el('span', { class: 'girando', 'aria-hidden': 'true' }), el('span', { text: 'Baixando…' }));
+      try {
+        const r = await post(`${url}/baixar-agora`);
+        if (r.situacao === 'pendente') setTimeout(() => atualizar(), 4000); /* outra pessoa já pediu: aparece quando terminar */
+        await atualizar();
+      } catch (x) {
+        botao.disabled = false;
+        info.textContent = x.status === 410 ? AVISO_EXPIRADA : x.status === 413 ? x.message : x.status === 404 ? 'Arquivo não encontrado.' : 'Não deu para baixar agora.';
+        rotulo('Tentar de novo');
+        if (x.status === 410 || x.status === 413) atualizar();
+      }
+    });
+    cx.append(el('span', { class: 'mid-sob-rodape' }, info, botao));
+    return cx;
   }
   let tocando = null;
   /** Alturas da onda: pseudoaleatórias, mas sempre iguais para a mesma mensagem. */

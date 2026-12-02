@@ -24,6 +24,11 @@ export const CAMPOS = {
   numeros: { segredo: false },
   /** Telefones (só dígitos, separados por vírgula) que recebem o relatório do dia. */
   relatorioDestinos: { segredo: false },
+  /**
+   * midia-sob-demanda: "1" = fotos e vídeos recebidos baixam sozinhos assim que chegam (como antes).
+   * Vazio (padrão) = ficam com a prévia e o botão "Baixar" na conversa, para não sobrecarregar o servidor.
+   */
+  midiaAutomatica: { segredo: false },
 
 
   // ---------- Meta Ads: API de Conversões (CAPI) e nomes dos anúncios ----------

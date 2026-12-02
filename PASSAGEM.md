@@ -59,6 +59,7 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 - 02/12 UTC: no ar 41ffc9b. RegrasFunil.ligarAntesDeSemResposta → AgendamentoMensagem.recuperar; rotina recuperar-confirmados-em-follow-up-2026-12-02. Abas: grupos/equipe/contato-equipe contam conversas com não lidas. Agentes meta-trinks / midia-sob-demanda / agendar-servicos pararam no limite de uso (volta 22:50 UTC); trabalho parcial nas worktrees /home/user/wt-*.
 
 - 01/12 21:20 UTC: no ar 41e05c6 (criativo do anúncio na conversa; Laís desativada por rotina única). Agentes trabalhando: claude/meta-trinks (meta do mês pelo Trinks, migração 816), claude/midia-sob-demanda (imagem/vídeo só ao clicar Baixar, 817), claude/agendar-servicos (serviços em destaque + não riscar dia por dado velho).
+- 02/12 (branch claude/midia-sob-demanda, NÃO publicada): foto e vídeo recebidos da cliente não baixam sozinhos (situação `sob_demanda`, migração 817); balão mostra a miniatura do WhatsApp + "Baixar (tamanho)" → POST /api/conversas/:id/midias/:mensagemId/baixar-agora (Midias.baixarAgora); expirou = situação `expirada` (410). Áudio/documento e o que a loja manda seguem como antes. IA e Pix baixam na hora só a foto que vão ler (Midias.garantir, até 25 s). Conexões › Fotos e vídeos: "Baixar sozinho" (campo midiaAutomatica = "1"). Próxima migração livre: 818.
 
 - 01/12 21:05 UTC: no ar eb1390a. Agendar sem unidade: buscarNasUnidades (achou → trocarUnidade; não achou → "Cliente nova" + escolher unidade). Não testado em tela com Trinks real (sem agenda falsa local); conferir com o dono.
 

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { AcaoRecebida, AlvoMensagem, AnexoRecebido, CanalWhatsApp, EnvioResultado, FotoPerfil, MensagemRecebida, MidiaBaixada, MidiaEnvio, StatusEntrega, StatusRecebido } from './tipos.js';
 import type { TipoAnexo } from '../domain.js';
-import { ErroMidiaGrande, LIMITE_INLINE, LIMITE_MIDIA, miniaturaJpeg, tamanhoBase64, textoDoAnexo } from '../midia.js';
+import { ErroMidiaExpirada, ErroMidiaGrande, ehSobDemanda, LIMITE_INLINE, LIMITE_MIDIA, miniaturaJpeg, tamanhoBase64, textoDoAnexo } from '../midia.js';
 import { telefoneDoJid } from '../util/telefone.js';
 import { referenciaDaEvolution } from '../rastreio/referencia.js';
 import { baixarDoWhatsApp } from './whatsapp-cdn.js';
@@ -200,7 +200,8 @@ export function lerWebhookEvolution(corpo: unknown): MensagemRecebida[] {
     const telefone = telefoneDoJid(jid);
     const conteudo = lerConteudo(m.message);
     if (!telefone || !conteudo) { if (!telefone) semNumero++; else semConteudo++; continue; }
-    if (conteudo.anexo && !conteudo.anexo.base64 && !conteudo.anexo.ref) { const ref = refMidiaEvolution(m.key, m.message); if (ref) conteudo.anexo.ref = ref; }
+    // midia-sob-demanda: foto e vídeo guardam a referência mesmo com o arquivo junto (podem ficar para o "Baixar").
+    if (conteudo.anexo && (!conteudo.anexo.base64 || ehSobDemanda(conteudo.anexo.tipo)) && !conteudo.anexo.ref) { const ref = refMidiaEvolution(m.key, m.message); if (ref) conteudo.anexo.ref = ref; }
     const ts = Number(m.messageTimestamp ?? 0);
     const referencia = m.key.fromMe ? undefined : referenciaDaEvolution(m);
     saida.push({
@@ -577,17 +578,22 @@ export class CanalEvolution implements CanalWhatsApp {
     if (ref && ref.startsWith('{')) { try { const r = JSON.parse(ref) as { key?: unknown; message?: unknown }; if (r.key && r.message) completa = r; } catch { /* ref antiga */ } }
     // 1º: direto do servidor de mídia do WhatsApp (endereço + chave que vêm na própria mensagem), sem a Evolution.
     const erros: string[] = [];
+    let venceu = false; // midia-sob-demanda: o servidor do WhatsApp disse que o arquivo não existe mais
     if (completa) {
       try {
         const r = await baixarDoWhatsApp((completa as { message: unknown }).message, { limite: LIMITE_MIDIA, fetchFn: this.fetchFn });
         return { conteudo: r.conteudo, mimetype: r.mimetype, nomeArquivo: r.nomeArquivo };
-      } catch (e) { if (String(e).includes('grande demais')) throw new ErroMidiaGrande(LIMITE_MIDIA + 1); erros.push(`direto: ${e instanceof Error ? e.message : String(e)}`); }
+      } catch (e) { if (String(e).includes('grande demais')) throw new ErroMidiaGrande(LIMITE_MIDIA + 1); venceu = e instanceof ErroMidiaExpirada; erros.push(`direto: ${e instanceof Error ? e.message : String(e)}`); }
     }
     // 2º: a Evolution com a mensagem completa; 3º: a Evolution pelo id (só funciona se ela guardou a mensagem).
     let resp = completa ? await this.postar('chat/getBase64FromMediaMessage', instancia, { message: completa, convertToMp4: false }, 60_000) : null;
     if (resp && !resp.ok) erros.push(`evolution completa: ${resp.status} ${(await resp.text()).slice(0, 160)}`);
     if (!resp || !resp.ok) resp = await this.postar('chat/getBase64FromMediaMessage', instancia, { message: { key: { id: idExterno } }, convertToMp4: false }, 60_000);
-    if (!resp.ok) throw new Error(`Evolution não entregou a mídia (${resp.status}): ${(await resp.text()).slice(0, 200)}${erros.length ? ' | ' + erros.join(' | ') : completa ? '' : ' | sem a mensagem completa guardada'}`);
+    if (!resp.ok) {
+      const msg = `Evolution não entregou a mídia (${resp.status}): ${(await resp.text()).slice(0, 200)}${erros.length ? ' | ' + erros.join(' | ') : completa ? '' : ' | sem a mensagem completa guardada'}`;
+      // Nem o WhatsApp (arquivo vencido) nem a Evolution têm o arquivo: expirou.
+      throw venceu ? new ErroMidiaExpirada(msg) : new Error(msg);
+    }
     const j = (await resp.json()) as { base64?: string; mimetype?: string; fileName?: string };
     if (!j.base64) throw new Error('Evolution respondeu sem o arquivo');
     if (tamanhoBase64(j.base64) > LIMITE_MIDIA) throw new ErroMidiaGrande(tamanhoBase64(j.base64));

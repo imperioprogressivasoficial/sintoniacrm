@@ -129,8 +129,10 @@ export type TipoAnexo = 'imagem' | 'audio' | 'video' | 'documento' | 'figurinha'
  * Situação do arquivo guardado:
  * pendente = ainda baixando (ou esperando nova tentativa); pronta = guardado no banco;
  * grande = passou do limite, só os dados ficam; falhou = não deu para baixar.
+ * midia-sob-demanda (dono 01/12): sob_demanda = foto/vídeo recebido que não baixa sozinho (prévia + botão "Baixar");
+ * expirada = o WhatsApp/Meta não tem mais o arquivo (só a prévia fica).
  */
-export type SituacaoAnexo = 'pendente' | 'pronta' | 'grande' | 'falhou';
+export type SituacaoAnexo = 'pendente' | 'pronta' | 'grande' | 'falhou' | 'sob_demanda' | 'expirada';
 
 export interface Anexo {
   tipo: TipoAnexo;

@@ -23,10 +23,10 @@ describe('mídia da Evolution com a mensagem completa', () => {
     expect(ref.message.imageMessage.jpegThumbnail).toBeUndefined();
   });
 
-  it('não guarda referência quando o arquivo já veio junto (base64)', () => {
+  it('foto com o arquivo junto (base64) também guarda a referência (midia-sob-demanda: pode ficar para o "Baixar")', () => {
     const [m] = lerWebhookEvolution({ ...corpo, data: { ...corpo.data, message: { ...corpo.data.message, base64: Buffer.from('oi').toString('base64') } } });
     expect(m!.anexo!.base64).toBeTruthy();
-    expect(m!.anexo!.ref).toBeUndefined();
+    expect(JSON.parse(m!.anexo!.ref!).key.id).toBe('ABC123');
   });
 
   it('baixa mandando a mensagem completa; se falhar, tenta pelo id', async () => {

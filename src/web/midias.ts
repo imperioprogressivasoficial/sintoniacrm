@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Quem } from '../auth/acesso.js';
 import { z } from 'zod';
+import type { ResultadoBaixar } from '../app/midias.js';
 import type { Sintonia } from '../app/sintonia.js';
 import type { Repositorio } from '../store/repositorio.js';
 import { LIMITE_ENVIO, nomeParaCabecalho, semPrefixoDataUrl, tamanhoBase64, tipoPeloMimetype } from '../midia.js';
@@ -11,14 +12,16 @@ import { ConversorFfmpeg, precisaConverter, type ConversorAudio } from './audio-
  * - GET  /api/conversas/:id/midias/:mensagemId          arquivo (aceita Range, para áudio e vídeo no iPhone)
  *        ?formato=tocar: áudio OGG/WebM convertido para MP3 (o Safari do iPhone não toca OGG)
  * - POST /api/conversas/:id/midias/:mensagemId/baixar   tenta baixar de novo o que falhou
+ * - POST /api/conversas/:id/midias/:mensagemId/baixar-agora   midia-sob-demanda: botão "Baixar" de foto/vídeo que não
+ *        baixou sozinho (também expirada ou que falhou). Baixa na hora e responde quando terminar.
  * - POST /api/conversas/:id/enviar-midia                a atendente envia foto, vídeo, documento ou nota de voz
  * Ficam em /api: exigem login como todo o resto.
  */
 export interface DependenciasMidias {
   sintonia: Sintonia;
   repo: Repositorio;
-  /** Baixador: avisado quando a equipe pede para tentar de novo. */
-  midias?: { avisar(): void };
+  /** Baixador: avisado quando a equipe pede para tentar de novo; `baixarAgora` = botão "Baixar" (midia-sob-demanda). */
+  midias?: { avisar(): void; baixarAgora?(mensagemId: string): Promise<ResultadoBaixar> };
   agora?: () => Date;
   /** Permissões: só a conversa que a pessoa logada pode ver (outra dá 404). */
   conversaVisivel?: (req: FastifyRequest) => Promise<unknown>;
@@ -65,7 +68,8 @@ export function registrarRotasMidia(app: FastifyInstance, d: DependenciasMidias)
     if (!m) return reply.code(404).header('cache-control', 'no-store').send({ erro: 'Arquivo não encontrado' });
     if (!m.conteudo) {
       const erro =
-        m.anexo.situacao === 'grande' ? 'Arquivo grande demais para guardar' : m.anexo.situacao === 'pendente' ? 'Ainda baixando' : 'Não foi possível baixar';
+        m.anexo.situacao === 'grande' ? 'Arquivo grande demais para guardar' : m.anexo.situacao === 'pendente' ? 'Ainda baixando'
+          : m.anexo.situacao === 'sob_demanda' ? 'Ainda não baixado: toque em Baixar' : m.anexo.situacao === 'expirada' ? 'Não está mais disponível no WhatsApp' : 'Não foi possível baixar';
       return reply.code(m.anexo.situacao === 'pendente' ? 409 : 404).header('cache-control', 'no-store').send({ erro, situacao: m.anexo.situacao });
     }
 
@@ -120,6 +124,26 @@ export function registrarRotasMidia(app: FastifyInstance, d: DependenciasMidias)
     }
     d.midias?.avisar();
     return { ok: true, situacao: 'pendente' };
+  });
+
+  // midia-sob-demanda: o "Baixar" da foto/vídeo. Mesmo controle de acesso das outras rotas da conversa (outra dá 404).
+  app.post('/api/conversas/:id/midias/:mensagemId/baixar-agora', async (req, reply) => {
+    const { id, mensagemId } = req.params as { id: string; mensagemId: string };
+    await d.conversaVisivel?.(req);
+    const m = await midiaDaConversa(id, mensagemId);
+    if (!m) return reply.code(404).send({ erro: 'Arquivo não encontrado' });
+    if (m.anexo.situacao === 'pronta') return { ok: true, situacao: 'pronta' };
+    if (!d.midias?.baixarAgora) return reply.code(501).send({ erro: 'Este servidor não baixa arquivos agora' });
+    const r = await d.midias.baixarAgora(mensagemId);
+    reply.header('cache-control', 'no-store');
+    switch (r.situacao) {
+      case 'pronta': return { ok: true, situacao: 'pronta' };
+      case 'pendente': return reply.code(202).send({ ok: true, situacao: 'pendente' });
+      case 'grande': return reply.code(413).send({ erro: 'Arquivo grande demais para guardar. Veja no celular da loja.', situacao: 'grande' });
+      case 'expirada': return reply.code(410).send({ erro: r.erro, situacao: 'expirada' });
+      case 'sob_demanda': return reply.code(502).send({ erro: r.erro, situacao: 'sob_demanda' });
+      default: return reply.code(404).send({ erro: 'Arquivo não encontrado' });
+    }
   });
 
   app.post('/api/conversas/:id/enviar-midia', { bodyLimit: LIMITE_CORPO }, async (req, reply) => {

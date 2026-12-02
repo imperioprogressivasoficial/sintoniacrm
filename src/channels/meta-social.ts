@@ -1,5 +1,5 @@
 import type { TipoAnexo } from '../domain.js';
-import { ErroMidiaGrande, LIMITE_MIDIA, textoDoAnexo } from '../midia.js';
+import { ErroMidiaExpirada, ErroMidiaGrande, LIMITE_MIDIA, textoDoAnexo } from '../midia.js';
 import type { ReferenciaAnuncio } from '../rastreio/referencia.js';
 import { ErroMeta, VERSAO_GRAPH } from './meta.js';
 import type { AlvoMensagem, AnexoRecebido, CanalWhatsApp, EnvioResultado, FotoPerfil, MensagemRecebida, MidiaBaixada, MidiaEnvio } from './tipos.js';
@@ -315,6 +315,8 @@ abstract class CanalSocialBase implements CanalWhatsApp {
   async baixarMidia(_canalId: string, _idExterno: string, ref?: string): Promise<MidiaBaixada> {
     if (!ref || !/^https:\/\//.test(ref)) throw new Error('Anexo sem endereço');
     const resp = await this.fetchFn(ref, { signal: AbortSignal.timeout(60_000) });
+    // midia-sob-demanda: o endereço do anexo (CDN da Meta) vence; vencido, responde 403/404/410.
+    if (resp.status === 403 || resp.status === 404 || resp.status === 410) throw new ErroMidiaExpirada(`O endereço do anexo venceu (${resp.status})`);
     if (!resp.ok) throw new Error(`Meta não entregou o anexo (${resp.status})`);
     const tam = Number(resp.headers.get('content-length') ?? 0);
     if (tam > LIMITE_MIDIA) throw new ErroMidiaGrande(tam);
