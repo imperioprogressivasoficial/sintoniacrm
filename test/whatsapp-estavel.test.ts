@@ -163,6 +163,34 @@ describe('Saúde do WhatsApp: verificação periódica e reconexão', () => {
     expect(avisos).toHaveLength(1);
   });
 
+  it('dono 01/12: chip calado: confere o webhook e religa a sessão (1 vez a cada 2 h); webhook de outro sistema só avisa', async () => {
+    const { saude, avisos, evo, passar } = montarSaude();
+    const feitos: string[] = [];
+    let webhook: 'ok' | 'outro_sistema' = 'ok';
+    Object.assign(evo.adm, {
+      conferirWebhook: async (n: string) => { feitos.push(`webhook:${n}`); return { estado: webhook, host: 'n8n.exemplo.com' }; },
+      reiniciar: async (n: string) => { feitos.push(`religar:${n}`); },
+    });
+    evo.por('sintonia-c1', 'conectada');
+    evo.por('sintonia-c2', 'conectada');
+    await saude.verificar();
+    saude.aoMensagem('sintonia-c1');
+    passar(190);
+    await saude.verificar();
+    await saude.ocioso();
+    expect(feitos).toEqual(['webhook:sintonia-c1', 'religar:sintonia-c1']);
+    await saude.verificar();
+    await saude.ocioso();
+    expect(feitos).toHaveLength(2); // não repete logo em seguida
+    saude.aoMensagem('sintonia-c1');
+    passar(190);
+    webhook = 'outro_sistema';
+    await saude.verificar();
+    await saude.ocioso();
+    expect(feitos.slice(2)).toEqual(['webhook:sintonia-c1']); // outro sistema: não religa
+    expect(avisos.some((a) => /aponta para n8n\.exemplo\.com/.test(a.texto))).toBe(true);
+  });
+
   it('pega a queda sem webhook, tenta reconectar (sem número) e volta sozinho, sem aviso', async () => {
     const { saude, avisos, evo } = montarSaude();
     evo.por('sintonia-c1', 'conectada');

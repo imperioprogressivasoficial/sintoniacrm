@@ -57,6 +57,9 @@ export interface AdminSaude {
   reconectar(nome: string): Promise<{ estado: 'conectada' | 'precisa_parear' | 'conectando' | 'inexistente' }>;
   /** Acrescenta CONNECTION_UPDATE ao webhook de instâncias antigas. */
   atualizarEventos?(nome: string): Promise<boolean>;
+  /** dono 01/12: chip calado: confere/conserta o webhook e religa a sessão. */
+  conferirWebhook?(nome: string, token: string): Promise<{ estado: 'ok' | 'consertado' | 'outro_sistema' | 'sem_webhook'; host?: string }>;
+  reiniciar?(nome: string): Promise<void>;
 }
 
 export interface AvisoSaude {
@@ -98,6 +101,8 @@ export interface OpcoesSaude {
   silencioMs?: number;
   /** Horário em que o silêncio conta (padrão: 9h às 20h da Bahia). */
   horarioDeLoja?: (d: Date) => boolean;
+  /** Chave que a Sintonia espera no webhook da Evolution (x-sintonia-token). */
+  tokenWebhook?: () => string;
 }
 
 /** Códigos de desconexão do WhatsApp (Baileys/Boom) que a Evolution não religa sozinha: só um novo pareamento resolve. */
@@ -455,6 +460,26 @@ export class SaudeWhatsApp {
    * Avisa a gestão uma vez por silêncio (sino + push) e escreve no registro, a cada 30 min, como está cada chip.
    */
   private readonly avisosSilencio = new Set<string>();
+  /** Chip calado: 1) confere o webhook (conserta se for da Sintonia); 2) religa a sessão, no máximo 1 vez a cada 2 h. */
+  private readonly religadoEm = new Map<string, number>();
+  private async tentarDestravar(canalId: string): Promise<void> {
+    const adm = this.o.admin();
+    if (!adm) return;
+    const t = this.agora().getTime();
+    if (t - (this.religadoEm.get(canalId) ?? 0) < 2 * 60 * MIN) return; // no máximo 1 tentativa a cada 2 h por chip
+    this.religadoEm.set(canalId, t);
+    if (adm.conferirWebhook) {
+      const w = await adm.conferirWebhook(canalId, this.o.tokenWebhook?.() ?? '').catch((e) => ({ estado: 'erro' as const, host: String(e).slice(0, 80) }));
+      this.log(`WhatsApp ${canalId}: aviso de mensagens (webhook) ${w.estado}`, w.estado === 'outro_sistema' ? { apontaPara: w.host } : undefined);
+      if (w.estado === 'outro_sistema') {
+        this.avisar({ titulo: 'Chip ligado em outro sistema', texto: `O aviso de mensagens de ${canalId} aponta para ${w.host || 'outro endereço'}, não para a Sintonia. Por isso as mensagens não chegam aqui. Confira em Conexões (ou peça para religar o chip na Sintonia).`, chave: `whatsapp-outro:${canalId}:${w.host}`, vista: 'conexoes#nao-oficial' });
+        return;
+      }
+    }
+    if (adm.reiniciar) {
+      await adm.reiniciar(canalId).then(() => this.log(`WhatsApp ${canalId}: religado sozinho (estava sem receber)`)).catch((e) => this.log(`WhatsApp ${canalId}: não deu para religar`, String(e).slice(0, 200)));
+    }
+  }
   private registroEm = 0;
   private conferirSilencio(canais: Array<{ canalId: string; nome: string }>, agora: Date): void {
     const limite = this.o.silencioMs ?? 3 * 60 * MIN;
@@ -466,16 +491,22 @@ export class SaudeWhatsApp {
       const ult = s.ultimaMensagemEm;
       const min = ult ? Math.round((agora.getTime() - ult.getTime()) / MIN) : null;
       linhas.push(`${nome}: ${s.estado}${min !== null ? `, última mensagem há ${min} min` : ', sem mensagem registrada'}`);
-      if (s.estado !== 'conectado' || !s.jaConectou || !ult || !loja(agora)) continue;
+      if (s.estado !== 'conectado' || !s.jaConectou || !ult) continue;
       if (agora.getTime() - ult.getTime() < limite) continue;
+      if (!loja(agora)) {
+        // Fora do horário: sem aviso; só confere/religa uma vez (ex.: logo depois de subir o servidor).
+        if (!this.religadoEm.has(canalId)) this.fila = this.fila.then(() => this.tentarDestravar(canalId)).catch(() => undefined);
+        continue;
+      }
       const chave = `whatsapp-silencio:${canalId}:${ult.toISOString()}`;
       if (this.avisosSilencio.has(chave)) continue;
       this.avisosSilencio.add(chave);
       const horas = Math.floor((agora.getTime() - ult.getTime()) / (60 * MIN));
       this.log(`WhatsApp ${canalId} conectado mas sem receber mensagem há ${horas} h`);
+      this.fila = this.fila.then(() => this.tentarDestravar(canalId)).catch((e) => this.log(`WhatsApp ${canalId}: falha ao tentar destravar`, String(e).slice(0, 200)));
       this.avisar({
         titulo: `${nome}: sem receber mensagens`,
-        texto: `${nome} aparece conectado, mas não chega mensagem há ${horas} h. Pode ter parado de puxar: abra Conexões e, se precisar, leia o QR Code de novo.`,
+        texto: `${nome} aparece conectado, mas não chega mensagem há ${horas} h. A Sintonia já conferiu o aviso de mensagens e religou o chip sozinha; se continuar sem chegar, abra Conexões e leia o QR Code de novo.`,
         chave,
         vista: 'conexoes#nao-oficial',
       });

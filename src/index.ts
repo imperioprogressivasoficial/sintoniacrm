@@ -505,6 +505,7 @@ const whatsappSaude = new SaudeWhatsApp({
   },
   canais: () => canaisEvolution(conexoes.numeros()),
   avisar: (a) => notificador.avisarGestao(a),
+  tokenWebhook: () => conexoes.get('webhookToken') ?? '', /* dono 01/12: conferir o webhook do chip calado */
   log,
 });
 await whatsappSaude.carregar();

@@ -314,6 +314,41 @@ export class EvolutionAdmin {
     return true;
   }
 
+  /**
+   * dono 01/12 ("os dois pararam de receber"): confere o webhook de uma instância da Sintonia (chip conectado que não
+   * recebe nada). Conserta só o que é da Sintonia: webhook desligado, sem MESSAGES_UPSERT, ou com o endereço da
+   * Sintonia mas sem a chave certa. Se aponta para OUTRO sistema, não mexe (só conta o domínio).
+   */
+  async conferirWebhook(nome: string, token: string): Promise<{ estado: 'ok' | 'consertado' | 'outro_sistema' | 'sem_webhook'; host?: string }> {
+    if (!nome.startsWith(PREFIXO_INSTANCIA)) return { estado: 'ok' };
+    const w = await this.chamar<Record<string, unknown> | null>('GET', `/webhook/find/${encodeURIComponent(nome)}`);
+    const url = w && typeof w.url === 'string' ? w.url : '';
+    if (!url) return { estado: 'sem_webhook' };
+    let host = '';
+    try { host = new URL(url).host; } catch { /* endereço estranho */ }
+    if (!/\/webhooks\/evolution\/?$/.test(url.split('?')[0] ?? '')) return { estado: 'outro_sistema', host };
+    const eventos = Array.isArray(w?.events) ? (w!.events as unknown[]).map(String) : [];
+    const cab = (w?.headers as Record<string, unknown> | undefined) ?? {};
+    const certo = w?.enabled !== false && eventos.includes('MESSAGES_UPSERT') && (!token || cab['x-sintonia-token'] === token);
+    if (certo) return { estado: 'ok', host };
+    await this.chamar('POST', `/webhook/set/${encodeURIComponent(nome)}`, {
+      webhook: { enabled: true, url, headers: { ...cab, ...(token ? { 'x-sintonia-token': token } : {}) }, byEvents: false, base64: w?.webhookBase64 === true, events: [...new Set([...eventos, ...EVENTOS_WEBHOOK])] },
+    });
+    return { estado: 'consertado', host };
+  }
+
+  /** Religa a sessão do WhatsApp da instância (sem novo QR Code): destrava chip "conectado" que parou de receber. */
+  async reiniciar(nome: string): Promise<void> {
+    if (!nome.startsWith(PREFIXO_INSTANCIA)) return;
+    try {
+      await this.chamar('POST', `/instance/restart/${encodeURIComponent(nome)}`, undefined, 30_000);
+    } catch (e) {
+      const st = (e as { status?: number }).status;
+      if (st === 404 || st === 405) await this.chamar('PUT', `/instance/restart/${encodeURIComponent(nome)}`, undefined, 30_000);
+      else throw e;
+    }
+  }
+
   /** Liga "trazer todo o histórico" (syncFullHistory) mantendo as outras opções. Vale na próxima vez que o celular conectar. */
   async historicoCompleto(nome: string): Promise<void> {
     if (!nome.startsWith(PREFIXO_INSTANCIA)) throw new Error('Só instâncias da Sintonia por aqui');
