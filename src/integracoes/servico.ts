@@ -143,10 +143,12 @@ export const AgendamentoExterno = z.object({
   profissional: z.string().trim().max(120).nullish(),
   marcadoPor: z.string().trim().max(120).nullish(),
   marcadoEm: z.string().datetime({ offset: true }).nullish(),
+  /** Teste: responde o que aconteceria, sem gravar nada (nem conversa, nem evento). */
+  simular: z.boolean().optional(),
 });
 /** Sem quem marcou: vazio ou "Usuário desconhecido (iPhone)" (mandada do celular, sem saber quem). */
 const semAtendente = (a: unknown) => !a || /^usu[aá]rio desconhecido/i.test(String(a));
-export type ResultadoExterno = { resultado: 'criado' | 'repetido' | 'atualizado' | 'ja_existia'; conversaId: string; atendenteId: string | null };
+export type ResultadoExterno = { resultado: 'criado' | 'repetido' | 'atualizado' | 'ja_existia'; conversaId: string | null; atendenteId: string | null; simulado?: true; unidade?: string; atendente?: string | null };
 
 export const FiltroTarefas = z.object({
   situacao: z.enum(['abertas', 'feitas', 'todas']).default('abertas'),
@@ -363,6 +365,7 @@ export class ServicoApi {
     const ja = await this.acharExterno(ctx, d.idExterno, trinksId);
     if (ja) {
       if (atendente && (semAtendente(ja.dados.atendente) || (quem && !ja.dados.atendenteId && /^usu[aá]rio desconhecido/i.test(String(ja.dados.atendente))))) {
+        if (d.simular) return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId: quem?.id ?? null, simulado: true, unidade, atendente };
         await this.completarExterno(ja, { atendente, ...(quem ? { atendenteId: quem.id } : {}), marcadoPor: d.marcadoPor });
         return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId: quem?.id ?? null };
       }
@@ -372,6 +375,7 @@ export class ServicoApi {
     // 2) A conversa da cliente (sem criar nada que dispare: sem "conversa nova", sem mensagem).
     const existentes = (await this.conversasDa(ctx)).filter((c) => c.telefone === telefone).sort((a, b) => Number(b.unidade === unidade) - Number(a.unidade === unidade) || b.atualizadaEm.getTime() - a.atualizadaEm.getTime());
     let conversa = existentes[0];
+    if (!conversa && d.simular) return { resultado: 'criado', conversaId: null, atendenteId: quem?.id ?? null, simulado: true, unidade, atendente };
     if (!conversa) {
       const destino = this.unidadePara(unidade);
       conversa = (await this.o.repo.buscarOuCriarConversa({ empresaId: ctx.empresaId, unidade: destino.unidade, canalId: destino.canalId, telefone, nome: d.nome || undefined, agora })).conversa;
@@ -402,6 +406,7 @@ export class ServicoApi {
     };
     // Mesmo horário já contado: se ele está sem quem marcou (ou "Usuário desconhecido", mandado do celular), o nome de
     // quem marcou entra nele, para o ranking da equipe ficar certo.
+    if (d.simular) return { resultado: recentes.length ? 'repetido' : 'criado', conversaId: conversa.id, atendenteId: quem?.id ?? null, simulado: true, unidade, atendente };
     if (recentes.length && quem) {
       for (const e of recentes) {
         if (!e.dados || !(semAtendente(e.dados.atendente) || (!e.dados.atendenteId && /^usu[aá]rio desconhecido/i.test(String(e.dados.atendente))))) continue;

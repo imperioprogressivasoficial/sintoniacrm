@@ -498,6 +498,9 @@ for (const amb of ambientes) {
       const { chave } = await t.novaChave(['agendamentos:escrever']);
       const antes = t.enviados.length;
       const corpo = { idExterno: '900001', origem: 'espaco-rainha', telefone: '5571988550001', nome: 'Maria Ponte', unidade: '240643', inicio: '2026-12-03T10:00:00-03:00', servico: 'Progressiva', profissional: 'Natália', marcadoPor: null, marcadoEm: '2026-12-02T09:12:00-03:00' };
+      const sim = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, simular: true, marcadoPor: 'Carla' });
+      expect(sim.json()).toMatchObject({ resultado: 'criado', simulado: true, conversaId: null, unidade: 'sumare', atendente: 'Carla Lima', atendenteId: t.gente.carla.id });
+      expect((await t.repo.listarConversas()).some((c) => c.telefone === '5571988550001')).toBe(false); // simular não grava nada
       const r1 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', corpo);
       expect(r1.statusCode).toBe(200);
       expect(r1.json()).toMatchObject({ resultado: 'criado', atendenteId: null });
