@@ -654,7 +654,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       pode: (c) => Boolean(c.V || (c.meta && !c.meta.oculta && !c.pessoal)),
       ler: (c) => (c.V ? { v: c.V.agendamentos, ant: c.V.anterior?.agendamentos } : { v: c.meta.agendamentos, ant: undefined }),
       explica: (c) => (!c.V && c.meta?.fonte === 'atendimento'
-        ? `Agendamentos marcados em ${nomeMes(c.meta?.mes)} (Sintonia e recepção), uma vez por cliente no mês, sem cancelados e faltas.`
+        ? `Todos os agendamentos com atendimento em ${nomeMes(c.meta?.mes)} (Sintonia e recepção), uma cliente por dia, em todas as situações.`
         : !c.V && c.meta?.fonte === 'agenda'
         ? `Agendamentos cadastrados em ${nomeMes(c.meta?.mes)} na agenda (Trinks), do dia 1 até agora, inclusive os que a recepção marcou direto no Trinks.`
         : `Horários marcados em ${nomeMes(c.V?.mes || c.meta?.mes)}, do dia 1 até agora, pela IA e pela equipe.${deQuem(c)}`),
@@ -1149,7 +1149,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       const partesSt = [['finalizado', 'finalizados'], ['confirmado', 'confirmados'], ['agendado', 'a acontecer'], ['passou', 'já passaram']]
         .filter(([k]) => st[k]).map(([k, nome]) => `${fmtN(st[k])} ${nome}`);
       const fora = [m.atendimentos.cancelados ? `${fmtN(m.atendimentos.cancelados)} cancelados` : '', m.atendimentos.faltas ? `${fmtN(m.atendimentos.faltas)} faltas` : ''].filter(Boolean);
-      linha2 = [partesSt.join(' · '), fora.length ? `fora da meta: ${fora.join(' · ')}` : ''].filter(Boolean).join(' — ');
+      // dono 02/12: o total conta todas as situações (como o Espaço Rainha); cancelados e faltas aparecem junto, e os válidos à parte.
+      const validos = m.atendimentos.validos;
+      linha2 = [partesSt.join(' · '), fora.length ? `inclui ${fora.join(' · ')}` : '', validos != null && fora.length ? `${fmtN(validos)} sem cancelados e faltas` : ''].filter(Boolean).join(' — ');
       const ua = (m.atendimentos.porUnidade || []).filter((u) => u && u.nome && u.total);
       if (ua.length > 1) linha3 = ua.map((u) => `${u.nome} ${fmtN(u.total)}`).join(' · ');
       const sec = [m.agenda ? `${fmtN(m.agenda.total)} cadastrados em ${mes} na agenda` : '', `${fmtN(m.sintonia || 0)} marcados pela Sintonia`].filter(Boolean);
@@ -1454,7 +1456,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       explica: (c, b) => (metaEscolhida(c, b) === 'vendido'
         ? `Vendido em ${nomeMes(c.V?.mes)} (valor de quem compareceu) comparado com a meta de valor da equipe, definida em Comercial › Metas e comissão. Mostra quanto falta por dia até o fim do mês.`
         : c.meta?.fonte === 'atendimento'
-          ? `Agendamentos marcados em ${nomeMes(c.meta?.mes)}, pela Sintonia e pela recepção, para qualquer data de atendimento. Cada cliente conta uma vez só no mês. Conta na hora em que é marcado. Cancelados e faltas aparecem à parte e não contam. Comparado com a meta que a gestão definiu aqui no lápis.`
+          ? `Todos os agendamentos com atendimento em ${nomeMes(c.meta?.mes)} (Sintonia e recepção), em todas as situações, como o Espaço Rainha mostra. A mesma cliente no mesmo dia conta 1 (vários serviços). Atualiza quando cada agendamento chega. Comparado com a meta que a gestão definiu aqui no lápis.`
         : c.meta?.fonte === 'agenda'
           ? `Agendamentos cadastrados em ${nomeMes(c.meta?.mes)} na agenda (Trinks) de ${c.meta.agenda?.porUnidade?.length > 1 ? 'todas as unidades' : 'sua unidade'}, inclusive os que a recepção marcou direto no Trinks. Os da Sintonia já estão lá e não contam duas vezes; cancelados não contam. O servidor lê a agenda sozinho e o número mostra a hora da última leitura. Comparado com a meta que a gestão definiu aqui no lápis.`
           : `Agendamentos de ${nomeMes(c.meta?.mes)} (IA + equipe, do dia 1 até agora) comparados com a meta que a gestão definiu aqui no lápis. Mostra quanto falta por dia até o fim do mês.`),

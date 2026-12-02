@@ -1063,7 +1063,7 @@ async function vendasReaisDoPeriodo(ini: Date, fim: Date, us?: string[]): Promis
   return { valor: r2(valor), comparecimentos: comp, comandas, hoje, porUnidade: [...porUnM.values()].sort((a, b) => b.valor - a.valor), porDia: [...porDiaM.values()].sort((a, b) => a.dia.localeCompare(b.dia)), desde: primeira ? primeira.toISOString() : null };
 }
 /** dono 02/12: um agendamento = uma cliente num dia, pela data do ATENDIMENTO no período, em qualquer situação. */
-async function contarAgendamentosDoMes(ini: Date, fim: Date, us?: string[], o: { porMarcacao?: boolean } = {}): Promise<{ total: number; porUnidade: Array<{ unidade: string; nome: string; total: number }>; porStatus: Record<string, number>; cancelados: number; faltas: number }> {
+async function contarAgendamentosDoMes(ini: Date, fim: Date, us?: string[], o: { porMarcacao?: boolean; todasSituacoes?: boolean } = {}): Promise<{ total: number; validos?: number; porUnidade: Array<{ unidade: string; nome: string; total: number }>; porStatus: Record<string, number>; cancelados: number; faltas: number }> {
   /* dono 02/12: um agendamento = uma cliente num dia (cliente + dia do atendimento), pela data do ATENDIMENTO no mês,
      em qualquer situação. Vários serviços da mesma cliente no mesmo dia contam 1 (vale a melhor situação do dia).
      Cancelados e faltas aparecem à parte e não somam. */
@@ -1108,8 +1108,11 @@ async function contarAgendamentosDoMes(ini: Date, fim: Date, us?: string[], o: {
   const porStatus: Record<string, number> = {};
   for (const r of dentro) porStatus[r.status] = (porStatus[r.status] ?? 0) + r.n;
   const unidadesVistas = [...new Set(dentro.map((r) => r.unidade))];
-  const porUnidade = unidadesVistas.map((u) => ({ unidade: u, nome: nomes.get(u) ?? u, total: conta((r) => r.unidade === u && valido(r)) }));
-  return { total: conta(valido), porUnidade, porStatus, cancelados: porStatus.cancelado ?? 0, faltas: porStatus.faltou ?? 0 };
+  // dono 02/12 ("os agendamentos que tem no mês, ... acho que tem 899"): com todasSituacoes, o total conta todas as situações
+  // (como o Espaço Rainha mostra); `validos` fica sem cancelados e faltas.
+  const entra = (r: { status: string }) => o.todasSituacoes || valido(r);
+  const porUnidade = unidadesVistas.map((u) => ({ unidade: u, nome: nomes.get(u) ?? u, total: conta((r) => r.unidade === u && entra(r)) }));
+  return { total: conta(entra), validos: conta(valido), porUnidade, porStatus, cancelados: porStatus.cancelado ?? 0, faltas: porStatus.faltou ?? 0 };
 }
 /* dono 02/12 (pela ponte do Espaço Rainha): organiza cada lead na etapa certa pelos agendamentos reais, por unidade:
    horário pela frente → Agendado (da unidade); último dia atendido (finalizado) → Finalizado; último dia com falta ou
@@ -1582,10 +1585,10 @@ setTimeout(() => void (async () => {
 setTimeout(() => void (async () => {
   if (!pool) return;
   const rotinas = new RotinasUnicasPostgres(pool);
-  const nome = 'meta-marcados-no-mes-2026-12-02b';
+  const nome = 'meta-marcados-no-mes-2026-12-02c';
   if (await rotinas.feita(nome)) return;
-  const r = await contarAgendamentosDoMes(new Date('2026-12-01T03:00:00Z'), new Date('2027-01-01T03:00:00Z'), undefined, { porMarcacao: true });
-  log('Meta de dezembro (marcados no mês)', JSON.stringify({ total: r.total, porUnidade: r.porUnidade.map((u) => [u.unidade, u.total]), porStatus: r.porStatus, cancelados: r.cancelados, faltas: r.faltas }));
+  const r = await contarAgendamentosDoMes(new Date('2026-12-01T03:00:00Z'), new Date('2027-01-01T03:00:00Z'), undefined, { todasSituacoes: true });
+  log('Meta de dezembro (atendimento no mês, todas as situações)', JSON.stringify({ total: r.total, validos: r.validos, porUnidade: r.porUnidade.map((u) => [u.unidade, u.total]), porStatus: r.porStatus, cancelados: r.cancelados, faltas: r.faltas }));
   await rotinas.marcar(nome, { total: r.total });
 })().catch((e) => log('Meta marcados: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 30_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
@@ -2313,7 +2316,7 @@ const app = criarServidor({
     simularIa: (p) => simularResposta(agente, cfg.SINTONIA_EMPRESA_ID, { ...p, agora: new Date() }),
     metaAgenda: (u) => metaMes?.resumo(u) ?? null /* meta-trinks */,
     /* dono 02/12: agendamentos (cliente + dia) com o atendimento no mês, por unidade e situação. */
-    atendimentosDoMes: (ini, fim, us) => contarAgendamentosDoMes(ini, fim, us, { porMarcacao: true }), /* dono 02/12: marcados no mês */
+    atendimentosDoMes: (ini, fim, us) => contarAgendamentosDoMes(ini, fim, us, { todasSituacoes: true }), /* dono 02/12: agendamentos com atendimento no mês, cliente + dia, todas as situações (igual ao Espaço Rainha) */
   },
   clienteTeste: async ({ unidade, nome, telefone, texto, midia, anuncio }) => {
     const canalId = canalTesteDa(unidade);
@@ -2682,7 +2685,7 @@ registrarComercial(app, {
   metaMesAntiga: async () => (await empresa.meta()).agendamentosMes ?? null,
   nomeEmpresa: async () => (await empresa.dados()).nome,
   vendasReais: (ini, fim, us) => vendasReaisDoPeriodo(ini, fim, us),
-  agendamentosDoPeriodo: async (ini, fim, us) => (await contarAgendamentosDoMes(ini, fim, us, { porMarcacao: true })).total,
+  agendamentosDoPeriodo: async (ini, fim, us) => (await contarAgendamentosDoMes(ini, fim, us, { todasSituacoes: true })).total,
 });
 // Desempenho do atendimento (visão do dono): tempos, expediente, o que ficou para trás e a fila de agora.
 registrarDesempenho(app, {

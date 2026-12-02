@@ -40,7 +40,7 @@ export interface OpcoesGestao {
   /** meta-trinks: agendamentos cadastrados no mês na agenda (Trinks) das unidades visíveis. null = ainda sem número. */
   metaAgenda?: (unidades?: string[]) => ResumoMetaAgenda | null;
   /** dono 02/12: agendamentos com o ATENDIMENTO no mês (pela data do horário), por unidade, sem contar duas vezes. */
-  atendimentosDoMes?: (inicio: Date, fim: Date, unidades?: string[]) => Promise<{ total: number; porUnidade: Array<{ unidade: string; nome: string; total: number }>; porStatus?: Record<string, number>; cancelados?: number; faltas?: number }>;
+  atendimentosDoMes?: (inicio: Date, fim: Date, unidades?: string[]) => Promise<{ total: number; porUnidade: Array<{ unidade: string; nome: string; total: number }>; porStatus?: Record<string, number>; cancelados?: number; faltas?: number; validos?: number }>;
 }
 
 const proibido = (msg: string) => Object.assign(new Error(msg), { statusCode: 403 });
