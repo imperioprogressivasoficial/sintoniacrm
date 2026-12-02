@@ -144,6 +144,8 @@ export const AgendamentoExterno = z.object({
   marcadoPor: z.string().trim().max(120).nullish(),
   marcadoEm: z.string().datetime({ offset: true }).nullish(),
 });
+/** Sem quem marcou: vazio ou "Usuário desconhecido (iPhone)" (mandada do celular, sem saber quem). */
+const semAtendente = (a: unknown) => !a || /^usu[aá]rio desconhecido/i.test(String(a));
 export type ResultadoExterno = { resultado: 'criado' | 'repetido' | 'atualizado' | 'ja_existia'; conversaId: string; atendenteId: string | null };
 
 export const FiltroTarefas = z.object({
@@ -360,7 +362,7 @@ export class ServicoApi {
     // 1) Já veio antes (mesmo idExterno) ou a Sintonia já registrou esse agendamento do Trinks.
     const ja = await this.acharExterno(ctx, d.idExterno, trinksId);
     if (ja) {
-      if (atendente && !ja.dados.atendente) {
+      if (atendente && (semAtendente(ja.dados.atendente) || (quem && !ja.dados.atendenteId && /^usu[aá]rio desconhecido/i.test(String(ja.dados.atendente))))) {
         await this.completarExterno(ja, { atendente, ...(quem ? { atendenteId: quem.id } : {}), marcadoPor: d.marcadoPor });
         return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId: quem?.id ?? null };
       }
@@ -380,8 +382,8 @@ export class ServicoApi {
     const desde = new Date(marcadoEm.getTime() - 48 * 3600_000);
     const ate = new Date(Math.max(agora.getTime(), marcadoEm.getTime()) + 48 * 3600_000);
     const daConversa = this.o.pool
-      ? (await this.o.pool.query<{ tipo: string; dados: Record<string, unknown> | null }>(`select tipo, dados from sintonia.eventos where conversa_id = $1 and em between $2 and $3`, [conversa.id, desde, ate])).rows.map((r) => ({ tipo: r.tipo, conversaId: conversa!.id, dados: r.dados ?? undefined }))
-      : await this.o.repo.eventosEntre(desde, ate);
+      ? (await this.o.pool.query<{ id: string; tipo: string; dados: Record<string, unknown> | null }>(`select id::text, tipo, dados from sintonia.eventos where conversa_id = $1 and em between $2 and $3`, [conversa.id, desde, ate])).rows.map((r) => ({ id: r.id as string | undefined, tipo: r.tipo, conversaId: conversa!.id, dados: r.dados ?? undefined }))
+      : (await this.o.repo.eventosEntre(desde, ate)).map((e) => ({ ...e, id: undefined as string | undefined }));
     const recentes = daConversa.filter(
       (e) => e.conversaId === conversa!.id && ['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema'].includes(e.tipo) && typeof e.dados?.inicio === 'string' && chave(new Date(String(e.dados.inicio))) === chave(inicio),
     );
@@ -398,6 +400,15 @@ export class ServicoApi {
       ...(atendente ? { atendente, marcadoPor: d.marcadoPor } : {}),
       ...(quem ? { atendenteId: quem.id } : {}),
     };
+    // Mesmo horário já contado: se ele está sem quem marcou (ou "Usuário desconhecido", mandado do celular), o nome de
+    // quem marcou entra nele, para o ranking da equipe ficar certo.
+    if (recentes.length && quem) {
+      for (const e of recentes) {
+        if (!e.dados || !(semAtendente(e.dados.atendente) || (!e.dados.atendenteId && /^usu[aá]rio desconhecido/i.test(String(e.dados.atendente))))) continue;
+        await this.completarExterno({ ...(e.id ? { id: e.id } : {}), dados: e.dados }, { atendente: quem.nome.slice(0, 80), atendenteId: quem.id, marcadoPor: d.marcadoPor });
+        break;
+      }
+    }
     const tipo = recentes.length ? 'agendamento_mensagem_repetido' : 'agendamento_equipe';
     await this.o.repo.registrarEvento({ tipo, conversaId: conversa.id, unidade, em: marcadoEm, dados });
     if (!this.o.pool) this.externosMemoria.set(d.idExterno, { conversaId: conversa.id, dados });

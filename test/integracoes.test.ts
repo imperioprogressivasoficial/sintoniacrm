@@ -514,6 +514,15 @@ for (const amb of ambientes) {
       // Mesmo horário que a Sintonia já tinha registrado (outro id): repetido, não conta.
       const r3 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, idExterno: 'rainha:77', marcadoPor: 'Carla' });
       expect(r3.json().resultado).toBe('repetido');
+      // "Usuário desconhecido (iPhone)" num agendamento do mesmo horário: quem marcou entra no lugar.
+      const outra = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, idExterno: '900010', telefone: '5571988550009', marcadoPor: null });
+      const cid = outra.json().conversaId;
+      await t.repo.registrarEvento({ tipo: 'agendamento_mensagem', conversaId: cid, unidade: 'sumare', em: new Date('2026-12-02T12:00:00Z'), dados: { inicio: '2026-12-04T13:00:00.000Z', atendente: 'Usuário desconhecido (iPhone)' } });
+      const r4 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, idExterno: '900011', telefone: '5571988550009', inicio: '2026-12-04T10:00:00-03:00', marcadoPor: 'Carla' });
+      expect(r4.json().resultado).toBe('repetido');
+      const msg = (await t.repo.eventosEntre(new Date(0), new Date(8.64e15))).find((e) => e.conversaId === cid && e.tipo === 'agendamento_mensagem');
+      if (!t.pool) expect(msg?.dados).toMatchObject({ atendente: 'Carla Lima', atendenteId: t.gente.carla.id });
+      else expect(msg?.dados).toMatchObject({ atendente: 'Carla Lima' });
       expect(t.enviados.length).toBe(antes); // nenhuma mensagem
       // Unidade desconhecida e chave sem escopo.
       expect((await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...corpo, idExterno: '900002', unidade: '999' })).statusCode).toBe(400);
