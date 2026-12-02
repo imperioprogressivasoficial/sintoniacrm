@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-02 05:30 UTC (02:30 na Bahia)
-commit: c3fc70a
-pacote sha256: 511aef3e31732c4f17270515fd425ea1193ee2ddc2b927f9fbe07f84b9546ca4
+data: 2026-12-02 05:25 UTC (02:25 na Bahia)
+commit: 2544cb3
+pacote sha256: 004b0b2b6590c0742d55f0af1546f929d4e31b611b928d4f7a72dbc6ec1ed505
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-c3fc70a.b64); pode apagar depois.
-observação: em cima do e06e140. Entra: /api/painel/meta com "atendimentos" (mês pela data do horário, por unidade) e a linha no cartão.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-2544cb3.b64); pode apagar depois.
+observação: em cima do c3fc70a. Entra: importação sem conversa; limpeza única (361 conversas removidas com cópia em sintonia.backup_importacao_rainha; 4 fichas criadas; 266 agendamentos sem data viraram agendamento_importado).
