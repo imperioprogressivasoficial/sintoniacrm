@@ -346,6 +346,15 @@ export class SaudeWhatsApp {
     if (!this.daSintonia(canalId)) return;
     const s = this.saude(canalId);
     if (!s.ultimaMensagemEm || em.getTime() > s.ultimaMensagemEm.getTime()) s.ultimaMensagemEm = em;
+    /* dono 03/12 (Michele, chip 7816): a cliente escreveu às 14:40 de um dia e a mensagem só chegou às 10:43 do outro.
+       Chip "conectado" há um tempo que entrega mensagem com 1 h ou mais de atraso está travado: guarda para avisar. */
+    const atraso = this.agora().getTime() - em.getTime();
+    if (s.estado === 'conectado' && atraso >= 60 * MIN && this.agora().getTime() - s.desde.getTime() >= 30 * MIN) {
+      const t0 = this.agora().getTime();
+      const a = this.atrasos.get(canalId);
+      const novo = !a || t0 - a.em > 2 * 60 * MIN;
+      this.atrasos.set(canalId, { n: novo ? 1 : a.n + 1, maxMs: novo ? atraso : Math.max(a.maxMs, atraso), em: t0 });
+    }
     if (s.estado !== 'conectado') return this.marcarConectado(canalId); // já grava
     const t = this.agora().getTime();
     if (t - (this.gravadoMsgEm.get(canalId) ?? 0) >= MIN) {
@@ -460,6 +469,8 @@ export class SaudeWhatsApp {
    * Avisa a gestão uma vez por silêncio (sino + push) e escreve no registro, a cada 30 min, como está cada chip.
    */
   private readonly avisosSilencio = new Set<string>();
+  /** Mensagens que chegaram com 1 h ou mais de atraso, por chip (quantas, o maior atraso, quando foi a última). */
+  private readonly atrasos = new Map<string, { n: number; maxMs: number; em: number }>();
   /** Chip calado: 1) confere o webhook (conserta se for da Sintonia); 2) religa a sessão, no máximo 1 vez a cada 2 h. */
   private readonly religadoEm = new Map<string, number>();
   private async tentarDestravar(canalId: string): Promise<void> {
@@ -513,6 +524,26 @@ export class SaudeWhatsApp {
         continue;
       }
       if (s.estado !== 'conectado' || !s.jaConectou || !ult) continue;
+      const atr = this.atrasos.get(canalId);
+      if (atr && agora.getTime() - atr.em < 60 * MIN) {
+        if (atr.n < 2) continue; // uma só pode ser a volta de uma queda; está chegando (atrasada), não é silêncio
+        const horas = Math.max(1, Math.round(atr.maxMs / (60 * MIN)));
+        linhas[linhas.length - 1] += `, ATRASANDO (${atr.n} mensagens com até ${horas} h de atraso)`;
+        const dia = new Date(agora.getTime() - 3 * 60 * MIN).toISOString().slice(0, 10);
+        const chave = `whatsapp-atraso:${canalId}:${dia}`;
+        if (loja(agora) && !this.avisosSilencio.has(chave)) {
+          this.avisosSilencio.add(chave);
+          this.log(`WhatsApp ${canalId} entregando mensagens com até ${horas} h de atraso`, { mensagens: atr.n });
+          this.fila = this.fila.then(() => this.tentarDestravar(canalId)).catch(() => undefined);
+          this.avisar({
+            titulo: `${nome}: mensagens chegando atrasadas`,
+            texto: `As mensagens de ${nome} estão chegando na Sintonia com até ${horas} h de atraso: a cliente escreve e só aparece aqui muito depois (algumas podem nem chegar). A Sintonia religou o chip sozinha; se continuar, abra Conexões, desconecte esse número e leia o QR Code de novo.`,
+            chave,
+            vista: 'conexoes#nao-oficial',
+          });
+        }
+        continue;
+      }
       if (agora.getTime() - ult.getTime() < limite) continue;
       if (!loja(agora)) {
         // Fora do horário: sem aviso; só confere/religa uma vez (ex.: logo depois de subir o servidor).

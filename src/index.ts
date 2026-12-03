@@ -1776,57 +1776,6 @@ setTimeout(() => void (async () => {
     k++;
   }
 })().catch((e) => log('Modelos da agenda: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 50_000).unref();
-/* dono 03/12 (Michele, chip 7816: "as mensagens da cliente não estão chegando no sistema"): conferência de uma vez,
-   só com horários, contagens e ids curtos (sem texto e sem telefone no registro). */
-async function conferirMensagensQueNaoChegaram(): Promise<void> {
-  if (!pool) return;
-  const rotinas = new RotinasUnicasPostgres(pool);
-  const nome = 'diagnostico-mensagens-7816:v1';
-  if (await rotinas.feita(nome)) return;
-  const fim8 = '83001417';
-  const h = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString().slice(5, 16).replace('T', ' ') : null);
-  const conv = await pool.query<{ id: string; unidade: string; canal_id: string; etapa: string; modo: string; criada_em: Date; juntada_em: string | null; arquivada_em: Date | null; ultima_mensagem_cliente: Date | null; ultima_mensagem_equipe: Date | null; ultima_mensagem_ia: Date | null; telefone: string }>(
-    `select id, unidade, canal_id, etapa, modo, criada_em, juntada_em, arquivada_em, ultima_mensagem_cliente, ultima_mensagem_equipe, ultima_mensagem_ia, telefone
-       from sintonia.conversas where empresa_id = $1 and right(regexp_replace(telefone, '\\D', '', 'g'), 8) = $2`,
-    [cfg.SINTONIA_EMPRESA_ID, fim8],
-  );
-  log('Diagnóstico 7816: conversas da cliente', conv.rows.map((c) => ({ id: c.id.slice(0, 8), unidade: c.unidade, canal: c.canal_id, etapa: c.etapa, modo: c.modo, criada: h(c.criada_em), juntada: c.juntada_em?.slice(0, 8) ?? null, arquivada: h(c.arquivada_em), ultCliente: h(c.ultima_mensagem_cliente), ultEquipe: h(c.ultima_mensagem_equipe), ultIa: h(c.ultima_mensagem_ia) })));
-  for (const c of conv.rows) {
-    const m = await pool.query<{ autor: string; em: Date; canal_id: string | null; n: number; ext: string | null }>(
-      `select autor, em, canal_id, length(texto) n, left(id_externo, 6) ext from sintonia.mensagens where conversa_id = $1 order by em`, [c.id]);
-    log(`Diagnóstico 7816: mensagens da conversa ${c.id.slice(0, 8)}`, { total: m.rows.length, linhas: m.rows.slice(-40).map((r) => `${h(r.em)} ${r.autor} ${r.canal_id ?? '-'} ${r.n}c ${r.ext ?? ''}`) });
-    const ev = await pool.query<{ tipo: string; em: Date; d: string | null }>(
-      `select tipo, em, concat_ws(' ', dados->>'de', dados->>'para', dados->>'motivo', dados->>'por') d from sintonia.eventos where conversa_id = $1 and em > now() - interval '3 days' order by em`, [c.id]);
-    log(`Diagnóstico 7816: eventos da conversa ${c.id.slice(0, 8)}`, ev.rows.slice(-40).map((r) => `${h(r.em)} ${r.tipo} ${(r.d ?? '').slice(0, 60)}`));
-  }
-  const fila = await pool.query<{ id: string; chave: string; status: string; tentativas: number; criada_em: Date; feita_em: Date | null; erro: string | null; em: string | null; de_mim: string | null; tipo: string | null }>(
-    `select id, split_part(conversa_chave, '|', 1) chave, status, tentativas, criada_em, feita_em, left(erro, 160) erro, mensagem->>'em' em, mensagem->>'deMim' de_mim, case when mensagem ? 'anexo' then 'anexo' else '' end tipo
-       from sintonia.entrada where right(conversa_chave, 8) = $1 or mensagem::text like $2 order by id desc limit 40`, [fim8, `%${fim8}%`]);
-  log('Diagnóstico 7816: fila de entrada da cliente', fila.rows.map((r) => `${r.id} ${r.chave} ${r.status} t${r.tentativas} criada ${h(r.criada_em)} feita ${h(r.feita_em)} msg ${h(r.em)} ${r.tipo ?? ''} ${r.de_mim ?? ''} ${r.erro ?? ''}`));
-  const geral = await pool.query<{ chave: string; status: string; n: number; ultima: Date; primeira: Date }>(
-    `select split_part(conversa_chave, '|', 1) chave, status, count(*)::int n, max(criada_em) ultima, min(criada_em) primeira
-       from sintonia.entrada where criada_em > now() - interval '12 hours' group by 1, 2 order by 1, 2`);
-  log('Diagnóstico 7816: fila de entrada (12 h) por chip', geral.rows.map((r) => `${r.chave} ${r.status} ${r.n} de ${h(r.primeira)} a ${h(r.ultima)}`));
-  const presas = await pool.query<{ n: number; mais_antiga: Date | null }>(`select count(*)::int n, min(criada_em) mais_antiga from sintonia.entrada where status in ('pendente', 'processando', 'falhou') and criada_em > now() - interval '2 days'`);
-  log('Diagnóstico 7816: fila presa/falhou (2 dias)', { n: presas.rows[0]?.n, maisAntiga: h(presas.rows[0]?.mais_antiga) });
-  const url = conexoes.get('evolutionUrl');
-  const chave = conexoes.get('evolutionApiKey');
-  if (url && chave) {
-    const adm = new EvolutionAdmin(url, chave);
-    for (const c of conv.rows) {
-      const brutas = await adm.mensagensDoContato(c.canal_id, c.telefone, 60).catch((e) => { log('Diagnóstico 7816: Evolution falhou', String(e).slice(0, 160)); return [] as unknown[]; });
-      log(`Diagnóstico 7816: o que a Evolution guardou (${c.canal_id})`, { n: brutas.length, linhas: (brutas as Array<Record<string, unknown>>).slice(0, 40).map((r) => { const k = (r.key ?? {}) as Record<string, unknown>; return `${h(new Date(Number(r.messageTimestamp ?? 0) * 1000))} ${k.fromMe ? 'nós' : 'cliente'} ${String(r.messageType ?? '')} ${String(k.remoteJid ?? '').split('@')[1] ?? ''}`; }) });
-    }
-    for (const n of conexoes.numeros().filter((x) => /^sintonia-/.test(String((x as { canalId?: string }).canalId ?? '')))) {
-      const cid = String((n as { canalId?: string }).canalId);
-      const p = await adm.paginaDeMensagens(cid, 1, 3).catch((e) => ({ registros: [] as unknown[], paginas: 0, total: -1, erro: String(e).slice(0, 120) }));
-      const w = await adm.conferirWebhook?.(cid, conexoes.get('webhookToken') ?? '').catch((e) => ({ estado: 'erro', host: String(e).slice(0, 80) }));
-      log(`Diagnóstico 7816: Evolution ${cid}`, { nome: (n as { nome?: string }).nome, total: p.total, ultima: (p.registros as Array<Record<string, unknown>>).map((r) => h(new Date(Number(r.messageTimestamp ?? 0) * 1000))), webhook: w });
-    }
-  }
-  await rotinas.marcar(nome, { conversas: conv.rows.length });
-}
-setTimeout(() => void conferirMensagensQueNaoChegaram().catch((e) => log('Diagnóstico 7816: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 40_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();

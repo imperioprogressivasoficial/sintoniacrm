@@ -184,6 +184,34 @@ describe('Saúde do WhatsApp: verificação periódica e reconexão', () => {
     expect(avisos).toHaveLength(1);
   });
 
+  it('dono 03/12: chip conectado que entrega mensagem com horas de atraso: avisa uma vez por dia e religa', async () => {
+    const { saude, avisos, evo, passar, relogio } = montarSaude();
+    const feitos: string[] = [];
+    Object.assign(evo.adm, {
+      conferirWebhook: async (n: string) => { feitos.push(`webhook:${n}`); return { estado: 'ok' }; },
+      reiniciar: async (n: string) => { feitos.push(`religar:${n}`); },
+    });
+    evo.por('sintonia-c1', 'conectada');
+    evo.por('sintonia-c2', 'conectada');
+    await saude.verificar();
+    passar(60);
+    const antes = (h: number) => new Date(relogio.t.getTime() - h * 3600_000);
+    saude.aoMensagem('sintonia-c2', antes(0)); // em dia
+    saude.aoMensagem('sintonia-c1', antes(20)); // a cliente escreveu ontem e só chegou agora
+    await saude.verificar();
+    await saude.ocioso();
+    expect(avisos).toEqual([]); // uma só pode ser a volta de uma queda
+    saude.aoMensagem('sintonia-c1', antes(21));
+    passar(1);
+    await saude.verificar();
+    await saude.verificar();
+    await saude.ocioso();
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]!.titulo).toBe('Atendimento: mensagens chegando atrasadas');
+    expect(avisos[0]!.texto).toMatch(/até 21 h de atraso/);
+    expect(feitos).toEqual(['webhook:sintonia-c1', 'religar:sintonia-c1']);
+  });
+
   it('dono 01/12: chip calado: confere o webhook e religa a sessão (1 vez a cada 2 h); webhook de outro sistema só avisa', async () => {
     const { saude, avisos, evo, passar } = montarSaude();
     const feitos: string[] = [];
