@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-03 00:25 UTC (21:25 na Bahia de 02/12)
-commit: 16f58b6
-pacote sha256: d1710cee60f5eaca43f4f2d7d62ff3db6051682f214b5a00cd5d551392d47d36
+data: 2026-12-03 00:35 UTC (21:35 na Bahia de 02/12)
+commit: 435202d
+pacote sha256: 288b15bb9faad7e093534c2c04af8dcd8caf5f4112bfff2bb815c9f4f8c1c0d5
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-16f58b6.b64); pode apagar depois.
-observação: em cima do 9ac8d40. Entra: conferência da meta de dezembro (03/12): Trinks 898 x Sintonia 848 depois do reenvio da ponte (965 eventos com status).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-435202d.b64); pode apagar depois.
+observação: em cima do 16f58b6. Entra: a tabela vai de novo quando a cliente pede a tabela.
