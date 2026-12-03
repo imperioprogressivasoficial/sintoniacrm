@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-03 01:17 UTC (22:17 na Bahia de 02/12)
-commit: 0e16501
-pacote sha256: 79264141b0449e31f6d0cb645312499dd20d152bca39ac8b91c28dd6e2a52f97
+data: 2026-12-03 01:40 UTC (22:40 na Bahia de 02/12)
+commit: e19128a
+pacote sha256: 0b43f33943c7a92821702989a094355cff07c1b6c5650b03d22d707e5cb48bb0
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-0e16501.b64); pode apagar depois.
-observação: em cima do 435202d. Entra: Serena agendou → aviso no grupo "Avaliação e agenda"; relatório de agendamentos às 12h, 18h e 23h (Bahia).
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-e19128a.b64); pode apagar depois.
+observação: em cima do 0e16501. Entra: dia 20/12 sem atendimento (DIAS_SEM_ATENDIMENTO em src/ai/guarda.ts): a Serena não oferece nem marca.
