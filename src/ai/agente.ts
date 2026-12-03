@@ -339,8 +339,10 @@ export async function tabelaSePerguntouPreco(
   const docs = (await crm.documentos()).filter((d) => /^image\//.test(d.mimetype ?? ''));
   const d = (tabelas?.jaCliente && acharTabela(docs, tabelas.jaCliente)) || docs.find((x) => x.categoria === 'tabela');
   if (!d) return false;
+  // dono 02/12 ("não mandou a tabela por quê?"): se ela PEDE a tabela, vai de novo, mesmo que já tenha ido antes.
+  const pediuTabela = /\btabela\b/i.test(dela.join(' '));
   const recentes = mensagens.slice(-30).filter((m) => m.autor !== 'cliente' && m.anexo);
-  if (recentes.some((m) => (m.anexo?.nomeArquivo ?? '').includes(d.nome) || (m.texto ?? '').includes(d.nome))) return tipo;
+  if (!pediuTabela && recentes.some((m) => (m.anexo?.nomeArquivo ?? '').includes(d.nome) || (m.texto ?? '').includes(d.nome))) return tipo;
   acoes.push({ tipo: 'enviar_arquivo', origem: 'documento', id: d.id, nome: d.nome, legenda: null });
   return tipo;
 }

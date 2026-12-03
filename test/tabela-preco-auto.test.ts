@@ -31,6 +31,10 @@ describe('tabela quando perguntam preço', () => {
     const a3: Array<{ tipo: string }> = [];
     await tabelaSePerguntouPreco([msg('ia', '', { anexo: { tipo: 'imagem', nomeArquivo: 'Tabela Liso Infinito' } as never }), msg('cliente', 'qual o preço?')], crm, a3);
     expect(a3).toEqual([]);
+    // dono 02/12: ela pediu a tabela de novo: vai de novo.
+    const a4: Array<{ tipo: string }> = [];
+    await tabelaSePerguntouPreco([msg('ia', '', { anexo: { tipo: 'imagem', nomeArquivo: 'Tabela Liso Infinito' } as never }), msg('cliente', 'Consegue me enviar a tabela?')], crm, a4);
+    expect(a4).toHaveLength(1);
   });
 });
 
