@@ -1611,22 +1611,24 @@ const foneBonito = (t: string) => { const d = t.replace(/\D/g, '').replace(/^55/
    relatórios vão SÓ para esse contato (prévia), nunca para o grupo. */
 const AGENDA_NO_GRUPO = false;
 let previaAchadaPor = '';
+let previaConversaId: string | null = null; // dono 03/12: a prévia entra na conversa dele na Sintonia (aparece na tela)
 async function telefonePrevia(): Promise<string | null> {
+  previaConversaId = null;
   const fim = (t: string) => t.replace(/[^0-9]/g, '').endsWith('7290');
   const doRelatorio = destinosRelatorio().find(fim); // os números do relatório diário (Conexões)
   if (doRelatorio) { previaAchadaPor = 'relatório'; return doRelatorio; }
   if (!pool) return null;
-  const { rows } = await pool.query<{ telefone: string; nomeOk: boolean }>(
-    `select telefone, (coalesce(nome, '') ilike '%groff%' or coalesce(nome, '') ilike '%vin%cius%') as "nomeOk"
+  const { rows } = await pool.query<{ id: string; telefone: string; nomeOk: boolean }>(
+    `select id::text as id, telefone, (coalesce(nome, '') ilike '%groff%' or coalesce(nome, '') ilike '%vin%cius%') as "nomeOk"
        from sintonia.conversas
       where empresa_id = $1 and regexp_replace(telefone, '[^0-9]', '', 'g') like '%7290'
       order by atualizada_em desc nulls last limit 20`,
     [cfg.SINTONIA_EMPRESA_ID],
-  ).catch(() => ({ rows: [] as Array<{ telefone: string; nomeOk: boolean }> }));
+  ).catch(() => ({ rows: [] as Array<{ id: string; telefone: string; nomeOk: boolean }> }));
   const peloNome = rows.find((r) => r.nomeOk);
-  if (peloNome) { previaAchadaPor = 'nome'; return peloNome.telefone; }
+  if (peloNome) { previaAchadaPor = 'nome'; previaConversaId = peloNome.id; return peloNome.telefone; }
   const distintos = [...new Set(rows.map((r) => r.telefone.replace(/[^0-9]/g, '')))];
-  if (distintos.length === 1) { previaAchadaPor = 'final'; return rows[0]?.telefone ?? null; }
+  if (distintos.length === 1) { previaAchadaPor = 'final'; previaConversaId = rows[0]?.id ?? null; return rows[0]?.telefone ?? null; }
   log('Prévia da agenda: contato final 7290 não achado', { conversasComEsseFinal: distintos.length });
   return null;
 }
@@ -1640,8 +1642,11 @@ async function enviarAgenda(texto: string, oque: string): Promise<boolean> {
   const tel = await telefonePrevia();
   const n = (g ? numeros.find((x) => x.canalId === g.canalId) : undefined) ?? numeros.find(ehReal);
   if (!tel || !n) { log(`${oque}: prévia sem destino`, { contato: Boolean(tel), chip: Boolean(n) }); return false; }
-  await sintonia.enviarAvulso(n, tel, texto);
-  log(`${oque}: prévia enviada ao contato final 7290 (não foi para o grupo)`, { achadoPor: previaAchadaPor });
+  // Na conversa dele (aparece na Sintonia, pelo chip da conversa); sem conversa ou chip dela fora do ar: qualquer chip.
+  let naConversa = false;
+  if (previaConversaId) naConversa = await sintonia.equipeEnviou(previaConversaId, texto, 'Sintonia').then(() => true, () => false);
+  if (!naConversa) await sintonia.enviarAvulso(n, tel, texto);
+  log(`${oque}: prévia enviada ao contato final 7290 (não foi para o grupo)`, { achadoPor: previaAchadaPor, naConversa });
   return true;
 }
 function textoAvisoSerena(c: Pick<import('./domain.js').Conversa, 'nome' | 'telefone'>, ag: Pick<import('./domain.js').Agendamento, 'unidade' | 'inicio' | 'servico'>, paraOutra: boolean): string {
@@ -1725,6 +1730,23 @@ setInterval(() => void (async () => {
   const { texto, noPeriodo, total } = await textoRelatorioAgenda(dia, periodo, agora);
   if (await enviarAgenda(texto, `Relatório de agendamentos (${periodo.nome})`)) log('Relatório de agendamentos enviado', { periodo: periodo.nome, noPeriodo, total, noGrupo: AGENDA_NO_GRUPO });
 })().catch((e) => log('Relatório de agendamentos: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 60_000).unref();
+/* dono 03/12 ("manda pra Vinícius esse aviso na mensagem com ele, escolhe qualquer chip"): o aviso da Serena de novo,
+   agora dentro da conversa dele. Uma vez só. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'previa-aviso-serena:v2';
+  if (await rotinas.feita(nome)) return;
+  const ult = (await pool.query<{ nome: string | null; telefone: string; dados: { inicio?: string; unidade?: string; servico?: string } }>(
+    `select c.nome, c.telefone, e.dados from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
+      where c.empresa_id = $1 and e.tipo = 'agendamento_ia' and e.dados->>'inicio' is not null order by e.em desc limit 1`,
+    [cfg.SINTONIA_EMPRESA_ID],
+  )).rows[0];
+  const aviso = ult
+    ? textoAvisoSerena({ nome: ult.nome ?? undefined, telefone: ult.telefone }, { unidade: (ult.dados.unidade ?? 'norte') as import('./domain.js').UnidadeId, inicio: new Date(ult.dados.inicio!), servico: ult.dados.servico ?? '' }, false)
+    : textoAvisoSerena({ nome: 'Maria Souza (exemplo)', telefone: '5571999991234' }, { unidade: 'norte' as import('./domain.js').UnidadeId, inicio: new Date(Date.now() + 86400_000), servico: 'Progressiva' }, false);
+  if (await enviarAgenda(aviso, 'Aviso da Serena (modelo, de novo)')) await rotinas.marcar(nome, { em: new Date().toISOString() });
+})().catch((e) => log('Aviso da Serena (modelo): falhou', String((e as Error)?.message ?? e).slice(0, 200))), 55_000).unref();
 /* dono 03/12: os modelos de uma vez para o contato do Vinícius (final 7290) corrigir: o aviso da Serena (o último
    agendamento real dela) e os relatórios da manhã, da tarde e da noite de hoje. Uma vez só. */
 setTimeout(() => void (async () => {
