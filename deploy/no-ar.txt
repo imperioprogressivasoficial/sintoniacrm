@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-03 02:45 UTC (23:45 na Bahia de 02/12)
-commit: cd29292
-pacote sha256: cc0c5f48685bb01563e3da2aeb7a77800c90bf726775e660932433f1bf534f79
+data: 2026-12-03 10:30 UTC (07:30 na Bahia)
+commit: 8061abd
+pacote sha256: 9b4b05904e5f707120351560a3b3698146ba123ff9d35b93c2af503eb6dd5bbf
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-cd29292.b64); pode apagar depois.
-observação: em cima do 98f57fd. Entra: a prévia da agenda entra na conversa do Vinícius (equipeEnviou, aparece na Sintonia); aviso da Serena reenviado.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-8061abd.b64); pode apagar depois.
+observação: em cima do cd29292. Entra: Serena não marca de novo cliente já agendada (confere as duas unidades + etapa Agendado/Confirmação; regra "Cliente já agendada"). Sai a pausa automática por Tássia (o dono pausou pela tela).
