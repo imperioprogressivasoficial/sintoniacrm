@@ -239,7 +239,7 @@ import { AvisosReuniao } from './reunioes/avisos.js';
 import { ArmazemPosVendaMemoria, ArmazemPosVendaPostgres, PosVenda } from './pos-venda/pos-venda.js'; /* pos-venda */
 import { registrarPosVenda } from './pos-venda/rotas.js'; /* pos-venda */
 import { ArmazemTipoClienteMemoria, ArmazemTipoClientePostgres, PerfisCliente } from './tipo-cliente/tipo-cliente.js'; /* tipo-cliente */
-import { observarClienteConhecida } from './ai/cliente-conhecida.js'; /* tipo-cliente */
+import { definirAgendaInterna, observarClienteConhecida } from './ai/cliente-conhecida.js'; /* tipo-cliente */
 
 const cfg = lerConfig();
 const log = (msg: string, extra?: unknown) => console.log(new Date().toISOString(), msg, extra ?? '');
@@ -2319,6 +2319,32 @@ const acoesMensagem = criarAcoesMensagem({
 /* agendar-cliente: base local de clientes da agenda (busca do "Para quem é?") e vínculo conversa ↔ cadastro (Agendar e IA). */
 const clientesAgenda = pool ? new BaseClientesAgendaPostgres(pool) : new BaseClientesAgendaMemoria();
 definirBaseClientesAgenda(clientesAgenda);
+/* dono 03/12: a Serena também sabe dos horários que a SINTONIA registrou para este número (recepção pela ponte do
+   Espaço Rainha, equipe, ela mesma), mesmo quando o cadastro da agenda não aparece pelo telefone. Vale o último registro
+   de cada horário (remarcado/cancelado depois não conta). */
+if (pool) {
+  const pg = pool;
+  definirAgendaInterna(async (c) => {
+    const dig = c.telefone.replace(/[^0-9]/g, '').slice(-8);
+    if (dig.length < 8) return null;
+    const { rows } = await pg.query<{ inicio: string; unidade: string | null }>(
+      `with ev as (
+         select coalesce(e.dados->>'trinksId', e.dados->>'agendamentoId', e.dados->>'inicio') as chave, e.dados->>'inicio' as inicio,
+                coalesce(e.dados->>'status', '') as status, e.tipo, e.em,
+                coalesce(nullif(e.dados->>'unidade', ''), c.unidade) as unidade
+           from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
+          where c.empresa_id = $1 and right(regexp_replace(c.telefone, '[^0-9]', '', 'g'), 8) = $2
+            and e.tipo like 'agendamento%' and e.dados->>'inicio' is not null
+       ), ult as (select distinct on (chave) * from ev order by chave, em desc)
+       select inicio, unidade from ult
+        where inicio::timestamptz > now() and status not in ('cancelado', 'faltou') and tipo not in ('agendamento_cancelado')
+        order by inicio::timestamptz limit 1`,
+      [c.empresaId, dig],
+    );
+    const r0 = rows[0];
+    return r0 ? { inicio: new Date(r0.inicio), unidade: (r0.unidade || c.unidade) as import('./domain.js').UnidadeId } : null;
+  });
+}
 /* meta-trinks (dono 01/12): a meta do mês do Dashboard conta os agendamentos cadastrados no mês no Trinks de todas as
    unidades (src/agenda/meta-mes.ts). Entra pelo aviso (webhook) do Trinks, pelo que o espelho e a importação já leem e,
    só sem aviso, por uma leitura de reserva bem espaçada. Não grava evento de agendamento: só a contagem.

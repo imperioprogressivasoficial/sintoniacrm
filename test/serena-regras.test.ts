@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Agente, type ClienteClaude } from '../src/ai/agente.js';
 import { executarFerramenta, filtrarPelaUnidade, novaSessao, type AcaoAgente, type ContextoFerramentas } from '../src/ai/ferramentas.js';
-import { conhecerCliente, esquecerCliente, mesmoNome, textoClienteConhecida } from '../src/ai/cliente-conhecida.js';
+import { conhecerCliente, esquecerCliente, mesmoNome, textoClienteConhecida, definirAgendaInterna } from '../src/ai/cliente-conhecida.js';
 import { blocoUnidades, REGRAS_ATENDIMENTO } from '../src/ai/regras-atendimento.js';
 import { carregarBase, systemPrompt } from '../src/ai/prompt.js';
 import { carregarJeitoDa, JeitoAtender as JeitoAtenderEsq } from '../src/ai/jeito-atender.js';
@@ -159,11 +159,26 @@ describe('1/2. A cliente pelo número do WhatsApp (sem pedir nome) e a boas-vind
     expect(texto).toContain('não peça nome, nascimento nem e-mail');
   });
 
-  it('segunda chave: nome do perfil só quando a busca pelo telefone dá erro; pede confirmação; nome solto não serve', async () => {
+  it('dono 03/12: horário que a Sintonia registrou (recepção, outro cadastro) entra como próximo horário', async () => {
+    const ag = new AgendaFalsa();
+    definirAgendaInterna(async () => ({ inicio: new Date('2026-11-10T13:00:00Z'), unidade: 'sumare' }));
+    try {
+      const k = await conhecerCliente(ag, conversa({ nome: 'Fulana' }), quinta(9));
+      expect(k.proximoHorario).toMatchObject({ data: '2026-11-10', unidade: 'sumare', pelaSintonia: true });
+      const t = textoClienteConhecida(k, true);
+      expect(t).toContain('registrado na Sintonia');
+      expect(t).toContain('Ela JÁ está agendada');
+    } finally {
+      definirAgendaInterna(null);
+      esquecerCliente();
+    }
+  });
+
+  it('segunda chave: nome do perfil quando o telefone não acha (ou dá erro); pede confirmação; nome solto não serve', async () => {
     const ag = new AgendaFalsa();
     ag.clientes.push({ id: 66, nome: 'Marina Souza Lima', tel: '5571999990000' });
-    // dono 28/11: o telefone basta; sem erro na busca pelo telefone, não procura pelo nome
-    expect((await conhecerCliente(ag, conversa(), quinta(9))).conhecida).toBe(false);
+    // dono 03/12 ("saber tudo isso através do número ou nome"): o telefone não achou → procura pelo nome do perfil e confirma
+    expect(await conhecerCliente(ag, conversa(), quinta(9))).toMatchObject({ conhecida: true, por: 'nome_do_perfil', confirmar: true, clienteId: 66 });
     esquecerCliente();
     ag.falharTelefone = true;
     const k = await conhecerCliente(ag, conversa(), quinta(9));

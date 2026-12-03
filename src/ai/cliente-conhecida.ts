@@ -29,7 +29,9 @@ export interface ClienteConhecida {
   unidade: UnidadeId | null;
   clienteId: number | null;
   ultimoAtendimento: { data: string; servico: string | null; unidade: UnidadeId } | null;
-  proximoHorario: { data: string; hora: string; unidade: UnidadeId } | null;
+  proximoHorario: { data: string; hora: string; unidade: UnidadeId; pelaSintonia?: boolean } | null;
+  /** dono 03/12: unidades em que ela tem cadastro (para a IA saber que é cliente das duas lojas). */
+  unidadesComCadastro?: UnidadeId[];
   /**
    * situacoes (dono 28/11): horário desmarcado (status cancelado na agenda) nos últimos 30 dias ou no futuro, o mais
    * recente. Com ele a IA explica com tato ("seu horário foi desmarcado") em vez de "você não está agendada".
@@ -102,6 +104,17 @@ export async function idsConhecidos(telefone: string): Promise<Set<string>> {
   return s;
 }
 
+/**
+ * dono 03/12 ("a IA precisa consultar se a cliente tem agendamento futuro, se já está agendada, última visita, pelo número
+ * ou nome"): o que a PRÓPRIA Sintonia sabe (horários que a recepção marcou e chegaram pela ponte do Espaço Rainha, ou
+ * marcados pela equipe), para quando o cadastro da agenda não aparece pelo telefone.
+ */
+export type AgendaInterna = (c: Conversa, agora: Date) => Promise<{ inicio: Date; unidade: UnidadeId } | null>;
+let agendaInterna: AgendaInterna | null = null;
+export function definirAgendaInterna(fn: AgendaInterna | null): void {
+  agendaInterna = fn;
+}
+
 /** Unidades com agenda, a da conversa primeiro. */
 function unidadesEmOrdem(c: Conversa): UnidadeId[] {
   const l = unidadesComAgenda();
@@ -109,7 +122,7 @@ function unidadesEmOrdem(c: Conversa): UnidadeId[] {
 }
 
 /** Último atendimento e próximo horário de uma cliente numa unidade (uma chamada só). */
-type Historico = Pick<ClienteConhecida, 'ultimoAtendimento' | 'proximoHorario' | 'canceladoRecente' | 'visitasAno'>;
+type Historico = Pick<ClienteConhecida, 'ultimoAtendimento' | 'proximoHorario' | 'canceladoRecente' | 'visitasAno'> & { diasAno?: string[] };
 
 async function historico(fonte: FonteAgenda, unidade: UnidadeId, clienteId: number, agora: Date): Promise<Historico> {
   const { sistema, local, tipo } = agendaDaUnidade(fonte, unidade);
@@ -129,69 +142,75 @@ async function historico(fonte: FonteAgenda, unidade: UnidadeId, clienteId: numb
   const futuro = validos.find((x) => x.inicio.getTime() > agora.getTime());
   const ult = passados.at(-1);
   const anoAtras = agora.getTime() - 365 * DIA;
+  const diasAno = [...new Set(passados.filter((x) => x.inicio.getTime() >= anoAtras).map((x) => dataISO(x.inicio)))];
   return {
-    visitasAno: new Set(passados.filter((x) => x.inicio.getTime() >= anoAtras).map((x) => dataISO(x.inicio))).size,
+    diasAno,
+    visitasAno: diasAno.length,
     ultimoAtendimento: ult ? { data: dataISO(ult.inicio), servico: ult.a.servico?.nome ?? null, unidade } : null,
     proximoHorario: futuro ? { data: dataISO(futuro.inicio), hora: horaHHmm(futuro.inicio), unidade } : null,
     canceladoRecente: cancel ? { data: dataISO(cancel.inicio), hora: horaHHmm(cancel.inicio), unidade } : null,
   };
 }
 
+async function proximoPelaSintonia(c: Conversa, agora: Date): Promise<ClienteConhecida['proximoHorario']> {
+  if (!agendaInterna) return null;
+  try {
+    const p = await agendaInterna(c, agora);
+    return p && p.inicio.getTime() > agora.getTime() ? { data: dataISO(p.inicio), hora: horaHHmm(p.inicio), unidade: p.unidade, pelaSintonia: true } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function consultar(fonte: FonteAgenda, c: Conversa, agora: Date, nomePerfil: string | null): Promise<ClienteConhecida> {
   const unidades = unidadesEmOrdem(c);
   let falhas = 0;
-  let achada: { unidade: UnidadeId; cliente: ClienteAgenda; por: 'telefone' | 'nome_do_perfil' | 'vinculo' } | null = null;
+  type Achada = { unidade: UnidadeId; cliente: ClienteAgenda; por: 'telefone' | 'nome_do_perfil' | 'vinculo' };
+  // dono 03/12: procura o cadastro em TODAS as unidades (antes parava na primeira: o horário na outra loja não aparecia).
+  const achadas: Achada[] = [];
+  const base = baseClientesAtiva();
+  const loc = (x: Achada) => { try { return `${agendaDaUnidade(fonte, x.unidade).local}:${x.cliente.id}`; } catch { return `${x.unidade}:${x.cliente.id}`; } };
+  const por_ = (a: Achada) => { if (!achadas.some((x) => x.unidade === a.unidade || loc(x) === loc(a))) achadas.push(a); };
+  const faltam = () => unidades.filter((u) => !achadas.some((x) => x.unidade === u));
   // 0) agendar-cliente: o cadastro que a equipe confirmou no Agendar para esta conversa (sem gastar consulta).
   for (const u of unidades) {
     try {
       const { tipo } = agendaDaUnidade(fonte, u);
       const v = await vinculoDaConversa(c, u, tipo);
-      if (v) {
-        achada = { unidade: u, cliente: { id: v.clienteId, nome: v.nome }, por: 'vinculo' };
-        break;
-      }
+      if (v) por_({ unidade: u, cliente: { id: v.clienteId, nome: v.nome }, por: 'vinculo' });
     } catch {
       /* unidade sem agenda */
     }
   }
-  // 0,5) dono 01/12 ("ela já consulta o número naquela unidade e na outra para saber se já é da casa"): a base de clientes
-  // do sistema de agenda guardada aqui (importação do Trinks e quem a Sintonia já viu), nas unidades todas, sem gastar
-  // consulta e sem depender do Trinks responder. Só telefone igual e um cadastro só (mãe e filha: deixa para a consulta).
-  const base = baseClientesAtiva();
-  for (const u of achada || !base ? [] : unidades) {
+  // 0,5) a base de clientes guardada aqui (importação do Trinks), sem gastar consulta. Só um cadastro com esse telefone.
+  for (const u of base ? faltam() : []) {
     try {
       const { tipo } = agendaDaUnidade(fonte, u);
       const achados = await base!.porTelefone(c.empresaId, u, tipo, variantesTelefone(c.telefone));
-      if (achados.length === 1 && achados[0]!.id) {
-        achada = { unidade: u, cliente: { id: achados[0]!.id, nome: achados[0]!.nome ?? null } as ClienteAgenda, por: 'telefone' };
-        break;
-      }
+      if (achados.length === 1 && achados[0]!.id) por_({ unidade: u, cliente: { id: achados[0]!.id, nome: achados[0]!.nome ?? null } as ClienteAgenda, por: 'telefone' });
     } catch {
-      /* unidade sem agenda ou base fora: segue para a consulta */
+      /* base fora: segue para a consulta */
     }
   }
-  // 1) Pelo telefone do WhatsApp (ou o id que a conversa já guardou, na unidade dela).
-  for (const u of achada ? [] : unidades) {
+  // 1) Pelo telefone do WhatsApp na agenda. Já achada e com a base guardada: não gasta consulta nas outras unidades.
+  for (const u of achadas.length && base ? [] : faltam()) {
     try {
       const { sistema, local } = agendaDaUnidade(fonte, u);
       const cli = await sistema.buscarClientePorTelefone(local, c.telefone);
-      if (cli) {
-        achada = { unidade: u, cliente: cli, por: 'telefone' };
-        break;
-      }
+      if (cli) por_({ unidade: u, cliente: cli, por: 'telefone' });
     } catch {
       falhas++;
     }
   }
-  // 2) Pelo nome do perfil: dono 28/11, só quando a busca pelo telefone deu erro (o telefone basta para agendar).
-  if (!achada && falhas > 0 && nomePerfil && nomeServeDeChave(nomePerfil)) {
+  // 2) Pelo nome do perfil (dono 03/12: também quando o telefone não achou nada). Um cadastro só com o mesmo nome; a IA confirma.
+  if (!achadas.length && nomePerfil && nomeServeDeChave(nomePerfil)) {
     for (const u of unidades) {
       try {
         const { sistema, local } = agendaDaUnidade(fonte, u);
         if (!sistema.buscarClientesPorNome) continue;
         const iguais = (await sistema.buscarClientesPorNome(local, nomePerfil)).filter((x) => mesmoNome(x.nome, nomePerfil));
         if (iguais.length === 1) {
-          achada = { unidade: u, cliente: iguais[0]!, por: 'nome_do_perfil' };
+          achadas.push({ unidade: u, cliente: iguais[0]!, por: 'nome_do_perfil' });
           break;
         }
       } catch {
@@ -199,17 +218,31 @@ async function consultar(fonte: FonteAgenda, c: Conversa, agora: Date, nomePerfi
       }
     }
   }
+  const interno = await proximoPelaSintonia(c, agora);
+  const achada = achadas[0];
   if (!achada) {
     // Já agendou por esta conversa (id guardado), mesmo que a busca agora não ache.
-    if (c.trinksClienteId) return { ...VAZIA, conhecida: true, por: 'conversa', clienteId: c.trinksClienteId, unidade: c.unidade, nome: null, ...(falhas ? { semResposta: true } : {}) };
-    return { ...VAZIA, ...(falhas && falhas >= unidades.length ? { semResposta: true } : {}) };
+    if (c.trinksClienteId) return { ...VAZIA, conhecida: true, por: 'conversa', clienteId: c.trinksClienteId, unidade: c.unidade, nome: null, proximoHorario: interno, ...(falhas ? { semResposta: true } : {}) };
+    return { ...VAZIA, proximoHorario: interno, ...(falhas && falhas >= unidades.length ? { semResposta: true } : {}) };
   }
+  // Histórico de cada unidade em que ela tem cadastro, juntado: o próximo horário mais cedo, o último atendimento mais recente.
   let hist: Historico & { semHistorico?: boolean } = { ultimoAtendimento: null, proximoHorario: null };
-  try {
-    hist = await historico(fonte, achada.unidade, achada.cliente.id, agora);
-  } catch {
-    hist = { ...hist, semHistorico: true }; // sem histórico: fica só o cadastro
+  const hs: Historico[] = [];
+  for (const a of achadas) {
+    try {
+      hs.push(await historico(fonte, a.unidade, a.cliente.id, agora));
+    } catch {
+      if (a === achada) hist = { ...hist, semHistorico: true }; // sem histórico: fica só o cadastro
+    }
   }
+  if (hs.length) {
+    const prox = hs.map((h) => h.proximoHorario).filter((x): x is NonNullable<typeof x> => Boolean(x)).sort((a, b) => `${a.data} ${a.hora}`.localeCompare(`${b.data} ${b.hora}`))[0] ?? null;
+    const ult = hs.map((h) => h.ultimoAtendimento).filter((x): x is NonNullable<typeof x> => Boolean(x)).sort((a, b) => b.data.localeCompare(a.data))[0] ?? null;
+    const canc = hs.map((h) => h.canceladoRecente).filter((x): x is NonNullable<typeof x> => Boolean(x)).sort((a, b) => b.data.localeCompare(a.data))[0] ?? null;
+    hist = { ...hist, proximoHorario: prox, ultimoAtendimento: ult, canceladoRecente: canc, visitasAno: new Set(hs.flatMap((h) => h.diasAno ?? [])).size };
+  }
+  // A Sintonia sabe de um horário mais cedo (marcado pela recepção em outro cadastro): vale esse.
+  if (interno && (!hist.proximoHorario || `${interno.data} ${interno.hora}` < `${hist.proximoHorario.data} ${hist.proximoHorario.hora}`)) hist = { ...hist, proximoHorario: interno };
   const nomeCad = achada.cliente.nome?.trim() || null;
   const primeiro = (n: string | null) => (n ? semAcento(n).split(' ').find((x) => x.length >= 2) ?? '' : '');
   const nomeConfirmado = achada.por === 'nome_do_perfil' || achada.por === 'vinculo' || Boolean(nomeCad && nomePerfil && primeiro(nomeCad) && primeiro(nomeCad) === primeiro(nomePerfil));
@@ -221,6 +254,7 @@ async function consultar(fonte: FonteAgenda, c: Conversa, agora: Date, nomePerfi
     confirmar: achada.por === 'nome_do_perfil',
     unidade: achada.unidade,
     clienteId: achada.cliente.id,
+    unidadesComCadastro: achadas.map((a) => a.unidade),
     ...hist,
   };
 }
@@ -284,7 +318,8 @@ export function textoClienteConhecida(k: ClienteConhecida, primeira: boolean, da
   if (k.por === 'conversa') linhas.push('já agendou por esta conversa');
   if (k.por === 'vinculo') linhas.push('cadastro confirmado pela equipe para esta conversa (use este cadastro)');
   if (k.ultimoAtendimento) linhas.push(`último atendimento: ${diaBr(k.ultimoAtendimento.data)}${k.ultimoAtendimento.servico ? `, ${k.ultimoAtendimento.servico}` : ''}, ${unidadeDe(k.ultimoAtendimento.unidade).nome}`);
-  if (k.proximoHorario) linhas.push(`próximo horário marcado: ${diaComSemana(k.proximoHorario.data)} às ${k.proximoHorario.hora}, ${unidadeDe(k.proximoHorario.unidade).nome}`);
+  if ((k.unidadesComCadastro?.length ?? 0) > 1) linhas.push(`tem cadastro em: ${k.unidadesComCadastro!.map((u) => unidadeDe(u).nome).join(' e ')}`);
+  if (k.proximoHorario) linhas.push(`próximo horário marcado: ${diaComSemana(k.proximoHorario.data)} às ${k.proximoHorario.hora}, ${unidadeDe(k.proximoHorario.unidade).nome}${k.proximoHorario.pelaSintonia ? ' (registrado na Sintonia: a recepção marcou, pode estar em outro cadastro)' : ''}`);
   else if (k.conhecida && k.clienteId && !k.semHistorico && !k.semResposta && k.por !== 'conversa') linhas.push('próximo horário marcado: nenhum na agenda agora');
   if (k.canceladoRecente) {
     const c = `${diaComSemana(k.canceladoRecente.data)} às ${k.canceladoRecente.hora}, ${unidadeDe(k.canceladoRecente.unidade).nome}`;
