@@ -1,7 +1,7 @@
 import { ehPrecoDaTabela } from './catalogo-servicos.js';
 import { z } from 'zod';
 import { vinculoDaConversa } from '../agenda/cliente-agenda.js'; // agendar-cliente
-import type { Agendamento, Conversa, Etapa } from '../domain.js';
+import { temHorario, type Agendamento, type Conversa, type Etapa } from '../domain.js';
 import { agendar, agendaDaUnidade, ErroAgendamento, horariosLivres } from '../agenda/agendar.js';
 import { ErroAgenda, ErroIntegracaoPendente, type AgendamentoDoSistema, type FonteAgenda, type ServicoAgenda } from '../agenda/sistema.js';
 import { dataISO, deDataEHora, DIA, horaHHmm } from '../util/tempo.js';
@@ -391,6 +391,28 @@ export async function agendamentosDa(ctx: ContextoFerramentas, unidade: string, 
   return { clienteId, lista: lista.filter((a) => !cancelado(tipo, a)) };
 }
 
+/**
+ * dono 03/12 (Tássia: "tá bagunçando tudo no agendamento, a cliente já marcada"): os horários da cliente em TODAS as
+ * unidades com agenda (antes só a unidade em que ia marcar: quem tinha horário na outra loja era marcada de novo).
+ */
+async function agendamentosEmTodas(ctx: ContextoFerramentas, dias: number, fora?: string): Promise<Array<{ unidade: string; a: AgendamentoDoSistema }>> {
+  const r: Array<{ unidade: string; a: AgendamentoDoSistema }> = [];
+  for (const u of unidadesComAgenda()) {
+    if (u === fora) continue;
+    try {
+      for (const a of (await agendamentosDa(ctx, u, dias)).lista) r.push({ unidade: u, a });
+    } catch {
+      /* sem a lista desta unidade: segue com as outras */
+    }
+  }
+  return r;
+}
+const descreverHorario = (unidade: string, a: AgendamentoDoSistema) =>
+  `${a.servico?.nome ?? 'horário'} em ${String(a.dataHoraInicio).replace('T', ' ').slice(0, 16)} na ${unidadeDe(unidade).nome} (id ${a.id})`;
+/** A Sintonia já registra a cliente como agendada (Agendado/Confirmação), mesmo que a agenda não mostre (outro cadastro). */
+const MSG_ETAPA_AGENDADA =
+  'Na Sintonia esta cliente já está como AGENDADA: ela pode já ter horário (a recepção pode ter marcado em outro cadastro ou outro telefone). Não ofereça nem marque horário novo agora: pergunte se ela já tem horário marcado. Só marque se ela disser que NÃO tem ou que quer MAIS um (aí chame agendar com ja_conferiu_agendamentos=true). Se ela quer trocar o horário, passe para a equipe.';
+
 /** "2026-11-07T14:00:00" → mesmo dia e hora? */
 const mesmoHorario = (a: AgendamentoDoSistema, data: string, hora: string) => {
   const d = horaDoSistema(String(a.dataHoraInicio));
@@ -547,6 +569,7 @@ async function rodar(nome: string, entrada: unknown, ctx: ContextoFerramentas): 
       const u = unidadeDe(i.unidade);
       const fechadoNoCadastro = !u.horario[dia as 0];
       const avisos: string[] = [];
+      if (temHorario(conversa.etapa)) avisos.push(MSG_ETAPA_AGENDADA); // dono 03/12
       if (feriado) avisos.push(`Esse dia é feriado (${feriado}). Avise a cliente e confirme que ela quer mesmo esse dia.`);
       if (pedida) {
         const daPedida = filtrarPelaUnidade(i.unidade, todas.find((p) => p.profissionalId === pedida!.id)?.horarios ?? [], Boolean(i.outros_horarios));
@@ -610,15 +633,20 @@ async function rodar(nome: string, entrada: unknown, ctx: ContextoFerramentas): 
     case 'ver_agendamentos_da_cliente': {
       const i = ENTRADAS.ver_agendamentos_da_cliente.parse(entrada);
       const { clienteId, lista } = await agendamentosDa(ctx, i.unidade, 60);
-      if (!clienteId) return 'Cliente ainda não tem cadastro na agenda do salão.';
-      return lista.length
-        ? lista.map((a) => ({
+      const outras = await agendamentosEmTodas(ctx, 60, i.unidade); // dono 03/12: as outras lojas também
+      const todos = [...lista.map((a) => ({ unidade: i.unidade, a })), ...outras];
+      if (!clienteId && !outras.length) {
+        return temHorario(conversa.etapa) ? `Não achei cadastro com este telefone na agenda. ${MSG_ETAPA_AGENDADA}` : 'Cliente ainda não tem cadastro na agenda do salão.';
+      }
+      return todos.length
+        ? todos.map(({ unidade, a }) => ({
             id: a.id,
+            unidade: unidadeDe(unidade).nome,
             servico: a.servico?.nome,
             inicio: a.dataHoraInicio,
             status: a.status?.nome,
           }))
-        : 'Nenhum horário marcado.';
+        : temHorario(conversa.etapa) ? `Nenhum horário achado com este telefone. ${MSG_ETAPA_AGENDADA}` : 'Nenhum horário marcado.';
     }
     case 'corrigir_nome': {
       const i = ENTRADAS.corrigir_nome.parse(entrada);
@@ -687,6 +715,16 @@ async function rodar(nome: string, entrada: unknown, ctx: ContextoFerramentas): 
           throw new RecusaFerramenta(
             `Ela já tem horário marcado: ${l.join('; ')}. Pergunte se quer MAIS um horário (aí chame agendar de novo com ja_conferiu_agendamentos=true) ou se quer trocar o que já tem (use remarcar_agendamento).`,
           );
+        }
+        // dono 03/12: horário em OUTRA unidade, ou a Sintonia já registra a cliente como agendada.
+        if (!i.ja_conferiu_agendamentos) {
+          const outras = await agendamentosEmTodas(ctx, 120, i.unidade);
+          if (outras.length) {
+            throw new RecusaFerramenta(
+              `Ela já tem horário marcado em outra unidade: ${outras.slice(0, 5).map((x) => descreverHorario(x.unidade, x.a)).join('; ')}. Não marque outro: confirme com ela esse horário. Só marque se ela pedir claramente MAIS um (aí ja_conferiu_agendamentos=true); para trocar, passe para a equipe.`,
+            );
+          }
+          if (!existentes.lista.length && temHorario(conversa.etapa)) throw new RecusaFerramenta(MSG_ETAPA_AGENDADA);
         }
       }
       // serena-regras: cadastro novo só com nome completo (cliente nova ou outra pessoa); quem já tem cadastro não informa nada.

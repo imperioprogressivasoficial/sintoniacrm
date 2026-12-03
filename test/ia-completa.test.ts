@@ -575,6 +575,20 @@ describe('Falhas de dados: unidade sem agenda, serviço inexistente, data passad
     expect(feriadoNacional('2026-11-06')).toBeNull();
   });
 
+  it('cliente que a Sintonia já registra como agendada: não marca de novo sem conferir (Tássia 03/12)', async () => {
+    const a = new AgendaFalsa();
+    const c = ctx(a, { conversa: { ...conversa, etapa: 'agendada' } });
+    const h = await executarFerramenta('consultar_horarios', { unidade: 'norte', data: '2026-11-07', servico_id: 1, profissional_id: null }, c);
+    expect(JSON.parse(h.conteudo).aviso).toContain('já está como AGENDADA');
+    const pedido = { unidade: 'norte', servico_id: 2, profissional_id: 8, data: '2026-11-07', hora: '10:00', nome_cliente: 'Marina' };
+    const r = await executarFerramenta('agendar', pedido, c);
+    expect(r.erro).toBe(true);
+    expect(r.conteudo).toContain('pergunte se ela já tem horário');
+    expect(a.marcados).toHaveLength(0);
+    const ok = await executarFerramenta('agendar', { ...pedido, ja_conferiu_agendamentos: true }, c);
+    expect(ok.erro).toBe(false);
+  });
+
   it('dia sem atendimento (20/12): não oferece nem marca horário', async () => {
     const a = new AgendaFalsa();
     const c = ctx(a, { agora: new Date('2026-12-03T13:00:00Z') });
