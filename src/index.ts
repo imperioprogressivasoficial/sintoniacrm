@@ -1626,7 +1626,7 @@ async function telefonePrevia(): Promise<string | null> {
   const peloNome = rows.find((r) => r.nomeOk);
   if (peloNome) { previaAchadaPor = 'nome'; return peloNome.telefone; }
   const distintos = [...new Set(rows.map((r) => r.telefone.replace(/[^0-9]/g, '')))];
-  if (distintos.length === 1) { previaAchadaPor = 'final'; return rows[0].telefone; }
+  if (distintos.length === 1) { previaAchadaPor = 'final'; return rows[0]?.telefone ?? null; }
   log('Prévia da agenda: contato final 7290 não achado', { conversasComEsseFinal: distintos.length });
   return null;
 }
