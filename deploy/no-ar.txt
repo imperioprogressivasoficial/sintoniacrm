@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
 data: 2026-12-03 02:20 UTC (23:20 na Bahia de 02/12)
-commit: fcf45b5
-pacote sha256: a2f00a2f71644e79a811d37f06942def7c2c9d09b1501ec3d5eca0000a8310f0
+commit: 98f57fd
+pacote sha256: 64008db77a7f992fc8a20198c2b560aafe8a28e5d2583945d4b295918af19e05
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-fcf45b5.b64); pode apagar depois.
-observação: em cima do e19128a. Entra: tour guiado (public/telas/tour.js): convite no 1º acesso e a cada 7 dias; menu Tour guiado e Mais › Tour guiado.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-98f57fd.b64); pode apagar depois.
+observação: em cima do fcf45b5. Entra: aviso da Serena e relatórios da agenda só para o contato do Vinícius (final 7290) até o ok do dono (AGENDA_NO_GRUPO=false); os 4 modelos foram enviados a ele.
