@@ -341,7 +341,13 @@ const auditoria = pool ? new AuditoriaPostgres(pool) : new AuditoriaMemoria();
    modo das conversas. O portão `iaAtiva()` (chave da IA E não pausada) vale onde antes se olhava só a chave. */
 const chaveSerena = new ChaveSerena({ empresaId: cfg.SINTONIA_EMPRESA_ID, armazem: pool ? new ArmazemPausaPostgres(pool) : new ArmazemPausaMemoria(), auditoria, log });
 await chaveSerena.carregar();
-const portao = portaoIa({ chave: chaveSerena, temChaveGeral: () => iaLigada, temIaPara: (c) => agentesIa.temIaPara(c) });
+/* dono 03/12 (a Tássia: "tem que pausar a IA, tá bagunçando tudo no agendamento"; dono: "só no chip da Tássia, pausa
+   todos que ela está atendendo"): no chip com "Tássia" no nome, a Serena não responde, não faz follow-up e não assume
+   conversa. Os outros chips seguem normais. */
+const CHIP_SEM_IA = /t[aá]ssia/i;
+const canaisSemIa = (): Set<string> => new Set(conexoes.numeros().filter((x) => CHIP_SEM_IA.test(x.nome ?? '') || CHIP_SEM_IA.test(x.canalId)).map((x) => x.canalId));
+const chipSemIa = (c: { canalId: string }) => canaisSemIa().has(c.canalId);
+const portao = portaoIa({ chave: chaveSerena, temChaveGeral: () => iaLigada, temIaPara: async (c) => !chipSemIa(c) && (await agentesIa.temIaPara(c)) });
 const modoNovo = () => portao.modoNovo(async () => (await empresa.configIa()).modoPadrao);
 // Na primeira vez (banco vazio) a base nasce do knowledge/imperio.md; depois vale a do banco.
 const base = new BaseConhecimento(pool ? new ArmazemBasePostgres(pool) : new ArmazemBaseMemoria(), cfg.SINTONIA_EMPRESA_ID, () => carregarBaseDa(cfg.SINTONIA_EMPRESA_ID));
@@ -1776,6 +1782,21 @@ setTimeout(() => void (async () => {
     k++;
   }
 })().catch((e) => log('Modelos da agenda: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 50_000).unref();
+/* dono 03/12: as conversas do chip da Tássia que estavam com a IA (Agente de IA ou Sugestões) passam para a equipe. */
+setTimeout(() => void (async () => {
+  const sem = canaisSemIa();
+  log('Chip da Tássia sem IA', { chips: conexoes.numeros().map((x) => ({ nome: x.nome ?? null, semIa: sem.has(x.canalId) })) });
+  if (!pool || !sem.size) return;
+  const { rows } = await pool.query<{ id: string }>(
+    `select id::text as id from sintonia.conversas where empresa_id = $1 and canal_id = any($2::text[]) and modo <> 'humano'`,
+    [cfg.SINTONIA_EMPRESA_ID, [...sem]],
+  );
+  let n = 0;
+  for (const { id } of rows) {
+    await sintonia.mudarModo(id, 'humano', { por: { id: null, nome: 'Sintonia (chip da Tássia sem IA)' } }).then(() => { n++; }, () => undefined);
+  }
+  log('Chip da Tássia: conversas passadas para a equipe', { conversas: n, deTotal: rows.length });
+})().catch((e) => log('Chip da Tássia sem IA: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 30_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
