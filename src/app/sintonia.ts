@@ -110,6 +110,8 @@ export interface DependenciasSintonia {
   };
   /** Avisa a equipe (ex.: WhatsApp da gerente) quando a IA passa uma conversa adiante. */
   avisarEquipe?: (texto: string, conversa: Conversa) => Promise<void>;
+  /** dono 02/12: a Serena agendou → aviso no grupo "Avaliação e agenda" para a equipe conferir. */
+  aoAgendarPelaIa?: (conversa: Conversa, agendamento: import('../domain.js').Agendamento, paraOutraPessoa: boolean) => Promise<void>;
   /** Baixador de mídias: avisado quando chega foto/áudio/vídeo/documento para baixar (sem esperar o relógio). */
   midias?: { avisar(): void };
   /**
@@ -2008,6 +2010,7 @@ export class Sintonia {
           duracaoMin: a.agendamento.duracaoMin,
           unidade: a.agendamento.unidade, // reorganizar-funil: unidade do horário (pode não ser a da conversa)
         });
+        if (autor === 'ia') void this.d.aoAgendarPelaIa?.(c, a.agendamento, Boolean(a.paraOutraPessoa)).catch((e) => this.log('Aviso no grupo da agenda: falhou', String((e as Error)?.message ?? e).slice(0, 200)));
       }
       if (a.tipo === 'remarcou' || a.tipo === 'cancelou') await this.aplicarMudancaDeAgenda(c, a, autor === 'equipe' && atendente ? atendente : 'IA');
       if (a.tipo === 'mover_funil' || a.tipo === 'vincular_produto' || a.tipo === 'tarefa_equipe' || a.tipo === 'retorno' || a.tipo === 'enviar_arquivo' || a.tipo === 'abrir_negocio' /* varios-negocios */) {

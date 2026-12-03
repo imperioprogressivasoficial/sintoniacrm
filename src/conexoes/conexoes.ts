@@ -58,6 +58,8 @@ export const CAMPOS = {
   metaAdsToken: { segredo: true },
   /** marketing: conta de anúncios (só os números do act_...) para a Central de criativos ler gasto, cliques e CTR. */
   metaAdsConta: { segredo: false },
+  /** dono 02/12: nome do grupo do WhatsApp que recebe "Agendamento com IA Serena" e o relatório das 23h (vazio = o que tem "Avaliação" e "agenda" no nome). */
+  grupoAgenda: { segredo: false },
   /* dono 02/12: "Conectar com o Facebook" (cadastro incorporado da Meta): o app da Meta da empresa, uma vez. */
   /** App ID do app da Meta (Configurações do app › Básico). */
   metaAppId: { segredo: false },
