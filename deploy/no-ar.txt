@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-03 11:00 UTC (08:00 na Bahia)
-commit: 2027ae2
-pacote sha256: 8181fd6de8d20f339626d6d556153caca4a7c38bd7d9a89566a07b584bd469be
+data: 2026-12-03 17:57 UTC (14:57 na Bahia)
+commit: 9c3b4d4
+pacote sha256: bfe2e63cd94f829a1a17e297c9188c13f8b99125dcd257b6bdb42ea5a86fd76f
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-2027ae2.b64); pode apagar depois.
-observação: em cima do 8061abd. Entra: cliente-conhecida procura em todas as unidades (junta próximo horário/último atendimento), usa o horário registrado na Sintonia (definirAgendaInterna) e o nome do perfil quando o número não acha.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9c3b4d4.b64); pode apagar depois.
+observação: em cima do 2027ae2 (passando pelo 6cd60b3, conferência de uma vez já feita e retirada). Entra: alarme de chip que entrega mensagem com 1 h ou mais de atraso (whatsapp-saude): avisa a gestão 1x/dia e religa.
