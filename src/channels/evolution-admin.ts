@@ -338,6 +338,16 @@ export class EvolutionAdmin {
   }
 
   /** Religa a sessão do WhatsApp da instância (sem novo QR Code): destrava chip "conectado" que parou de receber. */
+  /**
+   * dono 03/12 ("se desconectar tem que avisar"): a Evolution às vezes diz "conectado" com a sessão morta. Aqui o chip
+   * pergunta ao WhatsApp se o próprio número existe: chip vivo responde em segundos; sessão morta dá erro ou demora.
+   */
+  async responde(nome: string, numero: string): Promise<boolean> {
+    if (!nome.startsWith(PREFIXO_INSTANCIA)) return true;
+    const r = await this.chamar<unknown>('POST', `/chat/whatsappNumbers/${encodeURIComponent(nome)}`, { numbers: [numero] }, 20_000);
+    return Array.isArray(r) && r.length > 0;
+  }
+
   async reiniciar(nome: string): Promise<void> {
     if (!nome.startsWith(PREFIXO_INSTANCIA)) return;
     try {

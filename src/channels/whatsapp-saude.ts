@@ -60,6 +60,8 @@ export interface AdminSaude {
   /** dono 01/12: chip calado: confere/conserta o webhook e religa a sessão. */
   conferirWebhook?(nome: string, token: string): Promise<{ estado: 'ok' | 'consertado' | 'outro_sistema' | 'sem_webhook'; host?: string }>;
   reiniciar?(nome: string): Promise<void>;
+  /** dono 03/12 ("se desconectar tem que avisar"): pergunta algo ao WhatsApp pelo chip; false = parece ligado, mas não responde. */
+  responde?(nome: string, numero: string): Promise<boolean>;
 }
 
 export interface AvisoSaude {
@@ -429,6 +431,7 @@ export class SaudeWhatsApp {
       const s = this.saude(canalId);
       s.ultimaVerificacaoEm = agora;
       const info = lista.find((i) => i.nome === canalId);
+      if (info?.numero) this.numeroDo.set(canalId, info.numero.replace(/\D/g, ''));
       const estado = info?.estado ?? 'inexistente';
       if (estado === 'conectada') {
         this.marcarConectado(canalId);
@@ -469,6 +472,30 @@ export class SaudeWhatsApp {
    * Avisa a gestão uma vez por silêncio (sino + push) e escreve no registro, a cada 30 min, como está cada chip.
    */
   private readonly avisosSilencio = new Set<string>();
+  /** Número de cada chip (da última lista da Evolution) e quando foi o último teste "o chip responde?". */
+  private readonly numeroDo = new Map<string, string>();
+  private readonly testadoEm = new Map<string, number>();
+  /** Chip calado há 1 h no horário da loja: testa se ele responde ao WhatsApp (no máximo 1 teste a cada 30 min). */
+  private async testarChip(canalId: string, nome: string, minutos: number): Promise<void> {
+    const adm = this.o.admin();
+    const numero = this.numeroDo.get(canalId);
+    if (!adm?.responde || !numero) return;
+    const t = this.agora().getTime();
+    if (t - (this.testadoEm.get(canalId) ?? 0) < 30 * MIN) return;
+    this.testadoEm.set(canalId, t);
+    let ok = await adm.responde(canalId, numero).catch(() => false);
+    if (!ok) ok = await adm.responde(canalId, numero).catch(() => false); // confirma antes de avisar
+    this.log(`WhatsApp ${canalId}: teste do chip ${ok ? 'respondeu' : 'NÃO respondeu'}`, { semMensagemHaMin: minutos });
+    if (ok) return;
+    const dia = new Date(this.agora().getTime() - 3 * 60 * MIN).toISOString().slice(0, 10);
+    this.avisar({
+      titulo: `${nome}: chip desconectado`,
+      texto: `${nome} aparece conectado, mas não responde ao WhatsApp (nada chega há ${minutos} min). As mensagens desse número não estão chegando na Sintonia. A Sintonia já tentou religar; se não voltar, abra Conexões, desconecte esse número e leia o QR Code de novo com o celular do chip.`,
+      chave: `whatsapp-nao-responde:${canalId}:${dia}`,
+      vista: 'conexoes#nao-oficial',
+    });
+    await this.tentarDestravar(canalId);
+  }
   /** Mensagens que chegaram com 1 h ou mais de atraso, por chip (quantas, o maior atraso, quando foi a última). */
   private readonly atrasos = new Map<string, { n: number; maxMs: number; em: number }>();
   /** Chip calado: 1) confere o webhook (conserta se for da Sintonia); 2) religa a sessão, no máximo 1 vez a cada 2 h. */
@@ -544,7 +571,11 @@ export class SaudeWhatsApp {
         }
         continue;
       }
-      if (agora.getTime() - ult.getTime() < limite) continue;
+      if (agora.getTime() - ult.getTime() < limite) {
+        const calado = Math.round((agora.getTime() - ult.getTime()) / MIN);
+        if (calado >= 60 && loja(agora)) this.fila = this.fila.then(() => this.testarChip(canalId, nome, calado)).catch(() => undefined);
+        continue;
+      }
       if (!loja(agora)) {
         // Fora do horário: sem aviso; só confere/religa uma vez (ex.: logo depois de subir o servidor).
         if (!this.religadoEm.has(canalId)) this.fila = this.fila.then(() => this.tentarDestravar(canalId)).catch(() => undefined);

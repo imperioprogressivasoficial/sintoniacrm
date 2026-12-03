@@ -506,7 +506,13 @@ const whatsappSaude = new SaudeWhatsApp({
     return url && chave ? new EvolutionAdmin(url, chave) : undefined;
   },
   canais: () => canaisEvolution(conexoes.numeros()),
-  avisar: (a) => notificador.avisarGestao(a),
+  /* dono 03/12 ("lembra que eu falei que se desconectar tem que avisar? não tá vendo isso"): o sininho ninguém vê; o
+     aviso novo de chip vai também por WhatsApp (só a 1ª vez de cada aviso, a mesma chave não repete). */
+  avisar: async (a) => {
+    const n = await notificador.avisarGestao(a);
+    if (n > 0) await avisarChipPorWhatsapp(a).catch((e) => log('Aviso de chip por WhatsApp: falhou', String((e as Error)?.message ?? e).slice(0, 200)));
+    return n;
+  },
   tokenWebhook: () => conexoes.get('webhookToken') ?? '', /* dono 01/12: conferir o webhook do chip calado */
   log,
 });
@@ -1631,6 +1637,18 @@ async function telefonePrevia(): Promise<string | null> {
   if (distintos.length === 1) { previaAchadaPor = 'final'; previaConversaId = rows[0]?.id ?? null; return rows[0]?.telefone ?? null; }
   log('Prévia da agenda: contato final 7290 não achado', { conversasComEsseFinal: distintos.length });
   return null;
+}
+/* Aviso de chip (caiu, calado, não responde, atrasando, voltou) por WhatsApp ao contato do dono (final 7290), por OUTRO
+   chip que esteja conectado (o de mensagem mais recente): o chip com problema não consegue mandar. */
+async function avisarChipPorWhatsapp(a: { titulo: string; texto: string; chave: string }): Promise<void> {
+  const doAviso = a.chave.split(':')[1] ?? '';
+  const saude = new Map(whatsappSaude.resumo().canais.map((c) => [c.id, c]));
+  const quando = (id: string) => Date.parse(saude.get(id)?.ultimaMensagemEm ?? '') || 0;
+  const n = numeros.filter(ehReal).filter((x) => x.canalId !== doAviso && saude.get(x.canalId)?.estado === 'conectado').sort((x, y) => quando(y.canalId) - quando(x.canalId))[0];
+  const tel = await telefonePrevia();
+  if (!n || !tel) { log('Aviso de chip por WhatsApp: sem destino', { contato: Boolean(tel), chip: Boolean(n) }); return; }
+  await sintonia.enviarAvulso(n, tel, `⚠️ *${a.titulo}*\n${a.texto}`);
+  log('Aviso de chip enviado por WhatsApp ao contato final 7290', { pelo: n.canalId, sobre: doAviso || a.chave.split(':')[0] });
 }
 async function enviarAgenda(texto: string, oque: string): Promise<boolean> {
   const g = await grupoDaAgenda();

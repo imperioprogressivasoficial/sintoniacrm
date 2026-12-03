@@ -184,6 +184,42 @@ describe('Saúde do WhatsApp: verificação periódica e reconexão', () => {
     expect(avisos).toHaveLength(1);
   });
 
+  it('dono 03/12: calado há 1 h no horário da loja: testa se o chip responde; se não responde, avisa "desconectado" e religa', async () => {
+    const { saude, avisos, evo, passar } = montarSaude();
+    const feitos: string[] = [];
+    let vivo = true;
+    Object.assign(evo.adm, {
+      responde: async (n: string, numero: string) => { feitos.push(`teste:${n}:${numero}`); return vivo; },
+      conferirWebhook: async () => ({ estado: 'ok' }),
+      reiniciar: async (n: string) => { feitos.push(`religar:${n}`); },
+    });
+    evo.por('sintonia-c1', 'conectada');
+    evo.por('sintonia-c2', 'conectada');
+    await saude.verificar();
+    saude.aoMensagem('sintonia-c1');
+    passar(50);
+    await saude.verificar();
+    await saude.ocioso();
+    expect(feitos).toEqual([]); // 50 min: ainda não testa
+    passar(15);
+    await saude.verificar();
+    await saude.ocioso();
+    expect(feitos).toEqual(['teste:sintonia-c1:5571988887777']);
+    expect(avisos).toEqual([]); // respondeu: só estava quieto
+    passar(10);
+    await saude.verificar();
+    await saude.ocioso();
+    expect(feitos).toHaveLength(1); // no máximo 1 teste a cada 30 min
+    vivo = false;
+    passar(25);
+    await saude.verificar();
+    await saude.ocioso();
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]!.titulo).toBe('Atendimento: chip desconectado');
+    expect(avisos[0]!.texto).toMatch(/não responde ao WhatsApp \(nada chega há 100 min\)/);
+    expect(feitos.at(-1)).toBe('religar:sintonia-c1');
+  });
+
   it('dono 03/12: chip conectado que entrega mensagem com horas de atraso: avisa uma vez por dia e religa', async () => {
     const { saude, avisos, evo, passar, relogio } = montarSaude();
     const feitos: string[] = [];
