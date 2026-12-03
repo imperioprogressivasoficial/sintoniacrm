@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-03 17:57 UTC (14:57 na Bahia)
-commit: 9c3b4d4
-pacote sha256: bfe2e63cd94f829a1a17e297c9188c13f8b99125dcd257b6bdb42ea5a86fd76f
+data: 2026-12-03 18:16 UTC (15:16 na Bahia)
+commit: 5d353af
+pacote sha256: 152281cc6e5db94582a82cdf2d188ce276e9bb53a161f0d4dc12c284d695c470
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-9c3b4d4.b64); pode apagar depois.
-observação: em cima do 2027ae2 (passando pelo 6cd60b3, conferência de uma vez já feita e retirada). Entra: alarme de chip que entrega mensagem com 1 h ou mais de atraso (whatsapp-saude): avisa a gestão 1x/dia e religa.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-5d353af.b64); pode apagar depois.
+observação: em cima do 9c3b4d4 (passando por 62252a5 e 8e2420c). Entra: teste de verdade do chip calado (outro chip manda "Teste automático da Sintonia (pode ignorar) #código"; 5 min sem chegar = aviso "chip desconectado" + religa); avisos de chip vão também por WhatsApp ao contato final 7290 por outro chip. Testes: whatsapp-estavel, históricos e evolution passaram; a suíte inteira passou do tempo de 10 min aqui.
