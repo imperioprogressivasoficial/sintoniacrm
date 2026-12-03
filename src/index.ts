@@ -514,6 +514,12 @@ const whatsappSaude = new SaudeWhatsApp({
     return n;
   },
   tokenWebhook: () => conexoes.get('webhookToken') ?? '', /* dono 01/12: conferir o webhook do chip calado */
+  /* dono 03/12: teste de verdade do chip calado: outro chip da loja manda uma mensagem curta para ele */
+  enviarTeste: async (deCanal, paraNumero, texto) => {
+    const n = numeros.find((x) => x.canalId === deCanal);
+    if (!n) throw new Error('chip do teste não achado');
+    return sintonia.enviarAvulso(n, paraNumero, texto);
+  },
   log,
 });
 await whatsappSaude.carregar();

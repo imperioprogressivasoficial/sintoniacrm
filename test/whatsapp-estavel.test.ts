@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Sintonia } from '../src/app/sintonia.js';
 import { CanalEvolution, ErroEnvioWhatsApp, erroDaResposta } from '../src/channels/evolution.js';
 import { EvolutionAdmin, type InfoInstancia } from '../src/channels/evolution-admin.js';
-import { ArmazemSaudeMemoria, ArmazemSaudePostgres, SaudeWhatsApp, type AdminSaude, type AvisoSaude } from '../src/channels/whatsapp-saude.js';
+import { ArmazemSaudeMemoria, ArmazemSaudePostgres, SaudeWhatsApp, TESTE_CHIP, type AdminSaude, type AvisoSaude } from '../src/channels/whatsapp-saude.js';
 import type { MensagemRecebida } from '../src/channels/tipos.js';
 import { ContasMemoria } from '../src/auth/contas.js';
 import { ArmazemNotificacoesMemoria } from '../src/notificacoes/armazem.js';
@@ -184,40 +184,50 @@ describe('Saúde do WhatsApp: verificação periódica e reconexão', () => {
     expect(avisos).toHaveLength(1);
   });
 
-  it('dono 03/12: calado há 1 h no horário da loja: testa se o chip responde; se não responde, avisa "desconectado" e religa', async () => {
-    const { saude, avisos, evo, passar } = montarSaude();
+  it('dono 03/12: calado há 1 h na loja: outro chip manda um teste; se chega, tudo bem; se não chega em 5 min, avisa "desconectado" e religa', async () => {
+    const relogio = { t: new Date('2026-11-20T12:00:00Z') };
+    const avisos: AvisoSaude[] = [];
+    const evo = adminFalso();
     const feitos: string[] = [];
-    let vivo = true;
-    Object.assign(evo.adm, {
-      responde: async (n: string, numero: string) => { feitos.push(`teste:${n}:${numero}`); return vivo; },
-      conferirWebhook: async () => ({ estado: 'ok' }),
-      reiniciar: async (n: string) => { feitos.push(`religar:${n}`); },
+    const enviados: Array<{ de: string; para: string; texto: string }> = [];
+    Object.assign(evo.adm, { conferirWebhook: async () => ({ estado: 'ok' }), reiniciar: async (n: string) => { feitos.push(`religar:${n}`); } });
+    const saude = new SaudeWhatsApp({
+      armazem: new ArmazemSaudeMemoria(), admin: () => evo.adm, canais: () => CANAIS,
+      avisar: async (a) => { avisos.push(a); }, agora: () => relogio.t,
+      enviarTeste: async (de, para, texto) => { enviados.push({ de, para, texto }); },
     });
+    const passar = (min: number) => { relogio.t = new Date(relogio.t.getTime() + min * 60_000); };
     evo.por('sintonia-c1', 'conectada');
     evo.por('sintonia-c2', 'conectada');
     await saude.verificar();
     saude.aoMensagem('sintonia-c1');
-    passar(50);
+    passar(65);
+    saude.aoMensagem('sintonia-c2'); // o c2 está funcionando
     await saude.verificar();
     await saude.ocioso();
-    expect(feitos).toEqual([]); // 50 min: ainda não testa
-    passar(15);
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]).toMatchObject({ de: 'sintonia-c2', para: '5571988887777' });
+    expect(enviados[0]!.texto).toContain(TESTE_CHIP);
+    // chegou: tudo bem, sem aviso
+    expect(saude.aoTeste('sintonia-c1', enviados[0]!.texto)).toBe(true);
+    passar(6);
     await saude.verificar();
     await saude.ocioso();
-    expect(feitos).toEqual(['teste:sintonia-c1:5571988887777']);
-    expect(avisos).toEqual([]); // respondeu: só estava quieto
-    passar(10);
+    expect(avisos).toEqual([]);
+    // 30 min depois, calado de novo: novo teste que não chega
+    passar(65);
+    saude.aoMensagem('sintonia-c2');
     await saude.verificar();
     await saude.ocioso();
-    expect(feitos).toHaveLength(1); // no máximo 1 teste a cada 30 min
-    vivo = false;
-    passar(25);
+    expect(enviados).toHaveLength(2);
+    passar(6);
     await saude.verificar();
     await saude.ocioso();
     expect(avisos).toHaveLength(1);
     expect(avisos[0]!.titulo).toBe('Atendimento: chip desconectado');
-    expect(avisos[0]!.texto).toMatch(/não responde ao WhatsApp \(nada chega há 100 min\)/);
-    expect(feitos.at(-1)).toBe('religar:sintonia-c1');
+    expect(avisos[0]!.texto).toMatch(/mandou um teste por outro chip e ele não chegou/);
+    expect(feitos).toContain('religar:sintonia-c1');
+    expect(saude.aoTeste('sintonia-c1', 'oi, tudo bem?')).toBe(false);
   });
 
   it('dono 03/12: chip conectado que entrega mensagem com horas de atraso: avisa uma vez por dia e religa', async () => {

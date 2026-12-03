@@ -1,3 +1,4 @@
+import { TESTE_CHIP } from '../channels/whatsapp-saude.js';
 import type pg from 'pg';
 import type { MensagemRecebida } from '../channels/tipos.js';
 
@@ -109,6 +110,7 @@ export class ImportadorHistorico {
 
   /** O webhook recebeu um histórico: grava (com o estado no banco) e põe o importador para andar. */
   async receber(instancia: string, mensagens: MensagemRecebida[]): Promise<number> {
+    mensagens = mensagens.filter((m) => !m.texto?.includes(TESTE_CHIP)); // teste entre chips (whatsapp-saude) não vira conversa
     const n = await this.o.fila.guardar(instancia, mensagens);
     const p = this.progressos.get(instancia) ?? { mensagens: 0, conversas: 0, em: new Date() };
     this.progressos.set(instancia, { ...p, em: new Date(), faltam: (p.faltam ?? 0) + n });

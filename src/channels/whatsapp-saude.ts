@@ -52,6 +52,9 @@ export interface SaudeServidor {
 }
 
 /** O que a saúde precisa da Evolution (EvolutionAdmin). */
+/** Texto da mensagem de teste entre chips (o webhook reconhece e não vira conversa). */
+export const TESTE_CHIP = 'Teste automático da Sintonia (pode ignorar)';
+
 export interface AdminSaude {
   listar(): Promise<InfoInstancia[]>;
   reconectar(nome: string): Promise<{ estado: 'conectada' | 'precisa_parear' | 'conectando' | 'inexistente' }>;
@@ -60,8 +63,6 @@ export interface AdminSaude {
   /** dono 01/12: chip calado: confere/conserta o webhook e religa a sessão. */
   conferirWebhook?(nome: string, token: string): Promise<{ estado: 'ok' | 'consertado' | 'outro_sistema' | 'sem_webhook'; host?: string }>;
   reiniciar?(nome: string): Promise<void>;
-  /** dono 03/12 ("se desconectar tem que avisar"): pergunta algo ao WhatsApp pelo chip; false = parece ligado, mas não responde. */
-  responde?(nome: string, numero: string): Promise<boolean>;
 }
 
 export interface AvisoSaude {
@@ -105,6 +106,8 @@ export interface OpcoesSaude {
   horarioDeLoja?: (d: Date) => boolean;
   /** Chave que a Sintonia espera no webhook da Evolution (x-sintonia-token). */
   tokenWebhook?: () => string;
+  /** dono 03/12 ("se desconectar tem que avisar"): manda o teste de um chip (deCanal) para o número de outro. */
+  enviarTeste?: (deCanal: string, paraNumero: string, texto: string) => Promise<unknown>;
 }
 
 /** Códigos de desconexão do WhatsApp (Baileys/Boom) que a Evolution não religa sozinha: só um novo pareamento resolve. */
@@ -472,29 +475,65 @@ export class SaudeWhatsApp {
    * Avisa a gestão uma vez por silêncio (sino + push) e escreve no registro, a cada 30 min, como está cada chip.
    */
   private readonly avisosSilencio = new Set<string>();
-  /** Número de cada chip (da última lista da Evolution) e quando foi o último teste "o chip responde?". */
+  /** Número de cada chip (da última lista da Evolution), quando foi o último teste e o teste que espera chegar. */
   private readonly numeroDo = new Map<string, string>();
   private readonly testadoEm = new Map<string, number>();
-  /** Chip calado há 1 h no horário da loja: testa se ele responde ao WhatsApp (no máximo 1 teste a cada 30 min). */
-  private async testarChip(canalId: string, nome: string, minutos: number): Promise<void> {
-    const adm = this.o.admin();
-    const numero = this.numeroDo.get(canalId);
-    if (!adm?.responde || !numero) return;
+  private readonly testes = new Map<string, { codigo: string; em: number; nome: string; calado: number; de: string }>();
+  /**
+   * dono 03/12: a Evolution diz "conectado" com o chip sem receber nada (e perguntar à Evolution não adianta: ela
+   * responde da memória). Teste de verdade: OUTRO chip da loja manda uma mensagem curta para este; se em 5 min ela não
+   * chega pelo webhook, o chip não está recebendo: avisa "desconectado" (sino + WhatsApp) e religa.
+   */
+  private async testarChip(canalId: string, nome: string, calado: number): Promise<void> {
+    const para = this.numeroDo.get(canalId);
+    if (!this.o.enviarTeste || !para || this.testes.has(canalId)) return;
     const t = this.agora().getTime();
     if (t - (this.testadoEm.get(canalId) ?? 0) < 30 * MIN) return;
+    const de = [...this.canaisSaude.values()]
+      .filter((x) => x.canalId !== canalId && x.estado === 'conectado' && this.numeroDo.has(x.canalId) && x.ultimaMensagemEm && t - x.ultimaMensagemEm.getTime() < 30 * MIN)
+      .sort((a, b) => b.ultimaMensagemEm!.getTime() - a.ultimaMensagemEm!.getTime())[0];
+    if (!de) return; // nenhum outro chip funcionando para mandar o teste
     this.testadoEm.set(canalId, t);
-    let ok = await adm.responde(canalId, numero).catch(() => false);
-    if (!ok) ok = await adm.responde(canalId, numero).catch(() => false); // confirma antes de avisar
-    this.log(`WhatsApp ${canalId}: teste do chip ${ok ? 'respondeu' : 'NÃO respondeu'}`, { semMensagemHaMin: minutos });
-    if (ok) return;
-    const dia = new Date(this.agora().getTime() - 3 * 60 * MIN).toISOString().slice(0, 10);
-    this.avisar({
-      titulo: `${nome}: chip desconectado`,
-      texto: `${nome} aparece conectado, mas não responde ao WhatsApp (nada chega há ${minutos} min). As mensagens desse número não estão chegando na Sintonia. A Sintonia já tentou religar; se não voltar, abra Conexões, desconecte esse número e leia o QR Code de novo com o celular do chip.`,
-      chave: `whatsapp-nao-responde:${canalId}:${dia}`,
-      vista: 'conexoes#nao-oficial',
-    });
-    await this.tentarDestravar(canalId);
+    const codigo = Math.random().toString(36).slice(2, 8);
+    try {
+      await this.o.enviarTeste(de.canalId, para, `${TESTE_CHIP} #${codigo}`);
+    } catch (e) {
+      this.log(`WhatsApp ${canalId}: não deu para mandar o teste`, String(e).slice(0, 160));
+      return;
+    }
+    this.testes.set(canalId, { codigo, em: t, nome, calado, de: de.canalId });
+    this.log(`WhatsApp ${canalId}: teste do chip enviado`, { de: de.canalId, semMensagemHaMin: calado });
+  }
+
+  /** O webhook achou uma mensagem de teste: se é a esperada, o chip recebe. Devolve true se era teste (não vira conversa). */
+  aoTeste(canalId: string, texto: string): boolean {
+    if (!texto.includes(TESTE_CHIP)) return false;
+    const t = this.testes.get(canalId);
+    if (t && texto.includes(`#${t.codigo}`)) {
+      this.testes.delete(canalId);
+      this.aoMensagem(canalId);
+      this.log(`WhatsApp ${canalId}: teste do chip chegou (está recebendo)`, { emSeg: Math.round((this.agora().getTime() - t.em) / 1000) });
+    }
+    return true;
+  }
+
+  /** Teste que não chegou em 5 min: o chip não recebe. */
+  private conferirTestes(): void {
+    const agora = this.agora().getTime();
+    for (const [canalId, t] of this.testes) {
+      if (agora - t.em < 5 * MIN) continue;
+      this.testes.delete(canalId);
+      this.log(`WhatsApp ${canalId}: teste do chip NÃO chegou em 5 min (não está recebendo)`, { de: t.de });
+      const dia = new Date(agora - 3 * 60 * MIN).toISOString().slice(0, 10);
+      this.avisar({
+        titulo: `${t.nome}: chip desconectado`,
+        texto: `${t.nome} aparece conectado, mas não está recebendo mensagens: a Sintonia mandou um teste por outro chip e ele não chegou (nada chega há ${t.calado} min). As clientes que escrevem para esse número não aparecem na Sintonia. A Sintonia já tentou religar; se não voltar, abra Conexões, desconecte esse número e leia o QR Code de novo com o celular do chip.`,
+        chave: `whatsapp-nao-recebe:${canalId}:${dia}`,
+        vista: 'conexoes#nao-oficial',
+      });
+      this.religadoEm.delete(canalId); // religa já, sem esperar as 2 h
+      this.fila = this.fila.then(() => this.tentarDestravar(canalId)).catch(() => undefined);
+    }
   }
   /** Mensagens que chegaram com 1 h ou mais de atraso, por chip (quantas, o maior atraso, quando foi a última). */
   private readonly atrasos = new Map<string, { n: number; maxMs: number; em: number }>();
@@ -520,6 +559,7 @@ export class SaudeWhatsApp {
   }
   private registroEm = 0;
   private conferirSilencio(canais: Array<{ canalId: string; nome: string }>, agora: Date): void {
+    this.conferirTestes();
     const limite = this.o.silencioMs ?? 3 * 60 * MIN;
     const loja = this.o.horarioDeLoja ?? ((d: Date) => { const h = (d.getUTCHours() + 21) % 24; return h >= 9 && h < 20; });
     const linhas: string[] = [];

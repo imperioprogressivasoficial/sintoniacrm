@@ -1,3 +1,4 @@
+import { TESTE_CHIP } from './channels/whatsapp-saude.js';
 import type { NotaVisivel } from './nota-lead/tipos.js';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { aoFormatoEstranho, ErroEnvioWhatsApp, eventoEvolution, lerAcoesEvolution, lerWebhookEvolution } from './channels/evolution.js';
@@ -359,6 +360,12 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
       // Evento desconhecido ou fora do formato: nunca derruba o webhook.
       log('Webhook da Evolution fora do formato', { evento, erro: String(e).slice(0, 200) });
     }
+    /* dono 03/12: mensagem de teste entre chips (whatsapp-saude): confere a chegada e não vira conversa. */
+    mensagens = mensagens.filter((m) => {
+      if (!m.texto?.includes(TESTE_CHIP)) return true;
+      if (!m.deMim) d.whatsappSaude?.aoTeste(instancia, m.texto);
+      return false;
+    });
     // Mensagem recebida (da cliente): prova de que o canal está conectado; guarda a hora para a tela.
     const recebida = mensagens.filter((m) => !m.deMim).at(-1);
     if (recebida) d.whatsappSaude?.aoMensagem(instancia, recebida.em);
