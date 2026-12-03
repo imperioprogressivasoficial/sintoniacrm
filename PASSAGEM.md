@@ -52,6 +52,7 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 03/12 11:00 UTC: no ar 2027ae2. Dono: "a IA precisa consultar se a cliente tem agendamento futuro, última visita, pelo número ou nome". src/ai/cliente-conhecida.ts: busca o cadastro em todas as unidades (vínculo → base → Trinks), junta o histórico, usa o horário registrado na Sintonia (eventos, recepção/ponte) e o nome do perfil quando o número não acha (antes só com erro). Serena segue PAUSADA pelo dono.
 - 03/12 10:30 UTC: no ar 8061abd. Tássia reclamou: Serena bagunçando agendamento (marcava cliente já marcada). Agora agendar confere todas as unidades (agendamentosEmTodas) e recusa se a etapa é Agendado/Confirmação sem ja_conferiu; consultar_horarios avisa; regra "Cliente já agendada". Serena está PAUSADA pelo dono. Falha antiga em test/agendas.test.ts (preço da progressiva escondido desde 02/12) — não é desta mudança.
 - 03/12 02:45 UTC: no ar cd29292. Prévias da agenda agora entram na conversa do Vinícius na Sintonia (equipeEnviou como "Sintonia"); aviso da Serena reenviado lá (rotina previa-aviso-serena:v2).
 - 03/12 02:20 UTC: no ar 98f57fd. Dono: relatório no grupo saiu errado. Agora AGENDA_NO_GRUPO=false (src/index.ts): aviso da Serena e relatórios 12h/18h/23h vão só para o contato do Vinícius (final 7290). Os 4 modelos foram mandados a ele (rotina previa-modelos-agenda:v1). Esperando as correções; só ligar o grupo (AGENDA_NO_GRUPO=true) com o ok dele.
