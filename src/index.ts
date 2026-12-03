@@ -1606,11 +1606,37 @@ async function grupoDaAgenda(): Promise<import('./grupos/armazem.js').Grupo | nu
   }) ?? null;
 }
 const foneBonito = (t: string) => { const d = t.replace(/\D/g, '').replace(/^55/, ''); return d.length >= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : t; };
-async function avisarGrupoAgenda(c: import('./domain.js').Conversa, ag: import('./domain.js').Agendamento, paraOutra: boolean): Promise<void> {
+/* dono 03/12 ("a mensagem de relatório saiu errada; mande antes no meu contato, Vinícius Groff, final 7290, antes de mandar
+   no grupo; mande todos os modelos que eu vou corrigir"): enquanto AGENDA_NO_GRUPO for false, o aviso da Serena e os
+   relatórios vão SÓ para esse contato (prévia), nunca para o grupo. */
+const AGENDA_NO_GRUPO = false;
+async function telefonePrevia(): Promise<string | null> {
+  if (!pool) return null;
+  const { rows } = await pool.query<{ telefone: string }>(
+    `select telefone from sintonia.conversas
+      where empresa_id = $1 and nome ilike '%groff%' and regexp_replace(telefone, '[^0-9]', '', 'g') like '%7290'
+      order by atualizada_em desc nulls last limit 1`,
+    [cfg.SINTONIA_EMPRESA_ID],
+  ).catch(() => ({ rows: [] as Array<{ telefone: string }> }));
+  return rows[0]?.telefone ?? null;
+}
+async function enviarAgenda(texto: string, oque: string): Promise<boolean> {
   const g = await grupoDaAgenda();
-  if (!g) { log('Aviso no grupo da agenda: grupo "Avaliação e agenda" não achado'); return; }
+  if (AGENDA_NO_GRUPO) {
+    if (!g) { log(`${oque}: grupo "Avaliação e agenda" não achado`); return false; }
+    await grupos.enviarTexto(g, texto, { nome: 'Sintonia' });
+    return true;
+  }
+  const tel = await telefonePrevia();
+  const n = (g ? numeros.find((x) => x.canalId === g.canalId) : undefined) ?? numeros.find(ehReal);
+  if (!tel || !n) { log(`${oque}: prévia sem destino`, { contato: Boolean(tel), chip: Boolean(n) }); return false; }
+  await sintonia.enviarAvulso(n, tel, texto);
+  log(`${oque}: prévia enviada ao contato final 7290 (não foi para o grupo)`);
+  return true;
+}
+function textoAvisoSerena(c: Pick<import('./domain.js').Conversa, 'nome' | 'telefone'>, ag: Pick<import('./domain.js').Agendamento, 'unidade' | 'inicio' | 'servico'>, paraOutra: boolean): string {
   const quando = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(ag.inicio);
-  const texto = [
+  return [
     '📅 *Agendamento com IA Serena* — favor conferir',
     `Cliente: ${c.nome || 'sem nome'}${paraOutra ? ' (marcou para outra pessoa)' : ''}`,
     `Número: ${foneBonito(c.telefone)}`,
@@ -1618,32 +1644,25 @@ async function avisarGrupoAgenda(c: import('./domain.js').Conversa, ag: import('
     `Horário: ${quando}`,
     ag.servico ? `Serviço: ${ag.servico}` : '',
   ].filter(Boolean).join('\n');
-  await grupos.enviarTexto(g, texto, { nome: 'Sintonia' });
 }
-/* dono 02/12 ("manda relatório 3 períodos: manhã, tarde e noite"): às 12h, 18h e 23h (Bahia), no mesmo grupo: agendamentos
-   marcados no período e no dia, por quem e por unidade, e a meta do mês. Cada um uma vez por dia. */
-setTimeout(() => void grupoDaAgenda().then((g) => log('Grupo da agenda (avisos da Serena e relatórios)', g ? { achado: true, nome: g.nome, canal: g.canalId } : { achado: false })).catch(() => undefined), 40_000).unref();
+async function avisarGrupoAgenda(c: import('./domain.js').Conversa, ag: import('./domain.js').Agendamento, paraOutra: boolean): Promise<void> {
+  await enviarAgenda(textoAvisoSerena(c, ag, paraOutra), 'Aviso da Serena (agenda)');
+}
+/* dono 02/12 ("manda relatório 3 períodos: manhã, tarde e noite"): às 12h, 18h e 23h (Bahia): agendamentos marcados no
+   período e no dia, por quem e por unidade, e a meta do mês. Cada um uma vez por dia. */
+setTimeout(() => void grupoDaAgenda().then((g) => log('Grupo da agenda (avisos da Serena e relatórios)', g ? { achado: true, nome: g.nome, canal: g.canalId, noGrupo: AGENDA_NO_GRUPO } : { achado: false })).catch(() => undefined), 40_000).unref();
 const PERIODOS_RELATORIO: Array<{ hora: number; nome: string; de: number }> = [
   { hora: 12, nome: 'Manhã', de: 0 },
   { hora: 18, nome: 'Tarde', de: 12 },
   { hora: 23, nome: 'Noite', de: 18 },
 ];
-setInterval(() => void (async () => {
-  if (!pool) return;
-  const agora = new Date();
-  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', hour: '2-digit', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(agora);
-  const v = (t: string) => p.find((x) => x.type === t)?.value ?? '';
-  const periodo = PERIODOS_RELATORIO.find((x) => x.hora === Number(v('hour')));
-  if (!periodo) return;
-  const dia = `${v('year')}-${v('month')}-${v('day')}`;
-  const rotinas = new RotinasUnicasPostgres(pool);
-  const nome = `relatorio-grupo-agenda:${dia}:${periodo.hora}`;
-  if (await rotinas.feita(nome)) return;
-  await rotinas.marcar(nome, { em: agora.toISOString() });
-  const g = await grupoDaAgenda();
-  if (!g) { log('Relatório de agendamentos: grupo "Avaliação e agenda" não achado'); return; }
+const CONTA_AGENDAMENTO = `(c.empresa_id = $1 or (e.conversa_id is null and e.dados->>'empresaId' = $1))
+          and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema')
+          and coalesce(e.dados->>'status', '') <> 'cancelado'`;
+async function textoRelatorioAgenda(dia: string, periodo: (typeof PERIODOS_RELATORIO)[number], agora: Date): Promise<{ texto: string; noPeriodo: number; total: number }> {
+  if (!pool) throw new Error('sem banco');
   const ini = new Date(`${dia}T03:00:00Z`);
-  const fim = new Date(ini.getTime() + 86400_000);
+  const ate = new Date(Math.min(ini.getTime() + periodo.hora * 3600_000, agora.getTime()));
   const { rows } = await pool.query<{ quem: string; unidade: string; n: number }>(
     `with ag as (
        select case when e.dados->>'origem' = 'espaco-rainha' then 'recepcao' when e.tipo = 'agendamento_ia' then 'serena' else 'equipe' end as quem,
@@ -1651,41 +1670,80 @@ setInterval(() => void (async () => {
               coalesce(c.telefone, e.dados->>'telefone', e.conversa_id::text) as cliente,
               left(e.dados->>'inicio', 10) as dia
          from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
-        where (c.empresa_id = $1 or (e.conversa_id is null and e.dados->>'empresaId' = $1))
-          and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema')
-          and e.em >= $2 and e.em < $3 and coalesce(e.dados->>'status', '') <> 'cancelado'
+        where ${CONTA_AGENDAMENTO} and e.em >= $2 and e.em < $3
      )
      select quem, unidade, count(distinct (cliente, dia))::int as n from ag group by quem, unidade`,
-    [cfg.SINTONIA_EMPRESA_ID, ini, fim],
+    [cfg.SINTONIA_EMPRESA_ID, ini, ate],
   );
-  const iniPer = new Date(ini.getTime() + periodo.de * 3600_000);
   const noPeriodo = (await pool.query<{ n: number }>(
     `select count(distinct (coalesce(c.telefone, e.dados->>'telefone', e.conversa_id::text), left(e.dados->>'inicio', 10)))::int as n
        from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
-      where (c.empresa_id = $1 or (e.conversa_id is null and e.dados->>'empresaId' = $1))
-        and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_sistema')
-        and e.em >= $2 and e.em < $3 and coalesce(e.dados->>'status', '') <> 'cancelado'`,
-    [cfg.SINTONIA_EMPRESA_ID, iniPer, agora],
+      where ${CONTA_AGENDAMENTO} and e.em >= $2 and e.em < $3`,
+    [cfg.SINTONIA_EMPRESA_ID, new Date(ini.getTime() + periodo.de * 3600_000), ate],
   )).rows[0]?.n ?? 0;
   const soma = (f: (r: (typeof rows)[number]) => boolean) => rows.filter(f).reduce((s2, r) => s2 + r.n, 0);
   const total = soma(() => true);
   const unidades = [...new Set(rows.map((r) => r.unidade))].filter(Boolean);
-  const mes = await contarAgendamentosDoMes(new Date(`${dia.slice(0, 7)}-01T03:00:00Z`), new Date(new Date(`${dia.slice(0, 7)}-01T03:00:00Z`).getTime() + 32 * 86400_000), undefined, { todasSituacoes: true }).catch(() => null);
+  const iniMes = new Date(`${dia.slice(0, 7)}-01T03:00:00Z`);
+  const mes = await contarAgendamentosDoMes(iniMes, new Date(iniMes.getTime() + 32 * 86400_000), undefined, { todasSituacoes: true }).catch(() => null);
   const metaMes = (await empresa.meta().catch(() => ({ agendamentosMes: null }))).agendamentosMes ?? null;
   const dd = `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
   const texto = [
     `📊 *Relatório de agendamentos — ${periodo.nome} · ${dd}*`,
     `${periodo.nome} (${String(periodo.de).padStart(2, '0')}h às ${periodo.hora}h): *${noPeriodo}*`,
-    `Total do dia até agora: *${total}*`,
+    `Total do dia até ${periodo.hora}h: *${total}*`,
     `• Serena (IA): ${soma((r) => r.quem === 'serena')}`,
     `• Equipe pela Sintonia: ${soma((r) => r.quem === 'equipe')}`,
     `• Recepção (Trinks/Espaço Rainha): ${soma((r) => r.quem === 'recepcao')}`,
     ...unidades.map((u) => `${unidadeDe(u, cfg.SINTONIA_EMPRESA_ID).nome}: ${soma((r) => r.unidade === u)}`),
     mes ? `Mês: ${mes.total}${metaMes ? ` de ${metaMes} (${Math.round((mes.total / metaMes) * 100)}%)` : ''}` : '',
   ].filter(Boolean).join('\n');
-  await grupos.enviarTexto(g, texto, { nome: 'Sintonia' });
-  log('Relatório de agendamentos enviado no grupo da agenda', { periodo: periodo.nome, noPeriodo, total });
+  return { texto, noPeriodo, total };
+}
+const diaBahia = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+setInterval(() => void (async () => {
+  if (!pool) return;
+  const agora = new Date();
+  const hora = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Bahia', hour: '2-digit', hour12: false }).format(agora));
+  const periodo = PERIODOS_RELATORIO.find((x) => x.hora === hora);
+  if (!periodo) return;
+  const dia = diaBahia(agora);
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = `relatorio-grupo-agenda:${dia}:${periodo.hora}`;
+  if (await rotinas.feita(nome)) return;
+  await rotinas.marcar(nome, { em: agora.toISOString() });
+  const { texto, noPeriodo, total } = await textoRelatorioAgenda(dia, periodo, agora);
+  if (await enviarAgenda(texto, `Relatório de agendamentos (${periodo.nome})`)) log('Relatório de agendamentos enviado', { periodo: periodo.nome, noPeriodo, total, noGrupo: AGENDA_NO_GRUPO });
 })().catch((e) => log('Relatório de agendamentos: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 60_000).unref();
+/* dono 03/12: os modelos de uma vez para o contato do Vinícius (final 7290) corrigir: o aviso da Serena (o último
+   agendamento real dela) e os relatórios da manhã, da tarde e da noite de hoje. Uma vez só. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'previa-modelos-agenda:v1';
+  if (await rotinas.feita(nome)) return;
+  const agora = new Date();
+  const g = await grupoDaAgenda();
+  const abriu = await enviarAgenda(`*Modelos para você corrigir* ✍️\nSão as mensagens que a Sintonia vai mandar no grupo ${g?.nome ?? 'Avaliação e agenda'}. Enquanto você não aprovar, elas vêm só para cá.\n\n1) Aviso quando a Serena agenda\n2) Relatório da manhã (12h)\n3) Relatório da tarde (18h)\n4) Relatório da noite (23h)`, 'Modelos da agenda (abertura)');
+  if (!abriu) return; // sem o contato ou sem chip: tenta de novo na próxima subida
+  await rotinas.marcar(nome, { em: agora.toISOString() });
+  const ult = (await pool.query<{ nome: string | null; telefone: string; dados: { inicio?: string; unidade?: string; servico?: string } }>(
+    `select c.nome, c.telefone, e.dados from sintonia.eventos e join sintonia.conversas c on c.id = e.conversa_id
+      where c.empresa_id = $1 and e.tipo = 'agendamento_ia' and e.dados->>'inicio' is not null order by e.em desc limit 1`,
+    [cfg.SINTONIA_EMPRESA_ID],
+  )).rows[0];
+  const aviso = ult
+    ? textoAvisoSerena({ nome: ult.nome ?? undefined, telefone: ult.telefone }, { unidade: (ult.dados.unidade ?? 'norte') as import('./domain.js').UnidadeId, inicio: new Date(ult.dados.inicio!), servico: ult.dados.servico ?? '' }, false)
+    : textoAvisoSerena({ nome: 'Maria Souza (exemplo)', telefone: '5571999991234' }, { unidade: 'norte' as import('./domain.js').UnidadeId, inicio: new Date(agora.getTime() + 86400_000), servico: 'Progressiva' }, false);
+  await enviarAgenda(`*Modelo 1 de 4*\n\n${aviso}`, 'Modelo 1 (aviso da Serena)');
+  const dia = diaBahia(agora);
+  let k = 2;
+  for (const periodo of PERIODOS_RELATORIO) {
+    const { texto } = await textoRelatorioAgenda(dia, periodo, agora);
+    await enviarAgenda(`*Modelo ${k} de 4*\n\n${texto}`, `Modelo ${k} (relatório ${periodo.nome})`);
+    k++;
+  }
+})().catch((e) => log('Modelos da agenda: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 50_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
