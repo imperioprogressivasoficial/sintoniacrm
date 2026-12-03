@@ -52,6 +52,7 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 
 ## Onde parei
 
+- 03/12 02:20 UTC: no ar fcf45b5. Tour guiado (public/telas/tour.js, 16 passos). Convite no 1º acesso e a cada 7 dias (guardado no aparelho, localStorage sintonia.tour.<id>); abre também pelo menu lateral e Mais. Ligações: dito "ainda não funciona" no passo 4 — tirar quando funcionar.
 - 03/12 01:40 UTC: no ar e19128a. Dia 20/12 sem atendimento (dono): consultar_horarios e agendar recusam; outros dias fechados entram em DIAS_SEM_ATENDIMENTO (src/ai/guarda.ts).
 - 03/12 01:17 UTC: no ar 0e16501. Serena agendou → mensagem no grupo "AVALIAÇÃO E AGENDA IPG" (achado pelo nome; outro nome: Conexões grupoAgenda). Relatório de agendamentos no mesmo grupo às 12h (manhã), 18h (tarde) e 23h (noite), uma vez cada (rotina relatorio-grupo-agenda:dia:hora).
 - 03/12 00:35 UTC: no ar 435202d. tabelaSePerguntouPreco: pedido explícito de "tabela" reenvia mesmo se já foi nas últimas 30 mensagens.

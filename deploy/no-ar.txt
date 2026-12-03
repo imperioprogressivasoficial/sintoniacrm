@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-03 01:40 UTC (22:40 na Bahia de 02/12)
-commit: e19128a
-pacote sha256: 0b43f33943c7a92821702989a094355cff07c1b6c5650b03d22d707e5cb48bb0
+data: 2026-12-03 02:20 UTC (23:20 na Bahia de 02/12)
+commit: fcf45b5
+pacote sha256: a2f00a2f71644e79a811d37f06942def7c2c9d09b1501ec3d5eca0000a8310f0
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-e19128a.b64); pode apagar depois.
-observação: em cima do 0e16501. Entra: dia 20/12 sem atendimento (DIAS_SEM_ATENDIMENTO em src/ai/guarda.ts): a Serena não oferece nem marca.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-fcf45b5.b64); pode apagar depois.
+observação: em cima do e19128a. Entra: tour guiado (public/telas/tour.js): convite no 1º acesso e a cada 7 dias; menu Tour guiado e Mais › Tour guiado.
