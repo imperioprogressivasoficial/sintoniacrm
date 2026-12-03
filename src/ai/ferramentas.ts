@@ -11,7 +11,7 @@ import { horaDoSistema } from '../agenda/agenda-externa.js';
 import { espelhoAtivo, servicoParaAgendar } from '../agenda/espelho.js';
 import { normalizarCelular } from '../util/telefone.js';
 import { conhecerCliente, esquecerCliente, idsConhecidos, mesmoNome } from './cliente-conhecida.js';
-import { anotarPrecosDe, dataValida, feriadoNacional } from './guarda.js';
+import { anotarPrecosDe, dataValida, diaSemAtendimento, feriadoNacional } from './guarda.js';
 import { anotarAgenda } from './saude-agenda.js';
 import type { AcaoCrm, ServicosCrmIa } from './crm-ia.js';
 import { rodarFerramentaCrm, FERRAMENTAS_CRM_NOMES } from './ferramentas-crm.js';
@@ -518,6 +518,8 @@ async function rodar(nome: string, entrada: unknown, ctx: ContextoFerramentas): 
       const i = ENTRADAS.consultar_horarios.parse(entrada);
       if (i.data < dataISO(agora)) throw new RecusaFerramenta(`Essa data já passou (hoje é ${dataISO(agora)}). Ofereça um dia de hoje em diante.`);
       if (i.data > dataISO(new Date(agora.getTime() + 120 * DIA))) throw new RecusaFerramenta('A agenda só abre até 120 dias à frente. Ofereça uma data mais próxima.');
+      const semAtendimento = diaSemAtendimento(i.data); // dono 03/12
+      if (semAtendimento) throw new RecusaFerramenta(`Dia ${i.data.slice(8, 10)}/${i.data.slice(5, 7)} não teremos atendimento (${semAtendimento}). Não marque nem ofereça horário nesse dia: avise a cliente com gentileza e ofereça outro dia.`);
       // serena-regras: sem perguntar procedimento: o serviço padrão de agendamento da unidade.
       const servico = await servicoEscolhido(ctx, i.unidade, i.servico_id);
       // Profissional só quando a CLIENTE pediu (pelo nome ou já com o id).
@@ -642,6 +644,8 @@ async function rodar(nome: string, entrada: unknown, ctx: ContextoFerramentas): 
       await exigirEscritaComIa(ctx, 'agende');
       const hora = i.hora.padStart(5, '0');
       if (deDataEHora(i.data, hora).getTime() <= agora.getTime()) throw new RecusaFerramenta('Esse horário já passou. Ofereça um horário de agora em diante.');
+      const semAtendimento = diaSemAtendimento(i.data); // dono 03/12
+      if (semAtendimento) throw new RecusaFerramenta(`Dia ${i.data.slice(8, 10)}/${i.data.slice(5, 7)} não teremos atendimento (${semAtendimento}). Não marque nem ofereça horário nesse dia: avise a cliente com gentileza e ofereça outro dia.`);
       // serena-regras: só os horários que a unidade oferece (ou até o último horário especial, quando a cliente pediu outro).
       // Valem para a IA do WhatsApp; a equipe (pela Serena da tela, `origemAgendamento`) marca no horário que quiser.
       const daIa = !ctx.origemAgendamento;

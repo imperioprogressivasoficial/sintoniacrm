@@ -216,6 +216,15 @@ const FIXOS: Record<string, string> = {
   '12-25': 'Natal',
 };
 
+/** dono 03/12 ("dia 20 não vai funcionar, não faça agendamentos"): dias em que as lojas não abrem. A IA não oferece nem marca horário. */
+export const DIAS_SEM_ATENDIMENTO: Record<string, string> = {
+  '2026-12-20': 'as lojas não vão funcionar nesse dia',
+};
+/** Motivo, se a data AAAA-MM-DD é um dia sem atendimento; null se é um dia normal. */
+export function diaSemAtendimento(data: string): string | null {
+  return DIAS_SEM_ATENDIMENTO[data] ?? null;
+}
+
 /** Nome do feriado nacional (ou ponto facultativo nacional, como o Carnaval) da data AAAA-MM-DD; null se não for. */
 export function feriadoNacional(data: string): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(data);

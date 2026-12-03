@@ -575,6 +575,18 @@ describe('Falhas de dados: unidade sem agenda, serviço inexistente, data passad
     expect(feriadoNacional('2026-11-06')).toBeNull();
   });
 
+  it('dia sem atendimento (20/12): não oferece nem marca horário', async () => {
+    const a = new AgendaFalsa();
+    const c = ctx(a, { agora: new Date('2026-12-03T13:00:00Z') });
+    const h = await executarFerramenta('consultar_horarios', { unidade: 'norte', data: '2026-12-20', servico_id: 1, profissional_id: null }, c);
+    expect(h.erro).toBe(true);
+    expect(h.conteudo).toContain('não teremos atendimento');
+    const r = await executarFerramenta('agendar', { unidade: 'norte', servico_id: 2, profissional_id: 8, data: '2026-12-20', hora: '10:00', nome_cliente: 'Marina' }, c);
+    expect(r.erro).toBe(true);
+    expect(r.conteudo).toContain('ofereça outro dia');
+    expect(a.marcados).toHaveLength(0);
+  });
+
   it('cliente que já tem horário: pergunta se é mais um ou troca; confirmado, marca', async () => {
     const a = new AgendaFalsa();
     a.marcarPara(TEL, '2026-11-10', '09:00');
