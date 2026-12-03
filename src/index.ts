@@ -1610,15 +1610,25 @@ const foneBonito = (t: string) => { const d = t.replace(/\D/g, '').replace(/^55/
    no grupo; mande todos os modelos que eu vou corrigir"): enquanto AGENDA_NO_GRUPO for false, o aviso da Serena e os
    relatórios vão SÓ para esse contato (prévia), nunca para o grupo. */
 const AGENDA_NO_GRUPO = false;
+let previaAchadaPor = '';
 async function telefonePrevia(): Promise<string | null> {
+  const fim = (t: string) => t.replace(/[^0-9]/g, '').endsWith('7290');
+  const doRelatorio = destinosRelatorio().find(fim); // os números do relatório diário (Conexões)
+  if (doRelatorio) { previaAchadaPor = 'relatório'; return doRelatorio; }
   if (!pool) return null;
-  const { rows } = await pool.query<{ telefone: string }>(
-    `select telefone from sintonia.conversas
-      where empresa_id = $1 and nome ilike '%groff%' and regexp_replace(telefone, '[^0-9]', '', 'g') like '%7290'
-      order by atualizada_em desc nulls last limit 1`,
+  const { rows } = await pool.query<{ telefone: string; nomeOk: boolean }>(
+    `select telefone, (coalesce(nome, '') ilike '%groff%' or coalesce(nome, '') ilike '%vin%cius%') as "nomeOk"
+       from sintonia.conversas
+      where empresa_id = $1 and regexp_replace(telefone, '[^0-9]', '', 'g') like '%7290'
+      order by atualizada_em desc nulls last limit 20`,
     [cfg.SINTONIA_EMPRESA_ID],
-  ).catch(() => ({ rows: [] as Array<{ telefone: string }> }));
-  return rows[0]?.telefone ?? null;
+  ).catch(() => ({ rows: [] as Array<{ telefone: string; nomeOk: boolean }> }));
+  const peloNome = rows.find((r) => r.nomeOk);
+  if (peloNome) { previaAchadaPor = 'nome'; return peloNome.telefone; }
+  const distintos = [...new Set(rows.map((r) => r.telefone.replace(/[^0-9]/g, '')))];
+  if (distintos.length === 1) { previaAchadaPor = 'final'; return rows[0].telefone; }
+  log('Prévia da agenda: contato final 7290 não achado', { conversasComEsseFinal: distintos.length });
+  return null;
 }
 async function enviarAgenda(texto: string, oque: string): Promise<boolean> {
   const g = await grupoDaAgenda();
@@ -1631,7 +1641,7 @@ async function enviarAgenda(texto: string, oque: string): Promise<boolean> {
   const n = (g ? numeros.find((x) => x.canalId === g.canalId) : undefined) ?? numeros.find(ehReal);
   if (!tel || !n) { log(`${oque}: prévia sem destino`, { contato: Boolean(tel), chip: Boolean(n) }); return false; }
   await sintonia.enviarAvulso(n, tel, texto);
-  log(`${oque}: prévia enviada ao contato final 7290 (não foi para o grupo)`);
+  log(`${oque}: prévia enviada ao contato final 7290 (não foi para o grupo)`, { achadoPor: previaAchadaPor });
   return true;
 }
 function textoAvisoSerena(c: Pick<import('./domain.js').Conversa, 'nome' | 'telefone'>, ag: Pick<import('./domain.js').Agendamento, 'unidade' | 'inicio' | 'servico'>, paraOutra: boolean): string {
