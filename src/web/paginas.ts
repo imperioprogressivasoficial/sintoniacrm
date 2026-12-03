@@ -227,6 +227,7 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   '/telas/equipe.js': { arquivo: 'telas/equipe.js', tipo: 'text/javascript; charset=utf-8' },
   '/telas/contato-equipe.js': { arquivo: 'telas/contato-equipe.js', tipo: 'text/javascript; charset=utf-8' }, // contato-equipe
   '/telas/voltar-celular.js': { arquivo: 'telas/voltar-celular.js', tipo: 'text/javascript; charset=utf-8' }, // rotas-celular: botão Voltar no celular
+  '/telas/tour.js': { arquivo: 'telas/tour.js', tipo: 'text/javascript; charset=utf-8' }, // tour-guiado (dono 03/12)
   '/telas/rotas.js': { arquivo: 'telas/rotas.js', tipo: 'text/javascript; charset=utf-8' }, // rotas-fontes: endereços /app/<tela>
   // integracoes: Integrações e API (chaves, webhooks, MCP, documentação)
   '/telas/integracoes.js': { arquivo: 'telas/integracoes.js', tipo: 'text/javascript; charset=utf-8' },
