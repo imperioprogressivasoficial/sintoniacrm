@@ -582,6 +582,8 @@ export class SaudeWhatsApp {
         continue;
       }
       const chave = `whatsapp-silencio:${canalId}:${ult.toISOString()}`;
+      // Calado há horas: também testa se responde (se não, o aviso diz "desconectado", e vai por WhatsApp).
+      this.fila = this.fila.then(() => this.testarChip(canalId, nome, Math.round((agora.getTime() - ult.getTime()) / MIN))).catch(() => undefined);
       if (this.avisosSilencio.has(chave)) continue;
       this.avisosSilencio.add(chave);
       const horas = Math.floor((agora.getTime() - ult.getTime()) / (60 * MIN));
