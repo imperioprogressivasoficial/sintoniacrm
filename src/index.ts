@@ -1549,7 +1549,7 @@ setTimeout(() => void (async () => {
 setTimeout(() => void (async () => {
   if (!pool) return;
   const rotinas = new RotinasUnicasPostgres(pool);
-  const nome = 'conferir-meta-dezembro-trinks-2026-12-02';
+  const nome = 'conferir-meta-dezembro-trinks-2026-12-03';
   if (await rotinas.feita(nome)) return;
   const { statusDoAgendamento } = await import('./integracoes/servico.js');
   const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia' }).format(new Date());
@@ -1579,8 +1579,9 @@ setTimeout(() => void (async () => {
       res[un] = { agendamentosNoTrinks: itens.length, clienteDia: dias.size, validos, porStatus, hoje: hojeBruto };
     } catch (e) { res[un] = { erro: String((e as Error)?.message ?? e).slice(0, 160) }; }
   }
-  const sint = await contarAgendamentosDoMes(new Date('2026-12-01T03:00:00Z'), new Date('2027-01-01T03:00:00Z'));
-  log('Meta de dezembro: Trinks x Sintonia', JSON.stringify({ trinks: res, sintonia: { total: sint.total, porUnidade: sint.porUnidade.map((u) => [u.unidade, u.total]), porStatus: sint.porStatus, cancelados: sint.cancelados, faltas: sint.faltas } }));
+  const sint = await contarAgendamentosDoMes(new Date('2026-12-01T03:00:00Z'), new Date('2027-01-01T03:00:00Z'), undefined, { todasSituacoes: true });
+  const externos = (await pool.query<{ n: number; com_status: number; sem_tel: number }>(`select count(*)::int as n, count(*) filter (where dados ? 'status')::int as com_status, count(*) filter (where coalesce(dados->>'telefone', '') = '' and conversa_id is null)::int as sem_tel from sintonia.eventos where dados->>'origem' = 'espaco-rainha' and tipo like 'agendamento%' and (dados->>'inicio') >= '2026-12-01'`)).rows[0];
+  log('Meta de dezembro: Trinks x Sintonia', JSON.stringify({ trinks: res, externosDaPonte: externos, sintonia: { total: sint.total, validos: sint.validos, porUnidade: sint.porUnidade.map((u) => [u.unidade, u.total]), porStatus: sint.porStatus, cancelados: sint.cancelados, faltas: sint.faltas } }));
   await rotinas.marcar(nome, { feito: true });
 })().catch((e) => log('Meta de dezembro: conferência falhou', String((e as Error)?.message ?? e).slice(0, 200))), 30_000).unref();
 /* dono 02/12: a meta passa a contar os marcados no mês; uma leitura do número novo (só contagens). */
