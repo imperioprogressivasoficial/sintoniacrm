@@ -1835,6 +1835,25 @@ setTimeout(() => void (async () => {
   log('Conferência dos agendamentos de dezembro', { porTipo, repetidoDe, idsPonte, foneComVariosNomes, contagem: { total: dez.total, validos: dez.validos, porStatus: dez.porStatus } });
   await rotinas.marcar(nome, { total: dez.total });
 })().catch((e) => log('Conferência dos agendamentos de dezembro: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 70_000).unref();
+/* dono 04/12 (começar o e-mail marketing): quantas clientes já têm e-mail e o que o módulo já tem. Só números. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'conferir-email-marketing-2026-12-04';
+  if (await rotinas.feita(nome)) return;
+  const n = async (sql: string, p: unknown[] = [cfg.SINTONIA_EMPRESA_ID]) => Number((await pool.query<{ n: string }>(sql, p)).rows[0]?.n ?? 0);
+  const contatos = await n(`select count(*) as n from sintonia.contatos where empresa_id = $1`);
+  const comEmail = await n(`select count(distinct lower(btrim(email))) as n from sintonia.contatos where empresa_id = $1 and email ~* '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$'`);
+  const conversas = await n(`select count(distinct telefone) as n from sintonia.conversas where empresa_id = $1`);
+  const dominios = (await pool.query<{ d: string; n: number }>(
+    `select case when split_part(lower(email), '@', 2) in ('gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com.br', 'yahoo.com', 'icloud.com', 'live.com', 'bol.com.br', 'uol.com.br')
+                 then split_part(lower(email), '@', 2) else 'outros' end as d, count(*)::int as n
+       from sintonia.contatos where empresa_id = $1 and email like '%@%' group by 1 order by 2 desc`, [cfg.SINTONIA_EMPRESA_ID])).rows;
+  const t = async (tab: string) => Number((await pool.query<{ n: string }>(`select count(*) as n from sintonia.${tab}`)).rows[0]?.n ?? 0);
+  log('Conferência do e-mail marketing', { contatos, comEmail, telefonesComConversa: conversas, dominios,
+    contasRemetentes: await t('email_contas'), modelos: await t('email_modelos'), campanhas: await t('email_campanhas'), envios: await t('email_envios'), supressoes: await t('email_supressoes') });
+  await rotinas.marcar(nome, { comEmail });
+})().catch((e) => log('Conferência do e-mail marketing: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 75_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
