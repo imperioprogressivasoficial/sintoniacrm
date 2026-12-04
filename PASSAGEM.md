@@ -51,6 +51,7 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 - Antes de cada publicação grande, rode o teste de carga: `node scripts/carga.mjs` (Postgres local; ~1 min; sai com erro se perder mensagem ou ficar lento — opções e limites no topo do arquivo).
 
 ## Onde parei
+- 04/12 20:20 UTC: no ar 320ecba. Rota /api/v1/agendamentos/externos aceita `idCliente` (id da cliente no Trinks) no lugar do telefone; "repetido" grava `repeteDe` e leva a situação ao agendamento que conta; rotina única "conferir-agendamentos-dezembro-2026-12-04" registra números de dezembro (ver registro "Conferência dos agendamentos de dezembro").
 
 - 04/12 12:20 UTC: no ar 3867762. Bug mandado pela Tássia: "Crie sua senha" dizia que a provisória não confere (e travou 15 min). Agora a troca obrigatória não pede a provisória (a sessão já prova quem é); pede a nova 2x. Não deu para saber qual digitação estava errada (não registramos senhas).
 - 03/12 18:16 UTC: no ar 5d353af. Dono: "se desconectar tem que avisar; não tá vendo". Avisos de chip agora vão por WhatsApp (contato final 7290, por outro chip) além do sino. Chip calado 1 h na loja recebe teste de outro chip (TESTE_CHIP em whatsapp-saude; o webhook e o histórico descartam). Perguntar à Evolution (/chat/whatsappNumbers) NÃO serve: responde da memória em 12 ms com o chip morto. 18:25 UTC: teste confirmou que o 7816 não recebe; aviso enviado. Falta o dono ler o QR do 7816.
