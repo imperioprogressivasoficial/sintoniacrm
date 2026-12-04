@@ -1085,7 +1085,7 @@ async function contarAgendamentosDoMes(ini: Date, fim: Date, us?: string[], o: {
   const { rows } = await pool.query<{ unidade: string; status: string; n: number }>(
     `with ag as (
        select coalesce(nullif(e.dados->>'unidade', ''), e.unidade, c.unidade) as unidade,
-              coalesce(c.telefone, e.dados->>'telefone', e.conversa_id::text) as cliente,
+              coalesce(c.telefone, e.dados->>'telefone', 'cli:' || (e.dados->>'idCliente'), e.conversa_id::text, e.id::text) as cliente,
               ((e.dados->>'inicio')::timestamptz at time zone 'America/Bahia')::date as dia,
               e.conversa_id, (e.dados->>'inicio')::timestamptz as inicio, e.em,
               coalesce(e.dados->>'status', '') as status
@@ -1706,7 +1706,7 @@ async function textoRelatorioAgenda(dia: string, periodo: (typeof PERIODOS_RELAT
     `with ag as (
        select case when e.dados->>'origem' = 'espaco-rainha' then 'recepcao' when e.tipo = 'agendamento_ia' then 'serena' else 'equipe' end as quem,
               coalesce(nullif(e.dados->>'unidade', ''), e.unidade, c.unidade, '') as unidade,
-              coalesce(c.telefone, e.dados->>'telefone', e.conversa_id::text) as cliente,
+              coalesce(c.telefone, e.dados->>'telefone', 'cli:' || (e.dados->>'idCliente'), e.conversa_id::text, e.id::text) as cliente,
               left(e.dados->>'inicio', 10) as dia
          from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
         where ${CONTA_AGENDAMENTO} and e.em >= $2 and e.em < $3
@@ -1800,6 +1800,41 @@ setTimeout(() => void (async () => {
     k++;
   }
 })().catch((e) => log('Modelos da agenda: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 50_000).unref();
+/* dono 04/12 (faltam ~50 agendamentos de dezembro): conta, só em números, o que a ponte mandou de dezembro e onde
+   cada um foi parar (tipo, situação, "repetido" de quê, telefones com mais de um nome). Roda uma vez. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'conferir-agendamentos-dezembro-2026-12-04';
+  if (await rotinas.feita(nome)) return;
+  const emp = cfg.SINTONIA_EMPRESA_ID;
+  const filtro = `(c.empresa_id = $1 or (e.conversa_id is null and e.dados->>'empresaId' = $1))
+     and e.dados ? 'inicio' and (e.dados->>'inicio') ~ '^\\d{4}-\\d{2}-\\d{2}T'
+     and (e.dados->>'inicio')::timestamptz >= '2026-12-01T03:00:00Z' and (e.dados->>'inicio')::timestamptz < '2027-01-01T03:00:00Z'`;
+  const porTipo = (await pool.query<{ tipo: string; ponte: boolean; com_conversa: boolean; n: number }>(
+    `select e.tipo, coalesce(e.dados->>'origem', '') = 'espaco-rainha' as ponte, e.conversa_id is not null as com_conversa, count(*)::int as n
+       from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
+      where ${filtro} and e.tipo like 'agendamento%' group by 1, 2, 3 order by 1, 2, 3`, [emp])).rows;
+  const repetidoDe = (await pool.query<{ tipo_original: string; n: number }>(
+    `select coalesce(o.tipo, 'sem ligação') as tipo_original, count(*)::int as n
+       from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
+       left join sintonia.eventos o on o.id::text = e.dados->>'repeteDe'
+      where ${filtro} and e.tipo = 'agendamento_mensagem_repetido' and e.dados->>'origem' = 'espaco-rainha' group by 1`, [emp])).rows;
+  const idsPonte = (await pool.query<{ ids: number; telefone_dia: number; sem_conversa: number }>(
+    `select count(distinct e.dados->>'idExterno')::int as ids,
+            count(distinct coalesce(c.telefone, e.dados->>'telefone') || '|' || left(e.dados->>'inicio', 10))::int as telefone_dia,
+            count(*) filter (where e.conversa_id is null)::int as sem_conversa
+       from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
+      where ${filtro} and e.dados->>'origem' = 'espaco-rainha' and e.tipo like 'agendamento%'`, [emp])).rows[0];
+  const foneComVariosNomes = (await pool.query<{ n: number }>(
+    `select count(*)::int as n from (
+       select coalesce(c.telefone, e.dados->>'telefone') as tel from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
+        where ${filtro} and e.dados->>'origem' = 'espaco-rainha' and e.tipo like 'agendamento%' and e.dados->>'nome' is not null
+        group by 1 having count(distinct lower(e.dados->>'nome')) > 1) x`, [emp])).rows[0]?.n ?? 0;
+  const dez = await contarAgendamentosDoMes(new Date('2026-12-01T03:00:00Z'), new Date('2027-01-01T03:00:00Z'), undefined, { todasSituacoes: true });
+  log('Conferência dos agendamentos de dezembro', { porTipo, repetidoDe, idsPonte, foneComVariosNomes, contagem: { total: dez.total, validos: dez.validos, porStatus: dez.porStatus } });
+  await rotinas.marcar(nome, { total: dez.total });
+})().catch((e) => log('Conferência dos agendamentos de dezembro: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 70_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();

@@ -135,7 +135,10 @@ export const NovoAgendamento = z.object({
 export const AgendamentoExterno = z.object({
   idExterno: z.string().trim().min(1).max(120),
   origem: z.string().trim().min(1).max(40).default('espaco-rainha'),
-  telefone: z.string().trim().min(8).max(30),
+  /** dono 04/12: pode faltar (ou vir inválido) quando vier idCliente: aí a cliente é achada pelo id dela no Trinks. */
+  telefone: z.string().trim().max(30).nullish(),
+  /** Id da cliente no Trinks. Sem telefone válido, é por ele que a cliente é contada (uma vez por dia). */
+  idCliente: z.union([z.string(), z.number()]).transform((v) => String(v).trim()).pipe(z.string().min(1).max(40)).nullish(),
   nome: z.string().trim().max(120).nullish(),
   unidade: z.string().trim().min(1).max(40),
   inicio: z.string().datetime({ offset: true }),
@@ -147,7 +150,7 @@ export const AgendamentoExterno = z.object({
   status: z.string().trim().max(40).nullish(),
   /** Teste: responde o que aconteceria, sem gravar nada (nem conversa, nem evento). */
   simular: z.boolean().optional(),
-});
+}).refine((d) => !!(d.telefone || d.idCliente), { message: 'Mande o telefone ou o idCliente.', path: ['telefone'] });
 /** dono 02/12: situação do agendamento, em palavras fixas (a meta e o pipeline leem daqui). */
 export type StatusAgendamento = 'agendado' | 'confirmado' | 'finalizado' | 'faltou' | 'cancelado';
 export function statusDoAgendamento(bruto: string | null | undefined): StatusAgendamento | null {
@@ -374,6 +377,8 @@ export class ServicoApi {
   // ---------------------------------------------------------------- ponte-rainha: agendamento de fora
 
   private readonly externosMemoria = new Map<string, { conversaId: string; dados: Record<string, unknown> }>();
+  /** Sem banco (testes): o agendamento que conta, de cada "repetido" (no banco, é dados.repeteDe). */
+  private readonly repeteMemoria = new Map<string, Record<string, unknown>>();
 
   /**
    * Lança no Dashboard/TV um agendamento marcado fora da Sintonia, com quem marcou. Não manda mensagem, não dispara
@@ -387,7 +392,9 @@ export class ServicoApi {
     // do atendimento, não como "marcado hoje" nem no ranking do dia).
     const marcadoEm = d.marcadoEm ? new Date(d.marcadoEm) : null;
     const unidade = this.unidadeExterna(d.unidade);
-    const telefone = this.telefoneValido(d.telefone);
+    // dono 04/12: sem telefone (ou inválido), com idCliente, entra sem conversa e é achada pelo id da cliente no Trinks.
+    const idCliente = d.idCliente ?? null;
+    const telefone = d.telefone ? (normalizarCelular(d.telefone) ?? (idCliente ? null : this.telefoneValido(d.telefone))) : null;
     const trinksId = /^\d+$/.test(d.idExterno) ? d.idExterno : null;
     const quem = d.marcadoPor ? await this.pessoaPeloNome(ctx, d.marcadoPor) : null;
     const atendente = d.marcadoPor ? (quem?.nome ?? d.marcadoPor).slice(0, 80) : null;
@@ -404,6 +411,9 @@ export class ServicoApi {
       if (st && st !== ja.dados.status) {
         if (d.simular) return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId: (ja.dados.atendenteId as string | undefined) ?? null, simulado: true, unidade, atendente };
         await this.completarExterno(ja, { status: st });
+        // "Repetido" de um horário que a Sintonia já tinha: a situação vale também para o agendamento que conta.
+        if (typeof ja.dados.repeteDe === 'string') await this.completarExterno({ id: ja.dados.repeteDe, dados: {} }, { status: st });
+        else if (!this.o.pool && this.repeteMemoria.has(d.idExterno)) Object.assign(this.repeteMemoria.get(d.idExterno)!, { status: st });
         if (ja.conversaId) await this.etapaPeloStatus(ctx, ja.conversaId, st, unidade, inicio).catch(() => undefined);
         return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId: (ja.dados.atendenteId as string | undefined) ?? null };
       }
@@ -412,7 +422,7 @@ export class ServicoApi {
 
     // 2) A conversa da cliente, se já existe. dono 02/12: a importação NÃO cria conversa; a cliente fica na lista de
     //    clientes (ficha) e o agendamento no histórico dela (evento sem conversa, com empresa e telefone).
-    const conversa = (await this.conversasDa(ctx)).filter((c) => c.telefone === telefone).sort((a, b) => Number(b.unidade === unidade) - Number(a.unidade === unidade) || b.atualizadaEm.getTime() - a.atualizadaEm.getTime())[0];
+    const conversa = !telefone ? undefined : (await this.conversasDa(ctx)).filter((c) => c.telefone === telefone).sort((a, b) => Number(b.unidade === unidade) - Number(a.unidade === unidade) || b.atualizadaEm.getTime() - a.atualizadaEm.getTime())[0];
 
     // 3) Mesmo horário já registrado para essa cliente (Agendar, IA, "Agendamento confirmado", outra importação): repetido.
     const chave = (x: Date) => x.toISOString().slice(0, 16);
@@ -425,12 +435,12 @@ export class ServicoApi {
       const { rows } = await this.o.pool.query<{ id: string; tipo: string; dados: Record<string, unknown> | null; conversa_id: string | null }>(
         `select id::text, tipo, dados, conversa_id::text from sintonia.eventos
           where em between $2 and $3 and dados ? 'inicio' and left(dados->>'inicio', 16) = $4
-            and (conversa_id = $1::uuid or (conversa_id is null and dados->>'empresaId' = $5 and dados->>'telefone' = $6))`,
-        [conversa?.id ?? null, desde, ate, chave(inicio), ctx.empresaId, telefone],
+            and (conversa_id = $1::uuid or (conversa_id is null and dados->>'empresaId' = $5 and (dados->>'telefone' = $6 or dados->>'idCliente' = $7)))`,
+        [conversa?.id ?? null, desde, ate, chave(inicio), ctx.empresaId, telefone, idCliente],
       );
       dela = rows.map((r) => ({ id: r.id, tipo: r.tipo, ...(r.conversa_id ? { conversaId: r.conversa_id } : {}), ...(r.dados ? { dados: r.dados } : {}) }));
     } else {
-      dela = (await this.o.repo.eventosEntre(desde, ate)).filter((e) => (conversa ? e.conversaId === conversa.id : !e.conversaId && e.dados?.telefone === telefone && e.dados?.empresaId === ctx.empresaId));
+      dela = (await this.o.repo.eventosEntre(desde, ate)).filter((e) => (conversa ? e.conversaId === conversa.id : !e.conversaId && e.dados?.empresaId === ctx.empresaId && ((telefone && e.dados?.telefone === telefone) || (idCliente && e.dados?.idCliente === idCliente))));
     }
     const recentes = dela.filter((e) => TIPOS_COM_HORARIO.includes(e.tipo) && typeof e.dados?.inicio === 'string' && chave(new Date(String(e.dados.inicio))) === chave(inicio));
     const tipo = recentes.length ? 'agendamento_mensagem_repetido' : marcadoEm ? 'agendamento_equipe' : 'agendamento_importado';
@@ -443,6 +453,8 @@ export class ServicoApi {
       origem: d.origem,
       idExterno: d.idExterno,
       ...(trinksId ? { trinksId } : {}),
+      ...(idCliente ? { idCliente } : {}),
+      ...(recentes[0]?.id ? { repeteDe: recentes[0].id } : {}),
       inicio: inicio.toISOString(),
       unidade,
       servico: d.servico ?? null,
@@ -452,9 +464,14 @@ export class ServicoApi {
       ...(marcadoEm ? {} : { marcadoEmDesconhecido: true }),
       ...(statusDoAgendamento(d.status) ? { status: statusDoAgendamento(d.status) } : {}),
       // Sem conversa: empresa e telefone ficam no próprio evento (histórico da cliente; Dashboard e TV contam por aqui).
-      ...(conversa ? {} : { semConversa: true, empresaId: ctx.empresaId, telefone, ...(d.nome ? { nome: d.nome.slice(0, 120) } : {}) }),
+      ...(conversa ? {} : { semConversa: true, empresaId: ctx.empresaId, ...(telefone ? { telefone } : {}), ...(d.nome ? { nome: d.nome.slice(0, 120) } : {}) }),
     };
     // Mesmo horário já contado sem quem marcou (ou "Usuário desconhecido"): o nome de quem marcou entra nele.
+    // A situação que o Trinks mandou vale também para o agendamento que já contava (a IA ou o Agendar não sabem dela).
+    const stRep = statusDoAgendamento(d.status);
+    if (recentes.length && stRep) {
+      for (const e of recentes) if (e.dados && e.dados.status !== stRep) await this.completarExterno({ ...(e.id ? { id: e.id } : {}), dados: e.dados }, { status: stRep });
+    }
     if (recentes.length && quem) {
       for (const e of recentes) {
         if (!e.dados || !(semAtendente(e.dados.atendente) || (!e.dados.atendenteId && /^usu[aá]rio desconhecido/i.test(String(e.dados.atendente))))) continue;
@@ -462,9 +479,10 @@ export class ServicoApi {
         break;
       }
     }
-    if (!conversa) await this.garantirFicha(ctx, telefone, d.nome ?? undefined).catch(() => undefined);
+    if (!conversa && telefone) await this.garantirFicha(ctx, telefone, d.nome ?? undefined).catch(() => undefined);
     await this.o.repo.registrarEvento({ tipo, ...(conversa ? { conversaId: conversa.id } : {}), unidade, em: marcadoEm ?? inicio, dados });
     if (!this.o.pool) this.externosMemoria.set(d.idExterno, { conversaId: conversa?.id ?? '', dados });
+    if (!this.o.pool && recentes[0]?.dados) this.repeteMemoria.set(d.idExterno, recentes[0].dados);
     // dono 02/12 ("cliente que volta = novo ciclo no mesmo lead"): agendamento novo com horário pela frente leva o
     // lead que já existe para Agendado da unidade, em silêncio (sem mensagem nem automação).
     const stNovo = statusDoAgendamento(d.status);

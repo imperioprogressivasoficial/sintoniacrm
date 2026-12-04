@@ -555,6 +555,44 @@ for (const amb of ambientes) {
       expect((await t.comChave(soLer, 'POST', '/api/v1/agendamentos/externos', corpo)).statusCode).toBe(403);
     });
 
+    it('ponte-rainha: sem telefone, entra pelo idCliente do Trinks; "repetido" passa a situação para o que conta', async () => {
+      const t = await montar(amb);
+      const { chave } = await t.novaChave(['agendamentos:escrever']);
+      const todos = async () => t.repo.eventosEntre(new Date(0), new Date(8.64e15));
+      const base = { origem: 'espaco-rainha', nome: 'Cliente Sem Fone', unidade: '240643', inicio: '2026-12-05T10:00:00-03:00', marcadoEm: null };
+      // Sem telefone e sem idCliente: recusado. Telefone inválido sem idCliente: recusado como antes.
+      expect((await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...base, idExterno: '910001' })).statusCode).toBe(400);
+      const inv = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...base, idExterno: '910001', telefone: '551931928' });
+      expect(inv.statusCode).toBe(400);
+      expect(inv.json().erro?.codigo ?? inv.json().codigo ?? inv.body).toContain('telefone_invalido');
+      // Sem telefone, com idCliente: entra sem conversa e sem ficha.
+      const r1 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...base, idExterno: '910001', idCliente: 4455, status: 'agendado' });
+      expect(r1.statusCode).toBe(200);
+      expect(r1.json()).toMatchObject({ resultado: 'criado', conversaId: null });
+      // Telefone inválido com idCliente: também entra (pelo id).
+      const r2 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...base, idExterno: '910002', telefone: '551931928', idCliente: '7788', inicio: '2026-12-06T10:00:00-03:00' });
+      expect(r2.json()).toMatchObject({ resultado: 'criado', conversaId: null });
+      const ev = (await todos()).find((e) => e.dados?.idExterno === '910002');
+      expect(ev?.dados).toMatchObject({ idCliente: '7788', semConversa: true, empresaId: 'imperio' });
+      expect(ev?.dados?.telefone).toBeUndefined();
+      // Mesma cliente (pelo id), mesmo horário, outro agendamento: repetido; de novo com outra situação: ja_existia/atualizado.
+      const r3 = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...base, idExterno: '910003', idCliente: '4455', status: 'agendado' });
+      expect(r3.json().resultado).toBe('repetido');
+      expect((await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...base, idExterno: '910001', idCliente: '4455' })).json().resultado).toBe('ja_existia');
+
+      // Agendamento da Sintonia (sem situação) e o mesmo horário vindo do Trinks como "cancelado": a situação vai para o que conta.
+      const conv = (await t.repo.buscarOuCriarConversa({ empresaId: 'imperio', unidade: 'sumare', canalId: 'imperio-sumare', telefone: '5571988550077', agora: t.relogio.t })).conversa;
+      await t.repo.registrarEvento({ tipo: 'agendamento_ia', conversaId: conv.id, unidade: 'sumare', em: new Date('2026-12-02T12:00:00Z'), dados: { inicio: '2026-12-07T13:00:00.000Z' } });
+      const rep = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...base, idExterno: '910010', telefone: '5571988550077', inicio: '2026-12-07T10:00:00-03:00', status: 'confirmado' });
+      expect(rep.json().resultado).toBe('repetido');
+      const ia = async () => (await todos()).find((e) => e.conversaId === conv.id && e.tipo === 'agendamento_ia');
+      expect((await ia())?.dados?.status).toBe('confirmado');
+      // Depois o Trinks manda o mesmo agendamento como cancelado: o "repetido" e o que conta mudam juntos.
+      const mud = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...base, idExterno: '910010', telefone: '5571988550077', inicio: '2026-12-07T10:00:00-03:00', status: 'cancelado' });
+      expect(mud.json().resultado).toBe('atualizado');
+      expect((await ia())?.dados?.status).toBe('cancelado');
+    });
+
     if (amb.nome === 'postgres') {
       it('agendamento por link e tarefa pela API (com webhook agendamento.criado/cancelado)', async () => {
         const t = await montar(amb);
