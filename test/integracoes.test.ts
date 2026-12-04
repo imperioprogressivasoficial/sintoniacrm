@@ -591,6 +591,12 @@ for (const amb of ambientes) {
       const mud = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...base, idExterno: '910010', telefone: '5571988550077', inicio: '2026-12-07T10:00:00-03:00', status: 'cancelado' });
       expect(mud.json().resultado).toBe('atualizado');
       expect((await ia())?.dados?.status).toBe('cancelado');
+      // Remarcado no Trinks (mesmo id, outro horário): o horário acompanha; quem marcou e situação juntos num envio só.
+      const rem = await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...base, idExterno: '910002', idCliente: '7788', inicio: '2026-12-09T15:00:00-03:00', status: 'confirmado', marcadoPor: 'Carla' });
+      expect(rem.json()).toMatchObject({ resultado: 'atualizado', atendenteId: t.gente.carla.id });
+      const ev2 = (await todos()).find((e) => e.dados?.idExterno === '910002');
+      expect(ev2?.dados).toMatchObject({ inicio: '2026-12-09T18:00:00.000Z', status: 'confirmado', atendente: 'Carla Lima' });
+      expect((await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { ...base, idExterno: '910002', idCliente: '7788', inicio: '2026-12-09T15:00:00-03:00', status: 'confirmado', marcadoPor: 'Carla' })).json().resultado).toBe('ja_existia');
     });
 
     if (amb.nome === 'postgres') {

@@ -402,22 +402,31 @@ export class ServicoApi {
     // 1) Já veio antes (mesmo idExterno) ou a Sintonia já registrou esse agendamento do Trinks.
     const ja = await this.acharExterno(ctx, d.idExterno, trinksId);
     if (ja) {
+      // dono 04/12: tudo o que mudou entra de uma vez (quem marcou, situação e horário remarcado no Trinks).
+      const extra: Record<string, unknown> = {};
       if (atendente && (semAtendente(ja.dados.atendente) || (quem && !ja.dados.atendenteId && /^usu[aá]rio desconhecido/i.test(String(ja.dados.atendente))))) {
-        if (d.simular) return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId: quem?.id ?? null, simulado: true, unidade, atendente };
-        await this.completarExterno(ja, { atendente, ...(quem ? { atendenteId: quem.id } : {}), marcadoPor: d.marcadoPor });
-        return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId: quem?.id ?? null };
+        Object.assign(extra, { atendente, ...(quem ? { atendenteId: quem.id } : {}), marcadoPor: d.marcadoPor });
       }
       const st = statusDoAgendamento(d.status);
-      if (st && st !== ja.dados.status) {
-        if (d.simular) return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId: (ja.dados.atendenteId as string | undefined) ?? null, simulado: true, unidade, atendente };
-        await this.completarExterno(ja, { status: st });
-        // "Repetido" de um horário que a Sintonia já tinha: a situação vale também para o agendamento que conta.
-        if (typeof ja.dados.repeteDe === 'string') await this.completarExterno({ id: ja.dados.repeteDe, dados: {} }, { status: st });
-        else if (!this.o.pool && this.repeteMemoria.has(d.idExterno)) Object.assign(this.repeteMemoria.get(d.idExterno)!, { status: st });
-        if (ja.conversaId) await this.etapaPeloStatus(ctx, ja.conversaId, st, unidade, inicio).catch(() => undefined);
-        return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId: (ja.dados.atendenteId as string | undefined) ?? null };
+      if (st && st !== ja.dados.status) extra.status = st;
+      const antes = typeof ja.dados.inicio === 'string' ? new Date(ja.dados.inicio).getTime() : NaN;
+      if (Number.isFinite(antes) && antes !== inicio.getTime()) extra.inicio = inicio.toISOString();
+      const atendenteId = (extra.atendenteId as string | undefined) ?? (ja.dados.atendenteId as string | undefined) ?? null;
+      if (!Object.keys(extra).length) return { resultado: 'ja_existia', conversaId: ja.conversaId, atendenteId };
+      if (d.simular) return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId, simulado: true, unidade, atendente };
+      await this.completarExterno(ja, extra);
+      // Importado (sem data de marcação) fica na data do atendimento: remarcado, a data acompanha.
+      if (extra.inicio && ja.tipo === 'agendamento_importado' && this.o.pool && ja.id) await this.o.pool.query('update sintonia.eventos set em = $2 where id = $1::bigint', [ja.id, inicio]);
+      // "Repetido" de um horário que a Sintonia já tinha: a situação vale também para o agendamento que conta.
+      if (extra.status) {
+        if (typeof ja.dados.repeteDe === 'string') await this.completarExterno({ id: ja.dados.repeteDe, dados: {} }, { status: extra.status });
+        else if (!this.o.pool && this.repeteMemoria.has(d.idExterno)) Object.assign(this.repeteMemoria.get(d.idExterno)!, { status: extra.status });
       }
-      return { resultado: 'ja_existia', conversaId: ja.conversaId, atendenteId: (ja.dados.atendenteId as string | undefined) ?? null };
+      if (ja.conversaId && (extra.status || extra.inicio)) {
+        const stAgora = (extra.status as StatusAgendamento | undefined) ?? statusDoAgendamento(String(ja.dados.status ?? '')) ?? 'agendado';
+        await this.etapaPeloStatus(ctx, ja.conversaId, stAgora, unidade, inicio).catch(() => undefined);
+      }
+      return { resultado: 'atualizado', conversaId: ja.conversaId, atendenteId };
     }
 
     // 2) A conversa da cliente, se já existe. dono 02/12: a importação NÃO cria conversa; a cliente fica na lista de
@@ -590,10 +599,10 @@ export class ServicoApi {
     return pelos.length === 1 ? { id: pelos[0]!.id, nome: pelos[0]!.nome } : null;
   }
 
-  private async acharExterno(ctx: Contexto, idExterno: string, trinksId: string | null): Promise<{ conversaId: string | null; dados: Record<string, unknown>; id?: string } | null> {
+  private async acharExterno(ctx: Contexto, idExterno: string, trinksId: string | null): Promise<{ conversaId: string | null; dados: Record<string, unknown>; id?: string; tipo?: string } | null> {
     if (this.o.pool) {
-      const { rows } = await this.o.pool.query<{ id: string; conversa_id: string | null; dados: Record<string, unknown> }>(
-        `select e.id::text, e.conversa_id::text, e.dados from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
+      const { rows } = await this.o.pool.query<{ id: string; conversa_id: string | null; dados: Record<string, unknown>; tipo: string }>(
+        `select e.id::text, e.conversa_id::text, e.dados, e.tipo from sintonia.eventos e left join sintonia.conversas c on c.id = e.conversa_id
           where (c.empresa_id = $1 or (e.conversa_id is null and e.dados->>'empresaId' = $1))
             and e.tipo in ('agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem_repetido', 'agendamento_sistema', 'agendamento_importado')
             and (e.dados->>'idExterno' = $2 or ($3::text is not null and e.dados->>'trinksId' = $3))
@@ -601,7 +610,7 @@ export class ServicoApi {
         [ctx.empresaId, idExterno, trinksId],
       );
       const r = rows[0];
-      return r ? { id: r.id, conversaId: r.conversa_id ?? null, dados: r.dados ?? {} } : null;
+      return r ? { id: r.id, conversaId: r.conversa_id ?? null, dados: r.dados ?? {}, tipo: r.tipo } : null;
     }
     const m = this.externosMemoria.get(idExterno);
     return m ? { conversaId: m.conversaId || null, dados: m.dados } : null;
