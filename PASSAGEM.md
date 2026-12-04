@@ -51,6 +51,7 @@ com o código empacotado; a receita sobe no projeto Docker `sintonia` da VPS 196
 - Antes de cada publicação grande, rode o teste de carga: `node scripts/carga.mjs` (Postgres local; ~1 min; sai com erro se perder mensagem ou ficar lento — opções e limites no topo do arquivo).
 
 ## Onde parei
+- 04/12 20:25 UTC: no ar e016820. Agendamento externo que já existia: horário remarcado no Trinks atualiza `inicio` (e `em` do importado); quem marcou + situação + horário num envio só. Dezembro (20:11 UTC): contagem 970 (válidos 884); a ponte tem 1113 idExterno distintos em dezembro contra 967 do último reenvio: perguntado à ponte de onde vêm os ~146 a mais.
 - 04/12 20:20 UTC: no ar 320ecba. Rota /api/v1/agendamentos/externos aceita `idCliente` (id da cliente no Trinks) no lugar do telefone; "repetido" grava `repeteDe` e leva a situação ao agendamento que conta; rotina única "conferir-agendamentos-dezembro-2026-12-04" registra números de dezembro (ver registro "Conferência dos agendamentos de dezembro").
 
 - 04/12 12:20 UTC: no ar 3867762. Bug mandado pela Tássia: "Crie sua senha" dizia que a provisória não confere (e travou 15 min). Agora a troca obrigatória não pede a provisória (a sessão já prova quem é); pede a nova 2x. Não deu para saber qual digitação estava errada (não registramos senhas).

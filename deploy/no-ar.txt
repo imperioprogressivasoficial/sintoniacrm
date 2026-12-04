@@ -1,7 +1,7 @@
 # O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
-data: 2026-12-04 20:20 UTC (17:20 na Bahia)
-commit: 320ecba
-pacote sha256: 72ab7dc087f30dae1afd91f6f6d645f398e303ba1850d389c006ab4c3133c2ce
+data: 2026-12-04 20:25 UTC (17:25 na Bahia)
+commit: e016820
+pacote sha256: bc20af939874ef3d73a12d2c0751394c6f193847b5dbcee6c799f9d4854e321a
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
-pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-320ecba.b64); pode apagar depois.
-observação: ponte aceita agendamento sem telefone pelo idCliente do Trinks; situação do "repetido" passa para o agendamento que conta; conferência única de dezembro no registro.
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-e016820.b64); pode apagar depois.
+observação: ponte aceita idCliente sem telefone; horário remarcado no Trinks acompanha; situação do "repetido" passa para o que conta.
