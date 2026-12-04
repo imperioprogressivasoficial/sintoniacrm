@@ -234,8 +234,16 @@ describe.each(ambientes)('Usuários e acessos ($nome)', (amb) => {
     expect(ivo.r.json().trocarSenha).toBe(true);
     const h = { cookie: ivo.cookie };
     expect((await app.inject({ method: 'GET', url: '/api/conversas', headers: h })).json().trocarSenha).toBe(true);
-    expect((await app.inject({ method: 'POST', url: '/api/auth/senha', headers: h, payload: { atual: 'Provisoria123', nova: 'NovaSenha2026' } })).statusCode).toBe(200);
+    // dono 04/12: na troca obrigatória não pede a provisória de novo (errar ela travava 15 min); só não aceita repetir.
+    const repetida = await app.inject({ method: 'POST', url: '/api/auth/senha', headers: h, payload: { nova: 'Provisoria123' } });
+    expect(repetida.statusCode).toBe(400);
+    expect(repetida.json().erro).toMatch(/diferente da provisória/);
+    expect((await app.inject({ method: 'POST', url: '/api/auth/senha', headers: h, payload: { atual: 'qualquer-coisa', nova: 'NovaSenha2026' } })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/api/conversas', headers: h })).statusCode).toBe(200);
+    // Depois disso (troca comum), a senha atual volta a ser exigida.
+    expect((await app.inject({ method: 'POST', url: '/api/auth/senha', headers: h, payload: { nova: 'OutraSenha2026' } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: '/api/auth/senha', headers: h, payload: { atual: 'Provisoria123', nova: 'OutraSenha2026' } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: '/api/auth/senha', headers: h, payload: { atual: 'NovaSenha2026', nova: 'OutraSenha2026' } })).statusCode).toBe(200);
 
     // Horário permitido: fora dele, nem entra.
     const horario = { dias: [1, 2, 3, 4, 5], inicio: '08:00', fim: '18:00' };

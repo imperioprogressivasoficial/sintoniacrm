@@ -267,7 +267,7 @@ export function registrarAuth(app: FastifyInstance, o: OpcoesAuth): void {
   });
 
   // Trocar a própria senha: pede a atual; as outras sessões dela são encerradas (esta continua).
-  const TrocaSenha = z.object({ atual: z.string().min(1).max(200), nova: z.string().max(200) });
+  const TrocaSenha = z.object({ atual: z.string().max(200).optional(), nova: z.string().max(200) });
   app.post('/api/auth/senha', async (req, reply) => {
     const b = TrocaSenha.safeParse(req.body);
     if (!b.success) return reply.code(400).send({ erro: 'Informe a senha atual e a nova.' });
@@ -275,15 +275,22 @@ export function registrarAuth(app: FastifyInstance, o: OpcoesAuth): void {
     if (!u) return reply.code(401).send({ erro: 'Faça login para continuar.' });
     const chave = `senha|${u.id}`;
     const t = agora().getTime();
-    if (errosLogin.excedeu(chave, t)) return reply.code(429).send({ erro: 'Muitas tentativas. Espere 15 minutos e tente de novo.' });
-    if (!(await conferirSenha(b.data.atual, u.senhaHash))) {
-      errosLogin.registrar(chave, t);
-      return reply.code(400).send({ erro: 'A senha atual não confere.' });
+    /* dono 04/12 (bug: "pede para trocar a senha provisória, mas todas as opções que eu coloquei deram que não confere"):
+       na troca OBRIGATÓRIA a pessoa acabou de entrar com a provisória (a sessão já prova quem ela é); pedir a provisória
+       de novo só atrapalha (e travava 15 min). Nesse caso não pede: compara só para não repetir a mesma senha. */
+    const obrigatoria = acessos ? (await acessos.extras(u.id))?.trocarSenha === true : false;
+    if (!obrigatoria) {
+      if (errosLogin.excedeu(chave, t)) return reply.code(429).send({ erro: 'Muitas tentativas. Espere 15 minutos e tente de novo.' });
+      if (!b.data.atual) return reply.code(400).send({ erro: 'Informe a senha atual e a nova.' });
+      if (!(await conferirSenha(b.data.atual, u.senhaHash))) {
+        errosLogin.registrar(chave, t);
+        return reply.code(400).send({ erro: 'A senha atual não confere.' });
+      }
+      errosLogin.limpar(chave);
     }
-    errosLogin.limpar(chave);
     const fraca = senhaFraca(b.data.nova);
     if (fraca) return reply.code(400).send({ erro: fraca });
-    if (b.data.nova === b.data.atual) return reply.code(400).send({ erro: 'A nova senha precisa ser diferente da atual.' });
+    if (b.data.nova === b.data.atual || (obrigatoria && (await conferirSenha(b.data.nova, u.senhaHash)))) return reply.code(400).send({ erro: 'A nova senha precisa ser diferente da provisória.' });
     await o.contas.definirSenha(u.id, await gerarHash(b.data.nova));
     await o.contas.encerrarSessoesDe(u.id, lerCookie(req, COOKIE));
     if (acessos) {

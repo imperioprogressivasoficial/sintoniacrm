@@ -191,13 +191,15 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const erro = h('p', { class: 'ac-erro', role: 'alert' });
     const f = h('form', { class: 'ac-form', onsubmit: async (e) => {
       e.preventDefault();
-      try { await enviar('/api/auth/senha', 'POST', { atual: f.atual.value, nova: f.nova.value }); d.close(); toast('Senha trocada. Bom trabalho!'); location.reload(); }
+      // dono 04/12: na troca obrigatória não pede a provisória de novo (ela já entrou com ela); pede a nova duas vezes.
+      if (f.nova.value !== f.repetir.value) { erro.textContent = 'As duas senhas não estão iguais. Digite de novo.'; return; }
+      try { await enviar('/api/auth/senha', 'POST', { nova: f.nova.value }); d.close(); toast('Senha trocada. Bom trabalho!'); location.reload(); }
       catch (x) { erro.textContent = x.message; }
     } },
-      h('label', { class: 'ac-largo' }, 'Senha provisória (a que você recebeu)', h('input', { name: 'atual', type: 'password', autocomplete: 'current-password', required: true })),
       h('label', { class: 'ac-largo' }, 'Nova senha (10+ caracteres, letras e números)', h('input', { name: 'nova', type: 'password', autocomplete: 'new-password', minLength: 10, required: true })),
+      h('label', { class: 'ac-largo' }, 'Repita a nova senha', h('input', { name: 'repetir', type: 'password', autocomplete: 'new-password', minLength: 10, required: true })),
       erro, h('div', { class: 'ac-acoes ac-largo' }, h('button', { class: 'ac-botao', type: 'submit', text: 'Trocar senha' })));
-    d.append(h('div', {}, h('h2', { text: 'Crie sua senha' }), h('p', { class: 'info', text: 'Por segurança, troque a senha provisória antes de continuar.' }), f));
+    d.append(h('div', {}, h('h2', { text: 'Crie sua senha' }), h('p', { class: 'info', text: 'Por segurança, crie a sua senha antes de continuar (não precisa digitar a provisória de novo).' }), f));
     d.addEventListener('cancel', (e) => e.preventDefault());
     document.body.append(d); d.showModal();
   }
