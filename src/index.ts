@@ -498,6 +498,10 @@ const notificador = new Notificador({
 observarEventos(repo, (e) => notificador.aoEvento(e));
 
 // Saúde do WhatsApp não oficial: avisa quando um canal cai ou o servidor da Evolution some, e tenta reconectar.
+/* dono 05/12 ("pare de ficar disparando mensagem, eu vou conectar o chip de novo; pare essas mensagens do relatório"):
+   sem teste de chip (mensagem de um chip para o outro), sem aviso de chip por WhatsApp e sem relatório/aviso da agenda
+   para o contato final 7290. O sininho da Sintonia continua. Volta só quando o dono pedir. */
+const MENSAGENS_AUTOMATICAS_PAUSADAS = true;
 const whatsappSaude = new SaudeWhatsApp({
   armazem: pool ? new ArmazemSaudePostgres(pool) : new ArmazemSaudeMemoria(),
   admin: () => {
@@ -510,12 +514,12 @@ const whatsappSaude = new SaudeWhatsApp({
      aviso novo de chip vai também por WhatsApp (só a 1ª vez de cada aviso, a mesma chave não repete). */
   avisar: async (a) => {
     const n = await notificador.avisarGestao(a);
-    if (n > 0) await avisarChipPorWhatsapp(a).catch((e) => log('Aviso de chip por WhatsApp: falhou', String((e as Error)?.message ?? e).slice(0, 200)));
+    if (n > 0 && !MENSAGENS_AUTOMATICAS_PAUSADAS) await avisarChipPorWhatsapp(a).catch((e) => log('Aviso de chip por WhatsApp: falhou', String((e as Error)?.message ?? e).slice(0, 200)));
     return n;
   },
   tokenWebhook: () => conexoes.get('webhookToken') ?? '', /* dono 01/12: conferir o webhook do chip calado */
   /* dono 03/12: teste de verdade do chip calado: outro chip da loja manda uma mensagem curta para ele */
-  enviarTeste: async (deCanal, paraNumero, texto) => {
+  enviarTeste: MENSAGENS_AUTOMATICAS_PAUSADAS ? undefined : async (deCanal, paraNumero, texto) => {
     const n = numeros.find((x) => x.canalId === deCanal);
     if (!n) throw new Error('chip do teste não achado');
     return sintonia.enviarAvulso(n, paraNumero, texto);
@@ -1657,6 +1661,7 @@ async function avisarChipPorWhatsapp(a: { titulo: string; texto: string; chave: 
   log('Aviso de chip enviado por WhatsApp ao contato final 7290', { pelo: n.canalId, sobre: doAviso || a.chave.split(':')[0] });
 }
 async function enviarAgenda(texto: string, oque: string): Promise<boolean> {
+  if (MENSAGENS_AUTOMATICAS_PAUSADAS) { log(`${oque}: não enviado (mensagens automáticas pausadas pelo dono)`); return false; }
   const g = await grupoDaAgenda();
   if (AGENDA_NO_GRUPO) {
     if (!g) { log(`${oque}: grupo "Avaliação e agenda" não achado`); return false; }
