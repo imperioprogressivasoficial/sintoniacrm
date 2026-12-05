@@ -32,6 +32,13 @@ describe('webhook da Evolution', () => {
     expect(m!.nome).toBeUndefined();
   });
 
+  it('guarda o aparelho de onde a loja mandou (source da Evolution)', () => {
+    const [m] = lerWebhookEvolution({ ...base, data: { ...base.data, source: 'ios', key: { ...base.data.key, fromMe: true } } });
+    expect(m!.dispositivo).toBe('ios');
+    const [c] = lerWebhookEvolution({ ...base, data: { ...base.data, source: 'android' } });
+    expect(c!.dispositivo).toBeUndefined();
+  });
+
   it('ignora grupos, status e eventos que não são mensagem', () => {
     expect(lerWebhookEvolution({ ...base, data: { ...base.data, key: { ...base.data.key, remoteJid: '1203@g.us' } } })).toHaveLength(0);
     expect(lerWebhookEvolution({ ...base, event: 'connection.update' })).toHaveLength(0);
@@ -171,5 +178,34 @@ describe('cliente do Trinks', () => {
     });
     const t = new ClienteTrinks({ apiKey: 'k', fetchFn: f.fn, agora: r.agora, dormir: r.dormir });
     expect((await t.buscarClientePorTelefone('240643', '5571988124471'))?.id).toBe(2);
+  });
+});
+
+describe('Evolution: contatos por LID', () => {
+  it('usa o número de remoteJidAlt quando o remoteJid é @lid', async () => {
+    const { lerWebhookEvolution } = await import('../src/channels/evolution.js');
+    const corpo = { event: 'messages.upsert', instance: 'sintonia-norte', data: { key: { remoteJid: '231941253132490@lid', remoteJidAlt: '5571988887777@s.whatsapp.net', fromMe: false, id: 'X1' }, pushName: 'Ana', message: { conversation: 'Oi' }, messageTimestamp: 1795186567 } };
+    const r = lerWebhookEvolution(corpo);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ telefone: '5571988887777', texto: 'Oi', nome: 'Ana' });
+  });
+  it('ignora LID sem número e grupos', async () => {
+    const { lerWebhookEvolution } = await import('../src/channels/evolution.js');
+    expect(lerWebhookEvolution({ event: 'messages.upsert', instance: 'i', data: { key: { remoteJid: '231941253132490@lid', id: 'X2' }, message: { conversation: 'Oi' } } })).toHaveLength(0);
+    expect(lerWebhookEvolution({ event: 'messages.upsert', instance: 'i', data: { key: { remoteJid: '120363334258749766@g.us', id: 'X3' }, message: { conversation: 'Oi' } } })).toHaveLength(0);
+  });
+});
+
+describe('Evolution: histórico (messages.set)', () => {
+  it('lê o lote do histórico e ignora itens fora do formato', async () => {
+    const { lerWebhookEvolution, eventoEvolution } = await import('../src/channels/evolution.js');
+    const corpo = { event: 'messages.set', instance: 'sintonia-norte', data: [
+      { key: { remoteJid: '5571988887777@s.whatsapp.net', fromMe: false, id: 'H1' }, pushName: 'Ana', message: { conversation: 'Oi' }, messageTimestamp: 1795180000 },
+      { key: { remoteJid: '5571988887777@s.whatsapp.net', fromMe: true, id: 'H2' }, message: { conversation: 'Olá!' }, messageTimestamp: 1795180100 },
+      { lixo: true },
+    ] };
+    expect(eventoEvolution(corpo)).toBe('messages.set');
+    const r = lerWebhookEvolution(corpo);
+    expect(r.map((m) => [m.idExterno, m.deMim])).toEqual([['H1', false], ['H2', true]]);
   });
 });

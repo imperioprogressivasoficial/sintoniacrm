@@ -57,6 +57,17 @@ export function deDataEHora(data: string, hora: string): Date {
   return bahia(Number(md[1]), Number(md[2]), Number(md[3]), Number(mh[1]), Number(mh[2]));
 }
 
+/**
+ * agendar-servicos (dono 01/12): "9:00", "09:00:00", "9h", "2026-12-03T09:00:00" → "09:00". Sem jeito de ler: null.
+ * Os sistemas de agenda nem sempre mandam a hora no mesmo formato; comparar texto cru escondia horário livre.
+ */
+export function normalizarHora(h: unknown): string | null {
+  const m = /(?:^|T|\s)(\d{1,2})(?::|h)(\d{2})?/i.exec(String(h ?? '').trim());
+  if (!m) return null;
+  const hh = Number(m[1]), mm = Number(m[2] ?? 0);
+  return hh > 23 || mm > 59 ? null : `${p2(hh)}:${p2(mm)}`;
+}
+
 export function minutosDoDia(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number);
   return (h ?? 0) * 60 + (m ?? 0);

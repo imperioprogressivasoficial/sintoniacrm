@@ -1,6 +1,6 @@
 import type { Evento } from '../store/repositorio.js';
 import type { UnidadeId } from '../domain.js';
-import { UNIDADES } from '../unidades.js';
+import { unidadeDe } from '../unidades.js';
 import { dataISO, nomeDiaSemana } from '../util/tempo.js';
 
 export interface Resumo {
@@ -51,8 +51,8 @@ export function resumir(eventos: Evento[]): Resumo {
       }
     }
     if (e.tipo === 'agendamento_ia') r.agendamentosIa++;
-    if (e.tipo === 'agendamento_equipe') r.agendamentosEquipe++;
-    if ((e.tipo === 'agendamento_ia' || e.tipo === 'agendamento_equipe') && e.unidade) {
+    if ((e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem')) r.agendamentosEquipe++;
+    if ((e.tipo === 'agendamento_ia' || (e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem')) && e.unidade) {
       const u = (porUnidade[e.unidade] ??= { conversas: 0, agendamentos: 0 });
       u.agendamentos++;
     }
@@ -65,7 +65,7 @@ export function resumir(eventos: Evento[]): Resumo {
         esperas.set(nome, l);
       }
     }
-    if (e.tipo === 'agendamento_equipe' && nome) atendente(nome).agendamentos++;
+    if ((e.tipo === 'agendamento_equipe' || e.tipo === 'agendamento_mensagem') && nome) atendente(nome).agendamentos++;
     if (e.tipo === 'ia_assumiu') r.iaAssumiu++;
     if (e.tipo === 'passou_para_humano') r.passouParaHumano++;
     if (e.tipo === 'envio_ativo') r.enviosAtivos++;
@@ -98,7 +98,7 @@ export function textoRelatorio(r: Resumo, dia: Date, semAgendar: number): string
   const unidades = Object.entries(r.porUnidade) as Array<[UnidadeId, { conversas: number; agendamentos: number }]>;
   if (unidades.length) {
     linhas.push('');
-    for (const [u, v] of unidades) linhas.push(`${UNIDADES[u].nome}: ${v.conversas} conversas, ${v.agendamentos} agendamentos`);
+    for (const [u, v] of unidades) linhas.push(`${unidadeDe(u).nome}: ${v.conversas} conversas, ${v.agendamentos} agendamentos`);
   }
   const equipe = Object.entries(r.porAtendente).sort((a, b) => b[1].agendamentos - a[1].agendamentos);
   if (equipe.length) {

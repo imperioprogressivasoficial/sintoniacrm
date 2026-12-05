@@ -9,6 +9,11 @@ import { bahia } from '../src/util/tempo.js';
 
 const quinta = (h: number, m = 0) => bahia(2026, 11, 5, h, m);
 
+function montarCom(vagos: Array<{ id: number; nome: string; horariosVagos: string[] }>) {
+  const m = montar();
+  return { ...m, app: criarServidor({ sintonia: m.sintonia, repo: m.repo, agenda: { ...m.agenda, horariosVagos: async () => vagos }, agora: () => quinta(10) }) };
+}
+
 function montar() {
   const enviados: Array<{ telefone: string; texto: string }> = [];
   const canal: CanalWhatsApp = {
@@ -46,7 +51,7 @@ function montar() {
     agora: () => quinta(10),
   });
   const app = criarServidor({ sintonia, repo, agenda, agora: () => quinta(10) });
-  return { app, repo, sintonia, enviados, criados, ocupar: () => (ocupar = true) };
+  return { app, repo, sintonia, agenda, enviados, criados, ocupar: () => (ocupar = true) };
 }
 
 async function conversaCom(repo: RepositorioMemoria, sintonia: Sintonia) {
@@ -77,6 +82,19 @@ describe('Botão "Agendar" do CRM', () => {
     expect(r.json()).toEqual([{ profissionalId: 7, profissional: 'Jéssica', horarios: ['14:00', '16:30'] }]);
   });
 
+  it('agendar-servicos: hora em outro formato não some nem derruba a lista ("9:00", "15:00:00", repetida, ilegível)', async () => {
+    const { app } = montar();
+    const r0 = await app.inject({ url: '/api/agenda/horarios?unidade=norte&data=2026-11-06&servicoId=1' });
+    expect(r0.json()[0].horarios).toEqual(['09:00', '14:00', '16:30']);
+    const { app: app2 } = montarCom([{ id: 7, nome: 'Jéssica', horariosVagos: ['9:00', '15:00:00', '09:00', 'sem hora', '7:30'] }, { id: 8, nome: 'Lia', horariosVagos: [] }]);
+    const r = await app2.inject({ url: '/api/agenda/horarios?unidade=norte&data=2026-11-06&servicoId=1' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual([{ profissionalId: 7, profissional: 'Jéssica', horarios: ['07:30', '09:00', '15:00'] }]);
+    // hoje às 10h (Bahia): 10:00 e 10:29 já não dá (30 min de folga); 10:31 dá
+    const { app: app3 } = montarCom([{ id: 7, nome: 'Jéssica', horariosVagos: ['10:00', '10:29', '10:31', '23:30'] }]);
+    expect((await app3.inject({ url: '/api/agenda/horarios?unidade=norte&data=2026-11-05&servicoId=1' })).json()[0].horarios).toEqual(['10:31', '23:30']);
+  });
+
   it('agenda no Trinks, confirma para a cliente e conta para a atendente', async () => {
     const { app, repo, sintonia, enviados, criados } = montar();
     const c = await conversaCom(repo, sintonia);
@@ -86,7 +104,7 @@ describe('Botão "Agendar" do CRM', () => {
       payload: { unidade: 'norte', servicoId: 1, profissionalId: 7, data: '2026-11-07', hora: '14:00', nomeCliente: 'Marina Souza', atendente: 'Carla' },
     });
     expect(r.statusCode).toBe(200);
-    expect(r.json()).toMatchObject({ ok: true, agendamentoId: 999, valor: 290 });
+    expect(r.json()).toMatchObject({ ok: true, agendamentoId: 999, valor: 290, confirmacaoEnviada: true });
     expect(criados[0]).toMatchObject({ clienteId: 55, servicoId: 1, profissionalId: 7, data: '2026-11-07', hora: '14:00', valor: 290 });
     expect(criados[0]!.observacoes).toContain('Carla pelo CRM');
 
@@ -100,6 +118,20 @@ describe('Botão "Agendar" do CRM', () => {
     const painel = (await app.inject({ url: '/api/painel' })).json();
     expect(painel.agendamentosEquipe).toBe(1);
     expect(painel.porAtendente.Carla).toMatchObject({ agendamentos: 1, respostas: 1 });
+  });
+
+  it('sem a confirmação ligada, avisa a tela que nada foi enviado no WhatsApp (agendar-fluxo)', async () => {
+    const { app, repo, sintonia, enviados } = montar();
+    const c = await conversaCom(repo, sintonia);
+    const antes = enviados.length;
+    const r = await app.inject({
+      method: 'POST',
+      url: `/api/conversas/${c.id}/agendar`,
+      payload: { unidade: 'norte', servicoId: 1, profissionalId: 7, data: '2026-11-07', hora: '14:00', nomeCliente: 'Marina Souza', atendente: 'Carla', enviarConfirmacao: false },
+    });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ ok: true, confirmacaoEnviada: false });
+    expect(enviados.length).toBe(antes);
   });
 
   it('horário que acabou de ser ocupado devolve 409 com mensagem clara', async () => {

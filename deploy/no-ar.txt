@@ -1,0 +1,7 @@
+# O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
+data: 2026-12-05 17:10 UTC (14:10 na Bahia)
+commit: 59265ec
+pacote sha256: 2b1ee532832aa98668b58454c345469969b6e8d794e44c352e2e4e393689d647
+quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-59265ec.b64); pode apagar depois.
+observação: MENSAGENS_AUTOMATICAS_PAUSADAS=true (dono 05/12): sem teste de chip, sem aviso de chip por WhatsApp, sem relatório/aviso da agenda ao 7290. Inclui a conferência única do e-mail marketing (só números).
