@@ -1859,6 +1859,31 @@ setTimeout(() => void (async () => {
     contasRemetentes: await t('email_contas'), modelos: await t('email_modelos'), campanhas: await t('email_campanhas'), envios: await t('email_envios'), supressoes: await t('email_supressoes') });
   await rotinas.marcar(nome, { comEmail });
 })().catch((e) => log('Conferência do e-mail marketing: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 75_000).unref();
+/* dono 05/12 ("por que ela recebeu isso se eu desativei tudo?"): cliente que não foi atendida recebeu o pós-venda
+   (agradecimento e pedido de avaliação). Desliga TODAS as automações do funil Pós-venda e as que começam no Finalizado
+   (as esperas pendentes são canceladas sozinhas: automação desligada não segue). Registra antes quais estavam ligadas e
+   quantas execuções rodaram desde 01/12 (só números e nomes de automação). Uma vez só. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'desligar-pos-venda-2026-12-05';
+  if (await rotinas.feita(nome)) return;
+  const emp = cfg.SINTONIA_EMPRESA_ID;
+  const pv = (await pool.query<{ funil_id: string | null }>('select funil_id::text from sintonia.pos_venda_config where empresa_id = $1', [emp])).rows[0]?.funil_id ?? null;
+  const alvo = (await pool.query<{ id: string; nome: string; ligada: boolean; funil_id: string | null }>(
+    `select id::text, nome, ligada, funil_id::text from sintonia.automacoes
+      where empresa_id = $1 and (($2::text is not null and funil_id::text = $2) or gatilho::text ilike '%compareceu%')`, [emp, pv])).rows;
+  const ligadas = alvo.filter((a) => a.ligada);
+  const ids = alvo.map((a) => a.id);
+  const execs = ids.length ? (await pool.query<{ automacao: string; status: string; n: number; conversas: number }>(
+    `select a.nome as automacao, x.status, count(*)::int as n, count(distinct x.conversa_id)::int as conversas
+       from sintonia.automacao_execucoes x join sintonia.automacoes a on a.id = x.automacao_id
+      where x.automacao_id::text = any($1) and x.criada_em >= '2026-12-01T03:00:00Z' and not x.teste
+      group by 1, 2 order by 1, 2`, [ids])).rows : [];
+  if (ligadas.length) await pool.query(`update sintonia.automacoes set ligada = false, atualizada_em = now() where id::text = any($1)`, [ligadas.map((a) => a.id)]);
+  log('Pós-venda desligado a pedido do dono', { funilPosVenda: Boolean(pv), desligadas: ligadas.map((a) => ({ id: a.id, nome: a.nome })), jaDesligadas: alvo.length - ligadas.length, execucoesDesde0112: execs });
+  await rotinas.marcar(nome, { desligadas: ligadas.map((a) => a.id) });
+})().catch((e) => log('Desligar pós-venda: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void removerLais().catch((e) => log('Remover a usuária Laís: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 25_000).unref();
 setTimeout(() => void desfazerReorganizacaoDe01().catch((e) => log('Correção da reorganização: falhou', String((e as Error)?.message ?? e).slice(0, 200))), 20_000).unref();
 setTimeout(() => void recontarConfirmadosDeHoje().catch((e) => log('Falha ao recontar os agendamentos confirmados de hoje', String(e))), 45_000).unref();
