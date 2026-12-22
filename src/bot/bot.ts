@@ -414,6 +414,8 @@ export interface SintoniaParaBots {
   comConversa<T>(conversaId: string, fn: (c: Conversa) => Promise<T>): Promise<T | undefined>;
   reavaliar(conversaId: string): Promise<void>;
   enviarAutomatico(c: Conversa, texto: string, autorNome: string): Promise<string>;
+  /** parar-envios: a gestão parou todos os envios automáticos. */
+  enviosParados?(): boolean;
   enviarMidiaAutomatico?(c: Conversa, midia: MidiaEnvio, autorNome: string): Promise<string>;
   canalDa(c: Conversa): CanalWhatsApp['tipo'];
   trocarDonaSobTrava(c: Conversa, para: { id: string; nome: string } | null, por: { id?: string; nome: string }, motivo: string): Promise<void>;
@@ -967,6 +969,7 @@ export class Bots {
     if (sintonia.canalDa(c) === 'meta' && agora.getTime() - (c.ultimaMensagemCliente?.getTime() ?? 0) > DIA) {
       return { fim: 'erro', motivo: 'WhatsApp oficial: fora da janela de 24 h só com modelo aprovado pela Meta.' };
     }
+    if (sintonia.enviosParados?.()) return { fim: 'cancelada', motivo: 'Os envios automáticos estão parados (Transmissões).' };
     const autor = `Bot: ${f.nome}`;
     if (midia) {
       if (!sintonia.enviarMidiaAutomatico) throw new Error('Este servidor não envia imagens pelo bot.');

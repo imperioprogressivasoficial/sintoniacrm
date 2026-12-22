@@ -114,9 +114,9 @@ export const CampanhaAlteracao = CampanhaNova.partial();
 export const LIMITES = {
   oficial: {
     porMinuto: 20,
-    limiteDia: 1000,
+    limiteDia: 250,
     texto:
-      'API oficial: o limite é o "tier" do número na Meta (começa em 1.000 conversas iniciadas por dia e sobe com boa qualidade). Use só modelos aprovados; ~20 por minuto é seguro. Se muita gente bloquear ou denunciar, a qualidade cai e o limite diminui.',
+      'API oficial: a Meta limita quantas pessoas diferentes a empresa chama em 24 horas, somando todos os números (começa em 250 e sobe para 2.000, 10.000… com a empresa verificada e boa qualidade). Use só modelos aprovados; ~20 por minuto é seguro. Se muita gente bloquear ou denunciar, a qualidade cai e o limite diminui.',
   },
   nao_oficial: {
     intervaloMin: 8,

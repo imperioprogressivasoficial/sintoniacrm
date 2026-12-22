@@ -35,7 +35,7 @@ import {
 export interface SintoniaParaFollowup {
   comConversa<T>(conversaId: string, fn: (c: Conversa) => Promise<T>): Promise<T | undefined>;
   /** api-oficial: `op.finalidade` e `op.valores` = o modelo aprovado que sai fora da janela de 24 h no número oficial. */
-  enviarAutomatico(c: Conversa, texto: string, autorNome: string, op?: { finalidade?: string; valores?: Record<string, string | null | undefined>; daIa?: boolean }): Promise<string>;
+  enviarAutomatico(c: Conversa, texto: string, autorNome: string, op?: { finalidade?: string; valores?: Record<string, string | null | undefined>; resposta?: boolean; daIa?: boolean }): Promise<string>;
   /** api-oficial: número oficial com a janela de 24 h fechada (só modelo aprovado passa). */
   precisaModelo?(c: Conversa): boolean;
   /** followup-minutos: "digitando…" para a cliente antes da mensagem (Sintonia.mostrarPresenca). Sem isso, não mostra. */
@@ -421,7 +421,7 @@ export class Followup {
     if (resposta.trim() && !iaCuida) {
       try {
         // Respondida aqui: a IA não responde de novo ao "1"/"2".
-        await this.o.sintonia().enviarAutomatico(c, preencher(resposta, v), AUTOR_CONFIRMACAO);
+        await this.o.sintonia().enviarAutomatico(c, preencher(resposta, v), AUTOR_CONFIRMACAO, { resposta: true });
         await this.o.repo.salvarConversa(c);
       } catch (x) {
         this.log('Falha ao responder a confirmação', String(x));

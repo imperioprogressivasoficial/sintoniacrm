@@ -264,9 +264,12 @@ export function registrarRotasSociais(app: FastifyInstance, o: OpcoesRotasSociai
       const conta: ContaRede = { rede, unidade: unidadeDe(c, rede), contaId, token, canalId: '' };
       const pageId = c.get('instagramPageId');
       if (rede === 'instagram' && pageId) conta.pageId = pageId;
-      const r = await canalDaRede(conta, o.fetchFn).testar();
+      const canal = canalDaRede(conta, o.fetchFn);
+      const r = await canal.testar();
       const falta = faltandoNaRede(c, rede);
-      return { ok: true, mensagem: `Conta respondendo: ${r.nome || r.id}${falta.length ? ` · falta ${falta.join(', ')}` : ''}`, ...r };
+      // Sem a assinatura a conta responde ao teste, mas nenhuma mensagem de cliente chega.
+      const aviso = await canal.assinarAvisos().then(() => undefined, (e) => `Os avisos de mensagem não foram ligados: ${String((e as Error).message ?? e).slice(0, 300)}`);
+      return { ok: true, mensagem: [`Conta respondendo: ${r.nome || r.id}`, falta.length ? `falta ${falta.join(', ')}` : '', aviso ?? 'avisos de mensagem ligados'].filter(Boolean).join(' · '), ...(aviso ? { aviso } : {}), ...r };
     } catch (e) {
       return { ok: false, erro: String((e as Error).message ?? e).slice(0, 400) };
     }

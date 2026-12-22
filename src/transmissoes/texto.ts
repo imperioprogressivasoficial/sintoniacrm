@@ -75,7 +75,10 @@ export const contarVariaveis = (corpo: string) => new Set([...corpo.matchAll(/\{
 /** Corpo do modelo com as variáveis preenchidas (é o que fica na conversa). */
 export const preencherModelo = (corpo: string, params: string[]) => corpo.replace(/\{\{\s*(\d+)\s*\}\}/g, (_, n: string) => params[Number(n) - 1] ?? `{{${n}}}`);
 
-const SAIR = ['sair', 'parar', 'pare', 'stop', 'cancelar', 'descadastrar', 'remover', 'parar promocoes', 'nao quero mais', 'nao quero receber', 'nao envie mais', 'me tire da lista', 'sair da lista'];
+const SAIR = ['sair', 'parar', 'pare', 'stop', 'cancelar', 'descadastrar', 'remover', 'parar promocoes', 'nao quero mais', 'nao quero receber', 'nao envie mais', 'me tire da lista', 'sair da lista', 'parem', 'me remova', 'me descadastre', 'quero sair da lista', 'nao mande mais', 'nao mande mais mensagem', 'nao mande mais mensagens', 'nao me mande mais mensagem', 'nao me mande mais mensagens', 'para de mandar mensagem', 'pare de mandar mensagem', 'para de me mandar mensagem', 'nao quero mais receber', 'nao quero receber mais', 'nao quero mais mensagens', 'nao quero mais receber mensagens'];
+/** Palavras curtas que só querem dizer "não me mande mais" quando respondem a uma transmissão. */
+const SAIR_CURTO = ['nao quero', 'para', 'sai', 'chega', 'nao tenho interesse', 'sem interesse'];
+export const ehDescadastroCurto = (texto: string): boolean => SAIR_CURTO.includes(normalizar(texto));
 /** A cliente pediu para sair? Só a mensagem inteira (com ou sem pontuação): "SAIR", "Parar!", "não quero mais". */
 export function ehDescadastro(texto: string): boolean {
   const t = normalizar(texto);

@@ -33,6 +33,9 @@ export const CAMPOS = {
   midiaAutomatica: { segredo: false },
 
 
+  /** parar-envios: "1" = nenhum envio automático (transmissão, automação, follow-up, bot, pesquisa) sai para cliente. */
+  enviosParados: { segredo: false },
+
   // ---------- Meta Ads: API de Conversões (CAPI) e nomes dos anúncios ----------
   /** "1" = envia os eventos. */
   capiLigado: { segredo: false },

@@ -298,6 +298,45 @@ const EXPLICACOES: Record<number, string> = {
   132000: 'quantidade de parâmetros não bate com o modelo',
   132001: 'modelo não existe nesse idioma ou ainda não foi aprovado',
   133010: 'número ainda não registrado na Cloud API',
+  130429: 'mensagens rápido demais para este número',
+  80007: 'limite de envios da conta atingido',
+  131048: 'a Meta limitou este número por muitas mensagens bloqueadas ou denunciadas',
+  131056: 'muitas mensagens para esta cliente em pouco tempo',
+  131049: 'a Meta não entregou para não cansar a cliente com marketing',
+  131050: 'a cliente parou de receber marketing desta empresa',
+  130472: 'a Meta segurou esta mensagem de marketing (teste dela)',
+  131042: 'problema no pagamento da conta do WhatsApp na Meta (confira o cartão)',
+  131031: 'conta do WhatsApp bloqueada pela Meta',
+  132015: 'modelo pausado pela Meta por baixa qualidade',
+  132016: 'modelo desativado pela Meta por baixa qualidade',
+};
+
+/**
+ * O que fazer com um erro da Meta num envio em massa:
+ * - 'ritmo': o número (ou a conta) mandou rápido demais: a pessoa volta para a fila e o envio espera;
+ * - 'par': muitas mensagens para ESTA pessoa em pouco tempo: só ela espera;
+ * - 'modelo': o modelo foi pausado, desativado ou não confere: a campanha pausa;
+ * - 'conta': token, permissão, pagamento ou bloqueio: a campanha pausa;
+ * - 'pessoa': só esta pessoa não recebe (sem WhatsApp, limite de marketing da Meta, saiu): segue para a próxima.
+ */
+export type ClasseErroMeta = 'ritmo' | 'par' | 'modelo' | 'conta' | 'pessoa';
+const CLASSES: Record<ClasseErroMeta, number[]> = {
+  ritmo: [4, 80007, 130429, 131016, 133004, 2],
+  par: [131056],
+  modelo: [132000, 132001, 132005, 132007, 132012, 132015, 132016],
+  conta: [0, 3, 10, 190, 368, 131005, 131031, 131042, 131045, 131048, 133010],
+  pessoa: [131026, 131049, 131066, 131050, 131021, 130472],
+};
+/** Códigos em que a própria cliente pediu para não receber marketing desta empresa. */
+export const META_SAIU_DO_MARKETING = 131050;
+export function classeDoErroMeta(codigo: number | undefined): ClasseErroMeta | undefined {
+  if (codigo === undefined) return undefined;
+  return (Object.keys(CLASSES) as ClasseErroMeta[]).find((k) => CLASSES[k].includes(codigo));
+}
+/** O aviso de falha (webhook) vem como "131049 título": devolve o código. */
+export const codigoDoAviso = (erro: string | undefined): number | undefined => {
+  const m = /^(\d{1,6})\b/.exec(erro?.trim() ?? '');
+  return m ? Number(m[1]) : undefined;
 };
 
 async function erroDa(resp: Response, acao: string): Promise<ErroMeta> {

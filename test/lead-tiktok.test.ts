@@ -62,6 +62,19 @@ describe('lerLeadsTikTok: exemplo do Lead Gen', () => {
 });
 
 for (const amb of ambientes) {
+  it(`formulário do site vira lead com o selo Site e não mexe na ficha de quem já é contato (${amb.nome})`, async () => {
+    const { m, contatos, origens } = await montar(amb);
+    const servico = new ServicoApi({ repo: m.repo, sintonia: m.sintonia, contatos, origens, funis: () => m.funis, canalDa: (u) => (u === 'norte' ? { canalId: 'imperio-norte' } : { erro: 'Sem WhatsApp nesta unidade.' }), agora: () => m.relogio.t });
+    const ctx = { empresaId: 'imperio', chaveId: 'k1', nomeChave: 'Site', criadaPor: null };
+    const r = await servico.criarContato(ctx, { telefone: '71988124471', nome: 'Joana', email: 'joana@exemplo.com', observacoes: 'Formulário do site', origem: 'site' });
+    expect(r.criado).toBe(true);
+    const id = r.contato.conversas[0]!.id;
+    expect((await origens.primeiros([id])).get(id)).toMatchObject({ canal: 'organico', fonte: 'site' });
+    const r2 = await servico.criarContato(ctx, { telefone: '71988124471', nome: 'Outro nome', unidade: 'sumare', origem: 'site' });
+    expect(r2.criado).toBe(false);
+    expect((await contatos.obter('imperio', '5571988124471'))?.nome).toBe('Joana');
+  });
+
   describe(`lead do TikTok vira lead (${amb.nome})`, () => {
     it('cria a conversa pelo telefone, na etapa de entrada, com ficha e origem "Formulário do TikTok", sem mandar mensagem', async () => {
       const { m, contatos, origens, deps } = await montar(amb);

@@ -55,6 +55,8 @@ function graphFalsa(opcoes: { erroEnvio?: { status: number; code: number; messag
         ],
       });
     }
+    if (p === '9988/phone_numbers') return json({ data: [{ id: '1122' }] });
+    if (p === '7777/phone_numbers') return json({ data: [{ id: '999' }] });
     if (p === '1122') return json({ display_phone_number: '+55 71 3333-0000', verified_name: 'Império Norte', quality_rating: 'GREEN' });
     // dono 02/12: cadastro incorporado (Conectar com o Facebook)
     if (p === 'oauth/access_token') return u.searchParams.get('code') === 'CODIGO-BOM' && u.searchParams.get('client_secret') === 'CHAVE-APP' ? json({ access_token: 'TOKEN-EMPRESA' }) : json({ error: { message: 'código inválido' } }, 400);
@@ -397,9 +399,17 @@ describe('Tela de Conexões: API oficial', () => {
 
     const t = (await app.inject({ method: 'POST', url: '/api/conexoes/meta/norte/testar', headers: { cookie }, payload: {} })).json();
     expect(t).toMatchObject({ ok: true, numero: '+55 71 3333-0000', nome: 'Império Norte', modelos: 1 });
+    expect(g.pedidos.some((p) => p.metodo === 'POST' && p.url === `${GRAPH}/9988/subscribed_apps`)).toBe(true); // liga os avisos
+    expect(t.mensagem).toContain('avisos de mensagem ligados');
     expect(g.pedidos[0]).toMatchObject({ url: expect.stringContaining(`${GRAPH}/1122?fields=`), auth: 'Bearer EAAG-segredo-WXYZ' });
     const modelos = (await app.inject({ url: '/api/conexoes/meta/norte/modelos', headers: { cookie } })).json();
     expect(modelos.modelos).toHaveLength(1);
+
+    // Conta errada (a Meta mostra dois ids parecidos): o número responde, mas não é dela.
+    await conexoes.salvar({ metaWabaIdNorte: '7777' }, 'teste');
+    const errada = (await app.inject({ method: 'POST', url: '/api/conexoes/meta/norte/testar', headers: { cookie }, payload: {} })).json();
+    expect(errada).toMatchObject({ ok: false, erro: expect.stringContaining('conta de mensagens') });
+    await conexoes.salvar({ metaWabaIdNorte: '9988' }, 'teste');
 
     const antes = conexoes.get('metaVerifyTokenNorte');
     const novo = (await app.inject({ method: 'POST', url: '/api/conexoes/meta/norte/verify-token', headers: { cookie }, payload: {} })).json();

@@ -277,7 +277,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   async function carregarLista() {
     try {
       const r = await s.ui.api('/api/transmissoes');
-      s.lista = r.campanhas || []; s.numeros = r.numeros || []; s.limites = r.limites; s.descadastrados = r.descadastrados || 0; s.erro = '';
+      s.lista = r.campanhas || []; s.numeros = r.numeros || []; s.limites = r.limites; s.descadastrados = r.descadastrados || 0; s.parados = !!r.parados; s.podeReligar = !!r.podeReligar; s.erro = '';
     } catch (e) { s.erro = e.message; }
     s.carregado = true;
   }
@@ -294,6 +294,19 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   function pararTimer() { clearInterval(s.timer); s.timer = null; }
   function ir(vista) { pararTimer(); s.vista = vista; desenhar(); s.caixa.scrollTop = 0; }
 
+  // ---------- parada geral ----------
+  async function pararEnvios(parar) {
+    const P = window.SintoniaPergunta;
+    const titulo = parar ? 'Parar todos os envios automáticos?' : 'Religar os envios automáticos?';
+    const texto = parar
+      ? 'Transmissões, automações, follow-ups, bot e pesquisas param em todas as lojas. As respostas da equipe e da IA continuam.'
+      : 'As transmissões que estavam enviando continuam de onde pararam.';
+    const ok = P ? await P({ titulo, texto, ok: parar ? 'Parar tudo' : 'Religar', cancelar: 'Cancelar' }) : confirm(`${titulo}\n\n${texto}`);
+    if (!ok) return;
+    try { const r = await s.ui.api('/api/transmissoes/parar', { method: 'POST', body: JSON.stringify({ parar }) }); s.parados = !!r.parados; toast(s.parados ? 'Envios automáticos parados.' : 'Envios automáticos religados.'); } catch (e) { toast(e.message); }
+    desenhar();
+  }
+
   // ---------- lista ----------
   function vistaLista() {
     const somas = s.lista.reduce((a, c) => { a.env += c.contagem.funil.enviadas; a.resp += c.contagem.funil.responderam; a.lid += c.contagem.funil.lidas; return a; }, { env: 0, resp: 0, lid: 0 });
@@ -305,8 +318,10 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         numeroTopo(IC.enviar, fmtN(somas.env), 'mensagens enviadas'),
         numeroTopo(IC.resp, `${pct(somas.resp, somas.env)}%`, `responderam (${fmtN(somas.resp)})`),
         numeroTopo(IC.sair, fmtN(s.descadastrados), 'pediram para sair')));
-    const acoes = el('div', { class: 'tx-acoes cheio' }, botao('Nova transmissão', novaCampanha, '', IC.mais), botao('Modelos da Meta', abrirModelos, 'leve', IC.modelo));
+    const acoes = el('div', { class: 'tx-acoes cheio' }, botao('Nova transmissão', novaCampanha, '', IC.mais), botao('Modelos da Meta', abrirModelos, 'leve', IC.modelo),
+      s.carregado && !s.parados ? botao('Parar envios automáticos', () => pararEnvios(true), 'perigo', IC.sair) : null);
     const partes = [topo, acoes];
+    if (s.parados) partes.push(el('div', { class: 'tx-erro', role: 'status', style: 'display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between' }, el('span', { text: 'Envios automáticos parados em todas as lojas. Ao religar, as transmissões continuam de onde pararam.' }), s.podeReligar ? botao('Religar', () => pararEnvios(false), 'leve pequeno') : null));
     if (s.erro) partes.push(el('div', { class: 'tx-erro', text: s.erro }));
     if (!s.carregado) partes.push(el('div', { class: 'tx-vazio' }, el('span', { text: 'Carregando…' })));
     else if (!s.lista.length) partes.push(el('div', { class: 'tx-vazio', html: IC.mega }, el('b', { text: 'Nenhuma transmissão ainda' }), el('span', { text: 'Suba uma lista ou escolha uma tag, escreva a mensagem e a Sintonia envia no ritmo certo para não bloquear o número.' }), botao('Criar a primeira', novaCampanha, '', IC.mais)));

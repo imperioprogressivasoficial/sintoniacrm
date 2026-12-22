@@ -38,8 +38,8 @@ export function kitSugerido(p: { empresa: string; estilo: EstiloKit; confirmacoe
         categoria: 'UTILITY',
         idioma: 'pt_BR',
         corpo: salao
-          ? `${ola} Chegou seu momento especial aqui na ${e}!\n\nPodemos confirmar sua presença amanhã, {{1}}, às {{2}}, na unidade {{3}}?\n\nTemos uma especialista exclusiva te esperando com todo carinho.`
-          : `${ola} Podemos confirmar seu horário na ${e} amanhã, {{1}}, às {{2}}, na unidade {{3}}?\n\nToque em um dos botões abaixo para responder.`,
+          ? `${ola} Chegou seu momento especial aqui na ${e}!\n\nPodemos confirmar sua presença? Seu horário é {{1}}, às {{2}}, na unidade {{3}}.\n\nTemos uma especialista exclusiva te esperando com todo carinho.`
+          : `${ola} Podemos confirmar seu horário na ${e}? É {{1}}, às {{2}}, na unidade {{3}}.\n\nToque em um dos botões abaixo para responder.`,
         exemplos: ['sexta, 05/12', '14:00', 'Shopping Sumaré'],
         botoes: BOTOES_CONFIRMAR,
       },

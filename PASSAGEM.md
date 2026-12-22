@@ -13,6 +13,14 @@ Este arquivo é o caderno de passagem. **Quem chega lê primeiro; quem sai escre
 1. Faça commit e push de **tudo** (nada só no seu computador nem só no servidor).
 2. Atualize a seção "Onde parei" abaixo: branch, o que ficou pronto, o que falta, o que está no ar.
 
+- **22/12 (Bahia), branch `claude/paginas-vendas-login`, NÃO publicado (falta o ok do dono):** auditoria do disparo automático + conexões.
+  - **Disparo:** botão "Parar envios automáticos" (Transmissões; `enviosParados` em Conexões); limite oficial = pessoas em 24 h somando todos os números e os modelos das automações (padrão 250); erros da Meta separados (ritmo/pessoa/modelo/conta, `classeDoErroMeta`); conversa do chip antigo sai pelo número oficial da mesma loja; "parada na etapa"/"sem resposta" só valem para quem completa o prazo depois de ligar (migração 820); modelo desconhecido ou pausado não envia; equipe fora do público; mais frases de saída.
+  - **Conexões:** "Testar" do WhatsApp oficial, Instagram e Messenger também liga os avisos (`subscribed_apps`) e confere se o número é da conta. Antes, no cadastro manual, as mensagens não chegariam.
+  - **IDs oficiais (a Meta separa "conta do WhatsApp" de "conta de mensagens"; vale a segunda):** Sumaré 9975-4595 → WABA 1423830099434110, número 921742454363976. Norte 9207-7816 → WABA 1577690507413646, número 1240827589116484. Primeira Experiência 9946-4595 → WABA 1079053331541298, número 1358006490730371 (sem cartão). Os WABA passados antes estavam errados.
+  - **Site:** repositório `site-imperio-progressivas`, branch `claude/leads-na-sintonia`: formulário com telefone vira lead (selo Site). Falta criar a chave em Integrações e pôr `SINTONIA_CHAVE` no servidor do site. Publicar a Sintonia antes.
+  - **Ainda não feito:** `enviarAvulso` (relatórios da equipe) não sai por número oficial fora das 24 h; bot, NPS, radar e agendamento online sem modelo próprio.
+  - No mesmo branch, 531a7ea desliga o Pós-venda ao subir: também espera o ok do dono.
+  - `test/agendas.test.ts` ("as ferramentas da IA usam o sistema da unidade") falha pela data de hoje, já antes destas mudanças.
 - **21/11 22:32 UTC — no ar o e9227f7:** botão ao lado da câmera abre "Respostas e fluxos" (abas; Fluxos mostra "Criar fluxo" mesmo sem nenhum).
 - **21/11 22:24 UTC — no ar o eea23f8:** menu lateral mostra "Modo claro" com sol quando está escuro (e "Modo noturno" com lua no claro).
 - **21/11 22:12 UTC — no ar o cdea070:** Sair (public/telas/sair.js, window.SintoniaSair e window.SintoniaPresencaEu) e foto de quem atende no modelo 2. Barra do topo: aguardando o dono escolher em https://claude.ai/artifact/R7Q9rzVpwDj6HxmHx1huxU

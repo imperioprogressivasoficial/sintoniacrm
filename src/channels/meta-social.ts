@@ -499,6 +499,29 @@ export class CanalMessenger extends CanalSocialBase {
     const j = await this.pedir<{ name?: string; id?: string }>(`${encodeURIComponent(this.conta.contaId)}?fields=name,id`, { method: 'GET' }, 'a consulta da Página');
     return { nome: j.name ?? '', id: j.id ?? this.conta.contaId };
   }
+
+  /** Liga os avisos (webhook) desta Página no app: sem isso a Meta não entrega as mensagens. Pode repetir. */
+  async assinarAvisos(): Promise<void> {
+    await assinarPrimeiroQueDer([`${CAMPOS_PAGINA},feed`, CAMPOS_PAGINA], (campos) =>
+      this.pedir(`${encodeURIComponent(this.conta.contaId)}/subscribed_apps?subscribed_fields=${campos}`, { method: 'POST' }, 'a assinatura dos avisos da Página'));
+  }
+}
+
+const CAMPOS_PAGINA = 'messages,messaging_postbacks,messaging_referrals,message_reactions,message_echoes';
+// No Instagram com login do Instagram o campo é "messaging_referral", no singular.
+const CAMPOS_INSTAGRAM = 'messages,messaging_postbacks,messaging_referral,message_reactions';
+/** Comentários pedem outra permissão: se a Meta recusar a lista completa, assina pelo menos as mensagens. */
+async function assinarPrimeiroQueDer(listas: string[], assinar: (campos: string) => Promise<unknown>): Promise<void> {
+  let erro: unknown;
+  for (const campos of listas) {
+    try {
+      await assinar(campos);
+      return;
+    } catch (e) {
+      erro = e;
+    }
+  }
+  throw erro;
 }
 
 /** Instagram Direct. canalId = ig-<Instagram Account ID>. */
@@ -541,6 +564,14 @@ export class CanalInstagram extends CanalSocialBase {
     const caminho = this.base === GRAPH_INSTAGRAM ? 'me?fields=user_id,username,name' : `${encodeURIComponent(this.conta.contaId)}?fields=id,username,name`;
     const j = await this.pedir<{ username?: string; name?: string; id?: string; user_id?: string }>(caminho, { method: 'GET' }, 'a consulta da conta do Instagram');
     return { nome: j.username ? `@${j.username}` : (j.name ?? ''), id: j.user_id ?? j.id ?? this.conta.contaId };
+  }
+
+  /** Liga os avisos (webhook) da conta: pelo login do Instagram, na própria conta; pelo login do Facebook, na Página ligada a ela. */
+  async assinarAvisos(): Promise<void> {
+    const peloInstagram = this.base === GRAPH_INSTAGRAM;
+    const no = encodeURIComponent(peloInstagram ? this.conta.contaId : (this.conta.pageId ?? 'me'));
+    const listas = peloInstagram ? [`${CAMPOS_INSTAGRAM},comments`, CAMPOS_INSTAGRAM] : [`${CAMPOS_PAGINA},feed`, CAMPOS_PAGINA];
+    await assinarPrimeiroQueDer(listas, (campos) => this.pedir(`${no}/subscribed_apps?subscribed_fields=${campos}`, { method: 'POST' }, 'a assinatura dos avisos do Instagram'));
   }
 }
 

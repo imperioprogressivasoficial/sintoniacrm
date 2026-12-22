@@ -8,6 +8,7 @@ import { ETAPAS, naEtapa, type Conversa, type ModoAtendimento, type UnidadeId } 
 import type { Funis } from '../funis/funis.js';
 import { agendamentosEntre } from '../agenda/agenda-dia.js';
 import { horariosLivres, instante, type LinkReuniao } from '../reunioes/reunioes.js';
+import type { ArmazemRastreio } from '../rastreio/armazem.js';
 import type { Repositorio } from '../store/repositorio.js';
 import type { Tags } from '../tags/tags.js';
 import { normalizarCelular } from '../util/telefone.js';
@@ -51,6 +52,8 @@ export interface OpcoesServicoApi {
   canalDa?: (unidade: UnidadeId) => { canalId: string } | { erro: string };
   modoInicial?: () => Promise<ModoAtendimento>;
   contatos?: ArmazemContatos;
+  /** Selo de origem do lead (Rastreio), para o formulário do site. */
+  origens?: Pick<ArmazemRastreio, 'gravarOrigem'>;
   /** Tags e funis da empresa (as instâncias são de uma empresa só). */
   tags?: (empresaId: string) => Tags | undefined;
   funis?: (empresaId: string) => Funis | undefined;
@@ -106,7 +109,8 @@ const Telefone = z.string().trim().min(8).max(40);
 const Texto = z.string().trim().min(1, 'Escreva a mensagem.').max(4096);
 
 export const FiltroContatos = z.object({ busca: z.string().trim().max(80).optional(), limite: Limite, cursor: z.string().max(400).optional() });
-export const NovoContato = EdicaoContato.extend({ telefone: Telefone, unidade: UNIDADE.optional() });
+/** `origem: "site"` = formulário do site: ganha o selo Site e, se a pessoa já é contato, a ficha dela não é trocada. */
+export const NovoContato = EdicaoContato.extend({ telefone: Telefone, unidade: UNIDADE.optional(), origem: z.enum(['site']).optional() });
 export const FiltroConversas = z.object({
   limite: Limite,
   cursor: z.string().max(400).optional(),
@@ -349,8 +353,10 @@ export class ServicoApi {
   /** `origem`: de onde veio o lead (evento conversa_nova). 'api' por padrão; lead-tiktok usa 'tiktok'. */
   async criarContato(ctx: Contexto, d: z.infer<typeof NovoContato>, o: { origem?: string } = {}) {
     const telefone = this.telefoneValido(d.telefone);
-    const { telefone: _t, unidade, ...edicao } = d;
-    const r = await this.conversaDoNumero(ctx, telefone, d.nome ?? undefined, unidade, o.origem);
+    const { telefone: _t, unidade, origem, ...edicao } = d;
+    // Já fala com alguma loja: não abre outra conversa por causa do formulário do site.
+    const ja = origem === 'site' && (await this.conversasDa(ctx)).some((c) => c.telefone === telefone);
+    const r = await this.conversaDoNumero(ctx, telefone, d.nome ?? undefined, ja ? undefined : unidade, o.origem ?? origem);
     if (r.nova) {
       // etapa-entrada: lead criado pela API nasce na "Entrada de leads" (e já aparece no funil do sistema).
       const c = (await this.o.repo.buscarConversa(r.conversa.id)) ?? r.conversa;
@@ -360,7 +366,12 @@ export class ServicoApi {
       }
       await this.o.funis?.(ctx.empresaId)?.garantirNoSistema(c).catch(() => undefined);
     }
-    if (Object.values(edicao).some((v) => v !== undefined)) await this.salvarFicha(ctx, telefone, r.conversa.nome, edicao);
+    if (origem === 'site' && this.o.origens) {
+      const selo = { canal: 'organico', fonte: 'site', detalhe: 'Formulário do site', origemPor: 'automatico', em: this.agora() } as const;
+      await this.o.origens.gravarOrigem(r.conversa.id, 'primeiro', selo, 'sobre_ia');
+      await this.o.origens.gravarOrigem(r.conversa.id, 'ultimo', selo, 'substituir');
+    }
+    if (!ja && Object.values(edicao).some((v) => v !== undefined)) await this.salvarFicha(ctx, telefone, r.conversa.nome, edicao);
     return { criado: r.nova, contato: await this.contato(ctx, telefone) };
   }
 

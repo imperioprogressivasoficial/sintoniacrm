@@ -322,7 +322,7 @@ for (const a of ambientes) {
       });
       const c = await m.conversa();
       const ultima = (await m.repo.mensagens(c.id)).at(-1)!;
-      expect(ultima.texto).toContain('Podemos confirmar sua presença amanhã, sábado, 07/11, às 14:00');
+      expect(ultima.texto).toContain('Podemos confirmar sua presença? Seu horário é sábado, 07/11, às 14:00');
       expect(ultima.autor).toBe('ia');
 
       // A cliente toca no botão do modelo: chega como mensagem e a confirmação de agenda lê.

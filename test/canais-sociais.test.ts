@@ -47,6 +47,10 @@ function graphFalsa(o: { erro?: { status: number; code: number; sub?: number } }
     if (u.pathname.endsWith(`/${PSID}`)) return json({ first_name: 'Marina', last_name: 'Souza', profile_pic: 'https://cdn.falsa/p.jpg' });
     if (u.pathname.endsWith(`/${IGSID}`)) return json({ name: 'Ana Lima', username: 'analima', profile_pic: 'https://cdn.falsa/ig.jpg' });
     if (u.pathname.endsWith(`/${PAGE}`)) return json({ name: 'Império Norte', id: PAGE });
+    if (metodo === 'POST' && u.pathname.endsWith('/subscribed_apps')) {
+      // Como a Meta sem a permissão de comentários: recusa a lista completa e aceita só as mensagens.
+      return u.search.includes('comments') ? json({ error: { message: 'sem permissão', code: 10 } }, 403) : json({ success: true });
+    }
     if (u.pathname.endsWith('/me')) return json({ user_id: IGID, username: 'imperio' });
     return json({ error: { message: 'não achei', code: 100 } }, 404);
   }) as typeof fetch;
@@ -310,7 +314,14 @@ describe('Tela de Conexões (redes sociais)', () => {
     expect((await app.inject({ method: 'PUT', url: '/api/conexoes', payload: { messengerPageId: 'abc' } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'POST', url: '/api/conexoes/sociais/messenger/testar' })).json()).toMatchObject({ ok: true, nome: 'Império Norte' });
     expect((await app.inject({ method: 'POST', url: '/api/conexoes/sociais/instagram/testar' })).json()).toMatchObject({ ok: true, nome: '@imperio' });
-    expect(g.pedidos.map((p) => p.url)).toEqual([`${FB}/${PAGE}?fields=name,id`, `${IG}/me?fields=user_id,username,name`]);
+    // "Testar" também liga os avisos (webhook) da conta: sem isso nenhuma mensagem chega.
+    expect(g.pedidos.map((p) => p.url)).toEqual([
+      `${FB}/${PAGE}?fields=name,id`,
+      `${FB}/${PAGE}/subscribed_apps?subscribed_fields=messages,messaging_postbacks,messaging_referrals,message_reactions,message_echoes,feed`,
+      `${IG}/me?fields=user_id,username,name`,
+      `${IG}/${IGID}/subscribed_apps?subscribed_fields=messages,messaging_postbacks,messaging_referral,message_reactions,comments`,
+      `${IG}/${IGID}/subscribed_apps?subscribed_fields=messages,messaging_postbacks,messaging_referral,message_reactions`,
+    ]);
     const novo = await app.inject({ method: 'POST', url: '/api/conexoes/sociais/instagram/verify-token' });
     expect(novo.json().verifyToken).toMatch(/^sintonia-/);
   });

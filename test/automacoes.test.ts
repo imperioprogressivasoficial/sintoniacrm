@@ -238,6 +238,29 @@ describe.each(ambientes)('Automações: gatilhos e passos ($nome)', (amb) => {
     expect((await execucoes(a.id)).every((e) => e.chave.startsWith(`parada:${lead.id}:`))).toBe(true);
   });
 
+  it('ligar "parada na etapa" não manda para quem já estava parado há tempos: só para quem completar o prazo depois', async () => {
+    const { criar, conversa, mover, lead, tick, avancar, textos, como, gente } = await preparar(amb);
+    const antiga = await conversa('norte', 'Antiga');
+    await mover(antiga, lead.id);
+    avancar(300);
+    const nova = await conversa('norte', 'Nova', '5571988120001');
+    await mover(nova, lead.id);
+    const a = await criar({ nome: 'Parada', gatilho: { tipo: 'parada_na_etapa', etapaId: lead.id, horas: 2 }, passos: [{ tipo: 'enviar_mensagem', texto: 'Oi, {nome}!' }] });
+    await tick();
+    expect(textos()).toEqual([]);
+    avancar(121);
+    await tick();
+    expect(textos()).toHaveLength(1); // só a "Nova"; a "Antiga" já tinha passado do prazo quando ligou
+    // Desligou, outra pessoa estourou o prazo, religou: ela também não recebe.
+    await como(gente.admin, 'POST', `/api/automacoes/${a.id}/ligar`, { ligada: false });
+    const terceira = await conversa('norte', 'Terceira', '5571988120002');
+    await mover(terceira, lead.id);
+    avancar(200);
+    await como(gente.admin, 'POST', `/api/automacoes/${a.id}/ligar`, { ligada: true });
+    await tick();
+    expect(textos()).toHaveLength(1);
+  });
+
   it('fluxo_ia: põe a conversa com a IA e passa o objetivo para o agente (agente falso)', async () => {
     const { criar, conversa, mover, proposta, agente, buscar, escreve, sintonia } = await preparar(amb);
     await criar({ nome: 'Qualificar', gatilho: { tipo: 'entrou_na_etapa', etapaId: proposta.id }, passos: [{ tipo: 'fluxo_ia', objetivo: 'qualificar e agendar a avaliação', dias: 2 }] });

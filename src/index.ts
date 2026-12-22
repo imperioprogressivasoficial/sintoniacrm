@@ -2125,6 +2125,8 @@ const conversaUnica = new ConversaUnica({
 
 const sintonia = new Sintonia({
   conversaUnica: { config: () => conversaUnica.config(), descreverCanal: (p) => conversaUnica.descrever(p) } /* conversa-unica */,
+  enviosParados: () => conexoes.get('enviosParados') === '1', // parar-envios
+  descadastrado: async (tel) => (transmissoes ? transmissoes.descadastrado(tel) : false),
   modelosOficiais: { resolver: (p) => apiOficial.resolver(p), registrarEnvio: (p) => apiOficial.registrarEnvio(p) } /* api-oficial */,
   disputa,
   filaIa,
@@ -2307,6 +2309,7 @@ const integracoes = montarIntegracoes({
   canalDa: canalDaUnidade,
   modoInicial: modoNovo /* serena-chave */,
   contatos: armazemContatos,
+  origens: rastreio.armazem /* formulário do site */,
   tags: (e) => (e === tags.empresaId ? tags : undefined),
   funis: (e) => (e === funis.empresaId ? funis : undefined),
   pool,
@@ -2358,7 +2361,7 @@ const avisosReuniao = pool
           await sintonia.mudarModo(r.conversa.id, (await modoInicialAgentes(r.conversa, agora)) ?? (await modoNovo())); /* serena-chave */
         }
         await sintonia.comConversa(r.conversa.id, async (c) => {
-          await sintonia.enviarAutomatico(c, texto, 'Agendamento online');
+          await sintonia.enviarAutomatico(c, texto, 'Agendamento online', { resposta: true });
           await repo.salvarConversa(c);
         });
         return { conversaId: r.conversa.id };
@@ -3209,10 +3212,12 @@ if (pool) {
     leads: extras.leads,
     contaMeta: (u) => conexoes.contaMeta(u),
     modoInicial: modoNovo /* serena-chave */,
+    enviosParados: () => conexoes.get('enviosParados') === '1', // parar-envios
     log,
   });
   registrarTransmissoes(app, {
     transmissoes,
+    pararEnvios: (parar, por) => conexoes.salvar({ enviosParados: parar ? '1' : '' }, por), // parar-envios
     simularResposta: async ({ unidade, telefone, nome, texto }) => {
       await sintonia.receber({ canalId: canalTesteDa(unidade), telefone, nome, texto, deMim: false, idExterno: `teste-${randomUUID()}`, em: new Date() });
     },

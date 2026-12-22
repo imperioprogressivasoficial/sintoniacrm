@@ -1,3 +1,5 @@
+import { ArmazemApiOficialPostgres } from '../src/api-oficial/armazem.js';
+import { ErroMeta } from '../src/channels/meta.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Sintonia, type NumeroConectado } from '../src/app/sintonia.js';
 import { ArmazemAutomacoesPostgres, Automacoes, ligarFunis } from '../src/automacoes/automacoes.js';
@@ -82,7 +84,8 @@ interface Enviado {
 
 async function montar() {
   const pool = await poolDeTeste();
-  await pool.query('truncate sintonia.transmissoes, sintonia.transmissao_destinos, sintonia.transmissao_optout, sintonia.transmissao_ritmo, sintonia.transmissao_modelos cascade');
+  await pool.query('truncate sintonia.transmissoes, sintonia.transmissao_destinos, sintonia.transmissao_optout, sintonia.transmissao_ritmo, sintonia.transmissao_modelos, sintonia.whatsapp_envios_oficiais cascade');
+  const parada = { ligada: false };
   const relogio = { t: quinta(10) };
   const agora = () => relogio.t;
   const repo = new RepositorioPostgres(pool);
@@ -103,6 +106,8 @@ async function montar() {
       throw new Error('texto livre não deveria sair pela API oficial');
     },
     enviarModelo: async (canalId, telefone, modelo) => {
+      const falha = meta_.falha?.(telefone);
+      if (falha) throw falha;
       enviados.push({ canalId, telefone, modelo });
       return { idExterno: `wamid-${++seq}` };
     },
@@ -113,7 +118,7 @@ async function montar() {
     { canalId: 'teste-norte', unidade: 'norte', canal: new CanalTeste() },
   ];
   // Graph API falsa: guarda os pedidos e responde com o status dos modelos.
-  const meta_ = { pedidos: [] as Array<{ url: string; corpo?: unknown }>, status: new Map<string, { status: string; motivo?: string }>() };
+  const meta_ = { pedidos: [] as Array<{ url: string; corpo?: unknown }>, status: new Map<string, { status: string; motivo?: string }>(), falha: undefined as undefined | ((telefone: string) => Error | undefined) };
   const fetchMeta = (async (url: string | URL, init?: RequestInit) => {
     const u = String(url);
     meta_.pedidos.push({ url: u, corpo: init?.body ? JSON.parse(String(init.body)) : undefined });
@@ -146,6 +151,10 @@ async function montar() {
     numeros,
     agente: new AgenteFalso(),
     agora,
+    modelosOficiais: {
+      resolver: async () => ({ ok: false, motivo: 'não usado aqui' }) as never,
+      registrarEnvio: (p) => new ArmazemApiOficialPostgres(pool).registrarEnvio('imperio', { canalId: p.canalId, unidade: p.unidade, categoria: 'marketing', modelo: p.modelo?.nome ?? null, dentroJanela: p.dentroJanela, em: p.em ?? agora() }),
+    },
     ganchos: { ...base, mensagemCliente: async (c, m) => { await base.mensagemCliente?.(c, m); await transmissoes.mensagemCliente(c, m); } },
   });
   const leads = new Leads({ repo, armazem: new ArmazemLeadsPostgres(pool), contatos, empresaId: 'imperio', tags, funis, canalDa: (u) => `imperio-${u}`, agora });
@@ -163,6 +172,7 @@ async function montar() {
       fetchMeta,
       agora,
       aleatorio: sorteador('teste'),
+      enviosParados: () => parada.ligada,
     });
   transmissoes = criarT();
   await funis.garantirSistema();
@@ -193,6 +203,7 @@ async function montar() {
     automacoes,
     contatos,
     meta: meta_,
+    parada,
     get t() {
       return transmissoes;
     },
@@ -412,6 +423,112 @@ describe.skipIf(!temPostgres)('Transmissões (Postgres)', () => {
     // Texto livre num número da API oficial é recusado logo ao iniciar.
     const c3 = await a.t.criar({ nome: 'Livre', unidade: 'sumare', canal: 'nao_oficial', mensagem: { texto: 'Oi' } }, 'Gil');
     await expect(a.t.iniciar(c3.id)).rejects.toThrow(/API oficial/);
+  });
+
+  /** Campanha oficial já com o modelo aprovado e `n` pessoas na fila. */
+  async function oficial(n: number, envio: Record<string, unknown> = {}) {
+    a.meta.status.set('promo', { status: 'APPROVED' });
+    await a.t.atualizarModelos('sumare');
+    const pessoas = [];
+    for (let i = 0; i < n; i++) pessoas.push(await a.novaConversa(`P${i}`, 'sumare'));
+    const c = await a.t.criar({ nome: 'Promo', unidade: 'sumare', canal: 'oficial', mensagem: { modelo: { nome: 'promo', idioma: 'pt_BR', corpo: 'Oi {{1}}!' }, variaveis: [{ fonte: 'primeiro_nome', padrao: 'cliente' }] }, envio: { ...RAPIDO, ...envio } }, 'Gil');
+    return { c, pessoas };
+  }
+  const contar = async (id: string) => (await a.destinos(id)).reduce<Record<string, number>>((s, d) => ({ ...s, [d.status]: (s[d.status] ?? 0) + 1 }), {});
+
+  it('parada geral: nada sai e a fila fica guardada; religando, continua', async () => {
+    const { c } = await oficial(2);
+    await a.t.iniciar(c.id);
+    a.parada.ligada = true;
+    expect(await a.t.tick()).toBe(0);
+    expect(await contar(c.id)).toEqual({ fila: 2 });
+    a.parada.ligada = false;
+    expect(await a.t.tick()).toBe(1);
+  });
+
+  it('limite da API oficial: pessoas em 24 h corridas, somando os modelos das automações', async () => {
+    const { c } = await oficial(3, { limiteDia: 2 });
+    a.relogio.t = quinta(19, 50);
+    await a.t.iniciar(c.id);
+    // Uma automação já usou 1 do limite às 15h, por outro número.
+    await a.pool.query("insert into sintonia.whatsapp_envios_oficiais (empresa_id, canal_id, unidade, categoria, modelo, dentro_janela, em) values ('imperio', 'meta-norte', 'norte', 'UTILITY', 'lembrete', false, $1)", [quinta(15)]);
+    expect(await a.t.tick()).toBe(1);
+    a.avancar(11);
+    expect(await a.t.tick()).toBe(0);
+    // Virou o dia, mas ainda não passaram 24 h: continua no limite.
+    a.relogio.t = new Date(quinta(9).getTime() + 86400_000);
+    expect(await a.t.tick()).toBe(0);
+    a.relogio.t = new Date(quinta(15, 1).getTime() + 86400_000);
+    expect(await a.t.tick()).toBe(1);
+  });
+
+  it('erros da Meta: ritmo espera sem perder ninguém; modelo ou conta pausa; pessoa segue para a próxima', async () => {
+    const { c, pessoas } = await oficial(3);
+    await a.t.iniciar(c.id);
+    a.meta.falha = () => new ErroMeta('rápido demais', 400, 130429);
+    await a.t.tick();
+    expect(await contar(c.id)).toEqual({ fila: 3 });
+    a.meta.falha = undefined;
+    a.avancar(60);
+    expect(await a.t.tick()).toBe(0); // o número espera 15 min
+    a.avancar(15 * 60);
+    // Saiu do marketing direto no WhatsApp: só ela falha, e entra na lista de quem saiu.
+    a.meta.falha = () => new ErroMeta('não recebe marketing', 400, 131050);
+    await a.t.tick();
+    expect(await contar(c.id)).toEqual({ falhou: 1, fila: 2 });
+    const fora = (await a.destinos(c.id)).find((d) => d.status === 'falhou')!.telefone;
+    expect(pessoas.map((p) => p.telefone)).toContain(fora);
+    expect(await a.t.descadastrado(fora)).toBe(true);
+    a.meta.falha = () => new ErroMeta('problema no pagamento', 400, 131042);
+    a.avancar(60);
+    await a.t.tick();
+    expect(await contar(c.id)).toEqual({ falhou: 1, fila: 2 });
+    expect(await a.t.obter(c.id)).toMatchObject({ status: 'pausada', erro: expect.stringContaining('pagamento') });
+  });
+
+  it('falha avisada depois pela Meta (e até antes de gravar o envio): marca a pessoa e pausa se for da conta', async () => {
+    const { c } = await oficial(2);
+    await a.t.iniciar(c.id);
+    await a.t.statusRecebidos([{ canalId: 'meta-sumare', idExterno: 'wamid-1', status: 'falhou', em: a.relogio.t, erro: '131042 Business eligibility payment issue' }]);
+    await a.t.tick();
+    expect(await contar(c.id)).toEqual({ falhou: 1, fila: 1 });
+    expect((await a.t.obter(c.id))!.status).toBe('pausada');
+  });
+
+  it('modelo desconhecido na Meta não começa; pausado no meio para a campanha', async () => {
+    const { c } = await oficial(2);
+    const x = await a.t.criar({ nome: 'X', unidade: 'sumare', canal: 'oficial', mensagem: { modelo: { nome: 'nao_existe', idioma: 'pt_BR', corpo: 'Oi' } } }, 'Gil');
+    await expect(a.t.iniciar(x.id)).rejects.toThrow(/Não achei este modelo/);
+    await a.t.iniciar(c.id);
+    await a.t.tick();
+    a.meta.status.set('promo', { status: 'PAUSED' });
+    await a.t.atualizarModelos('sumare');
+    a.avancar(11);
+    expect(await a.t.tick()).toBe(0);
+    expect((await a.t.obter(c.id))!.status).toBe('pausada');
+    expect(await contar(c.id)).toMatchObject({ fila: 1 });
+  });
+
+  it('número antigo (chip) de uma loja que virou oficial: a transmissão sai pelo oficial', async () => {
+    const { c, pessoas } = await oficial(1);
+    const conv = (await a.repo.buscarConversa(pessoas[0]!.id))!;
+    await a.repo.salvarConversa({ ...conv, canalId: 'sintonia-sumare-antigo' });
+    await a.t.iniciar(c.id);
+    await a.t.tick();
+    expect(a.enviados).toEqual([expect.objectContaining({ canalId: 'meta-sumare', telefone: pessoas[0]!.telefone })]);
+  });
+
+  it('gente da equipe fica fora do público; "não quero" só vale como saída logo depois de uma transmissão', async () => {
+    const { c, pessoas } = await oficial(2);
+    await a.pool.query('update sintonia.conversas set equipe_em = now() where id = $1', [pessoas[0]!.id]);
+    await a.escreve(pessoas[1]!, 'não quero');
+    expect(await a.t.descadastrado(pessoas[1]!.telefone)).toBe(false);
+    a.avancar(4 * 86400); // não está mais "conversando agora"
+    await a.t.iniciar(c.id);
+    await a.t.tick();
+    expect(a.enviados.map((e) => e.telefone)).toEqual([pessoas[1]!.telefone]);
+    await a.escreve(pessoas[1]!, 'Não quero');
+    expect(await a.t.descadastrado(pessoas[1]!.telefone)).toBe(true);
   });
 
   it('automática: entrou na etapa → entra na fila uma vez só; passo "enviar transmissão" das automações', async () => {

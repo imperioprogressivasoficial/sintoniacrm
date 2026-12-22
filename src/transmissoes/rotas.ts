@@ -13,6 +13,8 @@ import { zUnidadeTransmissao } from './tipos.js';
  */
 export interface OpcoesRotasTransmissoes {
   transmissoes: Transmissoes;
+  /** parar-envios: liga/desliga a parada geral dos envios automáticos (Conexões › enviosParados). */
+  pararEnvios?: (parar: boolean, por: string) => Promise<unknown>;
   /** Canal de teste: uma cliente "responde" à transmissão (chega como mensagem normal). */
   simularResposta?: (p: { unidade: string; telefone: string; nome?: string; texto: string }) => Promise<void>;
 }
@@ -56,7 +58,17 @@ export function registrarTransmissoes(app: FastifyInstance, o: OpcoesRotasTransm
   app.get('/api/transmissoes', tratar(async (req) => {
     exigeGestao(req);
     const [lista, descadastrados] = await Promise.all([t.listar(unidadesDe(req)), t.totalDescadastrados()]);
-    return { campanhas: lista, numeros: t.numeros().filter((n) => !unidadesDe(req) || unidadesDe(req)!.includes(n.unidade)), limites: t.limites(), descadastrados };
+    return { campanhas: lista, numeros: t.numeros().filter((n) => !unidadesDe(req) || unidadesDe(req)!.includes(n.unidade)), limites: t.limites(), descadastrados, parados: t.parados(), podeReligar: !unidadesDe(req) };
+  }));
+
+  // parar-envios: vale para todas as lojas e tudo que sai sozinho. Qualquer gestão para; religar, só quem vê todas as lojas.
+  app.post('/api/transmissoes/parar', tratar(async (req) => {
+    exigeGestao(req);
+    const { parar } = z.object({ parar: z.boolean() }).parse(req.body);
+    if (!parar && unidadesDe(req)) throw proibido('Só a direção ou a administração religa os envios automáticos.');
+    if (!o.pararEnvios) throw Object.assign(new Error('Este servidor não tem a parada geral.'), { statusCode: 501 });
+    await o.pararEnvios(parar, quem(req));
+    return { parados: t.parados() };
   }));
 
   app.post('/api/transmissoes', tratar(async (req, reply) => {

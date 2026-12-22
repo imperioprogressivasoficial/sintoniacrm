@@ -27,6 +27,7 @@ import { nomeDoWhatsapp, nomeOuTelefone, nomeParaTrocar } from '../contatos/nome
 import type { ModeloResolvido } from '../api-oficial/api-oficial.js'; /* api-oficial */
 import type { ValoresVariaveis } from '../api-oficial/tipos.js'; /* api-oficial */
 /* conversa-unica: a mesma cliente numa conversa só, por qualquer chip, Instagram ou Messenger */
+import { PREFIXO_INSTANCIA } from '../channels/evolution-admin.js';
 import { CONFIG_PADRAO, ehEnderecoSocial, enderecoNoCanal, registrarCanal, telefonesNoTexto, ultimaClienteNoCanal, type ConfigConversaUnica } from '../conversa-unica/canais.js';
 
 /** conversa-unica: começo da linha do sistema "A cliente passou a falar pelo…" (a tela desenha com o ícone do canal). */
@@ -43,6 +44,8 @@ export interface OpcoesEnvioAutomatico {
   daIa?: boolean;
   /** pix-sinal: id da mensagem gravada (envio de uma parte só), para ligar o cartão do Pix à mensagem. */
   mensagemId?: string;
+  /** parar-envios: resposta a algo que a cliente acabou de fazer (Pix da IA, "1"/"2", agendamento online): sai mesmo com os envios automáticos parados. */
+  resposta?: boolean;
 }
 
 /** api-oficial: modelos para os envios automáticos e o registro dos envios pelos números oficiais (custo). */
@@ -123,6 +126,10 @@ export interface DependenciasSintonia {
   log?: (msg: string, extra?: unknown) => void;
   /** api-oficial: modelos aprovados fora da janela de 24 h e custo dos números oficiais (src/api-oficial). */
   modelosOficiais?: ModelosOficiaisSintonia;
+  /** parar-envios: botão "Parar todos os envios automáticos" (Transmissões). true = nada automático começa conversa com cliente. */
+  enviosParados?: () => boolean;
+  /** A cliente pediu para sair: modelo de MARKETING não vai para ela (utilidade, como confirmação de horário, continua). */
+  descadastrado?: (telefone: string) => Promise<boolean>;
   /**
    * conversa-unica: configuração (Mais › Conversa única) e como descrever o canal na linha "A cliente passou a falar
    * pelo número (71) 9…" / "pelo Instagram @fulana". Ausente = cada unidade com a sua conversa (como antes), sem linha.
@@ -334,6 +341,15 @@ export class ErroContatoEquipe extends Error {
 }
 function semAutomaticoNaEquipe(c: Conversa): void {
   if (ehContatoEquipe(c)) throw new ErroContatoEquipe();
+}
+
+/** parar-envios: a gestão parou todos os envios automáticos. */
+export class ErroEnviosParados extends Error {
+  readonly codigo = 'envios_parados';
+  readonly statusCode = 409;
+  constructor() {
+    super('Os envios automáticos estão parados (Transmissões › Parar todos os envios automáticos).');
+  }
 }
 
 export class Sintonia {
@@ -761,12 +777,28 @@ export class Sintonia {
    * conversa-unica: por onde sai a resposta. A equipe (`daEquipe`) usa o "Responder por" escolhido, se o canal
    * ainda está conectado; a IA e as automações, o último canal em que a cliente escreveu.
    */
-  rota(c: Conversa, daEquipe = false): { n: NumeroConectado; para: string } {
+  rota(c: Conversa, daEquipe = false, porCanal?: string): { n: NumeroConectado; para: string } {
+    if (porCanal) {
+      const fixo = this.d.numeros.find((x) => x.canalId === porCanal);
+      if (!fixo) throw new Error(`Número ${porCanal} não está conectado`);
+      return { n: fixo, para: enderecoNoCanal(c, porCanal) };
+    }
     const escolha = daEquipe && c.responderPor && this.d.numeros.some((x) => x.canalId === c.responderPor!.canalId) ? c.responderPor : undefined;
     const canalId = escolha?.canalId ?? c.canalId;
-    const n = this.d.numeros.find((x) => x.canalId === canalId);
+    const n = this.numeroEmVigor(c, canalId);
     if (!n) throw new Error(`Número ${canalId} não está conectado`);
-    return { n, para: escolha?.endereco ?? enderecoNoCanal(c, canalId) };
+    return { n, para: escolha?.endereco ?? enderecoNoCanal(c, n.canalId) };
+  }
+
+  /**
+   * chip → oficial: quando a loja troca o QR Code pela API oficial, as conversas antigas continuam com o id do chip,
+   * que saiu da lista. Elas passam a sair pelo número oficial da MESMA loja (a janela de 24 h dele está fechada até a
+   * cliente escrever por ali: só modelo aprovado passa). Chip de outra loja, conversa sem loja ou rede social: não troca.
+   */
+  private numeroEmVigor(c: Conversa, canalId: string = c.canalId): NumeroConectado | undefined {
+    const n = this.d.numeros.find((x) => x.canalId === canalId);
+    if (n || !canalId.startsWith(PREFIXO_INSTANCIA) || ehEnderecoSocial(c.telefone)) return n;
+    return this.d.numeros.find((x) => x.canal.tipo === 'meta' && x.unidade === c.unidade);
   }
 
   /** conversa-unica: os números/contas conectados (para a lista "Responder por"). */
@@ -960,10 +992,10 @@ export class Sintonia {
    * Fora dela, só modelo aprovado. Nos outros canais, sempre aberta.
    */
   janelaDa(c: Conversa, canalId: string = c.canalId): { canal: CanalWhatsApp['tipo'] | null; aberta: boolean; fechaEm: Date | null } {
-    const n = this.d.numeros.find((x) => x.canalId === canalId);
+    const n = this.numeroEmVigor(c, canalId);
     if (!n || !TIPOS_COM_JANELA_24H.includes(n.canal.tipo)) return { canal: n?.canal.tipo ?? null, aberta: true, fechaEm: null };
     // conversa-unica: a janela é de cada canal (a última mensagem dela por aquele número/conta).
-    const ult = ultimaClienteNoCanal(c, canalId)?.getTime();
+    const ult = ultimaClienteNoCanal(c, n.canalId)?.getTime();
     const fechaEm = ult ? new Date(ult + DIA) : null;
     return { canal: n.canal.tipo, aberta: Boolean(fechaEm && fechaEm.getTime() > this.agora().getTime()), fechaEm };
   }
@@ -1211,6 +1243,7 @@ export class Sintonia {
    */
   async enviarAutomatico(c: Conversa, texto: string, autorNome: string, op: OpcoesEnvioAutomatico = {}): Promise<string> {
     semAutomaticoNaEquipe(c);
+    if (!op.resposta && this.d.enviosParados?.()) throw new ErroEnviosParados();
     // Nunca antes da última mensagem da cliente: a resposta automática conta como resposta a ela.
     const agora = new Date(Math.max(this.agora().getTime(), c.ultimaMensagemCliente?.getTime() ?? 0));
     // api-oficial: fora da janela de 24 h num número oficial, sai o modelo aprovado ligado a esta mensagem.
@@ -1243,8 +1276,12 @@ export class Sintonia {
    * (Messenger e Instagram também têm janela, mas lá não existe modelo: continua o erro de sempre.)
    */
   precisaModelo(c: Conversa): boolean {
-    const n = this.d.numeros.find((x) => x.canalId === c.canalId);
-    return n?.canal.tipo === 'meta' && !this.janelaDa(c).aberta;
+    return this.numeroEmVigor(c)?.canal.tipo === 'meta' && !this.janelaDa(c).aberta;
+  }
+
+  /** parar-envios: a gestão parou os envios automáticos? */
+  enviosParados(): boolean {
+    return this.d.enviosParados?.() ?? false;
   }
 
   /** api-oficial: manda o modelo ligado à finalidade (já sob a trava). Sem modelo aprovado: erro com o motivo. */
@@ -1255,6 +1292,9 @@ export class Sintonia {
     const r = await this.d.modelosOficiais.resolver({ finalidade: op.finalidade, unidade: n.unidade, valores: { nome: c.nome, unidade: nomeUnidade(c.unidade) /* unidade-cliente */, ...op.valores } });
     if (!r.ok) throw erroRequerModelo(r.motivo);
     const m = r.modelo;
+    if (String(m.categoria ?? '').toUpperCase() === 'MARKETING' && (await this.d.descadastrado?.(c.telefone).catch(() => false))) {
+      throw Object.assign(new Error('A cliente pediu para não receber mais mensagens.'), { statusCode: 409, codigo: 'descadastrada' });
+    }
     const envio: ModeloEnvio = { nome: m.nome, idioma: m.idioma, parametros: m.parametros };
     const texto = textoDoModelo(m.corpo, envio);
     const id = await this.enviarCom(c, texto, (x, para) => x.canal.enviarModelo!(x.canalId, para, envio), {
@@ -1283,10 +1323,11 @@ export class Sintonia {
    * para o eco não parecer a atendente), grava como mensagem automática e marca a conversa como respondida.
    * `modelo` = modelo aprovado da API oficial (passa fora da janela de 24 h). Quem chama grava a conversa.
    */
-  async enviarTransmissao(c: Conversa, texto: string, envio: (n: NumeroConectado) => Promise<EnvioResultado>, autorNome: string, modelo: boolean, oficial?: { nome: string; idioma?: string }): Promise<string> {
+  async enviarTransmissao(c: Conversa, texto: string, envio: (n: NumeroConectado) => Promise<EnvioResultado>, autorNome: string, modelo: boolean, oficial?: { nome: string; idioma?: string }, porCanal?: string): Promise<string> {
     semAutomaticoNaEquipe(c);
+    if (this.d.enviosParados?.()) throw new ErroEnviosParados();
     const agora = new Date(Math.max(this.agora().getTime(), c.ultimaMensagemCliente?.getTime() ?? 0));
-    const id = await this.enviarCom(c, texto, envio, { modelo, eco: { autor: 'ia', autorNome, em: agora }, ...(oficial ? { oficial } : {}) });
+    const id = await this.enviarCom(c, texto, envio, { modelo, eco: { autor: 'ia', autorNome, em: agora }, ...(oficial ? { oficial } : {}), ...(porCanal ? { porCanal } : {}) });
     await this.d.repo.adicionarMensagem({ conversaId: c.id, autor: 'ia', autorNome, texto, em: agora, idExterno: id });
     c.ultimaMensagemIa = agora;
     c.atualizadaEm = agora;
@@ -1874,6 +1915,7 @@ export class Sintonia {
   private async enviarAtivo(t: Tarefa, c: Conversa): Promise<void> {
     if (c.modo === 'humano' || t.tipo === 'reavaliar') return;
     if (ehContatoEquipe(c)) return; // contato-equipe: nada de follow-up ou lembrete da IA
+    if (this.d.enviosParados?.()) return; // parar-envios
     // followup-minutos: com "Não respondeu" ligado no Follow-up, os follow-ups fixos antigos que já estavam na fila não saem (nada em dobro).
     if (FOLLOWUPS.includes(t.tipo) && !(await this.motorDe(c)).followups) return;
     if (await this.botConduz(c)) return;
@@ -1884,8 +1926,7 @@ export class Sintonia {
     const numero = this.numeroDa(c);
     // Na API oficial, mensagem ativa fora da janela de 24h exige modelo aprovado (Fase 3).
     if (TIPOS_COM_JANELA_24H.includes(numero.canal.tipo)) {
-      const ult = c.ultimaMensagemCliente?.getTime() ?? 0;
-      if (this.agora().getTime() - ult > DIA) {
+      if (!this.janelaDa(c).aberta) {
         // api-oficial: no número oficial, sai o modelo aprovado ligado a este envio (sem a IA escrever).
         if (numero.canal.tipo === 'meta' && this.d.modelosOficiais) {
           try {
@@ -1973,7 +2014,7 @@ export class Sintonia {
       if (a.tipo === 'cobrar_pix' && autor === 'ia' && this.d.pixIa) {
         await this.d.pixIa
           .cobrar(c, a, {
-            texto: async (t, id) => void (await this.enviarAutomatico(c, t, 'IA', { mensagemId: id })),
+            texto: async (t, id) => void (await this.enviarAutomatico(c, t, 'IA', { mensagemId: id, resposta: true })),
             imagem: async (png, legenda) => {
               let id = '';
               await this.enviarMidiaAutomatico(c, { tipo: 'imagem', conteudo: png, mimetype: 'image/png', nomeArquivo: 'pix-qrcode.png', legenda }, 'IA', { aoGravar: (m) => (id = m) });
@@ -2214,7 +2255,7 @@ export class Sintonia {
   }
 
   private numeroDa(c: Conversa): NumeroConectado {
-    const n = this.d.numeros.find((x) => x.canalId === c.canalId);
+    const n = this.numeroEmVigor(c);
     if (!n) throw new Error(`Número ${c.canalId} não está conectado`);
     return n;
   }
@@ -2231,10 +2272,10 @@ export class Sintonia {
     c: Conversa,
     texto: string,
     envio: (n: NumeroConectado, para: string) => Promise<EnvioResultado>,
-    opcoes: { modelo?: boolean; eco?: EcoEsperado; oficial?: { nome: string; idioma?: string; categoria?: string }; equipe?: boolean } = {},
+    opcoes: { modelo?: boolean; eco?: EcoEsperado; oficial?: { nome: string; idioma?: string; categoria?: string }; equipe?: boolean; porCanal?: string } = {},
   ): Promise<string> {
     // conversa-unica: o canal (e o endereço da cliente nele) por onde sai: "Responder por" da equipe ou o último dela.
-    const { n, para } = this.rota(c, opcoes.equipe);
+    const { n, para } = this.rota(c, opcoes.equipe, opcoes.porCanal);
     const dentroJanela = this.janelaDa(c, n.canalId).aberta;
     if (TIPOS_COM_JANELA_24H.includes(n.canal.tipo) && !opcoes.modelo && !dentroJanela) {
       throw Object.assign(new Error(n.canal.tipo === 'meta' ? FORA_DA_JANELA : FORA_DA_JANELA_SOCIAL), { statusCode: 422, codigo: 'fora_da_janela' });

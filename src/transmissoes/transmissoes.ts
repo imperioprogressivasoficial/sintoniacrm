@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import type { NumeroConectado } from '../app/sintonia.js';
 import { numeroParaUnidade } from '../conexoes/numeros.js';
-import type { CanalMeta } from '../channels/meta.js';
+import { classeDoErroMeta, codigoDoAviso, ErroMeta, META_SAIU_DO_MARKETING, type CanalMeta } from '../channels/meta.js';
 import { ehCanalTeste } from '../channels/teste.js';
 import type { EnvioResultado, StatusRecebido } from '../channels/tipos.js';
 import type { ArmazemContatos } from '../contatos/contatos.js';
@@ -16,7 +16,7 @@ import type { Tag, Tags } from '../tags/tags.js';
 import { idsUnidades, nomeUnidade, unidadeDe } from '../unidades.js';
 import { dataISO, DIA, MIN, partesBahia } from '../util/tempo.js';
 import { ClienteModelosMeta, componentesDoModelo, ModeloNovo, statusLocal } from './meta-modelos.js';
-import { contarVariaveis, dentroDaJanela, ehDescadastro, esperaDepois, montarTexto, parametrosDoModelo, preencherModelo, sorteador, type DadosPessoa } from './texto.js';
+import { contarVariaveis, dentroDaJanela, ehDescadastro, ehDescadastroCurto, esperaDepois, montarTexto, parametrosDoModelo, preencherModelo, sorteador, type DadosPessoa } from './texto.js';
 import {
   CampanhaAlteracao,
   CampanhaNova,
@@ -49,7 +49,7 @@ import {
 export interface SintoniaParaTransmissoes {
   comConversa<T>(conversaId: string, fn: (c: Conversa) => Promise<T>): Promise<T | undefined>;
   /** api-oficial: `oficial` = o modelo (para contar no custo do mês pela categoria). */
-  enviarTransmissao(c: Conversa, texto: string, envio: (n: NumeroConectado) => Promise<EnvioResultado>, autorNome: string, modelo: boolean, oficial?: { nome: string; idioma?: string }): Promise<string>;
+  enviarTransmissao(c: Conversa, texto: string, envio: (n: NumeroConectado) => Promise<EnvioResultado>, autorNome: string, modelo: boolean, oficial?: { nome: string; idioma?: string }, porCanal?: string): Promise<string>;
 }
 
 export interface ContaMetaUnidade {
@@ -73,6 +73,8 @@ export interface OpcoesTransmissoes {
   fetchMeta?: typeof fetch;
   /** Modo em que nasce a conversa criada por uma transmissão. */
   modoInicial?: () => Promise<ModoAtendimento>;
+  /** parar-envios: a gestão parou todos os envios automáticos (a fila fica guardada). */
+  enviosParados?: () => boolean;
   agora?: () => Date;
   aleatorio?: () => number;
   log?: (msg: string, extra?: unknown) => void;
@@ -172,6 +174,8 @@ export class Transmissoes {
   private ultimaSincronia = 0;
   private rodando = false;
   private readonly falhasSeguidas = new Map<string, number>();
+  /** Falha avisada pelo webhook antes de o envio ser gravado (o aviso chega em menos de 1 s): guardada para aplicar em seguida. */
+  private readonly falhasAdiantadas = new Map<string, { em: Date; erro: string }>();
 
   constructor(private readonly o: OpcoesTransmissoes) {
     this.empresaId = o.empresaId;
@@ -213,6 +217,11 @@ export class Transmissoes {
 
   limites() {
     return LIMITES;
+  }
+
+  /** parar-envios: a gestão parou todos os envios automáticos? */
+  parados(): boolean {
+    return this.o.enviosParados?.() ?? false;
   }
 
   // ------------------------------------------------------------------ cadastro
@@ -330,7 +339,7 @@ export class Transmissoes {
               c.telefone !~ '${CELULAR}' as sem_celular
          from sintonia.conversas c
          left join sintonia.contatos ct on ct.empresa_id = c.empresa_id and ct.telefone = c.telefone
-        where c.empresa_id = $1 and c.unidade = $2 and c.arquivada_em is null /* trocar-numero: número antigo fica de fora */
+        where c.empresa_id = $1 and c.unidade = $2 and c.arquivada_em is null /* trocar-numero: número antigo fica de fora */ and c.equipe_em is null /* contato-equipe */
           and (cardinality($3::text[]) = 0 or (
                 case when $10::boolean
                   then (select count(distinct x.tag_id) from sintonia.conversa_tags x where x.conversa_id = c.id and x.tag_id::text = any($3::text[])) = cardinality($3::text[])
@@ -428,8 +437,15 @@ export class Transmissoes {
 
     let status: StatusCampanha = c.modo === 'automatico' ? 'enviando' : agendarPara && agendarPara.getTime() > agora.getTime() ? 'agendada' : 'enviando';
     if (c.canal === 'oficial' && c.mensagem.modelo) {
-      const m = await this.modeloLocal(c.unidade, c.mensagem.modelo.nome, c.mensagem.modelo.idioma);
+      let m = await this.modeloLocal(c.unidade, c.mensagem.modelo.nome, c.mensagem.modelo.idioma);
+      if (!m && tipo === 'meta') {
+        // Modelo que a Sintonia não conhece: confere com a Meta antes; sem confirmação, não começa.
+        await this.atualizarModelos(c.unidade).catch((e) => this.log('Falha ao conferir o modelo na Meta', String(e)));
+        m = await this.modeloLocal(c.unidade, c.mensagem.modelo.nome, c.mensagem.modelo.idioma);
+        if (!m) throw new ErroTransmissao('Não achei este modelo entre os aprovados na Meta. Atualize a lista em Conexões › Modelos do WhatsApp oficial e escolha de novo.');
+      }
       if (m && m.status !== 'aprovado') {
+        if (m.status === 'pausado' || m.status === 'desativado') throw new ErroTransmissao(`A Meta deixou este modelo ${m.status} por baixa qualidade. Escolha outro modelo.`);
         if (m.status === 'rejeitado') throw new ErroTransmissao(`O modelo foi rejeitado pela Meta${m.motivo ? ` (${m.motivo})` : ''}. Ajuste e envie de novo.`);
         status = 'aguardando_modelo';
       }
@@ -714,6 +730,15 @@ export class Transmissoes {
     await this.pool.query('delete from sintonia.transmissao_optout where empresa_id = $1 and telefone = $2', [this.empresaId, telefone]);
   }
 
+  /** Recebeu alguma transmissão nas últimas `horas`? ("não quero" e "para" só valem como saída logo depois de uma.) */
+  private async recebeuHa(telefone: string, horas: number): Promise<boolean> {
+    const { rows } = await this.pool.query(
+      'select 1 from sintonia.transmissao_destinos d join sintonia.transmissoes t on t.id = d.transmissao_id where t.empresa_id = $1 and d.telefone = $2 and d.enviada_em > $3::timestamptz - make_interval(hours => $4::int) limit 1',
+      [this.empresaId, telefone, this.agora(), horas],
+    );
+    return rows.length > 0;
+  }
+
   async totalDescadastrados(): Promise<number> {
     const { rows } = await this.pool.query<{ n: string }>('select count(*) as n from sintonia.transmissao_optout where empresa_id = $1', [this.empresaId]);
     return Number(rows[0]?.n ?? 0);
@@ -725,7 +750,7 @@ export class Transmissoes {
    */
   async mensagemCliente(c: Conversa, m: { texto: string }): Promise<void> {
     const agora = this.agora();
-    if (ehDescadastro(m.texto)) {
+    if (ehDescadastro(m.texto) || (ehDescadastroCurto(m.texto) && (await this.recebeuHa(c.telefone, 48)))) {
       await this.descadastrar(c.telefone, `Respondeu "${m.texto.trim().slice(0, 40)}"`);
       const { rows } = await this.pool.query<{ transmissao_id: string }>(
         `update sintonia.transmissao_destinos set status = 'descadastrou', respondeu_em = coalesce(respondeu_em, $3), entregue_em = coalesce(entregue_em, $3), lida_em = coalesce(lida_em, $3)
@@ -774,6 +799,39 @@ export class Transmissoes {
     return tag;
   }
 
+  private guardarFalhaAdiantada(id: string, em: Date, erro: string): void {
+    this.falhasAdiantadas.set(id, { em, erro });
+    // Só importa por instantes: guarda as últimas 500.
+    if (this.falhasAdiantadas.size > 500) this.falhasAdiantadas.delete(this.falhasAdiantadas.keys().next().value!);
+  }
+
+  /** A Meta aceitou o envio e avisou a falha depois: problema da conta ou do modelo pausa a campanha; quem saiu do marketing sai daqui também. */
+  private async reagirAFalha(idExterno: string, erro: string | undefined): Promise<void> {
+    const codigo = codigoDoAviso(erro);
+    const classe = classeDoErroMeta(codigo);
+    if (!classe || classe === 'par' || (classe === 'pessoa' && codigo !== META_SAIU_DO_MARKETING)) return;
+    const { rows } = await this.pool.query<{ transmissao_id: string; telefone: string; canal_id: string | null }>(
+      'select d.transmissao_id, d.telefone, t.canal_id from sintonia.transmissao_destinos d join sintonia.transmissoes t on t.id = d.transmissao_id where d.id_externo = $1 and t.empresa_id = $2',
+      [idExterno, this.empresaId],
+    );
+    const x = rows[0];
+    if (!x) return;
+    if (classe === 'pessoa') await this.descadastrar(x.telefone, 'Parou de receber marketing pelo WhatsApp');
+    else if (classe === 'ritmo') await this.esperarNumero(x.canal_id);
+    else await this.pausarPorErro(x.transmissao_id, erro ?? 'falha avisada pela Meta');
+  }
+
+  private async pausarPorErro(id: string, motivo: string): Promise<void> {
+    this.falhasSeguidas.delete(id);
+    await this.pool.query("update sintonia.transmissoes set status = 'pausada', erro = $2, atualizada_em = $3 where id = $1 and status = 'enviando'", [id, `Pausada sozinha: ${motivo}`.slice(0, 500), this.agora()]);
+  }
+
+  /** A Meta pediu para ir mais devagar: este número só volta a enviar daqui a 15 minutos. */
+  private async esperarNumero(canalId: string | null): Promise<void> {
+    if (!canalId) return;
+    await this.pool.query('update sintonia.transmissao_ritmo set proximo_em = greatest(proximo_em, $2) where canal_id = $1', [canalId, new Date(this.agora().getTime() + 15 * MIN)]);
+  }
+
   /** Avisos de entrega/leitura/falha (webhook da API oficial). Nunca volta atrás. */
   async statusRecebidos(lista: StatusRecebido[]): Promise<number> {
     let n = 0;
@@ -785,7 +843,10 @@ export class Transmissoes {
           "update sintonia.transmissao_destinos set status = 'falhou', falhou_em = $2, erro = $3 where id_externo = $1 and status in ('enviando', 'enviada')",
           [s.idExterno, s.em, s.erro ?? 'O WhatsApp avisou falha na entrega'],
         );
-        n += r.rowCount ?? 0;
+        if (r.rowCount) {
+          n += r.rowCount;
+          await this.reagirAFalha(s.idExterno, s.erro);
+        } else this.guardarFalhaAdiantada(s.idExterno, s.em, s.erro ?? 'O WhatsApp avisou falha na entrega');
         continue;
       }
       const r = await this.pool.query(
@@ -878,14 +939,38 @@ export class Transmissoes {
       [this.empresaId, agora],
     );
     let n = 0;
+    if (this.o.enviosParados?.()) return 0; // parar-envios: a fila fica onde está
     for (const camp of rows.map(campanhaDaLinha)) {
       if (!dentroDaJanela(camp.envio, agora)) continue;
+      // O modelo pode ter sido pausado pela Meta no meio da campanha.
+      if (camp.canal === 'oficial' && camp.mensagem.modelo) {
+        const m = await this.modeloLocal(camp.unidade, camp.mensagem.modelo.nome, camp.mensagem.modelo.idioma);
+        if (m && m.status !== 'aprovado') {
+          await this.pausarPorErro(camp.id, `o modelo está ${m.status} na Meta${m.motivo ? ` (${m.motivo})` : ''}.`);
+          continue;
+        }
+      }
       const reservado = await this.reservar(camp, agora);
       if (!reservado) continue;
       await this.enviarUm(camp, reservado);
       n++;
     }
     return n;
+  }
+
+  /**
+   * Quanto do limite da Meta já foi usado nas últimas 24 h (todos os números oficiais da empresa). Vale o maior entre
+   * o contador de modelos fora da janela (transmissões + automações + follow-ups) e as pessoas das transmissões.
+   */
+  private async oficiaisEm24h(cli: pg.Pool | pg.PoolClient, agora: Date): Promise<number> {
+    const { rows } = await cli.query<{ n: number }>(
+      `select greatest(
+          (select count(*) from sintonia.whatsapp_envios_oficiais where empresa_id = $1 and modelo is not null and not dentro_janela and em > $2::timestamptz - interval '24 hours'),
+          (select count(distinct d.telefone) from sintonia.transmissao_destinos d join sintonia.transmissoes t on t.id = d.transmissao_id
+            where t.empresa_id = $1 and t.canal = 'oficial' and d.enviada_em > $2::timestamptz - interval '24 hours'))::int as n`,
+      [this.empresaId, agora],
+    );
+    return rows[0]?.n ?? 0;
   }
 
   /** Reserva o próximo da fila e o horário do número, numa transação (skip locked: um processo por envio). */
@@ -907,7 +992,9 @@ export class Transmissoes {
       }
       const hoje = dataISO(agora);
       const noDia = r.dia === hoje ? r.no_dia : 0;
-      if (noDia >= camp.envio.limiteDia) {
+      // Oficial: a Meta conta pessoas em 24 h corridas, somando os números e os modelos das automações.
+      const usados = camp.canal === 'oficial' ? await this.oficiaisEm24h(cli, agora) : noDia;
+      if (usados >= camp.envio.limiteDia) {
         await cli.query('rollback');
         return undefined;
       }
@@ -993,7 +1080,7 @@ export class Transmissoes {
       };
       const sintonia = this.o.sintonia();
       const idExterno = await sintonia.comConversa(conversaId, async (c) => {
-        const id = await sintonia.enviarTransmissao(c, textoConversa, envio, `Transmissão: ${camp.nome}`, oficial, oficial && camp.mensagem.modelo ? { nome: camp.mensagem.modelo.nome, idioma: camp.mensagem.modelo.idioma } : undefined);
+        const id = await sintonia.enviarTransmissao(c, textoConversa, envio, `Transmissão: ${camp.nome}`, oficial, oficial && camp.mensagem.modelo ? { nome: camp.mensagem.modelo.nome, idioma: camp.mensagem.modelo.idioma } : undefined, oficial && !teste ? numero.canalId : undefined);
         await this.o.repo.salvarConversa(c);
         return id;
       });
@@ -1002,10 +1089,34 @@ export class Transmissoes {
         "update sintonia.transmissao_destinos set status = 'enviada', enviada_em = $2, id_externo = $3, texto = $4, conversa_id = $5, erro = null where id = $1",
         [d.id, agora, idExterno || null, textoConversa, conversaId],
       );
+      const adiantada = this.falhasAdiantadas.get(idExterno);
+      if (adiantada) {
+        this.falhasAdiantadas.delete(idExterno);
+        await falhar(adiantada.erro);
+        await this.reagirAFalha(idExterno, adiantada.erro);
+        return;
+      }
       this.falhasSeguidas.delete(camp.id);
       await this.o.repo.registrarEvento({ tipo: 'transmissao', conversaId, unidade: camp.unidade, em: agora, dados: { acao: 'enviou', transmissaoId: camp.id, nome: camp.nome } });
     } catch (e) {
       const msg = (e as Error).message ?? String(e);
+      const classe = e instanceof ErroMeta ? classeDoErroMeta(e.codigo) : undefined;
+      if (classe === 'pessoa') {
+        // Só esta pessoa não recebe: não conta como problema do número.
+        if ((e as ErroMeta).codigo === META_SAIU_DO_MARKETING) await this.descadastrar(d.telefone, 'Parou de receber marketing pelo WhatsApp');
+        return await falhar(msg);
+      }
+      const devolver = async (espera: number) => {
+        await this.pool.query("update sintonia.transmissao_destinos set status = 'fila', reservada_em = null, enviar_apos = $2, erro = $3 where id = $1", [d.id, new Date(agora.getTime() + espera), msg.slice(0, 500)]);
+      };
+      if ((e as { codigo?: unknown }).codigo === 'envios_parados') return await devolver(0);
+      if (classe) {
+        this.log('Envio da transmissão segurado pela Meta', { transmissao: camp.id, classe, erro: msg });
+        await devolver(classe === 'par' || classe === 'ritmo' ? 15 * MIN : 0);
+        if (classe === 'ritmo') await this.esperarNumero(camp.canalId);
+        else if (classe !== 'par') await this.pausarPorErro(camp.id, msg);
+        return;
+      }
       await falhar(msg);
       const n = (this.falhasSeguidas.get(camp.id) ?? 0) + 1;
       this.falhasSeguidas.set(camp.id, n);
@@ -1199,6 +1310,8 @@ export class Transmissoes {
       const m = c.mensagem.modelo && (await this.modeloLocal(c.unidade, c.mensagem.modelo.nome, c.mensagem.modelo.idioma));
       if (m?.status === 'aprovado') {
         await this.pool.query("update sintonia.transmissoes set status = 'agendada', atualizada_em = $2 where id = $1", [c.id, agora]);
+      } else if (m?.status === 'pausado' || m?.status === 'desativado') {
+        await this.pool.query("update sintonia.transmissoes set status = 'rascunho', erro = $2, atualizada_em = $3 where id = $1", [c.id, `A Meta deixou o modelo ${m.status} por baixa qualidade. Escolha outro.`, agora]);
       } else if (m?.status === 'rejeitado') {
         await this.pool.query("update sintonia.transmissoes set status = 'rascunho', erro = $2, atualizada_em = $3 where id = $1", [
           c.id,

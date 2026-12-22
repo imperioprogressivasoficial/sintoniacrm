@@ -245,6 +245,10 @@ export function registrarConexoes(app: FastifyInstance, o: OpcoesConexoes): void
     return { webhookUrl: `${baseDe(req)}/webhook/meta`, unidades };
   });
 
+  /** Liga o app nos avisos (webhook) da conta do WhatsApp. Sem isso as mensagens não chegam. Não desliga o Kommo; pode repetir. */
+  const assinarAvisosWhatsApp = (graph: GraphMeta, wabaId: string): Promise<string | undefined> =>
+    graph.postJson(`${wabaId}/subscribed_apps`, {}, 'a assinatura dos avisos da conta do WhatsApp').then(() => undefined, (e) => `Os avisos de mensagem não foram ligados: ${erroCurto(e)}`);
+
   app.post('/api/conexoes/meta/:unidade/testar', async (req) => {
     await quem(req);
     const u = Unidade.parse((req.params as { unidade: string }).unidade);
@@ -253,9 +257,18 @@ export function registrarConexoes(app: FastifyInstance, o: OpcoesConexoes): void
       const graph = new GraphMeta(conta.token, o.fetchFn);
       const info = await graph.infoNumero(conta.phoneNumberId);
       let modelos: number | undefined;
-      if (conta.wabaId) modelos = (await graph.modelosAprovados(conta.wabaId)).length;
-      const partes = [info.numero, info.nome, info.qualidade ? `qualidade ${info.qualidade}` : undefined, modelos !== undefined ? `${modelos} modelo(s) aprovado(s)` : undefined];
-      return { ok: true, mensagem: `Número respondendo: ${partes.filter(Boolean).join(' · ')}`, ...info, modelos };
+      let aviso: string | undefined;
+      if (conta.wabaId) {
+        modelos = (await graph.modelosAprovados(conta.wabaId)).length;
+        // 22/12: a Meta mostra dois ids parecidos ("conta do WhatsApp" e "conta de mensagens"); só o segundo tem o número.
+        const doNumero = await graph.get<{ data?: Array<{ id?: string }> }>(`${encodeURIComponent(conta.wabaId)}/phone_numbers?fields=id&limit=100`, 'os números da conta').catch(() => undefined);
+        if (doNumero?.data && !doNumero.data.some((n) => n.id === conta.phoneNumberId)) {
+          return { ok: false, erro: 'O número responde, mas não está nesta conta: confira o WhatsApp Business Account ID (na Meta, é o ID da "conta de mensagens" do número).' };
+        }
+        aviso = await assinarAvisosWhatsApp(graph, conta.wabaId);
+      } else aviso = 'Falta o WhatsApp Business Account ID: sem ele os avisos de mensagem não são ligados.';
+      const partes = [info.numero, info.nome, info.qualidade ? `qualidade ${info.qualidade}` : undefined, modelos !== undefined ? `${modelos} modelo(s) aprovado(s)` : undefined, aviso ?? 'avisos de mensagem ligados'];
+      return { ok: true, mensagem: `Número respondendo: ${partes.filter(Boolean).join(' · ')}`, ...info, modelos, ...(aviso ? { aviso } : {}) };
     } catch (e) {
       return { ok: false, erro: erroCurto(e) };
     }

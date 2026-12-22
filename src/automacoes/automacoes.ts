@@ -60,6 +60,8 @@ export interface Automacao {
   criadaPor: string | null;
   criadaEm: Date;
   atualizadaEm: Date;
+  /** Quando foi ligada pela última vez: os gatilhos por tempo só valem para quem completa o prazo depois disso. */
+  ligadaEm?: Date | null;
 }
 
 export type StatusExecucao = 'pendente' | 'rodando' | 'concluida' | 'cancelada' | 'erro';
@@ -130,7 +132,8 @@ export interface ArmazemAutomacoes {
    */
   reivindicar(agora: Date, reservaAte: Date, o: { conversaId?: string; limite: number }): Promise<Execucao[]>;
   /** Conversas na etapa desde antes de `ate` que esta automação ainda não pegou nesta estadia. */
-  paradas(automacaoId: string, funilId: string, tagId: string, ate: Date, limite: number): Promise<Array<{ conversaId: string; desde: Date }>>;
+  /** `depoisDe`: só quem entrou na etapa depois dessa hora (quem já tinha estourado o prazo ao ligar a automação fica de fora). */
+  paradas(automacaoId: string, funilId: string, tagId: string, ate: Date, limite: number, depoisDe?: Date): Promise<Array<{ conversaId: string; desde: Date }>>;
 
   /**
    * automacao-vendas: conversas em silêncio para o gatilho "sem resposta" (que esta automação ainda não pegou nesta espera).
@@ -250,10 +253,10 @@ export class ArmazemAutomacoesMemoria implements ArmazemAutomacoes {
     for (const e of prontas) Object.assign(e, { status: 'rodando', reservadaAte: reservaAte, atualizadaEm: agora });
     return prontas.map(copia);
   }
-  async paradas(automacaoId: string, funilId: string, tagId: string, ate: Date, limite: number) {
+  async paradas(automacaoId: string, funilId: string, tagId: string, ate: Date, limite: number, depoisDe?: Date) {
     const r: Array<{ conversaId: string; desde: Date }> = [];
     for (const m of await this.tags.etapasDoFunil(funilId)) {
-      if (m.tagId !== tagId || m.desde.getTime() > ate.getTime() || this.ignorar(m.conversaId) || this.marcaSilenciosa(m.conversaId, m.tagId, m.desde)) continue;
+      if (m.tagId !== tagId || m.desde.getTime() > ate.getTime() || (depoisDe && m.desde.getTime() <= depoisDe.getTime()) || this.ignorar(m.conversaId) || this.marcaSilenciosa(m.conversaId, m.tagId, m.desde)) continue;
       const chave = chaveParada(tagId, m.desde);
       const ja = [...this.execs.values()].some(
         (e) => e.automacaoId === automacaoId && e.conversaId === m.conversaId && (e.chave === chave || (!e.teste && ATIVOS.includes(e.status))),
@@ -298,6 +301,7 @@ interface LinhaAutomacao {
   criada_por: string | null;
   criada_em: Date;
   atualizada_em: Date;
+  ligada_em: Date | null;
 }
 const paraAutomacao = (l: LinhaAutomacao): Automacao => ({
   id: l.id,
@@ -315,8 +319,9 @@ const paraAutomacao = (l: LinhaAutomacao): Automacao => ({
   criadaPor: l.criada_por,
   criadaEm: l.criada_em,
   atualizadaEm: l.atualizada_em,
+  ligadaEm: l.ligada_em,
 });
-const COLUNAS_AUTOMACAO = 'id::text, empresa_id, funil_id::text, nome, ligada, gatilho, passos, opcoes, criada_por, criada_em, atualizada_em';
+const COLUNAS_AUTOMACAO = 'id::text, empresa_id, funil_id::text, nome, ligada, gatilho, passos, opcoes, criada_por, criada_em, atualizada_em, ligada_em';
 
 interface LinhaExecucao {
   id: string;
@@ -369,11 +374,11 @@ export class ArmazemAutomacoesPostgres implements ArmazemAutomacoes {
   }
   async salvar(a: Automacao) {
     await this.pool.query(
-      `insert into sintonia.automacoes (id, empresa_id, funil_id, nome, ligada, gatilho, passos, opcoes, criada_por, criada_em, atualizada_em)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      `insert into sintonia.automacoes (id, empresa_id, funil_id, nome, ligada, gatilho, passos, opcoes, criada_por, criada_em, atualizada_em, ligada_em)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        on conflict (id) do update set funil_id = excluded.funil_id, nome = excluded.nome, ligada = excluded.ligada,
-         gatilho = excluded.gatilho, passos = excluded.passos, opcoes = excluded.opcoes, atualizada_em = excluded.atualizada_em`,
-      [a.id, a.empresaId, a.funilId, a.nome, a.ligada, JSON.stringify(a.gatilho), JSON.stringify(a.passos), JSON.stringify(a.opcoes), a.criadaPor, a.criadaEm, a.atualizadaEm],
+         gatilho = excluded.gatilho, passos = excluded.passos, opcoes = excluded.opcoes, atualizada_em = excluded.atualizada_em, ligada_em = excluded.ligada_em`,
+      [a.id, a.empresaId, a.funilId, a.nome, a.ligada, JSON.stringify(a.gatilho), JSON.stringify(a.passos), JSON.stringify(a.opcoes), a.criadaPor, a.criadaEm, a.atualizadaEm, a.ligadaEm ?? null],
     );
   }
   async apagar(id: string) {
@@ -433,11 +438,11 @@ export class ArmazemAutomacoesPostgres implements ArmazemAutomacoes {
     );
     return rows.map(paraExecucao).sort((a, b) => a.proximaEm.getTime() - b.proximaEm.getTime() || a.criadaEm.getTime() - b.criadaEm.getTime());
   }
-  async paradas(automacaoId: string, funilId: string, tagId: string, ate: Date, limite: number) {
+  async paradas(automacaoId: string, funilId: string, tagId: string, ate: Date, limite: number, depoisDe?: Date) {
     const { rows } = await this.pool.query<{ conversa_id: string; marcada_em: Date }>(
       `select ct.conversa_id::text, ct.marcada_em
          from sintonia.conversa_tags ct
-        where ct.funil_id = $2 and ct.tag_id = $3 and ct.marcada_em <= $4
+        where ct.funil_id = $2 and ct.tag_id = $3 and ct.marcada_em <= $4 and ($6::timestamptz is null or ct.marcada_em > $6)
           -- Conversas de demonstração (src/demo) nunca são "paradas": o motor não age sobre elas sozinho.
           and not exists (select 1 from sintonia.demo_registros d where d.tipo = 'conversa' and d.chave = ct.conversa_id::text)
           -- reorganizar-funil: a reorganização com a IA pôs aqui em silêncio (enquanto a marcação for a mesma, nada dispara).
@@ -449,7 +454,7 @@ export class ArmazemAutomacoesPostgres implements ArmazemAutomacoes {
                     or (e.status in ('pendente', 'rodando') and not e.teste)))
         order by ct.marcada_em
         limit $5`,
-      [automacaoId, funilId, tagId, ate, limite],
+      [automacaoId, funilId, tagId, ate, limite, depoisDe ?? null],
     );
     return rows.map((r) => ({ conversaId: r.conversa_id, desde: r.marcada_em }));
   }
@@ -662,6 +667,7 @@ export class Automacoes {
       criadaPor: por,
       criadaEm: agora,
       atualizadaEm: agora,
+      ligadaEm: d.ligada ? agora : null,
     };
     await this.validar(a);
     await this.o.armazem.salvar(a);
@@ -689,6 +695,8 @@ export class Automacoes {
       opcoes: { ...atual.opcoes, ...Object.fromEntries(Object.entries(d.opcoes ?? {}).filter(([, v]) => v !== undefined)) },
       atualizadaEm: this.agora(),
     };
+    // Ligou agora, ou trocou o gatilho de uma ligada: o prazo conta daqui (não pega quem já estava parado).
+    if (a.ligada && (!atual.ligada || JSON.stringify(a.gatilho) !== JSON.stringify(atual.gatilho))) a.ligadaEm = this.agora();
     await this.validar(a);
     await this.o.armazem.salvar(a);
     return a;
@@ -698,7 +706,7 @@ export class Automacoes {
     const a = await this.exigir(id);
     if (a.ligada === ligada) return a;
     if (ligada) await this.validar(a); // etapas/tags podem ter sido apagadas desde que foi criada
-    const nova = { ...a, ligada, atualizadaEm: this.agora() };
+    const nova = { ...a, ligada, atualizadaEm: this.agora(), ...(ligada ? { ligadaEm: this.agora() } : {}) };
     await this.o.armazem.salvar(nova);
     return nova;
   }
@@ -1033,7 +1041,7 @@ export class Automacoes {
       if (a.ligada && a.gatilho.tipo === 'sem_resposta') {
         try {
           const g = a.gatilho;
-          for (const x of await this.semResposta(a, g.quem, new Date(agora.getTime() - g.minutos * MIN))) {
+          for (const x of await this.semResposta(a, g.quem, new Date(agora.getTime() - g.minutos * MIN), g.minutos)) {
             if (await this.novaExecucao(a, x.conversaId, x.chave, 0, false)) this.rodarLogo(x.conversaId);
           }
         } catch (e) {
@@ -1047,7 +1055,7 @@ export class Automacoes {
         const etapa = await this.o.tags.exigir(g.etapaId).catch(() => undefined);
         if (!etapa?.funilId) continue;
         const ate = new Date(agora.getTime() - g.horas * 3600_000);
-        const lista = await this.o.armazem.paradas(a.id, etapa.funilId, etapa.id, ate, 100);
+        const lista = await this.o.armazem.paradas(a.id, etapa.funilId, etapa.id, ate, 100, new Date((a.ligadaEm ?? a.criadaEm).getTime() - g.horas * 3600_000));
         for (const p of lista) {
           if (await this.novaExecucao(a, p.conversaId, chaveParada(etapa.id, p.desde), 0, false)) this.rodarLogo(p.conversaId);
         }
@@ -1069,12 +1077,14 @@ export class Automacoes {
   }
 
   /** automacao-vendas: quem está em silêncio para o gatilho "sem resposta" (banco ou, na memória, o repositório). */
-  private async semResposta(a: Automacao, quem: 'equipe' | 'cliente', ate: Date): Promise<Array<{ conversaId: string; chave: string }>> {
-    const q: ConsultaSemResposta = { automacaoId: a.id, empresaId: this.empresaId, quem, ate, desde: a.criadaEm, limite: 100 };
+  private async semResposta(a: Automacao, quem: 'equipe' | 'cliente', ate: Date, minutos: number): Promise<Array<{ conversaId: string; chave: string }>> {
+    // Religada: quem já tinha estourado a espera com ela desligada não entra.
+    const desde = new Date(Math.max(a.criadaEm.getTime(), (a.ligadaEm ?? a.criadaEm).getTime() - minutos * MIN));
+    const q: ConsultaSemResposta = { automacaoId: a.id, empresaId: this.empresaId, quem, ate, desde, limite: 100 };
     if (this.o.armazem.semResposta) return this.o.armazem.semResposta(q);
     const r: Array<{ conversaId: string; chave: string }> = [];
     for (const c of await this.o.repo.listarConversas({ empresaId: this.empresaId })) {
-      const chave = chaveSemResposta(c, quem, ate, a.criadaEm);
+      const chave = chaveSemResposta(c, quem, ate, desde);
       if (chave) r.push({ conversaId: c.id, chave });
       if (r.length >= q.limite) break;
     }
