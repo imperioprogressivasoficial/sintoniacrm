@@ -5,3 +5,4 @@ pacote sha256: 2b1ee532832aa98668b58454c345469969b6e8d794e44c352e2e4e393689d647
 quem: Claude (conta do Bruno, Max), com o ok do dono (publicar sempre)
 pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-59265ec.b64); pode apagar depois.
 observação: MENSAGENS_AUTOMATICAS_PAUSADAS=true (dono 05/12): sem teste de chip, sem aviso de chip por WhatsApp, sem relatório/aviso da agenda ao 7290. Inclui a conferência única do e-mail marketing (só números).
+atenção (22/12): a branch producao já está em b72d8f6, mas o servidor continua no 59265ec. Pacote pronto: pacote-b72d8f6.b64, sha256 5ee9e1a31b78dcd6f3d35a1684260a710dca67533366127500314a7698a1a195. O dono autorizou publicar; o envio da receita foi recusado por uma trava de privacidade da sessão (a receita leva e-mails: ADMIN_EMAIL e SINTONIA_RELATORIO_INICIAL). Aguardando a escolha do dono.
