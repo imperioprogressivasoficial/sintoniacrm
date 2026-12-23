@@ -144,6 +144,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   const cache = new Map();   // bloco -> { itens, assin }
   const pend = new Map();
   let porDia = new Map();
+  let tarefasPorDia = new Map(); // dia -> tarefas com prazo naquele dia
   let profs = [];
   const blocoDe = (iso) => Math.floor(idx(iso) / BLOCO);
   const blocoIni = (b) => deIdx(b * BLOCO);
@@ -159,17 +160,20 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       try {
         // atendimento-extra: as reuniões marcadas pelo link de agendamento online vêm junto (nunca seguram a agenda).
         const pReu = s.ui.api(`/api/reunioes/agenda?de=${de}&dias=${BLOCO}`).then((x) => x.itens || []).catch(() => []);
+        // dono 23/12: as tarefas com prazo aparecem na Agenda (também nunca seguram).
+        const pTar = s.ui.api(`/api/rotina/agenda?de=${de}&dias=${BLOCO}`).then((x) => x.tarefas || []).catch(() => []);
         const r = await s.ui.api(`/api/agenda/agendamentos?de=${de}&dias=${BLOCO}`);
         r.itens = [...(r.itens || []), ...(await pReu)];
+        const tarefas = await pTar;
         if (Array.isArray(r.unidades)) s.unidades = r.unidades;
         let conf = {};
         try {
           const a = inicioBahia(de), z = new Date(a.getTime() + BLOCO * 864e5);
           conf = (await s.ui.api(`/api/followup/confirmacoes?de=${encodeURIComponent(a.toISOString())}&ate=${encodeURIComponent(z.toISOString())}`)).status || {};
         } catch { /* a confirmação não segura a agenda */ }
-        const assin = JSON.stringify([r.itens, conf, r.aviso || '']);
+        const assin = JSON.stringify([r.itens, tarefas, conf, r.aviso || '']);
         const antes = cache.get(b);
-        cache.set(b, { itens: r.itens || [], assin, aviso: r.aviso || '' });
+        cache.set(b, { itens: r.itens || [], tarefas, assin, aviso: r.aviso || '' });
         Object.assign(s.conf, conf);
         s.erro = null;
         return !antes || antes.assin !== assin;
@@ -203,6 +207,12 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         porDia.get(l.iso).push(i);
         if (i.profissional) nomes.add(i.profissional);
       }
+    }
+    tarefasPorDia = new Map();
+    for (const { tarefas } of cache.values()) for (const t of tarefas || []) {
+      const l = local(new Date(t.venceEm));
+      if (!tarefasPorDia.has(l.iso)) tarefasPorDia.set(l.iso, []);
+      tarefasPorDia.get(l.iso).push({ id: t.id, fonte: TAR, tarefa: t, inicio: t.venceEm, _dia: l.iso, _min: l.min, _fimMin: l.min });
     }
     desenharAviso();
     for (const l of porDia.values()) l.sort((a, b) => a._min - b._min || (a.cliente || '').localeCompare(b.cliente || '', 'pt-BR'));
@@ -238,6 +248,13 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   /* atendimento-extra: reunião online tem cor própria; o resto segue a cor da profissional. */
   const REU = 'reuniao';
   const ehReu = (i) => i.fonte === REU;
+  /* dono 23/12: tarefas (Agenda › Tarefas) dentro da agenda. Ficam na faixa de cima do dia para não apertar os horários das clientes. */
+  const TAR = 'tarefa';
+  const tarefasDia = (iso) => (s.offProf.has('§' + TAR) ? [] : tarefasPorDia.get(iso) || []);
+  const doDiaComTarefas = (iso) => { const t = tarefasDia(iso); return t.length ? [...t, ...doDia(iso)].sort((a, b) => a._min - b._min) : doDia(iso); };
+  const abrirTarefa = (i) => window.SintoniaTelas.rotina.abrirTarefa(i.tarefa);
+  const classeTar = (i) => `ag-ctar${i.tarefa.feita ? ' ag-feita' : i.tarefa.visao === 'atrasadas' ? ' ag-atrasada' : ''}`;
+  const deQuem = (i) => (i.tarefa.responsavelId === s.ui.estado?.eu?.id ? '' : ` · ${i.tarefa.responsavelNome}`);
   const corEv = (i) => (ehReu(i) ? 'ag-creu' : corDe(i.profissional));
 
   async function garantir(ini, n, comVizinhos = true) {
@@ -423,7 +440,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     lista.push(chk('ag-cx', 'Sem profissional', !s.offProf.has('-'), (v) => { v ? s.offProf.delete('-') : s.offProf.add('-'); aplicar(); }));
     lista.push(el('div', { class: 'ag-sec', text: 'Outros' }));
     lista.push(chk('ag-creu', 'Reuniões online', !s.offProf.has('§' + REU), (v) => { v ? s.offProf.delete('§' + REU) : s.offProf.add('§' + REU); aplicar(); }));
-    lista.push(el('div', { class: 'ag-nota', text: 'Mostra os horários marcados pela Sintonia (IA e botão Agendar), os marcados direto no sistema do salão, como o Trinks, e as reuniões marcadas pelo link de agendamento online.' }));
+    lista.push(chk('ag-ctar', 'Tarefas', !s.offProf.has('§' + TAR), (v) => { v ? s.offProf.delete('§' + TAR) : s.offProf.add('§' + TAR); aplicar(); }));
+    lista.push(el('div', { class: 'ag-nota', text: 'Mostra os horários marcados pela Sintonia (IA e botão Agendar), os marcados direto no sistema do salão, como o Trinks, as reuniões marcadas pelo link de agendamento online e as tarefas com prazo.' }));
     return lista;
   }
 
@@ -613,9 +631,20 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     for (let k = 0; k < n; k++) {
       const d = somar(ini, k);
       const f = feriado(d);
-      p.append(el('div', {}, f ? el('button', { class: 'ag-chip ag-cf', type: 'button', text: f, title: f, 'aria-label': `Feriado: ${f}`, onclick: () => s.ui.toast?.(`${diaLongo(d)}: ${f}`) }) : null));
+      p.append(el('div', {}, f ? el('button', { class: 'ag-chip ag-cf', type: 'button', text: f, title: f, 'aria-label': `Feriado: ${f}`, onclick: () => s.ui.toast?.(`${diaLongo(d)}: ${f}`) }) : null, chipTarefas(d)));
     }
     return p;
+  }
+  /** Faixa de cima do dia: uma tarefa mostra o nome dela; várias viram "3 tarefas" e abrem a lista. */
+  function chipTarefas(d) {
+    const l = tarefasDia(d);
+    if (!l.length) return null;
+    const faltam = l.filter((i) => !i.tarefa.feita).length;
+    const texto = l.length === 1 ? l[0].tarefa.titulo : faltam ? `${faltam} tarefa${faltam > 1 ? 's' : ''}` : 'Tarefas feitas';
+    const cor = l.some((i) => i.tarefa.visao === 'atrasadas') ? ' ag-atrasada' : faltam ? '' : ' ag-feita';
+    return el('button', { class: `ag-chip ag-ctar${cor}`, type: 'button', text: texto, title: l.map((i) => i.tarefa.titulo).join('\n'),
+      'aria-label': `${l.length === 1 ? 'Tarefa' : 'Tarefas'} de ${diaLongo(d)}: ${texto}`,
+      onclick: () => { if (s.arrastou) return; if (l.length === 1) abrirTarefa(l[0]); else abrirLista(d, l); } });
   }
   function paneGrade(ini, n, H) {
     const p = el('div', { class: 'ag-pane', style: `--n:${n}` });
@@ -661,15 +690,16 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   }
   function abrirLista(d, itens) {
     const lista = [...itens].sort((x, y) => x._min - y._min);
+    const soTarefas = lista.every((i) => i.fonte === TAR);
     const ini = Math.min(...lista.map((i) => i._min)), fim = Math.max(...lista.map((i) => i._fimMin));
     const dl = el('dialog', { class: 'ag-dlg ag-folha ag-lista-hora', 'aria-label': `Horários de ${diaLongo(d)}` });
     dl.append(
       el('div', { class: 'ag-alca', 'aria-hidden': 'true' }),
       el('div', { class: 'ag-folha-topo' }, el('button', { class: 'ag-ic', type: 'button', 'aria-label': 'Fechar', html: IC.fechar, onclick: () => dl.close() })),
       el('div', { class: 'ag-lista-cab' }, el('h2', { text: diaLongo(d).replace(/^./, (c) => c.toUpperCase()) }),
-        el('p', { text: `${lista.length} horários entre ${hmMin(ini)} e ${hmMin(fim)}` })),
-      el('div', { class: 'ag-lista-itens' }, ...lista.map(cartao)),
-      el('div', { class: 'ag-acoes' }, el('button', { class: 'ag-bt ag-borda', type: 'button', html: IC.cal + '<span>Ver o dia inteiro</span>', onclick: () => {
+        el('p', { text: soTarefas ? `${lista.length} tarefas` : `${lista.length} horários entre ${hmMin(ini)} e ${hmMin(fim)}` })),
+      el('div', { class: 'ag-lista-itens' }, ...lista.map((i) => cartao(i, () => dl.close()))),
+      soTarefas ? '' : el('div', { class: 'ag-acoes' }, el('button', { class: 'ag-bt ag-borda', type: 'button', html: IC.cal + '<span>Ver o dia inteiro</span>', onclick: () => {
         dl.close(); s.foco = d;
         if (s.vista !== 'dia') trocarVista('dia'); else desenharTudo();
         const rolo = s.conteudo?.querySelector('.ag-rolo');
@@ -745,11 +775,12 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       for (const c of p.children) {
         const d = c.dataset.dia;
         const f = feriado(d);
-        const lista = [...(f ? [{ feriado: f }] : []), ...doDia(d)];
+        const lista = [...(f ? [{ feriado: f }] : []), ...doDiaComTarefas(d)];
         const mostra = lista.length > cabem ? cabem - 1 : lista.length;
         for (const i of lista.slice(0, mostra)) {
           c.append(i.feriado
             ? el('span', { class: 'ag-mchip ag-cf', text: i.feriado, 'aria-hidden': 'true' })
+            : i.fonte === TAR ? el('span', { class: `ag-mchip ${classeTar(i)}`, text: `✓ ${i.tarefa.titulo}`, 'aria-hidden': 'true' })
             : el('span', { class: `ag-mchip ${corEv(i)}${jaFoi(i) ? ' ag-passou' : ''}`, text: s.pc ? `${hm(new Date(i.inicio))} ${i.cliente || ''}` : i.cliente || i.servico || 'Horário', 'aria-hidden': 'true' }));
         }
         if (lista.length > mostra) c.append(el('span', { class: 'ag-mmais', text: `+${lista.length - mostra}`, 'aria-hidden': 'true' }));
@@ -757,7 +788,10 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     }
   }
 
-  function cartao(i) {
+  function cartao(i, antes) {
+    if (i.fonte === TAR) return el('button', { class: `ag-card ${classeTar(i)}`, type: 'button', 'aria-label': `Tarefa: ${i.tarefa.titulo}`, onclick: () => { antes?.(); abrirTarefa(i); } },
+      el('b', { text: i.tarefa.titulo }, el('span', { class: 'ag-etq', text: i.tarefa.feita ? 'Tarefa feita' : i.tarefa.visao === 'atrasadas' ? 'Tarefa atrasada' : 'Tarefa' })),
+      el('span', { text: `${hm(new Date(i.inicio))}${deQuem(i)}${i.tarefa.clienteNome ? ' · ' + i.tarefa.clienteNome : ''}` }));
     return el('button', {
       class: `ag-card ${corEv(i)}${jaFoi(i) ? ' ag-passou' : ''}`, type: 'button', 'aria-label': rotuloEv(i),
       onclick: () => abrirFolha(i),
@@ -769,7 +803,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         el('small', { text: semanaCurta(d) }), el('b', { text: String(+d.slice(8)) })),
       el('div', { class: 'ag-pdia-lista' },
         f ? el('div', { class: 'ag-card ag-feriado ag-cf' }, el('b', { text: f })) : null,
-        ...itens.map(cartao),
+        ...itens.map((i) => cartao(i)),
         d === s.hoje && !itens.length ? el('div', { class: 'ag-livre-hj', text: 'Nenhum horário marcado hoje.' }) : null));
   }
 
@@ -792,7 +826,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         const fimS = somar(sem, 6);
         lista.append(el('div', { class: 'ag-semana-rot', text: `${+sem.slice(8)}${sem.slice(5, 7) !== fimS.slice(5, 7) ? ' de ' + fmt(sem, { month: 'short' }).replace('.', '') : ''} – ${+fimS.slice(8)} de ${fmt(fimS, { month: 'short' }).replace('.', '')}` }));
       }
-      const itens = doDia(d);
+      const itens = doDiaComTarefas(d);
       const f = feriado(d);
       if (itens.length || f || d === s.hoje) {
         const linha = linhaDia(d, itens, f);
@@ -1058,6 +1092,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   const escolherVista = () => (mqPc.matches ? s.vistaPc || 'semana' : s.vistaCel || '3dias');
 
   window.SintoniaTelas.agenda = {
+    /** Uma tarefa mudou na janela aberta por cima da agenda. */
+    recarregar: () => { if (s.ui && visivel()) atualizar(); },
     /** Novo agendamento (escolhe a cliente e abre o Agendar). Precisa da tela já desenhada uma vez (s.ui). */
     novo: () => { if (s.ui) novo(); },
     async desenhar(caixa, ui) {

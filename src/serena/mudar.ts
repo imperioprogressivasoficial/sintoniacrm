@@ -38,7 +38,7 @@ export const MUDANCAS = {
     pedidos: (d: { titulo: string; descricao: string; venceEm: string | null; responsavelId?: string; conversaId?: string | null; prioridade: string }) => [
       { metodo: 'POST' as MetodoHttp, url: '/api/rotina/tarefas', corpo: { titulo: d.titulo, descricao: d.descricao, venceEm: d.venceEm, prioridade: d.prioridade, ...(d.responsavelId ? { responsavelId: d.responsavelId } : {}), ...(d.conversaId ? { conversaId: d.conversaId } : {}) } },
     ],
-    feito: () => 'Tarefa criada ✓ (aparece na Rotina).',
+    feito: () => 'Tarefa criada ✓ (aparece em Agenda › Tarefas).',
     conversas: (d: { conversaId?: string | null }) => (d.conversaId ? [d.conversaId] : []),
   },
   etiqueta: {
@@ -376,7 +376,7 @@ export class MudarSerena {
       { rotulo: 'Prioridade', valor: { baixa: 'Baixa', normal: 'Normal', alta: 'Alta' }[params.prioridade] },
       c ? { rotulo: 'Cliente', valor: nomeOuTelefone(c.nome, c.telefone) } : null,
       b.descricao ? { rotulo: 'Detalhe', valor: b.descricao } : null,
-    ], { botao: 'Confirmar e criar', abrir: 'rotina' });
+    ], { botao: 'Confirmar e criar', abrir: 'tarefas' });
     return { conteudo: PREVIA(`tarefa "${b.titulo}" para ${resp?.nome ?? 'a própria pessoa'}`) };
   }
 

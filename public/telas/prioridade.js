@@ -18,6 +18,11 @@
   const JANELA = 8000; // ms depois de abrir em que repetidos se juntam
   const VALIDADE = 4000; // ms que uma resposta repetida vale
   let liberado = false;
+  let andando = true; // a fila da abertura ainda está saindo
+  let tocou = false; // a pessoa já clicou em algo: o que ela pediu não espera a fila
+  for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { tocou = true; }, { once: true, capture: true });
+  const emConversas = () => /^\/app(\/conversas.*)?\/?$/.test(location.pathname);
+  const direto = () => liberado && (!andando || tocou || !emConversas());
   const fila = [];
   const emVoo = new Map(); // url -> Promise<Response> (pedido em andamento)
   const guardado = new Map(); // url -> { em, resp } (só na janela da abertura)
@@ -28,8 +33,13 @@
   function liberar() {
     if (liberado) return;
     liberado = true;
-    // em lotes pequenos, quando o navegador estiver livre (a lista acabou de ser desenhada)
-    const lote = () => { fila.splice(0, 4).forEach((f) => f()); if (fila.length) ocioso(lote); };
+    /* por partes (dono 23/12): 4 pedidos por vez, e o próximo grupo só sai quando este terminou (ou em 1,5 s, para um
+       pedido lento não segurar os outros). O que chegar enquanto a fila anda entra no fim dela. */
+    const lote = () => {
+      const parte = fila.splice(0, 4).map((f) => f());
+      if (!parte.length) { andando = false; return; }
+      Promise.race([Promise.all(parte), new Promise((ok) => setTimeout(ok, 1500))]).then(() => ocioso(lote));
+    };
     ocioso(lote);
   }
   setTimeout(liberar, 2500); // rede de segurança: nada espera mais que isso
@@ -49,7 +59,7 @@
     const ja = emVoo.get(url);
     if (ja) return ja.then((r) => r.clone());
     const pedir = () => original(entrada, opcoes);
-    const p = (liberado || URGENTE.test(url) ? pedir() : new Promise((ok, erro) => fila.push(() => pedir().then(ok, erro))))
+    const p = (direto() || URGENTE.test(url) ? pedir() : new Promise((ok, erro) => fila.push(() => pedir().then(ok, erro))))
       .then((r) => {
         if (repetivel && r.ok && Date.now() - inicio < JANELA) guardado.set(url, { em: Date.now(), resp: r.clone() });
         return r;

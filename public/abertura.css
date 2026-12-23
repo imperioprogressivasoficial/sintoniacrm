@@ -72,8 +72,7 @@
   @keyframes ab-cartao-some { to { opacity: 0; } }
 }
 
-/* Abertura "Brilho" (escolha do dono 20/11): a logo com uma faixa de luz passando e o nome embaixo.
- * O texto "Abrindo suas conversas" fica só para leitores de tela (o role=status já anuncia). */
+/* Abertura "Brilho" (escolha do dono 20/11): a logo com uma faixa de luz passando e o nome embaixo. */
 .ab-brilho { position: relative; width: 104px; height: 104px; }
 .ab-brilho img { width: 100%; height: 100%; display: block; }
 .ab-brilho::after { content: ""; position: absolute; inset: 0;
@@ -83,12 +82,12 @@
 @keyframes ab-brilho-passa { 0% { background-position: 120% 0; } 60%, 100% { background-position: -30% 0; } }
 .ab-nome { font-size: 22px; font-weight: 700; letter-spacing: -.3px; margin-top: -6px; }
 .ab-nome i { color: var(--ab-menta); font-style: normal; }
-.abertura .ab-texto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .ab-brilho::after { animation: none; opacity: 0; } }
 
-/* Abertura "Direto + linha no topo" (escolha do dono 21/11: modelos 1 e 3). Nada cobre a tela: o app aparece na hora,
- * a lista mostra blocos cinzas parados (esqueleto) até as conversas chegarem, e só a linha fina do topo corre.
- * O "Brilho" (logo + nome) saiu. A capa continua no HTML só para a linha do topo e para leitores de tela. */
-.abertura { background: transparent !important; pointer-events: none; place-content: initial; }
-.abertura .ab-brilho, .abertura .ab-nome, .abertura .ab-con-loader { display: none !important; }
-.abertura .ab-topo { z-index: 2147483001; }
+/* dono 23/12: depois do login a tela mostra que está carregando: logo, barra e o que está vindo agora. Cobre a tela até a
+ * lista de conversas aparecer. No F5 e ao abrir o app já com a conta aberta, nada cobre (a lista mostra os blocos cinzas). */
+.abertura .ab-con-loader, .abertura .ab-topo { display: none; }
+.ab-barra { width: min(240px, 62vw); height: 6px; border-radius: 999px; overflow: hidden; background: rgba(233, 243, 255, .14); }
+.ab-barra > span { display: block; height: 100%; width: calc(var(--ab-p, .08) * 100%); border-radius: inherit;
+  background: linear-gradient(90deg, var(--ab-azul), var(--ab-menta)); transition: width .45s cubic-bezier(.2, .7, .2, 1); }
+.abertura { gap: 18px; }

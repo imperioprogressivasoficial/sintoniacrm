@@ -10,9 +10,10 @@
  */
 (() => {
   const ui = () => window.Sintonia && window.Sintonia.ui;
-  const SEMANA = 7 * 86_400_000;
   const chave = () => `sintonia.tour.${ui()?.estado?.eu?.id || 'eu'}`;
   const ler = () => { try { return JSON.parse(localStorage.getItem(chave()) || '{}') || {}; } catch { return {}; } };
+  /** dono 23/12: o convite é lembrado na conta da pessoa (vale em qualquer aparelho) e aparece uma vez só. */
+  const marcarVisto = () => { try { ui().api('/api/conta', { method: 'PATCH', body: JSON.stringify({ preferencias: { tourVisto: true } }) }).catch(() => {}); } catch { /* fica lembrado no aparelho */ } };
   const gravar = (m) => { try { localStorage.setItem(chave(), JSON.stringify({ ...ler(), ...m })); } catch { /* sem armazenamento: só não lembra */ } };
 
   const CSS = `
@@ -208,7 +209,7 @@
     {
       titulo: 'Pronto! 🎉',
       html: () => `<p>Agora você já conhece o principal da Sintonia.</p>
-        <p>Para ver de novo é só abrir <b>Tour guiado</b> no menu (no celular: <b>Mais › Tour guiado</b>). Uma vez por semana eu te convido a rever, para não esquecer nenhuma novidade.</p>`,
+        <p>Para ver de novo é só abrir <b>Tour guiado</b> no menu (no celular: <b>Mais › Tour guiado</b>).</p>`,
     },
   ];
 
@@ -226,6 +227,7 @@
     if (aberto) return;
     document.getElementById('tg-convite')?.remove();
     gravar({ oferecidoEm: Date.now() });
+    marcarVisto();
     const fundo = h('div', { class: 'tg-fundo', 'aria-hidden': 'true' });
     const foco = h('div', { class: 'tg-foco' });
     const cartao = h('div', { class: 'tg-cartao', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tg-titulo' });
@@ -295,10 +297,11 @@
     ir(0);
   }
 
-  // ------------------------------------------------------------------ o convite (1º acesso e a cada 7 dias)
+  // ------------------------------------------------------------------ o convite (só no 1º acesso da pessoa)
   function convidar() {
     if (aberto || document.getElementById('tg-convite')) return;
     gravar({ oferecidoEm: Date.now() });
+    marcarVisto();
     const nome = String(ui()?.estado?.eu?.nome || '').trim().split(/\s+/)[0];
     const fundo = h('div', { class: 'tg-fundo sem-foco', id: 'tg-convite' });
     const cartao = h('div', { class: 'tg-cartao', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tg-convite-tit', style: innerWidth <= 760 ? 'bottom:calc(12px + env(safe-area-inset-bottom))' : 'left:calc(50% - min(190px, 50vw - 16px));top:20vh' },
@@ -322,8 +325,9 @@
       if (tentativas < 90) setTimeout(() => talvezConvidar(tentativas + 1), 2000); // até 3 minutos esperando a tela ficar livre
       return;
     }
-    const m = ler();
-    if (!m.oferecidoEm || Date.now() - m.oferecidoEm >= SEMANA) convidar();
+    if (ler().oferecidoEm) return marcarVisto();
+    // sem resposta da conta, não convida: melhor não aparecer do que aparecer de novo
+    ui().api('/api/conta').then((c) => { if (c?.preferencias?.tourVisto === false && !outraJanelaAberta()) convidar(); }).catch(() => {});
   }
 
   // ------------------------------------------------------------------ onde abrir quando quiser
@@ -337,7 +341,7 @@
     if (cfg) {
       const por = () => {
         if (!cfg.childElementCount || cfg.querySelector('#cfg-tour')) return;
-        cfg.prepend(h('button', { class: 'tg-bt', id: 'cfg-tour', type: 'button', style: 'justify-self:start;display:inline-flex;gap:8px;align-items:center', html: `<span class="tg-ic">${ICONE}</span>Tour guiado: conheça a Sintonia`, onclick: comecar }));
+        cfg.append(h('button', { class: 'tg-bt', id: 'cfg-tour', type: 'button', style: 'justify-self:start;display:inline-flex;gap:8px;align-items:center', html: `<span class="tg-ic">${ICONE}</span>Tour guiado: conheça a Sintonia`, onclick: comecar }));
       };
       new MutationObserver(por).observe(cfg, { childList: true });
       por();

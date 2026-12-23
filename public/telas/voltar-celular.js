@@ -30,8 +30,8 @@
   const DE_CONVERSAS = new Set(['funil', 'grupos', 'chat-equipe']);
   const NOMES = {
     painel: 'Dashboard', ligacoes: 'Ligações', serena: 'Serena', conversas: 'Conversas', configuracoes: 'Configurações',
-    funil: 'Pipeline', agenda: 'Agenda', respostas: 'Respostas rápidas', reunioes: 'Agendamento online', rotina: 'Rotina',
-    agendadas: 'Mensagens agendadas', distribuicao: 'Distribuição', scripts: 'Scripts', tags: 'Tags', clientes: 'Clientes',
+    funil: 'Pipeline', agenda: 'Agenda', respostas: 'Respostas rápidas', reunioes: 'Agendamento online', rotina: 'Rotina', tarefas: 'Tarefas',
+    agendadas: 'Envios agendados', distribuicao: 'Rodízio de leads', prazos: 'Prazo de resposta', scripts: 'Scripts', tags: 'Tags', clientes: 'Clientes',
     transmissoes: 'Transmissões', email: 'E-mail marketing', links: 'Links', criativos: 'Criativos', automacoes: 'Automações',
     bot: 'Chatbot', ia: 'Agente de IA', relatorios: 'Relatórios', desempenho: 'Desempenho', analises: 'Análises',
     comercial: 'Comercial', acessos: 'Acessos', empresa: 'Empresa', integracoes: 'Integrações', conta: 'Conta',

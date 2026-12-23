@@ -58,9 +58,6 @@ declare module 'fastify' {
   }
 }
 
-/** primeiro-acesso: a gestão (gerente, direção, administração) pode deixar a foto de perfil para depois. */
-export const podePularFoto = (u: Pick<Usuario, 'papel'>) => u.papel === 'gerente' || u.papel === 'direcao' || u.papel === 'admin';
-
 export function lerCookie(req: FastifyRequest, nome: string): string | undefined {
   const bruto = req.headers.cookie;
   if (!bruto) return undefined;
@@ -258,12 +255,12 @@ export function registrarAuth(app: FastifyInstance, o: OpcoesAuth): void {
   app.get('/api/auth/eu', async (req) => {
     const u = req.usuario!;
     const r = await resolverDe(u);
-    /* primeiro-acesso: quem não tem foto de perfil é chamado a pôr uma logo ao entrar. Só a gestão pode deixar para depois. */
+    /* primeiro-acesso: quem não tem foto de perfil vê uma barrinha avisando (dono 23/12: não obriga nem cobre a tela). */
     const temFoto = await o.contas
       .fotosDaEmpresa(u.empresaId)
       .then((m) => m.has(u.id))
       .catch(() => true);
-    return { id: u.id, nome: u.nome, email: u.email, papel: u.papel, unidades: u.unidades, permissoes: r.perms, trocarSenha: r.trocarSenha, pedirFoto: !temFoto, podePularFoto: podePularFoto(u) };
+    return { id: u.id, nome: u.nome, email: u.email, papel: u.papel, unidades: u.unidades, permissoes: r.perms, trocarSenha: r.trocarSenha, pedirFoto: !temFoto };
   });
 
   // Trocar a própria senha: pede a atual; as outras sessões dela são encerradas (esta continua).

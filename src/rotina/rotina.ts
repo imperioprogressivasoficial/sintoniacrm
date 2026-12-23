@@ -196,6 +196,21 @@ export function registrarRotina(app: FastifyInstance, o: OpcoesRotina): void {
     };
   });
 
+  /** Tarefas com prazo num período, para a tela Agenda (cada pessoa as suas; a gestão, as da equipe). */
+  const Periodo = z.object({ de: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), dias: z.coerce.number().int().min(1).max(62) });
+  app.get('/api/rotina/agenda', async (req) => {
+    const u = eu(req);
+    const { de, dias } = ler(Periodo, req.query);
+    const { rows } = await pool.query(
+      `select * from sintonia.rotina_tarefas
+        where empresa_id = $1 and vence_em >= $2 and vence_em < $3 and ($4::text is null or responsavel_id = $4)
+        order by vence_em, criada_em limit 1000`,
+      [u.empresaId, inicioDoDia(de), inicioDoDia(somarDias(de, dias)), alvo(u, undefined)]);
+    const agoraJa = agora();
+    const nomes = await nomesDe(u);
+    return { tarefas: rows.map((r) => linhaTarefa(r, agoraJa, nomes)) };
+  });
+
   app.post('/api/rotina/tarefas', async (req) => {
     const u = eu(req);
     const d = ler(DadosTarefa, req.body);

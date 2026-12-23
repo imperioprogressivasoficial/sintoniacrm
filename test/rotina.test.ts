@@ -153,6 +153,21 @@ describe.skipIf(!temPostgres)('Rotina: tarefas e checklist (Postgres)', () => {
     expect(dia.itens.find((i: { titulo: string }) => i.titulo === 'Atualizar o funil').feita).toBe(false);
   });
 
+  it('tarefas com prazo aparecem na Agenda: cada pessoa vê as suas, a gestão vê as da equipe', async () => {
+    const { chamar, ids } = await montar();
+    await chamar('carla', 'POST', '/api/rotina/tarefas', { titulo: 'Da Carla', venceEm: '2026-11-20T15:00:00-03:00' });
+    await chamar('carla', 'POST', '/api/rotina/tarefas', { titulo: 'Sem prazo' });
+    await chamar('carla', 'POST', '/api/rotina/tarefas', { titulo: 'Virada', venceEm: '2026-11-22T00:00:00-03:00' });
+    await chamar('bruno', 'POST', '/api/rotina/tarefas', { titulo: 'Do Davi', venceEm: '2026-11-21T10:00:00-03:00', responsavelId: ids.davi });
+    const ver = async (quem: 'bruno' | 'carla' | 'davi' | 'estranho') => (await chamar(quem, 'GET', '/api/rotina/agenda?de=2026-11-20&dias=2')).json().tarefas.map((t: { titulo: string }) => t.titulo);
+    expect(await ver('carla')).toEqual(['Da Carla']); // sem prazo e fora do período não entram
+    expect(await ver('davi')).toEqual(['Do Davi']);
+    expect(await ver('bruno')).toEqual(['Da Carla', 'Do Davi']);
+    expect(await ver('estranho')).toEqual([]);
+    expect((await chamar('carla', 'GET', '/api/rotina/agenda?de=ontem&dias=2')).statusCode).toBe(400);
+    expect((await chamar('carla', 'GET', '/api/rotina/agenda?de=2026-11-20&dias=900')).statusCode).toBe(400);
+  });
+
   it('tarefa ligada a conversa: da mesma empresa e visível', async () => {
     const { chamar, conversa } = await montar();
     const c = conversa;

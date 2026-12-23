@@ -522,7 +522,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         meta));
     }
     caixa.replaceChildren(el('div', { class: 'ag-tela' },
-      el('div', { class: 'ag-tela-topo' }, el('h1', { text: 'Mensagens agendadas' }), el('p', { text: 'O que vai sair sozinho nas conversas, na hora marcada (horário de Brasília).' })),
+      el('div', { class: 'ag-tela-topo' }, el('h1', { text: 'Envios agendados' }), el('p', { text: 'O que vai sair sozinho nas conversas, na hora marcada (horário de Brasília).' })),
       el('div', { class: 'ag-filtros' }, el('div', { class: 'ag-seg', role: 'group', 'aria-label': 'De quem' }, seg('minhas', 'Minhas'), seg('todas', 'Todas')), sel),
       lista));
   }

@@ -276,17 +276,17 @@ describe.each(ambientes)('primeiro-acesso de ponta a ponta ($nome)', (amb) => {
     expect((await t.criar('rita@exemplo.com')).json()).toMatchObject({ ok: true });
   });
 
-  it('foto de perfil: quem não tem é chamado logo ao entrar; atendente não pula, a gestão pode; com foto, para de pedir', async () => {
+  it('foto de perfil: quem não tem recebe o aviso; com foto, o aviso para', async () => {
     const t = await montar(amb);
     await t.ligar();
     const r = await t.criar('ana.lima@exemplo.com');
     const cookie = String(r.headers['set-cookie']).split(';')[0]!;
     const eu = async (c: string) => (await t.app.inject({ method: 'GET', url: '/api/auth/eu', headers: { cookie: c } })).json();
     const ana = await eu(cookie);
-    expect(ana).toMatchObject({ pedirFoto: true, podePularFoto: false });
+    expect(ana).toMatchObject({ pedirFoto: true });
     // Gestão pode deixar para depois.
-    expect(await eu(await t.entrar('bruno@exemplo.com'))).toMatchObject({ pedirFoto: true, podePularFoto: true });
-    expect(await eu(await t.entrar('gil@exemplo.com'))).toMatchObject({ pedirFoto: true, podePularFoto: true });
+    expect(await eu(await t.entrar('bruno@exemplo.com'))).toMatchObject({ pedirFoto: true });
+    expect(await eu(await t.entrar('gil@exemplo.com'))).toMatchObject({ pedirFoto: true });
     // Põe a foto (o mesmo envio da Conta › Perfil) e não pede mais.
     const put = await t.app.inject({ method: 'PUT', url: `/api/equipe/${ana.id}/foto`, headers: { cookie }, payload: { base64: jpg, mimetype: 'image/jpeg' } });
     expect(put.statusCode, put.body).toBe(200);

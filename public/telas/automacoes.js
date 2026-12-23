@@ -50,7 +50,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     ['lembrete_ligacao', '📞', 'Lembrete de ligação', 'Aparece em “Ligar hoje”'],
     ['enviar_email', '✉️', 'Enviar e-mail', 'Manda um modelo do E-mail marketing'],
     /* etapa-entrada: passos que usam a Rotina, o Rodízio e a Pesquisa de satisfação */
-    ['criar_tarefa', '✅', 'Tarefa para a equipe', 'Cria uma tarefa na Rotina de quem atende'],
+    ['criar_tarefa', '✅', 'Tarefa para a equipe', 'Cria uma tarefa para quem atende'],
     ['distribuir_rodizio', '🔄', 'Distribuir no rodízio', 'Passa para a próxima pessoa da vez'],
     ['pesquisa_nps', '⭐', 'Pesquisa de satisfação', 'Manda a pergunta da nota de 0 a 10'],
     ['condicao', '🔀', 'Se… senão…', 'Faz uma coisa ou outra'],
@@ -816,7 +816,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
           campos.append(larga(rotulo('Tarefa', t)),
             rotulo('Prazo (0 = agora)', duracaoCampo(p.em_minutos ?? 60, (m) => { p.em_minutos = Math.min(43200, m); marcarSujo(); }, { minimo: 0 })),
             rotulo('Prioridade', selecao([['baixa', 'Baixa'], ['normal', 'Normal'], ['alta', 'Alta']], p.prioridade || 'normal', (v) => { p.prioridade = v; marcarSujo(); })),
-            larga(el('p', { class: 'au-info', text: 'Aparece em Agenda › Rotina para a dona da conversa. Sem dona, vai para a gestão.' })));
+            larga(el('p', { class: 'au-info', text: 'Aparece em Agenda › Tarefas para a dona da conversa. Sem dona, vai para a gestão.' })));
           break;
         }
         case 'distribuir_rodizio':

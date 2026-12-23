@@ -1137,7 +1137,7 @@ html[data-tema="escuro"] .fz-veu { --fz-v1: rgba(58,160,255,.20); --fz-v2: rgba(
 html[data-tema="escuro"] .esq-msgs { --esq: rgba(233,243,255,.08); --esq-d: rgba(58,160,255,.16); }
 @keyframes fz-aparece { to { opacity: 1; } }
 /* fluidez2: contadores (não lidas, sino, grupos, menu) entram com um esmaecer curto quando aparecem, em vez de "pular" na tela */
-#contador, #lt-qtd, #qtd-nao-lidas, #voltar-qtd, #radar-num, #sino-cel-qtd, #lt-grupos-qtd, #lt-chat-equipe-qtd, #lt-agendadas-qtd, #lt-rotina-qtd, .lt-qtd, .cv-aba .badge { animation: fz-surge .35s ease 1 both; }
+#contador, #lt-qtd, #qtd-nao-lidas, #voltar-qtd, #radar-num, #sino-cel-qtd, #lt-grupos-qtd, #lt-chat-equipe-qtd, #lt-agendadas-qtd, #lt-tarefas-qtd, .lt-qtd, .cv-aba .badge { animation: fz-surge .35s ease 1 both; }
 @keyframes fz-surge { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
 .pn-esq { filter: blur(.8px); }
 @media (prefers-reduced-motion: reduce) { #contador, #lt-qtd, #qtd-nao-lidas, #voltar-qtd, #radar-num, #sino-cel-qtd, .lt-qtd { animation: none; } }
@@ -1223,13 +1223,14 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, body *::-webkit-scrollbar { di
 </style>
 </head>
 <body>
-<div class="abertura" id="abertura" role="status" aria-live="polite" aria-label="Abrindo suas conversas">
+<div class="abertura" id="abertura" role="status" aria-live="polite">
   <div class="ab-topo" aria-hidden="true"><span></span></div>
   <div class="ab-brilho" aria-hidden="true"><img src="/simbolo-escuro.png" alt="" width="104" height="104" decoding="async"></div><span class="ab-nome" aria-hidden="true">sintonia<i>.</i></span>
-  <p class="ab-texto">Abrindo suas conversas<small>Só um instante</small></p>
+  <div class="ab-barra" aria-hidden="true"><span></span></div>
+  <p class="ab-texto"><span id="ab-etapa">Abrindo a Sintonia…</span><small>Só um instante</small></p>
 </div>
 <script>
-// Carregamento inicial: some com fade quando a primeira lista é desenhada (ou em até 4 s, para nunca prender ninguém).
+// Carregamento depois do login (dono 23/12): mostra o que está carregando e some quando a primeira lista é desenhada (ou em até 8 s, para nunca prender ninguém).
 (() => {
   const ab = document.getElementById('abertura'); if (!ab) return;
   let veio = false;
@@ -1238,17 +1239,20 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, body *::-webkit-scrollbar { di
   const por = (v) => { p = Math.max(p, Math.min(1, v)); ab.style.setProperty('--ab-p', String(p)); };
   /* fluidez2: a tela cheia "Abrindo suas conversas" só continua a passagem do login. No F5 (computador) e ao abrir o app no
      celular, a casca (menu, barra, título) e o esqueleto desfocado da lista aparecem na hora, sem cobrir nada. */
-  if (!veio) { ab.remove(); window.SintoniaAbertura = { pronto: () => window.SintoniaPrioridade?.liberar() }; return; }
-  por(veio ? 0.72 : 0.14);
-  const passo = setInterval(() => por(p + (0.94 - p) * 0.14), 220);
+  if (!veio) { ab.remove(); window.SintoniaAbertura = { etapa() {}, pronto: () => window.SintoniaPrioridade?.liberar() }; return; }
+  por(0.4);
+  const passo = setInterval(() => por(p + (0.94 - p) * 0.05), 220);
   let feito = false;
   const pronto = () => {
     if (feito) return; feito = true; clearInterval(passo); por(1);
     window.SintoniaPrioridade?.liberar(); /* fluidez2: lista na tela: o resto pode vir */
     setTimeout(() => { ab.classList.add('ab-saindo'); ab.setAttribute('aria-hidden', 'true'); setTimeout(() => ab.remove(), 700); }, 240);
   };
-  window.SintoniaAbertura = { pronto };
-  setTimeout(pronto, 4000);
+  /** Diz o que está carregando agora (cada parte chama quando começa). */
+  const etapa = (texto, v) => { if (feito) return; document.getElementById('ab-etapa').textContent = texto; por(v); };
+  window.SintoniaAbertura = { pronto, etapa };
+  setTimeout(() => { if (!feito) ab.querySelector('.ab-texto small').textContent = 'A internet está lenta. Já estamos terminando.'; }, 4000);
+  setTimeout(pronto, 8000);
 })();
 </script>
 <div class="casca" id="casca">
@@ -1262,6 +1266,18 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, body *::-webkit-scrollbar { di
     <nav class="lt-grupos" id="lt-grupos" aria-label="Seções">
       <button class="nav lt-item lt-ia" data-vista="serena" id="lt-ia" title="Serena"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="ic-cheio" d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9L12 2.5Z M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/></svg><span class="lt-rot">Serena</span><span class="lt-luz"></span></button>
       <button class="nav lt-item" data-vista="painel" title="Dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="ic-cheio" d="M5 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z M15 4h4a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z M15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z"/></svg><span class="lt-rot">Dashboard</span></button>
+      <!-- dono 23/12: Pipelines fica logo embaixo do Dashboard -->
+      <div class="lt-grupo" data-grupo="crm">
+        <button class="lt-cab" type="button" aria-expanded="false" title="Pipelines (funis de venda)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="ic-cheio" d="M4 4.5h16a.8.8 0 0 1 .6 1.3L14 13.5V19l-4 2v-7.5L3.4 5.8A.8.8 0 0 1 4 4.5Z"/></svg><span class="lt-rot">Pipelines</span><i class="lt-aviso" hidden></i><svg class="lt-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
+        <div class="lt-filhos"><div class="lt-filhos-in" id="lt-funis">
+          <button class="so-gestao lt-item lt-novo" id="lt-novo-funil" type="button" title="Criar novo pipeline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span class="lt-rot">Criar novo pipeline</span></button>
+          <button class="nav lt-item lt-so-recolhido" data-vista="funil" title="CRM"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="ic-cheio" d="M4 4.5h16a.8.8 0 0 1 .6 1.3L14 13.5V19l-4 2v-7.5L3.4 5.8A.8.8 0 0 1 4 4.5Z"/></svg><span class="lt-rot">CRM</span><span class="lt-ponto" id="lt-ligar" hidden></span></button>
+          <button class="so-gestao lt-item" id="lt-tags" type="button" title="Tags"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span class="lt-rot">Tags</span></button>
+          <button class="nav lt-item" data-vista="scripts" title="Scripts de venda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 7 20Z"/><path d="M15 3.5V8h4M10 12h6M10 15.5h6"/></svg><span class="lt-rot">Scripts</span></button>
+          <!-- clientes-tags: "Importar e exportar" mudou para Clientes (abas Importar e Exportar) -->
+        </div></div>
+      </div>
+
       <!-- conversas-cascata: Conversas abre em cascata (individuais, grupos do WhatsApp, chat interno da equipe) -->
       <div class="lt-grupo" data-grupo="conversas" data-navega="1">
         <button class="lt-cab" type="button" aria-expanded="false" title="Conversas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="ic-cheio" d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8l-4.5 3.5V18H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z"/></svg><span class="lt-rot">Conversas</span><i class="lt-aviso" hidden></i><svg class="lt-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
@@ -1280,7 +1296,8 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, body *::-webkit-scrollbar { di
           <button class="nav lt-item" data-vista="respostas" title="Respostas rápidas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.4A8.5 8.5 0 1 1 20.5 11.5Z"/><path d="m13 8-3 7"/></svg><span class="lt-rot">Respostas rápidas</span></button>
           <!-- msg-agendada: mensagens agendadas nas conversas (public/telas/agendadas.js) -->
           <!-- automacao-vendas: rodízio de leads e prazos de resposta (public/telas/distribuicao.js) -->
-          <button class="so-gestao nav lt-item" data-vista="distribuicao" title="Distribuição de leads e prazos de resposta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7"/><path d="M20 4v4.7h-4.7"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.3"/><path d="M4 20v-4.7h4.7"/></svg><span class="lt-rot">Distribuição e prazos</span></button>
+          <button class="so-gestao nav lt-item" data-vista="distribuicao" title="Rodízio de leads: quem recebe as conversas novas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7"/><path d="M20 4v4.7h-4.7"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.3"/><path d="M4 20v-4.7h4.7"/></svg><span class="lt-rot">Rodízio de leads</span></button>
+          <button class="so-gestao nav lt-item" data-vista="prazos" title="Prazo de resposta: em quanto tempo a cliente tem que ser respondida"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3h11M6.5 21h11M8 3v3.5a4 4 0 0 0 1.6 3.2L12 12l2.4-2.3A4 4 0 0 0 16 6.5V3M8 21v-3.5a4 4 0 0 1 1.6-3.2L12 12l2.4 2.3a4 4 0 0 1 1.6 3.2V21"/></svg><span class="lt-rot">Prazo de resposta</span></button>
           <button class="nav lt-item" data-vista="agendadas" title="Mensagens agendadas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.5M9.5 3h5M19 6l1.5 1.5"/></svg><span class="lt-rot">Envios agendados</span><span class="lt-qtd" id="lt-agendadas-qtd" hidden></span></button>
         </div></div>
       </div>
@@ -1291,19 +1308,9 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, body *::-webkit-scrollbar { di
         <div class="lt-filhos"><div class="lt-filhos-in">
           <button class="nav lt-item" data-vista="agenda" title="Agenda em tempo real"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="ic-cheio" d="M6 5h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z"/><path d="M8 3v4M16 3v4"/><path class="ic-det" d="M3 10h18M8 14h2M14 14h2M8 17h2"/></svg><span class="lt-rot">Agenda</span></button>
           <!-- rotina: tarefas e checklist do dia do vendedor (public/telas/rotina.js) -->
-          <button class="nav lt-item" data-vista="rotina" title="Rotina: tarefas e checklist do dia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="4" width="15" height="17" rx="2.5"/><path d="M9 4V3h6v1"/><path d="m8 10 1.5 1.5L12 9M8 15.5l1.5 1.5L12 14.5M14.5 10.5H16M14.5 16H16"/></svg><span class="lt-rot">Rotina</span><span class="lt-qtd" id="lt-rotina-qtd" hidden></span></button>
+          <button class="nav lt-item" data-vista="rotina" title="Rotina: checklist do dia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="4" width="15" height="17" rx="2.5"/><path d="M9 4V3h6v1"/><path d="m8 10 1.5 1.5L12 9M8 15.5l1.5 1.5L12 14.5M14.5 10.5H16M14.5 16H16"/></svg><span class="lt-rot">Rotina</span></button>
+          <button class="nav lt-item" data-vista="tarefas" title="Tarefas: retornos e lembretes com prazo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.4 2.4 4.8-5"/></svg><span class="lt-rot">Tarefas</span><span class="lt-qtd" id="lt-tarefas-qtd" hidden></span></button>
           <button class="nav lt-item" data-vista="reunioes" title="Agendamento online: link para o contato marcar reunião"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="m9.5 14.5 2 2 3.5-3.5"/></svg><span class="lt-rot">Agendamento online</span></button>
-        </div></div>
-      </div>
-
-      <div class="lt-grupo" data-grupo="crm">
-        <button class="lt-cab" type="button" aria-expanded="false" title="Pipelines (funis de venda)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="ic-cheio" d="M4 4.5h16a.8.8 0 0 1 .6 1.3L14 13.5V19l-4 2v-7.5L3.4 5.8A.8.8 0 0 1 4 4.5Z"/></svg><span class="lt-rot">Pipelines</span><i class="lt-aviso" hidden></i><svg class="lt-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
-        <div class="lt-filhos"><div class="lt-filhos-in" id="lt-funis">
-          <button class="so-gestao lt-item lt-novo" id="lt-novo-funil" type="button" title="Criar novo pipeline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span class="lt-rot">Criar novo pipeline</span></button>
-          <button class="nav lt-item lt-so-recolhido" data-vista="funil" title="CRM"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="ic-cheio" d="M4 4.5h16a.8.8 0 0 1 .6 1.3L14 13.5V19l-4 2v-7.5L3.4 5.8A.8.8 0 0 1 4 4.5Z"/></svg><span class="lt-rot">CRM</span><span class="lt-ponto" id="lt-ligar" hidden></span></button>
-          <button class="so-gestao lt-item" id="lt-tags" type="button" title="Tags"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span class="lt-rot">Tags</span></button>
-          <button class="nav lt-item" data-vista="scripts" title="Scripts de venda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 7 20Z"/><path d="M15 3.5V8h4M10 12h6M10 15.5h6"/></svg><span class="lt-rot">Scripts</span></button>
-          <!-- clientes-tags: "Importar e exportar" mudou para Clientes (abas Importar e Exportar) -->
         </div></div>
       </div>
 
@@ -1562,8 +1569,9 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, body *::-webkit-scrollbar { di
     <section class="vista" id="v-chat-equipe"><div class="ceq" id="chat-equipe"></div></section><!-- equipe: Conversas de equipe (public/telas/equipe.js) -->
     <section class="vista" id="v-comentarios"><div class="painel" id="comentarios"></div></section><!-- comentarios: aba Comentários (public/telas/comentarios.js) -->
     <section class="vista" id="v-rotina"><div class="painel" id="rotina"></div></section>
+    <section class="vista" id="v-tarefas"><div class="painel" id="tarefas"></div></section>
     <section class="vista" id="v-agendadas"><div class="painel" id="agendadas"></div></section><!-- msg-agendada -->
-    <section class="vista" id="v-distribuicao"><div class="painel" id="distribuicao"></div></section><!-- automacao-vendas -->
+    <section class="vista" id="v-distribuicao"><div class="painel" id="distribuicao"></div></section><section class="vista" id="v-prazos"><div class="painel" id="prazos"></div></section><!-- automacao-vendas -->
     <section class="vista" id="v-scripts"><div class="painel" id="scripts"></div></section>
     <!-- layout-telas: Empresa e conta abrem dentro do painel, na largura toda -->
     <section class="vista" id="v-acessos"><div class="painel" id="acessos"></div></section>
@@ -1970,14 +1978,14 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     if (v === 'painel') carregarPainel();
     if (v === 'equipe') carregarEquipe();
     if (v === 'configuracoes') desenharConfiguracoes();
-    if ((v === 'serena' || v === 'ligacoes' || v === 'relatorios' || v === 'desempenho' || v === 'analises' /* analises */ || v === 'leads' || v === 'agenda' || v === 'transmissoes' || v === 'email' || v === 'clientes' || v === 'respostas' || v === 'links' || v === 'reunioes' || v === 'scripts' || v === 'rotina' || v === 'grupos' || v === 'acessos' || v === 'empresa' || v === 'planos') && window.SintoniaTelas?.[v]) window.SintoniaTelas[v].desenhar($(v), window.Sintonia.ui);
+    if ((v === 'serena' || v === 'ligacoes' || v === 'relatorios' || v === 'desempenho' || v === 'analises' /* analises */ || v === 'leads' || v === 'agenda' || v === 'transmissoes' || v === 'email' || v === 'clientes' || v === 'respostas' || v === 'links' || v === 'reunioes' || v === 'scripts' || v === 'rotina' || v === 'tarefas' || v === 'prazos' || v === 'grupos' || v === 'acessos' || v === 'empresa' || v === 'planos') && window.SintoniaTelas?.[v]) window.SintoniaTelas[v].desenhar($(v), window.Sintonia.ui);
     /* equipe: Conversas de equipe (chat interno) — a vista é 'chat-equipe'; 'equipe' continua sendo Atendentes e acessos */
     if (v === 'chat-equipe' && window.SintoniaTelas?.equipe) window.SintoniaTelas.equipe.desenhar($('chat-equipe'), window.Sintonia.ui);
     /* comentarios: Conversas › Comentários (Instagram e Facebook) */
     if (v === 'comentarios' && window.SintoniaTelas?.comentarios) window.SintoniaTelas.comentarios.desenhar($('comentarios'), window.Sintonia.ui);
     /* msg-agendada: Atendimento › Mensagens agendadas */
     if (v === 'agendadas' && window.SintoniaTelas?.agendadas) window.SintoniaTelas.agendadas.desenhar($('agendadas'), window.Sintonia.ui);
-    /* automacao-vendas: Atendimento › Distribuição e prazos */
+    /* automacao-vendas: Atendimento › Rodízio de leads (e Prazo de resposta, na lista acima) */
     if (v === 'distribuicao' && window.SintoniaTelas?.distribuicao) window.SintoniaTelas.distribuicao.desenhar($('distribuicao'), window.Sintonia.ui);
     /* empresa-conta: Conta da pessoa (Perfil, Área de trabalho, Notificações, Privacidade, E-mail, Integrações) */
     if (v === 'conta' && window.SintoniaTelas?.conta) window.SintoniaTelas.conta.desenhar($('conta'), window.Sintonia.ui);
@@ -3482,13 +3490,21 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     const bolinhaLigada = window.Sintonia.acessoRapido?.ligada?.() ?? true;
     // Categorias no padrão dos CRMs (como o Kommo): cada coisa dentro da sua área, em sanfona. Só o que o perfil pode usar.
     const grupos = [
+      { id: 'vendas', titulo: 'Pipelines', ic: IC.funil, cor: '#106ebe', itens: [
+        gestor && { nome: 'Criar novo pipeline', ic: IC.funil, cor: '#106ebe', acao: () => { mostrar('funil'); setTimeout(() => window.SintoniaTelas?.funil?.novoFunil?.(), 300); } },
+        { nome: 'Pipelines', sub: 'Funil das clientes', ic: IC.funil, cor: '#106ebe', acao: () => mostrar('funil') },
+        gestor && { nome: 'Funis e etapas', ic: IC.funil, cor: '#106ebe', acao: () => { mostrar('funil'); setTimeout(() => window.SintoniaTelas?.funil?.menu?.(), 300); } },
+        gestor && { nome: 'Tags', sub: 'Criar, juntar e ver quem tem cada uma', ic: IC.tag, cor: '#0bb5a0', acao: abrirTags },
+        { nome: 'Scripts', sub: 'Roteiros de venda por etapa', ic: IC.respostas, cor: '#6366f1', acao: () => mostrar('scripts') },
+      ] },
       { id: 'atendimento', titulo: 'Atendimento', ic: IC.respostas, cor: '#106ebe', itens: [
         { nome: 'Ligações', ic: IC.ligacoes, cor: '#16a34a', acao: () => mostrar('ligacoes') },
         { nome: 'Respostas rápidas', ic: IC.respostas, cor: '#0a8f7a', acao: () => mostrar('respostas') },
-        /* msg-agendada: o valor mostra quantas das minhas ainda vão sair */
-        { nome: 'Mensagens agendadas', sub: 'O que vai sair na hora marcada', valor: window.SintoniaTelas?.agendadas?.valorMenu?.() || '', ic: I('<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.5M9.5 3h5M19 6l1.5 1.5"/>'), cor: '#106ebe', acao: () => mostrar('agendadas') },
         /* automacao-vendas: rodízio de leads e prazos de resposta (gestão) */
-        gestor && { nome: 'Distribuição e prazos', sub: 'Rodízio de leads e prazo de resposta', ic: I('<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7"/><path d="M20 4v4.7h-4.7"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.3"/><path d="M4 20v-4.7h4.7"/>'), cor: '#0a8f7a', acao: () => mostrar('distribuicao') },
+        gestor && { nome: 'Rodízio de leads', sub: 'Quem recebe as conversas novas', ic: I('<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7"/><path d="M20 4v4.7h-4.7"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.3"/><path d="M4 20v-4.7h4.7"/>'), cor: '#0a8f7a', acao: () => mostrar('distribuicao') },
+        gestor && { nome: 'Prazo de resposta', sub: 'Em quanto tempo a cliente tem que ser respondida', ic: I('<path d="M6.5 3h11M6.5 21h11M8 3v3.5a4 4 0 0 0 1.6 3.2L12 12l2.4-2.3A4 4 0 0 0 16 6.5V3M8 21v-3.5a4 4 0 0 1 1.6-3.2L12 12l2.4 2.3a4 4 0 0 1 1.6 3.2V21"/>'), cor: '#d97706', acao: () => mostrar('prazos') },
+        /* msg-agendada: o valor mostra quantas das minhas ainda vão sair */
+        { nome: 'Envios agendados', sub: 'O que vai sair na hora marcada', valor: window.SintoniaTelas?.agendadas?.valorMenu?.() || '', ic: I('<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.5M9.5 3h5M19 6l1.5 1.5"/>'), cor: '#106ebe', acao: () => mostrar('agendadas') },
         /* comentarios: ligar a aba Comentários e escolher as contas (gestão) */
         /* historico-conversa: liga/desliga as linhas de etapa, ligação e responsável no meio da conversa (gestão) */
         gestor && window.SintoniaTelas?.historicoConversa && { nome: 'Histórico na conversa', sub: 'Mudança de etapa, ligações e troca de responsável', ic: I('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'), cor: '#106ebe', acao: () => window.SintoniaTelas.historicoConversa.configurar() },
@@ -3498,16 +3514,10 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
          "atendimento:…" para "agenda:…" (os antigos guardados são trocados em capa-perfil.js e em src/conta/conta.ts). */
       { id: 'agenda', titulo: 'Agenda', ic: I('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/>'), cor: '#0ea5e9', itens: [
         { nome: 'Agenda', sub: 'Horários marcados em tempo real', ic: IC.agenda, cor: '#0ea5e9', acao: () => mostrar('agenda') },
-        /* rotina: tarefas e checklist do dia; o valor mostra as atrasadas */
-        { nome: 'Rotina', sub: 'Tarefas e checklist do dia', valor: window.SintoniaTelas?.rotina?.valorMenu?.() || '', ic: I('<rect x="4.5" y="4" width="15" height="17" rx="2.5"/><path d="M9 4V3h6v1"/><path d="m8 10 1.5 1.5L12 9M8 15.5l1.5 1.5L12 14.5M14.5 10.5H16M14.5 16H16"/>'), cor: '#0ea5e9', acao: () => mostrar('rotina') },
+        /* rotina: checklist do dia; em Tarefas, o valor mostra as atrasadas */
+        { nome: 'Rotina', sub: 'Checklist do dia', ic: I('<rect x="4.5" y="4" width="15" height="17" rx="2.5"/><path d="M9 4V3h6v1"/><path d="m8 10 1.5 1.5L12 9M8 15.5l1.5 1.5L12 14.5M14.5 10.5H16M14.5 16H16"/>'), cor: '#0ea5e9', acao: () => mostrar('rotina') },
+        { nome: 'Tarefas', sub: 'Retornos e lembretes com prazo', valor: window.SintoniaTelas?.rotina?.valorMenu?.() || '', ic: I('<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.4 2.4 4.8-5"/>'), cor: '#16a34a', acao: () => mostrar('tarefas') },
         { nome: 'Agendamento online', sub: 'Link para o contato marcar reunião', ic: I('<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="m9.5 14.5 2 2 3.5-3.5"/>'), cor: '#106ebe', acao: () => mostrar('reunioes') },
-      ] },
-      { id: 'vendas', titulo: 'Pipelines', ic: IC.funil, cor: '#106ebe', itens: [
-        gestor && { nome: 'Criar novo pipeline', ic: IC.funil, cor: '#106ebe', acao: () => { mostrar('funil'); setTimeout(() => window.SintoniaTelas?.funil?.novoFunil?.(), 300); } },
-        { nome: 'Pipelines', sub: 'Funil das clientes', ic: IC.funil, cor: '#106ebe', acao: () => mostrar('funil') },
-        gestor && { nome: 'Funis e etapas', ic: IC.funil, cor: '#106ebe', acao: () => { mostrar('funil'); setTimeout(() => window.SintoniaTelas?.funil?.menu?.(), 300); } },
-        gestor && { nome: 'Tags', sub: 'Criar, juntar e ver quem tem cada uma', ic: IC.tag, cor: '#0bb5a0', acao: abrirTags },
-        { nome: 'Scripts', sub: 'Roteiros de venda por etapa', ic: IC.respostas, cor: '#6366f1', acao: () => mostrar('scripts') },
       ] },
       { id: 'clientes', titulo: 'Clientes', ic: IC.clientes, cor: '#6366f1', itens: [
         /* clientes-tags: Clientes com abas (Clientes, Empresas, Importar, Exportar) */
@@ -3650,7 +3660,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
       const IC_CONVERSA = I('<path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8l-4.5 3.5V18H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z"/>');
       const IC_GRUPOS = I('<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2A4.5 4.5 0 0 1 21 18.5"/>');
       const IC_PAINEL = I('<rect x="4" y="4" width="6" height="16" rx="1.5"/><rect x="14" y="4" width="6" height="7" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>');
-      const CURTO = { 'atendimento:respostas-rapidas': 'Respostas', 'agenda:agendamento-online': 'Agendar online', 'atendimento:mensagens-agendadas': 'Agendadas', 'atendimento:distribuicao-e-prazos': 'Distribuição',
+      const CURTO = { 'atendimento:respostas-rapidas': 'Respostas', 'agenda:agendamento-online': 'Agendar online', 'atendimento:envios-agendados': 'Agendadas', 'atendimento:rodizio-de-leads': 'Rodízio', 'atendimento:prazo-de-resposta': 'Prazos',
         'clientes:clientes-e-leads': 'Clientes', 'clientes:importar-e-exportar': 'Importar', 'vendas:criar-novo-pipeline': 'Novo pipeline', 'vendas:funis-e-etapas': 'Funis', 'marketing:rastreamento-e-links': 'Links',
         'marketing:central-de-criativos': 'Criativos', 'marketing:e-mail-marketing': 'E-mail', 'automacoes:agente-de-ia': 'Agente de IA', 'automacoes:pesquisa-de-satisfacao': 'Pesquisa', 'automacoes:mensagens-agendadas': 'Agendadas (todas)',
         'analises:desempenho-do-atendimento': 'Desempenho', 'analises:vendas-e-receita': 'Vendas', 'analises:clientes-e-satisfacao': 'Satisfação', 'analises:horarios-e-funil': 'Horários', 'analises:painel-da-tv': 'Painel da TV',
@@ -3991,12 +4001,15 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     const pSituacao = api('/api/situacao').catch(() => ({}));
     const pFotos = window.SintoniaFotos.carregar();
     const pUnidades = carregarUnidades(); /* unidades */
+    window.SintoniaAbertura?.etapa('Entrando na sua conta…', 0.45);
     estado.eu = await api('/api/auth/eu');
+    window.SintoniaAbertura?.etapa('Carregando as unidades…', 0.58);
     await pUnidades; /* unidades: nomes prontos antes de desenhar */
     $('nav-config').title = `Conta · ${estado.eu.nome}`;
     preencherLateral();
     $('nav-equipe').hidden = true;
     { const g = listaGuardada(); if (g && !estado.conversasDoServidor) { estado.conversas = g; desenharLista(); window.SintoniaAbertura?.pronto(); } } /* fluidez */
+    window.SintoniaAbertura?.etapa('Preparando o atendimento…', 0.7);
     estado.situacao = await pSituacao;
     const avisos = [];
     if (!estado.situacao.numerosReais) avisos.push('Modo demonstração: WhatsApp da loja ainda não conectado');
@@ -4006,6 +4019,7 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     $('nova-teste-cel').hidden = false;
     await pFotos;
     preencherLateral();
+    window.SintoniaAbertura?.etapa('Trazendo as suas conversas…', 0.85);
     await atualizar();
     carregarTags();
     setInterval(() => window.SintoniaFotos.carregar(), 60000);

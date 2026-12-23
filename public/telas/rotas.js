@@ -23,16 +23,16 @@
   const CAMINHO = {
     conversas: 'conversas', funil: 'pipelines', painel: 'dashboard', serena: 'serena', ligacoes: 'ligacoes',
     agenda: 'agenda', clientes: 'clientes', tags: 'tags', respostas: 'respostas-rapidas', reunioes: 'agendamento-online',
-    grupos: 'grupos', 'chat-equipe': 'chat-equipe', comentarios: 'comentarios' /* comentarios */, rotina: 'rotina', scripts: 'scripts',
+    grupos: 'grupos', 'chat-equipe': 'chat-equipe', comentarios: 'comentarios' /* comentarios */, rotina: 'rotina', tarefas: 'tarefas', scripts: 'scripts',
     automacoes: 'fluxos', bot: 'chatbot', ia: 'agente-ia',
     relatorios: 'relatorios', desempenho: 'desempenho', analises: 'analises', comercial: 'comercial',
     transmissoes: 'transmissoes', email: 'email-marketing', links: 'rastreamento', criativos: 'criativos',
     acessos: 'acessos', empresa: 'empresa', equipe: 'equipe', configuracoes: 'configuracoes', /* sem-pagamento: saiu planos (/app/plano) */
-    conta: 'conta', agendadas: 'mensagens-agendadas', integracoes: 'integracoes', distribuicao: 'distribuicao-e-prazos', /* automacao-vendas */ // telas que chegaram junto (empresa-conta, msg-agendada, integracoes)
+    conta: 'conta', agendadas: 'mensagens-agendadas', integracoes: 'integracoes', distribuicao: 'rodizio-de-leads', prazos: 'prazo-de-resposta', /* automacao-vendas */ // telas que chegaram junto (empresa-conta, msg-agendada, integracoes)
   };
   const VISTA = {};
   for (const [v, c] of Object.entries(CAMINHO)) { VISTA[c] = v; if (!VISTA[v]) VISTA[v] = v; }
-  Object.assign(VISTA, { inicio: 'painel', crm: 'funil', funil: 'funil', vendas: 'funil', pipeline: 'funil', 'agente-de-ia': 'ia',
+  Object.assign(VISTA, { 'distribuicao-e-prazos': 'distribuicao' /* endereço antigo */, inicio: 'painel', crm: 'funil', funil: 'funil', vendas: 'funil', pipeline: 'funil', 'agente-de-ia': 'ia',
     respostas: 'respostas', relatorio: 'relatorios', atendimento: 'desempenho', mais: 'configuracoes',
     'email': 'email', importar: 'leads', leads: 'leads' });
   const ABAS_CLIENTES = new Set(['clientes', 'empresas', 'importar', 'exportar', 'trinks', 'rfv', 'sem-voltar', 'aniversariantes']); /* clientes-menu: /app/clientes/rfv … */

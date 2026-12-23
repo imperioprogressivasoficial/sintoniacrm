@@ -133,7 +133,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     { id: 'ia', ic: IC.ia, nome: 'Agente de IA', info: 'Um agente do estúdio conduz com um objetivo', tipo: 'bot', blocos: ['agente_ia'] },
     { id: 'sequencia', ic: IC.sequencia, nome: 'Sequência de follow-up', info: 'Mensagens com espera entre elas', tipo: 'auto', passos: ['enviar_mensagem', 'esperar', 'enviar_mensagem'] },
     { id: 'email', ic: IC.email, nome: 'E-mail', info: 'Manda um modelo do E-mail marketing', tipo: 'auto', passos: ['enviar_email'] },
-    { id: 'tarefa', ic: IC.tarefa, nome: 'Tarefa para a equipe', info: 'Cria uma tarefa na Rotina de quem atende', tipo: 'auto', passos: ['criar_tarefa'] },
+    { id: 'tarefa', ic: IC.tarefa, nome: 'Tarefa para a equipe', info: 'Cria uma tarefa para quem atende', tipo: 'auto', passos: ['criar_tarefa'] },
     { id: 'webhook', ic: IC.webhook, nome: 'Webhook / integração', info: 'Avisa outro sistema com os dados do lead', tipo: 'bot', blocos: ['webhook'] },
     { id: 'mover', ic: IC.mover, nome: 'Mover, etiqueta ou responsável', info: 'Atalho: escolha o que fazer', tipo: 'auto', passos: [] },
     { id: 'nps', ic: IC.nps, nome: 'Pesquisa de satisfação', info: 'Pergunta a nota de 0 a 10', tipo: 'auto', passos: ['pesquisa_nps'] },

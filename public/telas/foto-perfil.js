@@ -1,9 +1,8 @@
-/* primeiro-acesso: foto de perfil logo ao entrar.
- * Quem ainda não tem foto vê "Coloque sua foto de perfil" assim que o app abre: tirar foto ou escolher da galeria,
- * ajustar no círculo (arrastar e aproximar) e salvar. Usa o mesmo envio da Conta › Perfil (PUT /api/equipe/:id/foto,
- * JPEG de 256 px). Atendente e recepcionista só usam o app depois de pôr a foto; a gestão (gerente, direção,
- * administração) pode deixar para depois (volta a pedir no próximo acesso).
- * O servidor diz quem precisa (GET /api/auth/eu → pedirFoto, podePularFoto). Estilos com prefixo .fp-.
+/* foto de perfil (dono 23/12: "poderia ser só uma barra avisando depois").
+ * Quem ainda não tem foto vê, um tempo depois de entrar, uma barrinha embaixo: "Falta a sua foto de perfil". Ela não cobre
+ * nem trava nada; fechou no X, não volta mais (fica na conta da pessoa). "Pôr foto" abre a janela: tirar foto ou escolher
+ * da galeria, ajustar no círculo e salvar. Usa o mesmo envio da Conta › Perfil (PUT /api/equipe/:id/foto, JPEG de 256 px).
+ * O servidor diz quem não tem (GET /api/auth/eu → pedirFoto). Estilos com prefixo .fp-.
  */
 (() => {
   const CSS = `
@@ -33,6 +32,14 @@
   .fp-erro { color: #c43a3a; font-size: 13.5px; font-weight: 600; margin: 0; }
   .fp-erro:empty { display: none; }
   .fp-dica { font-size: 12.5px !important; }
+  .fp-barra { position: fixed; z-index: 60; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; box-sizing: border-box; max-width: calc(100vw - 24px);
+    padding: 8px 8px 8px 16px; border-radius: 999px; background: #0d2240; color: #fff; font: 500 14px/1.3 var(--fonte, Poppins, system-ui, sans-serif); box-shadow: 0 12px 32px rgba(13,34,64,.3); }
+  .fp-barra button { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 999px; min-height: 36px; display: grid; place-items: center; flex: none; }
+  .fp-barra .por { padding: 0 14px; background: #0ffcbe; color: #04203a; font-weight: 700; font-size: 13.5px; }
+  .fp-barra .x { width: 36px; color: rgba(255,255,255,.8); }
+  .fp-barra .x svg { width: 18px; height: 18px; }
+  .fp-barra button:focus-visible { outline: 2px solid #0ffcbe; outline-offset: 2px; }
+  @media (max-width: 760px) { .fp-barra { bottom: calc(96px + env(safe-area-inset-bottom)); } }
   @media (max-width: 560px) {
     .fp-fundo { place-items: end stretch; padding: 0; }
     .fp-cartao { width: 100%; border-radius: 28px 28px 0 0; padding: 26px 20px max(22px, env(safe-area-inset-bottom)); }
@@ -49,7 +56,7 @@
   const SVG_GALERIA = IC('<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m4 17 4.5-4.5 3.5 3.5 2.5-2.5L20 18"/>');
   const SVG_MENOS = IC('<circle cx="11" cy="11" r="6.5"/><path d="M8.5 11h5M16 16l4 4"/>');
   const SVG_MAIS = IC('<circle cx="11" cy="11" r="6.5"/><path d="M8.5 11h5M11 8.5v5M16 16l4 4"/>');
-  const CHAVE_DEPOIS = 'sintonia.foto.depois';
+  const ESPERA = 20000; // a barrinha só aparece um tempo depois de entrar
 
   const h = (tag, props = {}, ...filhos) => {
     const e = document.createElement(tag);
@@ -71,9 +78,11 @@
   const VISTA = 200; // tamanho do círculo na tela (px)
   const SAIDA = 256; // tamanho da foto enviada (px), como na Conta › Perfil
 
+  const estilo = () => { if (!document.getElementById('estilo-foto-perfil')) document.head.append(h('style', { id: 'estilo-foto-perfil', text: CSS })); };
+
   function abrir(eu) {
     if (document.getElementById('fp-fundo')) return;
-    if (!document.getElementById('estilo-foto-perfil')) document.head.append(h('style', { id: 'estilo-foto-perfil', text: CSS }));
+    estilo();
     const primeiro = String(eu.nome || '').trim().split(/\s+/)[0] || '';
     const roda = h('div', { class: 'fp-roda', 'aria-hidden': 'true', text: iniciais(eu.nome) });
     const titulo = h('h2', { id: 'fp-titulo', text: 'Coloque sua foto de perfil' });
@@ -84,9 +93,7 @@
     const linhaZoom = h('div', { class: 'fp-zoom', hidden: true, html: SVG_MENOS }, zoom);
     linhaZoom.insertAdjacentHTML('beforeend', SVG_MAIS);
     const botoes = h('div', { class: 'fp-botoes' });
-    const depois = eu.podePularFoto
-      ? h('button', { class: 'fp-depois', type: 'button', text: 'Agora não', onclick: () => { try { sessionStorage.setItem(CHAVE_DEPOIS, '1'); } catch {} fechar(); } })
-      : null;
+    const depois = h('button', { class: 'fp-depois', type: 'button', text: 'Agora não', onclick: () => fechar() });
     const cartao = h('div', { class: 'fp-cartao', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'fp-titulo' }, roda, titulo, texto, linhaZoom, erro, botoes, depois);
     const fundo = h('div', { class: 'fp-fundo', id: 'fp-fundo' }, cartao);
     document.body.append(fundo);
@@ -179,10 +186,9 @@
           saida.getContext('2d').drawImage(bmp, -x / s, -y / s, VISTA / s, VISTA / s, 0, 0, SAIDA, SAIDA);
           const base64 = saida.toDataURL('image/jpeg', 0.86).split(',')[1];
           await api(`/api/equipe/${encodeURIComponent(eu.id)}/foto`, { method: 'PUT', body: JSON.stringify({ base64, mimetype: 'image/jpeg' }) });
-          try { sessionStorage.removeItem(CHAVE_DEPOIS); } catch {}
           await window.SintoniaFotos?.carregar?.();
           fechar();
-          window.Sintonia?.ui?.toast?.('Foto salva ✓ Boas-vindas!');
+          window.Sintonia?.ui?.toast?.('Foto salva ✓');
         } catch (x2) { erro.textContent = x2.message || 'Não deu para salvar a foto. Tente de novo.'; salvar.disabled = false; salvar.textContent = 'Usar esta foto'; }
       });
       botoes.replaceChildren(salvar, h('button', { class: 'fp-bt leve', type: 'button', text: 'Escolher outra', onclick: () => { roda.replaceChildren(); roda.textContent = iniciais(eu.nome); roda.setAttribute('aria-hidden', 'true'); telaEscolha(); } }));
@@ -194,15 +200,27 @@
     cartao.focus({ preventScroll: true });
   }
 
+  /** Barrinha embaixo da tela: avisa e sai do caminho. */
+  function barra(eu) {
+    if (document.getElementById('fp-barra') || document.getElementById('fp-fundo')) return;
+    estilo();
+    const tirar = () => b.remove();
+    const b = h('div', { class: 'fp-barra', id: 'fp-barra', role: 'status' },
+      h('span', { text: 'Falta a sua foto de perfil' }),
+      h('button', { class: 'por', type: 'button', text: 'Pôr foto', onclick: () => { tirar(); abrir(eu); } }),
+      h('button', { class: 'x', type: 'button', 'aria-label': 'Fechar e não avisar mais', html: IC('<path d="M6 6l12 12M18 6 6 18"/>'), onclick: () => {
+        tirar();
+        api('/api/conta', { method: 'PATCH', body: JSON.stringify({ preferencias: { avisoFotoFechado: true } }) }).catch(() => {});
+      } }));
+    document.body.append(b);
+  }
+
   window.SintoniaFotoPerfil = { abrir };
-  addEventListener('load', async () => {
-    let eu;
-    try { eu = await api('/api/auth/eu'); } catch { return; }
-    // Senha provisória primeiro (a troca recarrega a página e, aí, vem a foto).
-    if (!eu?.pedirFoto || eu.trocarSenha) return;
-    let depois = false;
-    try { depois = sessionStorage.getItem(CHAVE_DEPOIS) === '1'; } catch {}
-    if (eu.podePularFoto && depois) return;
-    abrir(eu);
-  });
+  addEventListener('load', () => setTimeout(async () => {
+    try {
+      const eu = await api('/api/auth/eu');
+      if (!eu?.pedirFoto || eu.trocarSenha) return;
+      if ((await api('/api/conta')).preferencias?.avisoFotoFechado === false) barra(eu);
+    } catch { /* sem resposta, não avisa */ }
+  }, ESPERA));
 })();

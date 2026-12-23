@@ -63,6 +63,9 @@ export const ATALHOS_RENOMEADOS: Readonly<Record<string, string>> = {
   'atendimento:agenda': 'agenda:agenda',
   'atendimento:rotina': 'agenda:rotina',
   'atendimento:agendamento-online': 'agenda:agendamento-online',
+  /* dono 23/12: nomes novos no menu Atendimento */
+  'atendimento:distribuicao-e-prazos': 'atendimento:rodizio-de-leads',
+  'atendimento:mensagens-agendadas': 'atendimento:envios-agendados',
 };
 const CodigoAtalho = z.string().regex(/^[a-z0-9]+(?:[:-][a-z0-9]+)*$/, 'Atalho inválido.').max(60);
 const ListaAtalhos = z
@@ -84,6 +87,10 @@ export const Preferencias = z
     atalhos: ListaAtalhos.catch([...ATALHOS_PADRAO]).default([...ATALHOS_PADRAO]),
     /** fluidez2: "Ocultar dados dos clientes" (nomes, números e fotos desfocados para mostrar a tela). */
     ocultarDados: z.boolean().default(false).catch(false),
+    /** dono 23/12: o convite do tour guiado aparece uma vez por pessoa, em qualquer aparelho. */
+    tourVisto: z.boolean().default(false).catch(false),
+    /** dono 23/12: a pessoa fechou a barrinha "falta a sua foto"; não aparece mais. */
+    avisoFotoFechado: z.boolean().default(false).catch(false),
   })
   .prefault({});
 export type Preferencias = z.infer<typeof Preferencias>;
@@ -240,6 +247,8 @@ const PerfilCorpo = z.object({
       capa: z.enum(OPCOES_CAPA).optional(), // capa-perfil
       atalhos: ListaAtalhos.optional(), // capa-perfil
       ocultarDados: z.boolean().optional(), // fluidez2: modo privacidade
+      tourVisto: z.literal(true).optional(), // tour guiado: só marca como visto
+      avisoFotoFechado: z.literal(true).optional(),
       papelParede: z
         .object({
           claro: z.object({ cor: z.enum(CORES_PAPEL).optional(), desenho: z.boolean().optional() }).optional(),

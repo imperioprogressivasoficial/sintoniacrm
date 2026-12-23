@@ -35,15 +35,15 @@
     leads: { arquivos: ['leads'], telas: { leads: { acoes: ['desenhar'] } } },
     clientes: { precisa: ['leads'], arquivos: ['clientes', 'clientes-trinks' /* importar-trinks */, 'clientes-rfv' /* clientes-menu */], telas: { clientes: { acoes: ['desenhar', 'irAba'], outros: ['aba'] } } },
     email: { precisa: ['leads'], arquivos: ['email'], telas: { email: { acoes: ['desenhar'], outros: ['ligarFicha'] } } },
-    agenda: { arquivos: ['agenda'], telas: { agenda: { acoes: ['desenhar', 'novo'] } } },
+    agenda: { arquivos: ['agenda'], telas: { agenda: { acoes: ['desenhar', 'novo'], outros: ['recarregar'] } } },
     /* a faixa "A IA está no controle" da conversa aberta aparece assim que o grupo chega */
     ia: { arquivos: ['aprender' /* ia-aprende */, 'ia', 'jeito-atender' /* serena-config */, 'economia-ia', 'agentes-ia', 'ia-estado'], depois: () => T.agentesIa?.faixaConversa?.(),
       telas: { ia: { acoes: ['desenhar'] }, economiaIa: { acoes: ['desenhar'] }, agentesIa: { acoes: ['desenhar', 'inicio'], outros: ['faixaConversa'] }, iaEstado: { acoes: ['desenhar'] } } },
     integracoes: { arquivos: ['integracoes'], telas: { integracoes: { acoes: ['desenhar'], outros: ['recarregar'] } } },
     reunioes: { arquivos: ['reunioes'], telas: { reunioes: { acoes: ['desenhar'], outros: ['css'] } } },
     scripts: { precisa: ['reunioes'], arquivos: ['scripts'], telas: { scripts: { acoes: ['desenhar'] } } },
-    distribuicao: { arquivos: ['distribuicao'], telas: { distribuicao: { acoes: ['desenhar'] } } },
-    rotina: { arquivos: ['rotina'], telas: { rotina: { acoes: ['desenhar', 'novaTarefa'], outros: ['resumo', 'valorMenu', 'css'] } } },
+    distribuicao: { arquivos: ['distribuicao'], telas: { distribuicao: { acoes: ['desenhar'] }, prazos: { acoes: ['desenhar'] } } },
+    rotina: { arquivos: ['rotina'], telas: { rotina: { acoes: ['desenhar', 'novaTarefa', 'abrirTarefa'], outros: ['resumo', 'valorMenu', 'css'] }, tarefas: { acoes: ['desenhar'] } } },
   };
   /** Ordem em segundo plano: o que mais se abre primeiro. */
   const ORDEM = ['funil', 'painel', 'agenda', 'rotina', 'ligacoes', 'clientes', 'ia', 'automacoes', 'analises', 'relatorios', 'desempenho',

@@ -1,9 +1,9 @@
-/* automacao-vendas: Atendimento › Distribuição e prazos (gestão).
+/* automacao-vendas: Atendimento › Rodízio de leads e Atendimento › Prazo de resposta (gestão). Duas telas, um arquivo.
  * - Rodízio automático de leads por unidade (/api/rodizio): ligado/desligado, regra (rodízio justo ou menor carga) e
  *   quem participa. Conversa nova de cliente vai sozinha para quem está "Disponível para atender".
  * - Prazos de resposta (SLA) por unidade: primeira resposta e por etapa do funil, e quando escalar para a gerência.
  *   Reaproveita as regras de espera que já existem (/api/espera/regras; os mesmos alertas do sino e da faixa).
- * Registra window.SintoniaTelas.distribuicao = { desenhar(caixa, ui) }. Texto do servidor entra por textContent. */
+ * Registra window.SintoniaTelas.distribuicao e .prazos = { desenhar(caixa, ui) }. Texto do servidor entra por textContent. */
 window.SintoniaTelas = window.SintoniaTelas || {};
 (() => {
   const CSS = `
@@ -12,12 +12,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   .dz-topo p { margin: 4px 0 0; color: var(--sub); font-size: 14.5px; max-width: 760px; }
   .dz-unidade { border-radius: 24px; padding: 18px; display: grid; gap: 16px; background: var(--vidro-fundo, var(--painel)); box-shadow: inset 0 0 0 1px var(--vidro-borda, var(--linha)), var(--vidro-brilho, none); min-width: 0; }
   .dz-unidade > h2 { margin: 0; font-size: 19px; display: flex; align-items: center; gap: 10px; }
-  .dz-grade { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-  @media (max-width: 980px) { .dz-grade { grid-template-columns: 1fr; } }
   .dz-bloco { display: grid; gap: 12px; padding: 14px; border-radius: 18px; background: var(--vidro-item, var(--fundo)); box-shadow: inset 0 0 0 1px var(--vidro-borda, var(--linha)); min-width: 0; }
-  .dz-bloco h3 { margin: 0; font-size: 15.5px; display: flex; align-items: center; gap: 8px; }
-  .dz-bloco h3 svg { width: 19px; height: 19px; flex: none; color: var(--marca-azul, #106ebe); }
-  html[data-tema="escuro"] .dz-bloco h3 svg { color: var(--marca-menta, #0ffcbe); }
   .dz-dica { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--sub); }
   .dz-linha { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
   .dz-linha > span { display: grid; gap: 2px; min-width: 0; font-size: 14.5px; font-weight: 600; }
@@ -74,30 +69,39 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     .dz-campos { grid-template-columns: 1fr 1fr; }
   }
   `;
-  const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-  const SVG = {
-    rodizio: ic('<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7"/><path d="M20 4v4.7h-4.7"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.3"/><path d="M4 20v-4.7h4.7"/>'),
-    prazo: ic('<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.5M9.5 3h5"/>'),
-  };
   // Etapas fixas do funil "Atendimento" (o motor e a IA movem a conversa por elas).
   const ETAPAS = [['entrada', 'Entrada de leads'] /* etapa-entrada */, ['novo_lead', 'Novo lead'], ['em_conversa', 'Em conversa'], ['interessada', 'Interessada'], ['agendada', 'Agendada'], ['compareceu', 'Compareceu'], ['manutencao', 'Manutenção'], ['perdida', 'Perdida']];
   const PAPEL = { atendente: 'Atendente', recepcionista: 'Recepção', gerente: 'Gerente', direcao: 'Direção', admin: 'Administração' };
 
-  const estado = { caixa: null, rodizio: null, regras: null };
+  const estado = { caixa: null, rodizio: null };
   function estilo() { if (!document.getElementById('dz-css')) document.head.append(Object.assign(document.createElement('style'), { id: 'dz-css', textContent: CSS })); }
 
-  async function desenhar(caixa, ui) {
+  async function desenharRodizio(caixa, ui) {
     estilo();
     estado.caixa = caixa;
     if (!estado.rodizio) caixa.replaceChildren(ui.el('p', { class: 'dz-vazio', text: 'Carregando…' }));
     try {
-      const [r, g] = await Promise.all([ui.api('/api/rodizio'), ui.api('/api/espera/regras')]);
-      estado.rodizio = r; estado.regras = g;
+      estado.rodizio = await ui.api('/api/rodizio');
     } catch (x) {
       caixa.replaceChildren(ui.el('p', { class: 'dz-vazio', text: x.message || 'Não foi possível abrir agora.' }));
       return;
     }
     pintar(ui);
+  }
+
+  async function desenharPrazos(caixa, ui) {
+    estilo();
+    const el = ui.el;
+    if (!caixa.childElementCount) caixa.replaceChildren(el('p', { class: 'dz-vazio', text: 'Carregando…' }));
+    let g;
+    try { g = await ui.api('/api/espera/regras'); }
+    catch (x) { caixa.replaceChildren(el('p', { class: 'dz-vazio', text: x.message || 'Não foi possível abrir agora.' })); return; }
+    caixa.replaceChildren(el('div', { class: 'dz' },
+      el('div', { class: 'dz-topo' }, el('h1', { text: 'Prazo de resposta' }),
+        el('p', { text: 'Em quanto tempo a cliente tem que ser respondida em cada etapa. Passou do prazo, a Sintonia avisa.' })),
+      ...(g.unidades.length
+        ? g.unidades.map((un) => el('article', { class: 'dz-unidade' }, el('h2', { text: un.nome }), blocoPrazos(ui, un, un, g.podeEditar)))
+        : [el('p', { class: 'dz-vazio', text: 'Nenhuma unidade para mostrar.' })])));
   }
 
   function chave(ui, marcado, rotulo, aoMudar, desligado) {
@@ -134,7 +138,6 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     }
     if (!un.pessoas.length) pessoas.append(el('p', { class: 'dz-vazio', text: 'Ninguém da equipe atende esta unidade ainda (Configurações › Atendentes e acessos).' }));
     return el('section', { class: 'dz-bloco' },
-      el('h3', { html: SVG.rodizio }, document.createTextNode('Rodízio de leads')),
       el('div', { class: 'dz-linha' }, el('span', {}, document.createTextNode('Distribuir conversas novas sozinho'), el('small', { text: 'Cliente que escreve pela primeira vez já chega com dona.' })),
         chave(ui, cfg.ligado, `Rodízio automático, ${un.nome}`, (v) => salvar({ ligado: v }), !podeEditar)),
       el('div', { class: 'dz-seg', role: 'group', 'aria-label': 'Como escolher' },
@@ -166,7 +169,6 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     };
     for (const i of [aviso, escalar, primeira, ...porEtapa.map((x) => x[2])]) i.addEventListener('change', gravar);
     return el('section', { class: 'dz-bloco' },
-      el('h3', { html: SVG.prazo }, document.createTextNode('Prazo de resposta (cliente esperando)')),
       el('p', { class: 'dz-dica', text: 'Passou do prazo sem resposta: avisa quem é dona da conversa (ou a unidade). Continuou sem resposta: escala para a gerência. Vazio = vale o prazo padrão.' }),
       el('div', { class: 'dz-campos' },
         campo('Primeira resposta', primeira, true),
@@ -183,12 +185,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
 
   function pintar(ui) {
     const el = ui.el, caixa = estado.caixa; if (!caixa || !estado.rodizio) return;
-    const r = estado.rodizio, regras = estado.regras || { unidades: [], podeEditar: false };
-    const cartoes = r.unidades.map((un) => {
-      const regraInfo = regras.unidades.find((x) => x.id === un.id);
-      return el('article', { class: 'dz-unidade' }, el('h2', { text: un.nome }),
-        el('div', { class: 'dz-grade' }, blocoRodizio(ui, un, r.podeEditar), regraInfo ? blocoPrazos(ui, un, regraInfo, regras.podeEditar) : null));
-    });
+    const r = estado.rodizio;
+    const cartoes = r.unidades.map((un) => el('article', { class: 'dz-unidade' }, el('h2', { text: un.nome }), blocoRodizio(ui, un, r.podeEditar)));
     const rec = el('section', { class: 'dz-recentes' }, el('h2', { text: 'Últimas distribuições' }));
     if (!r.recentes.length) rec.append(el('p', { class: 'dz-vazio', text: 'Nenhuma conversa distribuída pelo rodízio ainda.' }));
     for (const a of r.recentes) {
@@ -199,11 +197,12 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         el('span', { text: quando })));
     }
     caixa.replaceChildren(el('div', { class: 'dz' },
-      el('div', { class: 'dz-topo' }, el('h1', { text: 'Distribuição e prazos' }),
-        el('p', { text: 'Lead respondido em minutos vende mais. Aqui você liga o rodízio automático e define o prazo de resposta de cada etapa.' })),
+      el('div', { class: 'dz-topo' }, el('h1', { text: 'Rodízio de leads' }),
+        el('p', { text: 'Cliente nova já chega com alguém para atender. Aqui você liga o rodízio e escolhe quem participa.' })),
       ...(cartoes.length ? cartoes : [el('p', { class: 'dz-vazio', text: 'Nenhuma unidade para mostrar.' })]),
       rec));
   }
 
-  window.SintoniaTelas.distribuicao = { desenhar };
+  window.SintoniaTelas.distribuicao = { desenhar: desenharRodizio };
+  window.SintoniaTelas.prazos = { desenhar: desenharPrazos };
 })();

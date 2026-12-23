@@ -1,5 +1,5 @@
-/* Rotina do vendedor (Agenda › Rotina): tarefas com prazo e o checklist do dia que se repete.
- * Registra window.SintoniaTelas.rotina = { desenhar(caixa, ui), novaTarefa({ conversaId }), resumo() }.
+/* Agenda › Tarefas (tarefas com prazo) e Agenda › Rotina (o checklist do dia que se repete). Duas telas, um arquivo.
+ * Registra window.SintoniaTelas.tarefas = { desenhar } e .rotina = { desenhar, novaTarefa({ conversaId }), abrirTarefa(t), resumo() }.
  * Servidor: src/rotina/rotina.ts (rotas /api/rotina/...). Texto do servidor entra sempre por textContent. */
 window.SintoniaTelas = window.SintoniaTelas || {};
 (() => {
@@ -8,12 +8,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   .rt-topo { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .rt-topo h1 { margin: 0; font-size: 28px; letter-spacing: -.01em; }
   .rt-topo p { margin: 4px 0 0; color: var(--sub); font-size: 14.5px; }
-  .rt-grade { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-  @media (max-width: 900px) { .rt-grade { grid-template-columns: 1fr; } .rt-grade > .rt-lado { order: -1; } }
   .rt-cartao { border-radius: 24px; padding: 18px; display: grid; gap: 12px; background: var(--vidro-fundo); box-shadow: inset 0 0 0 1px var(--vidro-borda), var(--vidro-brilho); position: relative; min-width: 0; }
   .rt-cartao h2 { margin: 0; font-size: 17px; }
   .rt-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .rt-lado { display: grid; gap: 16px; min-width: 0; }
   .rt-abas { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; }
   .rt-abas::-webkit-scrollbar { display: none; }
   .rt-aba { all: unset; cursor: pointer; flex: none; box-sizing: border-box; padding: 8px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: var(--sub); background: var(--vidro-item); box-shadow: inset 0 0 0 1px var(--vidro-borda); display: inline-flex; align-items: center; gap: 7px; }
@@ -92,7 +89,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   const VISOES = [['hoje', 'Hoje'], ['atrasadas', 'Atrasadas'], ['proximas', 'Próximas'], ['feitas', 'Feitas']];
   const PRI = { baixa: 'Baixa', normal: 'Normal', alta: 'Alta' };
   const FUSO = 'America/Bahia';
-  let ui, caixa, visao = 'hoje', pessoa = '';
+  let ui, caixa, caixaRotina, visao = 'hoje', pessoa = '';
   try { visao = localStorage.getItem('sintonia.rotina.visao') || 'hoje'; } catch {}
 
   const css = () => { if (!document.getElementById('rt-css')) document.head.append(Object.assign(document.createElement('style'), { id: 'rt-css', textContent: CSS })); };
@@ -121,7 +118,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const u = U(); if (!u) return null;
     try { ultimoResumo = await u.api('/api/rotina/resumo'); } catch { return ultimoResumo; }
     const n = ultimoResumo.atrasadas || 0;
-    const selo = document.getElementById('lt-rotina-qtd');
+    const selo = document.getElementById('lt-tarefas-qtd');
     if (selo) { selo.hidden = !n; selo.textContent = n ? String(n) : ''; selo.title = n ? `${n} tarefa${n > 1 ? 's' : ''} atrasada${n > 1 ? 's' : ''}` : ''; }
     return ultimoResumo;
   }
@@ -132,13 +129,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     ui = u; caixa = c; css();
     const el = ui.el;
     if (!caixa.firstChild) caixa.append(el('p', { class: 'rt-vazio', text: 'Carregando…' }));
-    let t, dia;
-    try {
-      [t, dia] = await Promise.all([
-        ui.api(`/api/rotina/tarefas?visao=${visao}${pessoa ? `&pessoa=${encodeURIComponent(pessoa)}` : ''}`),
-        ui.api('/api/rotina/dia'),
-      ]);
-    } catch (e) { caixa.replaceChildren(el('p', { class: 'rt-vazio', text: e.message })); return; }
+    let t;
+    try { t = await ui.api(`/api/rotina/tarefas?visao=${visao}${pessoa ? `&pessoa=${encodeURIComponent(pessoa)}` : ''}`); } catch (e) { caixa.replaceChildren(el('p', { class: 'rt-vazio', text: e.message })); return; }
     resumo();
 
     // abas Hoje / Atrasadas / Próximas / Feitas
@@ -165,14 +157,31 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const lista = t.tarefas.length ? t.tarefas.map((x) => linhaTarefa(x, mostraDono, t)) : [el('p', { class: 'rt-vazio', text: vazio })];
 
     const cartaoTarefas = el('section', { class: 'rt-cartao' },
-      el('div', { class: 'rt-cab' }, el('h2', { text: 'Tarefas' }), filtroPessoa),
+      el('div', { class: 'rt-cab' }, el('h2', { text: t.gestor && !pessoa ? 'Da equipe' : 'Minha lista' }), filtroPessoa),
       abas, el('div', { class: 'rt-lista' }, ...lista));
 
     caixa.replaceChildren(el('div', { class: 'rt' },
       el('div', { class: 'rt-topo' },
-        el('div', {}, el('h1', { text: 'Rotina' }), el('p', { text: 'Suas tarefas e o checklist do dia, para não deixar nada para trás.' })),
+        el('div', {}, el('h1', { text: 'Tarefas' }), el('p', { text: 'Retornos e lembretes com prazo. As que têm dia marcado aparecem também na Agenda.' })),
         el('button', { class: 'rt-bt forte', type: 'button', text: '+ Nova tarefa', onclick: () => editarTarefa(null, t) })),
-      el('div', { class: 'rt-grade' }, cartaoTarefas, el('div', { class: 'rt-lado' }, ...cartoesDia(dia, t)))));
+      cartaoTarefas));
+  }
+
+  /** Rotina: o checklist do dia (e o da equipe, para a gestão) e um resumo das tarefas de hoje. */
+  async function desenharRotina(c, u) {
+    ui = u; caixaRotina = c; css();
+    const el = ui.el;
+    if (!c.firstChild) c.append(el('p', { class: 'rt-vazio', text: 'Carregando…' }));
+    let t, dia;
+    try { [t, dia] = await Promise.all([ui.api('/api/rotina/tarefas?visao=hoje'), ui.api('/api/rotina/dia'), resumo()]); }
+    catch (e) { c.replaceChildren(el('p', { class: 'rt-vazio', text: e.message })); return; }
+    const hoje = ultimoResumo?.hoje || 0, atrasadas = ultimoResumo?.atrasadas || 0;
+    const frase = [atrasadas ? `${atrasadas} atrasada${atrasadas > 1 ? 's' : ''}` : '', hoje ? `${hoje} para hoje` : ''].filter(Boolean).join(' e ') || 'Nada para hoje.';
+    c.replaceChildren(el('div', { class: 'rt' },
+      el('div', { class: 'rt-topo' }, el('div', {}, el('h1', { text: 'Rotina' }), el('p', { text: 'O checklist do dia, para não deixar nada para trás.' }))),
+      ...cartoesDia(dia, t),
+      el('section', { class: 'rt-cartao' }, el('div', { class: 'rt-cab' }, el('div', { class: 'rt-prog-txt' }, el('b', { text: 'Minhas tarefas' }), el('span', { text: frase })),
+        el('button', { class: 'rt-bt mini', type: 'button', text: 'Abrir tarefas', onclick: () => ui.mostrar('tarefas') })))));
   }
 
   function linhaTarefa(x, mostraDono, ctx) {
@@ -213,7 +222,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       const alternar = async () => {
         marca.setAttribute('aria-checked', String(!i.feita));
         try { await ui.post(`/api/rotina/dia/${i.id}`, { feita: !i.feita }); } catch (er) { ui.toast(er.message); }
-        desenhar(caixa, ui);
+        desenharRotina(caixaRotina, ui);
       };
       linha.addEventListener('click', alternar);
       linha.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } });
@@ -293,7 +302,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const erro = el('p', { class: 'rt-erro', role: 'alert', hidden: '' });
     const d = janela();
     const apagar = x ? el('button', { class: 'rt-bt perigo', type: 'button', text: 'Apagar', onclick: async () => {
-      if (!(await window.SintoniaPergunta({ titulo: `Apagar a tarefa “${x.titulo}”?`, texto: 'Ela sai da rotina e da lista de tarefas.', ok: 'Apagar tarefa', perigo: true }))) return; /* pergunta-bonita */
+      if (!(await window.SintoniaPergunta({ titulo: `Apagar a tarefa “${x.titulo}”?`, texto: 'Ela sai da agenda e da lista de tarefas.', ok: 'Apagar tarefa', perigo: true }))) return; /* pergunta-bonita */
       try { await ui.api(`/api/rotina/tarefas/${x.id}`, { method: 'DELETE' }); d.close(); fim(); } catch (er) { erro.textContent = er.message; erro.hidden = false; }
     } }) : null;
     const form = el('form', { class: 'rt-form' },
@@ -307,7 +316,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       el('div', { class: 'rt-acoes' }, apagar ? el('span', { style: 'flex:1;display:flex' }, apagar) : null,
         el('button', { class: 'rt-bt', type: 'button', text: 'Cancelar', onclick: () => d.close() }),
         el('button', { class: 'rt-bt forte', type: 'submit', text: x ? 'Salvar' : 'Criar tarefa' })));
-    const fim = () => { resumo(); if (caixa && ui.estado?.vista === 'rotina') desenhar(caixa, ui); };
+    const fim = () => { resumo(); const v = ui.estado?.vista; if (caixa && v === 'tarefas') desenhar(caixa, ui); else if (v === 'agenda') window.SintoniaTelas.agenda?.recarregar?.(); };
     form.addEventListener('submit', async (e) => {
       e.preventDefault(); erro.hidden = true;
       const venceEm = data.value ? new Date(`${data.value}T${horaIn.value || '18:00'}:00-03:00`).toISOString() : null;
@@ -315,7 +324,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       try {
         if (x) await ui.api(`/api/rotina/tarefas/${x.id}`, { method: 'PUT', body: JSON.stringify(corpo) });
         else await ui.post('/api/rotina/tarefas', corpo);
-        d.close(); ui.toast(x ? 'Tarefa salva.' : 'Tarefa criada. Ela aparece em Agenda › Rotina.'); fim();
+        d.close(); ui.toast(x ? 'Tarefa salva.' : 'Tarefa criada. Ela aparece em Agenda › Tarefas.'); fim();
       } catch (er) { erro.textContent = er.message; erro.hidden = false; }
     });
     d.append(form); d.showModal(); if (!x) titulo.focus();
@@ -378,14 +387,18 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       });
       corpo.replaceChildren(form); titulo.focus();
     };
-    d.addEventListener('close', () => { if (ui.estado?.vista === 'rotina') desenhar(caixa, ui); resumo(); });
+    d.addEventListener('close', () => { if (ui.estado?.vista === 'rotina') desenharRotina(caixaRotina, ui); resumo(); });
     recarregar();
   }
 
   /** Atalho para criar tarefa a partir de uma conversa (menu de ações da conversa). */
   const novaTarefa = ({ conversaId } = {}) => editarTarefa(null, null, { conversaId });
 
-  window.SintoniaTelas.rotina = { desenhar, novaTarefa, resumo, valorMenu, css };
+  /** Abre uma tarefa para ver ou mudar (Agenda). */
+  const abrirTarefa = (t) => editarTarefa(t, null);
+
+  window.SintoniaTelas.rotina = { desenhar: desenharRotina, novaTarefa, abrirTarefa, resumo, valorMenu, css };
+  window.SintoniaTelas.tarefas = { desenhar };
   // Selo do menu: ao abrir o app e a cada 2 minutos (só uma leitura leve).
   /* velocidade: esta tela pode chegar depois da abertura (public/telas/sob-demanda.js): aí o "load" já passou */
   const ligarResumo = () => { setTimeout(resumo, 1500); setInterval(() => { if (!document.hidden) resumo(); }, 120000); };

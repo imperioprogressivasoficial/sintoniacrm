@@ -351,3 +351,13 @@ html[data-tema="escuro"] .ag, html[data-tema="escuro"] dialog.ag-dlg { --ag-creu
 .ag-lista-cab h2 { margin: 0; font-size: 20px; font-weight: 500; line-height: 1.25; }
 .ag-lista-cab p { margin: 4px 0 0; font-size: 13.5px; color: var(--ag-sub); }
 .ag-lista-itens { display: grid; gap: 6px; padding: 6px 16px 0; }
+
+/* dono 23/12: tarefas dentro da agenda (faixa de cima do dia, Programação e Mês). */
+.ag, dialog.ag-dlg { --ag-ctar: #e4f5ea; --ag-ttar: #14532d; --ag-ftar: #16a34a; --ag-catr: #fde7e7; --ag-tatr: #991b1b; --ag-fatr: #e5484d; }
+html[data-tema="escuro"] .ag, html[data-tema="escuro"] dialog.ag-dlg { --ag-ctar: #12382a; --ag-ttar: #c9f5da; --ag-ftar: #34d27b; --ag-catr: #45191c; --ag-tatr: #ffd5d5; --ag-fatr: #ff7a7e; }
+.ag-ctar { --c: var(--ag-ctar); --t: var(--ag-ttar); --f: var(--ag-ftar); }
+.ag-ctar.ag-atrasada { --c: var(--ag-catr); --t: var(--ag-tatr); --f: var(--ag-fatr); }
+.ag-chip.ag-ctar, .ag-card.ag-ctar, .ag-mchip.ag-ctar { box-shadow: inset 3px 0 0 var(--f); padding-left: 8px; }
+.ag-ctar.ag-feita { opacity: .65; }
+.ag-chip.ag-feita, .ag-card.ag-feita > b, .ag-mchip.ag-feita { text-decoration: line-through; }
+.ag-chk.ag-ctar { --c: var(--ag-ftar); --t: #fff; }
