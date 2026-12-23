@@ -12,7 +12,12 @@ permissions:
   contents: read
 jobs:
   compilar:
-    runs-on: macos-26
+    # Conferência nos dois tipos de Mac: em 23/12 não havia vaga nos arm64 e nada rodou. Envio à Apple: um só.
+    strategy:
+      fail-fast: false
+      matrix:
+        maquina: ${{ fromJSON(github.ref_type == 'tag' && '["macos-26"]' || '["macos-26","macos-26-intel"]') }}
+    runs-on: ${{ matrix.maquina }}
     timeout-minutes: 30
     defaults: { run: { working-directory: aplicativos/ios } }
     steps:
