@@ -111,3 +111,15 @@ Desligada até alguém salvar a chave em **Conexões › Outras configurações 
 6. **Nota fiscal** e termos de uso do plano.
 7. Restringir a quantidade de agentes do estúdio por plano (hoje o Empresarial "pode ter vários" só na comunicação).
 8. A transcrição de áudio (OpenAI Whisper) não passa pelo porteiro: não é IA conversando, mas é custo de API.
+
+## Mensalidade pela Kiwify (23/12/2026)
+
+Decisão do dono: a mensalidade é cobrada pela Kiwify, fora do app. O Asaas acima continua desligado.
+
+- Produto **Sintonia** (assinatura mensal, sem fim): `3f84c260-feef-11f1-ac0a-bfb0835257c6`.
+- **Colaborador de IA**, R$ 1.997/mês: https://pay.kiwify.com.br/99RLSN5
+- **Essencial**, R$ 497/mês: https://pay.kiwify.com.br/gPNoKzo
+  - A Kiwify não gravou a carência de 365 dias pedida na criação. O link cobra na hora: só mandar depois do ano grátis.
+- A compra pede "Nome da empresa" e confirmação do e-mail.
+- Pagar **não** libera nem bloqueia o acesso: a liberação é manual. Falta ligar os avisos da Kiwify à Sintonia.
+- Artes em `docs/kiwify/`. No produto está a foto quadrada; os banners do checkout entram pelo painel da Kiwify.
