@@ -1324,6 +1324,7 @@
       est.className = 'estado' + (r.status === 'ligado' ? ' ok' : r.status === 'falta' ? ' aviso' : '');
       est.textContent = r.status === 'ligado' ? 'Ligado' : r.status === 'falta' ? `Falta ${r.faltando.join(', ')}` : 'Desligado';
       $(`soc-visto-${r.rede}`).textContent = r.ultimoWebhook ? `Último aviso ${haQuanto(r.ultimoWebhook)}.` : 'Nenhum aviso chegou ainda.';
+      if (r.token?.renovaSozinho) $(`soc-visto-${r.rede}`).textContent += r.token.venceEm ? ` Token renovado sozinho; vale até ${new Date(r.token.venceEm).toLocaleDateString('pt-BR')}.` : ' O token se renova sozinho.';
     }
     return d;
   }

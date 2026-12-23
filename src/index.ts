@@ -39,6 +39,7 @@ import { ArmazemSaudeMemoria, ArmazemSaudePostgres, SaudeWhatsApp } from './chan
 import { CanalMeta } from './channels/meta.js';
 import { canaisEvolution, numeroParaUnidade, numerosDasConexoes, opcoesWebhookMeta } from './conexoes/numeros.js';
 import { contaDaRede, contaHistoricoMeta, numerosSociais } from './conexoes/sociais.js';
+import { RenovadorTokenInstagram } from './conexoes/token-instagram.js';
 import { ArmazemHistoricoMetaMemoria, ArmazemHistoricoMetaPostgres, HistoricoMeta } from './conexoes/historico-meta.js';
 import { ArmazemNumerosMemoria, ArmazemNumerosPostgres, LimpezaNumeroMemoria, LimpezaNumeroPostgres, TrocaNumero } from './conexoes/troca-numero.js'; /* trocar-numero */
 import { ArmazemChamadasMemoria, ArmazemChamadasPostgres } from './ligacoes/chamadas.js';
@@ -2108,6 +2109,10 @@ const apiOficial = new ApiOficial({
   log,
 });
 setInterval(() => void apiOficial.tick().catch((e) => log('Falha ao atualizar os modelos do WhatsApp oficial', String(e))), 5 * 60_000).unref();
+
+/* token-instagram: o token do login do Instagram vale 60 dias; a Sintonia troca por um novo toda semana. */
+const tokenInstagram = new RenovadorTokenInstagram({ conexoes, avisar: (a) => notificador.avisarGestao({ ...a, vista: 'conexoes' }), log });
+setInterval(() => void tokenInstagram.tick().catch((e) => log('Falha ao renovar o token do Instagram', (e as Error).name)), 15 * 60_000).unref();
 
 /* conversa-unica: a mesma cliente numa conversa só (outro chip, outra unidade, Instagram/Messenger), junção e "Responder por" */
 const conversaUnica = new ConversaUnica({

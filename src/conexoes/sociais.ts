@@ -8,6 +8,7 @@ import type { CanalWhatsApp, MensagemRecebida } from '../channels/tipos.js';
 import type { UnidadeId } from '../domain.js';
 import { novoVerifyToken, type Campo, type Conexoes } from './conexoes.js';
 import { andamentoParaTela, type ContaHistoricoMeta, type HistoricoMeta } from './historico-meta.js';
+import { validadeTokenInstagram } from './token-instagram.js';
 import { existeUnidade, primeiraUnidade, zUnidade } from '../unidades.js';
 
 /**
@@ -236,6 +237,7 @@ export function situacaoSociais(c: Conexoes, base: string) {
       verifyToken: c.get(`${rede}VerifyToken` as Campo) ?? null,
       ultimoWebhook: visto ? visto.toISOString() : null,
       envio: rede !== 'tiktok',
+      ...(rede === 'instagram' ? { token: validadeTokenInstagram(c) } : {}),
     };
   });
 }

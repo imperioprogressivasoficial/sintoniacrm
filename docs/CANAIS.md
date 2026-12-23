@@ -104,6 +104,9 @@ A assinatura vem em `X-Hub-Signature-256: sha256=HMAC(app_secret, corpo bruto)`.
 
 A Sintonia escolhe o host pelo prefixo do token: com `IG`, usa graph.instagram.com.
 
+**Validade.** O token `IG` vale 60 dias. A Sintonia renova sozinha toda semana, a partir de 25 h depois de colado, mesmo
+com o Instagram desligado (`src/conexoes/token-instagram.ts`). Se a renovação falhar perto do prazo, a gestão é avisada.
+
 **Permissões e app review.** Standard Access só funciona para contas com papel no app. Para clientes
 reais é preciso **Advanced Access** via App Review da permissão de mensagens, mais a verificação da
 empresa. Além disso:

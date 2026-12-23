@@ -95,6 +95,8 @@ export const CAMPOS = {
   /** Página ligada (só no caminho "login do Facebook"; vazio no "login do Instagram"). */
   instagramPageId: { segredo: false },
   instagramToken: { segredo: true },
+  /** Validade do token do Instagram (JSON gravado pela Sintonia: src/conexoes/token-instagram.ts). */
+  instagramTokenSituacao: { segredo: false },
   instagramAppSecret: { segredo: true },
   instagramVerifyToken: { segredo: false },
   tiktokLigado: { segredo: false },
