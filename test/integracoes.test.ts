@@ -555,6 +555,44 @@ for (const amb of ambientes) {
       expect((await t.comChave(soLer, 'POST', '/api/v1/agendamentos/externos', corpo)).statusCode).toBe(403);
     });
 
+    it('auditoria: situação de um agendamento antigo ou já substituído não tira a cliente da etapa', async () => {
+      const t = await montar(amb);
+      const { chave } = await t.novaChave(['agendamentos:escrever']);
+      const H = 3600_000;
+      const em = (h: number) => new Date(t.relogio.t.getTime() + h * H).toISOString();
+      const nova = async (telefone: string, etapa: 'agendada' | 'compareceu' | 'em_conversa') => {
+        const c = (await t.repo.buscarOuCriarConversa({ empresaId: 'imperio', unidade: 'sumare', canalId: 'imperio-sumare', telefone, agora: t.relogio.t })).conversa;
+        c.etapa = etapa;
+        await t.repo.salvarConversa(c);
+        return { etapa: async () => (await t.repo.buscarConversa(c.id))!.etapa, id: c.id };
+      };
+      const manda = async (telefone: string, idExterno: string, inicio: string, status: string) =>
+        (await t.comChave(chave, 'POST', '/api/v1/agendamentos/externos', { origem: 'espaco-rainha', unidade: '240643', telefone, idExterno, inicio, status, marcadoEm: null })).json().resultado;
+
+      // Tinha um horário e marcou outro para depois: o velho finalizado, cancelado ou com falta não mexe na etapa.
+      const a = await nova('5571988551001', 'em_conversa');
+      await manda('5571988551001', '920001', em(-3), 'agendado');
+      await manda('5571988551001', '920002', em(48), 'confirmado');
+      await a.etapa();
+      for (const st of ['finalizado', 'cancelado', 'faltou']) {
+        const antes = await a.etapa();
+        expect(await manda('5571988551001', '920001', em(-3), st)).toBe('atualizado');
+        expect(await a.etapa(), st).toBe(antes);
+      }
+      expect(await a.etapa()).toBe('agendada');
+
+      // Agendamento de mais de 2 dias atrás: só registra.
+      const b = await nova('5571988551002', 'em_conversa');
+      await manda('5571988551002', '920003', em(-24 * 10), 'finalizado');
+      expect(await b.etapa()).toBe('em_conversa');
+
+      // O horário atual (o único dela) continua valendo.
+      const c = await nova('5571988551003', 'em_conversa');
+      await manda('5571988551003', '920004', em(-3), 'agendado');
+      await manda('5571988551003', '920004', em(-3), 'finalizado');
+      expect(await c.etapa()).toBe('compareceu');
+    });
+
     it('ponte-rainha: sem telefone, entra pelo idCliente do Trinks; "repetido" passa a situação para o que conta', async () => {
       const t = await montar(amb);
       const { chave } = await t.novaChave(['agendamentos:escrever']);

@@ -319,12 +319,36 @@ export class PresencaAgenda {
   }
 
   /** Quem leu agendamentos do sistema (espelho, importação ou um webhook) chama aqui. Não espera: vai para a fila. */
-  aoLerAgenda(unidade: string, agendamentos: AgendamentoDaAgenda[], tipo: TipoSistemaAgenda = 'trinks'): void {
+  aoLerAgenda(unidade: string, agendamentos: AgendamentoDaAgenda[], tipo: TipoSistemaAgenda = 'trinks', janela?: { inicio: string; fim: string }): void {
+    this.anotarLeitura(unidade, agendamentos, janela);
     if (!agendamentos.length) return;
     const lista = agendamentos.slice();
     this.fila = this.fila
       .then(() => this.processar(unidade, lista, tipo))
       .catch((e) => this.log('Presença na agenda: falha ao conferir', String(e)));
+  }
+
+  /** Unidade → dia (AAAA-MM-DD) → quando foi lido por último. Só ontem e hoje interessam (horários que já passaram). */
+  private readonly leituras = new Map<string, Map<string, Date>>();
+  private anotarLeitura(unidade: string, itens: AgendamentoDaAgenda[], janela?: { inicio: string; fim: string }): void {
+    const agora = this.agora();
+    // Sem o período (página solta da importação): valem só os dias que vieram nela.
+    const vieram = janela ? undefined : new Set(itens.map((a) => horaDoSistema(a.dataHoraInicio)).filter((d): d is Date => Boolean(d)).map((d) => dataISO(d)));
+    const dias = [dataISO(new Date(agora.getTime() - DIA)), dataISO(agora)];
+    const antes = this.leituras.get(unidade);
+    const novo = new Map<string, Date>();
+    for (const d of dias) {
+      const leu = janela ? d >= janela.inicio && d <= janela.fim : vieram!.has(d);
+      const em = leu ? agora : antes?.get(d);
+      if (em) novo.set(d, em);
+    }
+    this.leituras.set(unidade, novo);
+  }
+
+  /** A agenda do dia de `fim` foi lida depois de `fim`? */
+  lidaDepois(unidade: string, fim: Date): boolean {
+    const em = this.leituras.get(unidade)?.get(dataISO(fim));
+    return Boolean(em && em.getTime() > fim.getTime());
   }
 
   /** Termina quando a fila esvaziou (testes). */

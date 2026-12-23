@@ -287,6 +287,8 @@ export interface OpcoesRegrasFunil {
    * horário" espera o status até `compareceuAgenda.esperarMin` depois do fim (sem status até lá: move como sempre).
    */
   usaStatusAgenda?: (unidade: string) => Promise<boolean>;
+  /** auditoria 22/12: a agenda da unidade foi lida depois deste horário? Sem leitura não dá para saber se a cliente veio. */
+  agendaLidaDepois?: (unidade: string, fim: Date) => boolean;
   /** agendamento-padrao: marcação feita em silêncio (a "parada na etapa" das automações não conta). */
   marcarSilenciosa?: (conversaId: string, tagId: string, em: Date) => Promise<void>;
   agora?: () => Date;
@@ -452,7 +454,10 @@ export class RegrasFunil {
     const usa = new Map<string, Promise<boolean>>();
     for (const x of await this.o.fonte.horarioPassou(this.o.empresaId, antes, POR_VOLTA, desde)) {
       // trinks-presenca: a unidade marca presença no sistema: espera o status (a presença move quando ele chegar).
-      if (espera > cfg.finalizado.minutos && x.unidade && agora.getTime() < x.fim.getTime() + espera * MIN) {
+      // E, se a agenda ainda não foi lida depois do horário (ex.: a cota do Trinks acabou), continua esperando:
+      // sem saber, não vira "Finalizado" (o pós-venda agradeceria a visita de quem faltou).
+      const cedo = espera > cfg.finalizado.minutos && agora.getTime() < x.fim.getTime() + espera * MIN;
+      if (espera && x.unidade && (cedo || this.o.agendaLidaDepois?.(x.unidade, x.fim) === false)) {
         const u = x.unidade;
         if (!usa.has(u)) usa.set(u, this.o.usaStatusAgenda!(u).catch(() => false));
         if (await usa.get(u)) continue;

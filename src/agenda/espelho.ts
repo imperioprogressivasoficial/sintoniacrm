@@ -247,6 +247,13 @@ export class EspelhoAgenda {
   }
 
   /** Tudo que está marcado na unidade entre duas datas (inclusas), se o espelho cobre o período e está em dia. */
+  /** A lista de marcados do dia de `fim` foi lida depois de `fim`? (vale também a que estava guardada antes de reiniciar) */
+  lidaDepois(unidade: UnidadeId, fim: Date): boolean {
+    const m = this.marc.get(unidade);
+    const dia = dataISO(fim);
+    return Boolean(m && dia >= m.inicio && dia <= m.fim && m.atualizadoEm.getTime() > fim.getTime());
+  }
+
   marcadosDe(
     unidade: UnidadeId,
     dataInicio: string,

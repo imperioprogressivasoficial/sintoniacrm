@@ -85,9 +85,15 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     });
     if (est.etapa && !contagem.has(est.etapa)) est.etapa = '';
 
-    const novo = el('button', { class: 'rn-bt forte', type: 'button', text: '+ Novo script', onclick: () => editar(null) });
+    // Só quem cuida das automações cria, muda e apaga (a rota também confere); os outros leem e copiam.
+    const muda = Boolean(ui.estado?.eu?.permissoes?.automacoes);
+    const novo = muda ? el('button', { class: 'rn-bt forte', type: 'button', text: '+ Novo script', onclick: () => editar(null) }) : '';
     const topo = el('div', { class: 'rn-topo' }, el('div', {}, el('h1', { text: 'Scripts de venda' }), el('p', { text: 'Roteiros prontos para cada etapa do atendimento. A equipe copia e usa na conversa.' })), novo);
 
+    if (!scripts.length && !muda) {
+      caixa.replaceChildren(el('div', { class: 'rn' }, topo, el('section', { class: 'rn-cartao' }, el('p', { class: 'rn-vazio', text: 'Nenhum script ainda. Quando a gestão criar, eles aparecem aqui para você copiar.' }))));
+      return;
+    }
     if (!scripts.length) {
       const modelos = MODELOS.map(([titulo, etapa, texto]) => el('div', { class: 'sc-modelo' },
         el('div', { class: 'sc-cartao-cab' }, el('b', { text: titulo }), el('span', { class: 'sc-selo', text: etapa })),
@@ -120,8 +126,8 @@ window.SintoniaTelas = window.SintoniaTelas || {};
         const mais = el('button', { class: 'sc-mais', type: 'button', text: 'Ver tudo', hidden: '' });
         mais.addEventListener('click', () => { const ab = cartao.classList.toggle('aberto'); mais.textContent = ab ? 'Ver menos' : 'Ver tudo'; });
         cartao.append(mais, el('div', { class: 'sc-pe' }, bCopiar,
-          el('button', { class: 'rn-bt', type: 'button', text: 'Editar', onclick: () => editar(s) }),
-          el('button', { class: 'rn-bt perigo', type: 'button', text: 'Apagar', onclick: async () => { if (!(await window.SintoniaPergunta({ titulo: `Apagar o script “${s.titulo}”?`, texto: 'Ele some dos scripts de venda da equipe.', ok: 'Apagar script', perigo: true }))) return; await ui.api(`/api/scripts/${s.id}`, { method: 'DELETE' }); desenhar(caixa, ui); } })));
+          ...(muda ? [el('button', { class: 'rn-bt', type: 'button', text: 'Editar', onclick: () => editar(s) }),
+          el('button', { class: 'rn-bt perigo', type: 'button', text: 'Apagar', onclick: async () => { if (!(await window.SintoniaPergunta({ titulo: `Apagar o script “${s.titulo}”?`, texto: 'Ele some dos scripts de venda da equipe.', ok: 'Apagar script', perigo: true }))) return; await ui.api(`/api/scripts/${s.id}`, { method: 'DELETE' }); desenhar(caixa, ui); } })] : [])));
         requestAnimationFrame(() => { const t = cartao.querySelector('.sc-texto'); if (t && t.scrollHeight > t.clientHeight + 2) mais.hidden = false; });
         return cartao;
       }));

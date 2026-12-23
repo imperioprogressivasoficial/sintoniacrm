@@ -32,7 +32,7 @@
   .fp-erro { color: #c43a3a; font-size: 13.5px; font-weight: 600; margin: 0; }
   .fp-erro:empty { display: none; }
   .fp-dica { font-size: 12.5px !important; }
-  .fp-barra { position: fixed; z-index: 60; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; box-sizing: border-box; max-width: calc(100vw - 24px);
+  .fp-barra { position: fixed; z-index: 60; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: max-content; max-width: calc(100vw - 24px);
     padding: 8px 8px 8px 16px; border-radius: 999px; background: #0d2240; color: #fff; font: 500 14px/1.3 var(--fonte, Poppins, system-ui, sans-serif); box-shadow: 0 12px 32px rgba(13,34,64,.3); }
   .fp-barra button { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 999px; min-height: 36px; display: grid; place-items: center; flex: none; }
   .fp-barra .por { padding: 0 14px; background: #0ffcbe; color: #04203a; font-weight: 700; font-size: 13.5px; }

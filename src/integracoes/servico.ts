@@ -558,22 +558,35 @@ export class ServicoApi {
       if (inicio.getTime() > this.agora().getTime()) await this.novoCiclo(ctx, conversaId, unidade);
       return;
     }
+    // Situação de um horário de mais de 2 dias atrás (ex.: importação do histórico) só fica registrada.
+    if (inicio.getTime() < this.agora().getTime() - 48 * 3600_000) return;
     const funis = this.o.funis?.(ctx.empresaId);
     const trava = this.o.sintonia.comConversa?.bind(this.o.sintonia);
     if (!funis || !trava) return;
     const etapa = st === 'finalizado' ? 'compareceu' : 'reagendar';
     await trava(conversaId, async (c) => {
       if (c.empresaId !== ctx.empresaId || c.etapa === etapa) return;
-      // Com outro horário pela frente (ex.: remarcou), fica em Agendado.
-      if ((c.etapa === 'agendada' || c.etapa === 'confirmacao') && etapa === 'reagendar') {
-        const futuro = this.o.pool
-          ? (await this.o.pool.query(`select 1 from sintonia.eventos where conversa_id = $1 and tipo like 'agendamento%' and tipo <> 'agendamento_mensagem_repetido' and dados ? 'inicio' and (dados->>'inicio') > $2 and coalesce(dados->>'status', '') not in ('cancelado', 'faltou') limit 1`, [conversaId, this.agora().toISOString()])).rowCount
-          : 0;
-        if (futuro) return;
-      }
+      // auditoria 22/12: só o agendamento atual mexe na etapa. Com outro horário depois dele (ou, no Reagendar, qualquer
+      // outro pela frente, ex.: remarcou), fica onde está.
+      const agora = this.agora().getTime();
+      const outros = (await this.horariosValidos(conversaId)).filter((d) => d !== inicio.getTime());
+      if (outros.some((d) => d > inicio.getTime() || (etapa === 'reagendar' && d > agora))) return;
       const mudou = await funis.moverNoSistema(c, etapa, { motivo: 'agendamento_externo', por: 'Espaço Rainha', ...(etapa === 'compareceu' ? { unidade } : {}), silencio: { dados: { pela: 'regra', regra: `status_${st}` } } });
       if (mudou) await this.o.repo.salvarConversa(c);
     });
+  }
+
+  /** Horários da conversa que não foram cancelados nem tiveram falta (em ms). */
+  private async horariosValidos(conversaId: string): Promise<number[]> {
+    const dados = this.o.pool
+      ? (await this.o.pool.query<{ dados: Record<string, unknown> }>(`select dados from sintonia.eventos where conversa_id = $1 and tipo like 'agendamento%' and tipo <> 'agendamento_mensagem_repetido' and dados ? 'inicio'`, [conversaId])).rows.map((r) => r.dados)
+      : (await this.o.repo.eventosEntre(new Date(0), new Date(8.64e15)))
+          .filter((e) => e.conversaId === conversaId && e.tipo.startsWith('agendamento') && e.tipo !== 'agendamento_mensagem_repetido')
+          .map((e) => e.dados ?? {});
+    return dados
+      .filter((d) => d.status !== 'cancelado' && d.status !== 'faltou')
+      .map((d) => new Date(String(d.inicio ?? '')).getTime())
+      .filter((t) => Number.isFinite(t));
   }
 
   private async novoCiclo(ctx: Contexto, conversaId: string, unidade: UnidadeId): Promise<void> {

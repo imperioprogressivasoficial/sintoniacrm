@@ -213,6 +213,10 @@ export const ROTAS_PERMISSAO: ReadonlyArray<{ metodo?: string; padrao: RegExp; p
   { padrao: /^\/api\/leads\/exportar/, p: 'exportar' },
   { padrao: /^\/api\/relatorios\/[^/]+\/csv/, p: 'exportar' },
   { padrao: /^\/api\/conexoes(\/|$)/, p: 'conexoes' },
+  /* auditoria 22/12: a equipe lê e copia os scripts; mudar é de quem cuida das automações. */
+  { metodo: 'POST', padrao: /^\/api\/scripts(\/|$)/, p: 'automacoes' },
+  { metodo: 'PUT', padrao: /^\/api\/scripts(\/|$)/, p: 'automacoes' },
+  { metodo: 'DELETE', padrao: /^\/api\/scripts(\/|$)/, p: 'automacoes' },
   { padrao: /^\/api\/acessos\/usuarios/, p: 'equipe' },
 ];
 

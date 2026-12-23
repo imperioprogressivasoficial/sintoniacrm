@@ -103,3 +103,17 @@ describe.skipIf(!temPostgres)('Reuniões: atendente só vê e mexe no que é del
     expect((await como(gente.ana, 'DELETE', `/api/reunioes/links/${linkAna}`)).statusCode).toBe(200);
   });
 });
+
+describe.skipIf(!temPostgres)('auditoria: scripts de venda', () => {
+  it('a equipe lê; criar, mudar e apagar é de quem cuida das automações', async () => {
+    const { como, gente } = await montar();
+    const corpo = { titulo: 'Boas-vindas', etapa: 'Geral', texto: 'Oi, {nome}!', ordem: 0 };
+    expect((await como(gente.ana, 'POST', '/api/scripts', corpo)).statusCode).toBe(403);
+    const id = (await como(gente.gil, 'POST', '/api/scripts', corpo)).json().id as string;
+    expect((await como(gente.ana, 'GET', '/api/scripts')).json().scripts).toHaveLength(1);
+    expect((await como(gente.ana, 'PUT', `/api/scripts/${id}`, { ...corpo, titulo: 'x' })).statusCode).toBe(403);
+    expect((await como(gente.ana, 'DELETE', `/api/scripts/${id}`)).statusCode).toBe(403);
+    expect((await como(gente.gil, 'PUT', `/api/scripts/${id}`, { ...corpo, titulo: 'Olá' })).statusCode).toBe(200);
+    expect((await como(gente.gil, 'DELETE', `/api/scripts/${id}`)).statusCode).toBe(200);
+  });
+});

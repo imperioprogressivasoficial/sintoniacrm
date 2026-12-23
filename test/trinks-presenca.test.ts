@@ -7,7 +7,7 @@ import type { Conversa } from '../src/domain.js';
 import { ArmazemPresencaMemoria, ArmazemPresencaPostgres, PresencaAgenda, presencaDoAgendamento } from '../src/funis/presenca-agenda.js';
 import { normalizarRegrasFunil, REGRAS_FUNIL_PADRAO } from '../src/funis/regras-funil.js';
 import { ArmazemPosVendaMemoria, ArmazemPosVendaPostgres, PosVenda } from '../src/pos-venda/pos-venda.js';
-import { partesBahia } from '../src/util/tempo.js';
+import { dataISO, partesBahia } from '../src/util/tempo.js';
 import { observarEventos } from '../src/notificacoes/notificador.js';
 import { ambientes, montarFunis, quinta } from './funis-ambiente.js';
 
@@ -63,10 +63,12 @@ async function preparar(amb: (typeof ambientes)[number]) {
   // O gatilho "agendou" das automações ouve os eventos (como no index).
   observarEventos(m.repo, (e) => void m.automacoes.aoEvento(e));
   // A regra "Passou o horário" consulta a presença (como no index).
-  (m.regras as unknown as { o: { usaStatusAgenda?: (u: string) => Promise<boolean> } }).o.usaStatusAgenda = (u) => presenca.usaStatus(u);
+  const oRegras = (m.regras as unknown as { o: { usaStatusAgenda?: (u: string) => Promise<boolean>; agendaLidaDepois?: (u: string, fim: Date) => boolean } }).o;
+  oRegras.usaStatusAgenda = (u) => presenca.usaStatus(u);
+  oRegras.agendaLidaDepois = (u, fim) => presenca.lidaDepois(u, fim);
   /** O espelho (ou a importação) leu a agenda da unidade. */
   const leu = async (itens: AgendamentoDaAgenda[], unidade = 'norte') => {
-    presenca.aoLerAgenda(unidade, itens);
+    presenca.aoLerAgenda(unidade, itens, 'trinks', { inicio: dataISO(m.relogio.t), fim: dataISO(new Date(m.relogio.t.getTime() + 13 * DIA)) });
     await presenca.ocioso();
     await m.automacoes.ocioso();
   };
@@ -248,7 +250,11 @@ describe.each(ambientes)('presença na agenda ($nome)', (amb) => {
     expect(await m.etapa(d)).toBe('agendada');
     m.relogio.t = quinta(20, 1);
     await m.tickRegras();
-    expect(await m.etapa(d)).toBe('compareceu'); // o status não veio: passou o horário
+    // auditoria: a agenda não foi lida depois do horário (cota do Trinks acabou): não dá para saber se ela veio. Espera.
+    expect(await m.etapa(d)).toBe('agendada');
+    await m.leu([]); // leu a agenda (mesmo vazia) e o status não veio: passou o horário
+    await m.tickRegras();
+    expect(await m.etapa(d)).toBe('compareceu');
 
     // Desligando "Ela veio", a espera some (e o status do Trinks não move).
     await m.regrasPut({ compareceuAgenda: { ligado: false } });

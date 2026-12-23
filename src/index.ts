@@ -575,6 +575,7 @@ const regrasFunil = new RegrasFunil({
   comConversa: (id, fn) => sintonia.comConversa(id, fn),
   pediuRemarcar: (id, motivo) => sintonia.pediuRemarcar(id, motivo),
   usaStatusAgenda: (u) => presencaAgenda.usaStatus(u), // trinks-presenca: espera o status da agenda um pouco
+  agendaLidaDepois: (u, fim) => presencaAgenda.lidaDepois(u, fim) || Boolean(espelho?.lidaDepois(u, fim)),
   marcarSilenciosa: (id, tagId, em) => armazemReorganizar.marcarSilenciosa(id, tagId, em), // agendamento-padrao
   log,
 });
@@ -2168,6 +2169,7 @@ const sintonia = new Sintonia({
   regrasFunil: () => regrasFunil.regrasMotor() /* funil-atendimento */,
   aoAgendarPelaIa: (c, ag, outra) => avisarGrupoAgenda(c, ag, outra) /* dono 02/12: grupo "Avaliação e agenda" */,
   avisarEquipe: async (texto) => {
+    if (MENSAGENS_AUTOMATICAS_PAUSADAS) return; // o sininho da Sintonia continua avisando
     // Aviso vai para os mesmos números do relatório, pelo primeiro número real conectado.
     const n = numeros.find(ehReal);
     if (!n) return;
@@ -2913,7 +2915,7 @@ const espelho =
         ttlLongeMs: cfg.ESPELHO_TTL_LONGE_MIN * 60_000,
         porRodada: cfg.ESPELHO_POR_RODADA,
         aoLerMarcados: (u, itens, tipo, janela) => {
-          presencaAgenda.aoLerAgenda(u, itens, tipo); // trinks-presenca
+          presencaAgenda.aoLerAgenda(u, itens, tipo, janela); // trinks-presenca
           metaMes?.observar(u, itens, janela); // meta-trinks: sem chamada a mais
         },
       });
@@ -3448,11 +3450,11 @@ const rodadaRelogio = umaPorVez('30 s', async () => {
   await radar.tick().catch((e) => log('Falha no relógio do radar', String(e))); // prazos vencidos e respostas da IA pedidas pelo radar
   await notaLead.tick().catch((e) => log('Falha no relógio da nota do lead', String(e))); // nota-lead: avalia as que esperaram 2 min
   await avisosReuniao?.tick().catch((e) => log('Falha no relógio do agendamento online', String(e))); // atendimento-extra: lembrete antes da reunião
-  await relatorioDia.tick().catch((e) => log('Falha no relógio dos relatórios automáticos', String(e))); // relatorio-dia: uma vez só (chave única no banco)
+  if (!MENSAGENS_AUTOMATICAS_PAUSADAS) await relatorioDia.tick().catch((e) => log('Falha no relógio dos relatórios automáticos', String(e))); // relatorio-dia: uma vez só (chave única no banco)
   const agora = new Date();
   const p = partesBahia(agora);
   const real = numeros.find(ehReal);
-  if (p.hora === 20 && relatorioEnviadoEm !== dataISO(agora) && real) {
+  if (!MENSAGENS_AUTOMATICAS_PAUSADAS && p.hora === 20 && relatorioEnviadoEm !== dataISO(agora) && real) {
     relatorioEnviadoEm = dataISO(agora);
     // As conversas de demonstração não entram no relatório que sai pelo WhatsApp.
     const texto = await sintonia.relatorioDoDia(agora, undefined, await demo.conversasDemo().catch(() => undefined));

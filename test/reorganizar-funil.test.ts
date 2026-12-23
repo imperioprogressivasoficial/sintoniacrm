@@ -69,6 +69,31 @@ describe('reorganizar: regras certas (sem IA)', () => {
     expect(decidirSemIa(c({ ultimaMensagemCliente: velha, ultimaMensagemEquipe: velha }), { eventos: [], confirmacoes: [] }, agora).tipo).toBe('antiga');
     expect(decidirSemIa(c({ ultimaMensagemCliente: quinta(12), ultimaMensagemEquipe: quinta(13) }), { eventos: [], confirmacoes: [] }, agora).tipo).toBe('ia');
   });
+  it('auditoria: horário cancelado ou com falta no Trinks não segura a cliente em Agendado', () => {
+    const e = (status?: string) => ({ tipo: 'agendamento_equipe' as const, conversaId: 'c1', em: quinta(9), dados: { inicio: quinta(18).toISOString(), unidade: 'norte', trinksId: 7, ...(status ? { status } : {}) } });
+    const falou = c({ ultimaMensagemCliente: quinta(9), ultimaMensagemEquipe: quinta(10) });
+    expect(decidirSemIa(falou, { eventos: [e('confirmado')], confirmacoes: [] }, agora)).toMatchObject({ etapa: 'agendada' });
+    for (const st of ['cancelado', 'faltou']) {
+      expect(decidirSemIa(falou, { eventos: [e(st)], confirmacoes: [] }, agora).tipo, st).toBe('ia');
+      // A confirmação do mesmo agendamento também não vale mais.
+      expect(decidirSemIa(falou, { eventos: [e(st)], confirmacoes: [{ agendamento: 't7', unidade: 'norte', inicio: quinta(18), status: 'confirmado' }] }, agora).tipo, st).toBe('ia');
+    }
+  });
+  it('auditoria: movida à mão fica onde a equipe pôs até ter novidade depois (mensagem da cliente ou horário novo)', () => {
+    const manual = { tipo: 'etapa_mudou' as const, conversaId: 'c1', em: quinta(12), dados: { de: 'em_conversa', para: 'perdida', motivo: 'manual' } };
+    const depois = new Date(agora.getTime() + 5 * DIA);
+    const perdida = c({ etapa: 'perdida', ultimaMensagemCliente: quinta(11), ultimaMensagemEquipe: quinta(11) });
+    expect(decidirSemIa(perdida, { eventos: [manual], confirmacoes: [] }, depois).tipo).toBe('manual');
+    // A cliente escreveu depois, ou marcou horário depois: a leitura volta a valer.
+    expect(decidirSemIa(c({ ...perdida, ultimaMensagemCliente: quinta(13), ultimaMensagemEquipe: quinta(13) }), { eventos: [manual], confirmacoes: [] }, depois).tipo).toBe('ia');
+    const marcou = { tipo: 'agendamento_equipe' as const, conversaId: 'c1', em: quinta(13), dados: { inicio: new Date(depois.getTime() + DIA).toISOString(), unidade: 'norte' } };
+    expect(decidirSemIa(perdida, { eventos: [manual, marcou], confirmacoes: [] }, depois)).toMatchObject({ etapa: 'agendada' });
+    // Uma regra moveu depois da equipe: o último movimento não é mais o da equipe.
+    const regra = { tipo: 'etapa_mudou' as const, conversaId: 'c1', em: quinta(13), dados: { de: 'perdida', para: 'em_conversa', motivo: 'sem_resposta' } };
+    expect(decidirSemIa(perdida, { eventos: [manual, regra], confirmacoes: [] }, depois).tipo).toBe('ia');
+    // Em Agendado vale só o prazo curto: o horário passa e ela precisa andar.
+    expect(decidirSemIa(c({ ...perdida, etapa: 'agendada' }), { eventos: [{ ...manual, dados: { ...manual.dados, para: 'agendada' } }], confirmacoes: [] }, depois).tipo).toBe('ia');
+  });
   it('chave da IA que falhou para tudo; erro comum não', () => {
     expect(falhaDaChave(Object.assign(new Error('x'), { status: 401 }))).toBe(true);
     expect(falhaDaChave(Object.assign(new Error('Your credit balance is too low'), { status: 400 }))).toBe(true);

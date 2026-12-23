@@ -312,12 +312,6 @@
 <main>
   <div class="grupo">WhatsApp</div>
 
-  <section id="lojas-canal" aria-labelledby="t-canal" hidden>
-    <h2 id="t-canal"><span class="ic marca" data-logo="whatsapp"></span><span>Qual WhatsApp cada loja usa<small>Uma loja usa um só caminho por vez</small></span></h2>
-    <p><b>Não oficial (QR Code)</b>: liga o WhatsApp que a loja já tem, lendo um QR Code. Rápido, mas o número pode ser bloqueado pelo WhatsApp. <b>Oficial (Meta)</b>: a API da própria Meta, mais estável; exige uma conta no Gerenciador do WhatsApp e, depois de 24 horas sem a cliente escrever, só aceita modelos aprovados.</p>
-    <div class="cartoes" id="escolhas"></div>
-  </section>
-
   <section id="nao-oficial" aria-labelledby="t-nao-oficial">
     <h2 id="t-nao-oficial"><span class="ic marca" data-logo="whatsapp"></span><span>WhatsApp — API não oficial<small>QR Code ou código, sem custo por mensagem</small></span></h2>
     <p id="wa-sem-evolution">O servidor de WhatsApp ainda não está configurado. Abra "Servidor do WhatsApp" logo abaixo.</p>
@@ -341,6 +335,12 @@
     <p>Conecte o WhatsApp oficial da empresa num toque: abre a janela do Facebook, você escolhe o número e a Sintonia faz o resto. As mensagens chegam direto da Meta, sem celular ligado.</p>
     <div class="cartao fb-app" id="fb-app" hidden></div>
     <div class="cartoes um" id="meta-lojas"></div>
+    <!-- auditoria 22/12: a escolha estava numa seção que nunca abria; agora fica junto da API oficial -->
+    <div id="lojas-canal">
+      <h3 id="t-canal">Qual WhatsApp cada loja usa</h3>
+      <p>Uma loja usa um caminho por vez. Conecte a API oficial aqui em cima, toque em <b>Testar</b> e só então escolha <b>Oficial</b>.</p>
+      <div class="cartoes" id="escolhas"></div>
+    </div>
     <details class="meta-manual" id="oficial-avancado">
       <summary>Avançado (webhook, dados do app e modelos de mensagem)</summary>
       <div id="fb-app-trocar"></div>
@@ -799,6 +799,7 @@
         b.setAttribute('aria-pressed', String(atual === valor));
         b.addEventListener('click', async () => {
           if (valor === atual) return;
+          if (valor === 'meta' && !infoMeta?.pronta) { mostrar(res, false, 'Conecte a API oficial desta loja primeiro (aqui em cima).'); return; }
           const aviso = valor === 'meta'
             ? `${nome} passa a usar a API oficial: as mensagens chegam pelo número da Meta e o QR Code deixa de ser usado. Continuar?`
             : `${nome} volta para a API não oficial (QR Code). As mensagens da API oficial deixam de entrar. Continuar?`;

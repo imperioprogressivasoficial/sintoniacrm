@@ -78,6 +78,28 @@ function movidaAMao(s: Sinais, desde: Date, funilSistemaId?: string): boolean {
   );
 }
 
+/**
+ * auditoria 22/12: o último movimento foi da equipe e não houve novidade depois (mensagem da cliente ou horário marcado):
+ * fica onde a equipe pôs, mesmo depois das 12 h. Em Agendado/Confirmação não: o horário passa e ela precisa andar.
+ */
+function maoAindaVale(c: Conversa, s: Sinais, funilSistemaId?: string): boolean {
+  if (c.etapa === 'agendada' || c.etapa === 'confirmacao') return false;
+  let mao = 0;
+  let outro = 0;
+  for (const e of s.eventos) {
+    const doSistema = e.tipo === 'etapa_mudou' || (e.tipo === 'etapa_movida' && (!funilSistemaId || e.dados?.funilId === funilSistemaId));
+    if (!doSistema) continue;
+    const manual = e.tipo === 'etapa_mudou' ? e.dados?.motivo === 'manual' : e.dados?.automatico === false;
+    if (manual) mao = Math.max(mao, e.em.getTime());
+    else outro = Math.max(outro, e.em.getTime());
+  }
+  if (!mao || outro > mao) return false;
+  return (c.ultimaMensagemCliente?.getTime() ?? 0) <= mao && !s.eventos.some((e) => TIPOS_HORARIO.has(e.tipo) && e.em.getTime() > mao);
+}
+
+/** O agendamento foi cancelado ou a cliente faltou (situação que veio da agenda). */
+const naoValeMais = (e: Evento) => e.dados?.status === 'cancelado' || e.dados?.status === 'faltou';
+
 /** Eventos que trazem um horário marcado (dados.inicio). O "repetido" não conta no Dashboard, mas guarda a data. */
 const TIPOS_HORARIO = new Set<string>(['agendamento_ia', 'agendamento_equipe', 'agendamento_mensagem', 'agendamento_mensagem_repetido', 'agendamento_importado', 'presenca_pedida']);
 
@@ -94,9 +116,11 @@ export function horarioFuturo(s: Sinais, agora: Date, unidadePadrao: string): { 
   }
   const confPorAg = new Map(s.confirmacoes.map((x) => [x.agendamento, x]));
   const remarcar = new Set(s.confirmacoes.filter((x) => x.status === 'remarcar').map((x) => chaveHora(x.inicio)));
+  // auditoria 22/12: cancelado ou com falta na agenda: nem o evento nem a confirmação do mesmo agendamento valem.
+  const cancelados = new Set(s.eventos.filter((e) => TIPOS_HORARIO.has(e.tipo) && naoValeMais(e) && e.dados?.trinksId != null).map((e) => `t${String(e.dados!.trinksId)}`));
   const candidatos: Array<{ inicio: Date; unidade: string }> = [];
   for (const e of s.eventos) {
-    if (!TIPOS_HORARIO.has(e.tipo)) continue; /* agendamento-padrao, confirmacao-presenca; dono 01/12: horário lido pela reorganização */
+    if (!TIPOS_HORARIO.has(e.tipo) || naoValeMais(e)) continue; /* agendamento-padrao, confirmacao-presenca; dono 01/12: horário lido pela reorganização */
     const inicio = dataDe(e.dados?.inicio);
     if (!inicio || inicio.getTime() <= t) continue;
     const k = chaveHora(inicio);
@@ -108,7 +132,7 @@ export function horarioFuturo(s: Sinais, agora: Date, unidadePadrao: string): { 
     candidatos.push({ inicio, unidade: str(e.dados?.unidade) || conf?.unidade || e.unidade || unidadePadrao });
   }
   for (const x of s.confirmacoes) {
-    if (x.inicio.getTime() <= t || x.status === 'remarcar' || desfeitos.has(chaveHora(x.inicio))) continue;
+    if (x.inicio.getTime() <= t || x.status === 'remarcar' || cancelados.has(x.agendamento) || desfeitos.has(chaveHora(x.inicio))) continue;
     candidatos.push({ inicio: x.inicio, unidade: x.unidade || unidadePadrao });
   }
   return candidatos.sort((a, b) => a.inicio.getTime() - b.inicio.getTime())[0];
@@ -128,7 +152,7 @@ export function pediuRemarcar(s: Sinais): boolean {
 
 /** As regras certas (sem IA), na ordem. */
 export function decidirSemIa(c: Conversa, s: Sinais, agora: Date, o: { funilSistemaId?: string } = {}): Decisao {
-  if (movidaAMao(s, new Date(agora.getTime() - MANUAL_HORAS * 60 * MIN), o.funilSistemaId)) return { tipo: 'manual' };
+  if (movidaAMao(s, new Date(agora.getTime() - MANUAL_HORAS * 60 * MIN), o.funilSistemaId) || maoAindaVale(c, s, o.funilSistemaId)) return { tipo: 'manual' };
   const futuro = horarioFuturo(s, agora, c.unidade);
   if (futuro) return { tipo: 'mover', etapa: 'agendada', unidade: futuro.unidade, regra: 'horario_futuro' };
   if (pediuRemarcar(s)) return { tipo: 'mover', etapa: 'reagendar', regra: 'pediu_remarcar' };
@@ -520,7 +544,7 @@ export class Reorganizar {
     const funil = await this.o.funis.garantirSistema();
     const conversas = (await this.o.fonte.conversas(this.o.empresaId)).filter((c) => c.empresaId === this.o.empresaId && !c.arquivadaEm && !ehGrupo(c.telefone));
     r.total = conversas.length;
-    const desdeManual = new Date(agora.getTime() - MANUAL_HORAS * 60 * MIN);
+    const desdeManual = new Date(agora.getTime() - JANELA_IA_DIAS * DIA); // o último movimento da equipe pode ser de dias atrás
     const paraIa: Array<{ c: Conversa; s: Sinais; soAnotar?: boolean }> = [];
     for (let i = 0; i < conversas.length; i += 200) {
       const lote = conversas.slice(i, i + 200);

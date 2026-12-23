@@ -185,7 +185,7 @@ describe('Serena faz coisas no CRM (prévia + Salvar)', () => {
     const pool = await poolDeTeste();
     await pool.query('delete from sintonia.scripts_venda');
     const m = await montar([], { pool });
-    const criado = (await m.app.inject({ method: 'POST', url: '/api/scripts', headers: { cookie: m.carla }, payload: { titulo: 'Primeiro contato', etapa: 'Lead', texto: 'Oi {nome}!' } })).json();
+    const criado = (await m.app.inject({ method: 'POST', url: '/api/scripts', headers: { cookie: m.admin }, payload: { titulo: 'Primeiro contato', etapa: 'Lead', texto: 'Oi {nome}!' } })).json();
     const roteiro = claudeRoteiro([
       [usar('consultar_crm', {})],
       [usar('ler_script', { id: criado.id })],
@@ -193,14 +193,16 @@ describe('Serena faz coisas no CRM (prévia + Salvar)', () => {
       [texto('Deixei o script mais caloroso. Quer salvar?')],
     ]);
     (m.ia.claude as unknown as { beta: unknown }).beta = (roteiro.claude as unknown as { beta: unknown }).beta;
-    const b = (await m.chat(m.carla, 'Melhora meu script de primeiro contato')).json();
+    const b = (await m.chat(m.admin, 'Melhora meu script de primeiro contato')).json();
     expect(JSON.stringify(roteiro.pedidos[1]!.messages.at(-1))).toContain(`id ${criado.id}`);
     expect(JSON.stringify(roteiro.pedidos[2]!.messages.at(-1))).toContain('Oi {nome}!');
     expect(b.artefatos[0]).toMatchObject({ tipo: 'script', acao: 'editar', alvoId: criado.id, dados: { titulo: 'Primeiro contato', etapa: 'Lead' } });
     // Ainda não mudou no banco.
     expect((await pool.query('select texto from sintonia.scripts_venda where id = $1', [criado.id])).rows[0].texto).toBe('Oi {nome}!');
-    const put = await m.app.inject({ method: 'PUT', url: `/api/scripts/${criado.id}`, headers: { cookie: m.carla }, payload: b.artefatos[0].dados });
+    const put = await m.app.inject({ method: 'PUT', url: `/api/scripts/${criado.id}`, headers: { cookie: m.admin }, payload: b.artefatos[0].dados });
     expect(put.statusCode).toBe(200);
+    // auditoria: atendente não muda os scripts da equipe, nem pela prévia da Serena.
+    expect((await m.app.inject({ method: 'PUT', url: `/api/scripts/${criado.id}`, headers: { cookie: m.carla }, payload: { ...b.artefatos[0].dados, texto: 'x' } })).statusCode).toBe(403);
     expect((await pool.query('select texto from sintonia.scripts_venda where id = $1', [criado.id])).rows[0].texto).toMatch(/Posso te contar/);
   });
 });
