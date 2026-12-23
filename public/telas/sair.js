@@ -68,6 +68,8 @@
     document.documentElement.classList.add('saindo');
     requestAnimationFrame(() => requestAnimationFrame(() => veu.classList.add('vis')));
     const espera = new Promise((r) => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 150 : 1100));
+    /* aplicativos: quem sai para de receber avisos neste aparelho (celular da loja, troca de pessoa) */
+    await Promise.race([Promise.resolve(window.SintoniaTelas?.notificacoes?.desligarPush?.()).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
     await Promise.all([fetch('/api/auth/sair', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => {}), espera]);
     location.href = '/entrar';
   }

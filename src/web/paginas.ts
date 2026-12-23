@@ -235,6 +235,9 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   '/telas/atualizando.js': { arquivo: 'telas/atualizando.js', tipo: 'text/javascript; charset=utf-8' },
   // Service worker do push: na raiz (escopo /) e sem cache longo, para a versão nova valer logo.
   '/sw.js': { arquivo: 'sw.js', tipo: 'text/javascript; charset=utf-8' },
+  /* aplicativos: prova ao Android que o app da Play Store é nosso (abre em tela cheia, sem barra do navegador) */
+  '/.well-known/assetlinks.json': { arquivo: 'assetlinks.json', tipo: 'application/json; charset=utf-8' },
+  '/icone-mascara-512.png': { arquivo: 'icone-mascara-512.png', tipo: 'image/png' },
   '/manifest.webmanifest': { arquivo: 'manifest.webmanifest', tipo: 'application/manifest+json' },
   '/responsivo.css': { arquivo: 'responsivo.css', tipo: 'text/css; charset=utf-8' },
   '/telas/responsivo.js': { arquivo: 'telas/responsivo.js', tipo: 'text/javascript; charset=utf-8' },

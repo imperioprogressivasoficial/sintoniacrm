@@ -681,7 +681,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     if (!caixa) return;
     caixa.replaceChildren();
     let dispensado = false; try { dispensado = localStorage.getItem('sintonia.nt.convite') === 'fechado'; } catch {}
-    if (dispensado || !('Notification' in window) || Notification.permission !== 'default' || est.prefs?.push === false) return;
+    if (dispensado || !pushSuportado || permissaoAgora() !== 'default' || est.prefs?.push === false) return;
     caixa.append(el('div', { class: 'nt-convite' }, el('span', { text: 'Receba os avisos mesmo com o app fechado.' }),
       el('button', { class: 'nt-botao', text: 'Ativar', onclick: async () => { await ligarPush(true); desenharConvite(caixa); } }),
       el('button', { class: 'nt-x', 'aria-label': 'Dispensar', html: IC.fechar, onclick: () => { try { localStorage.setItem('sintonia.nt.convite', 'fechado'); } catch {} desenharConvite(caixa); } })));
@@ -720,8 +720,17 @@ window.SintoniaTelas = window.SintoniaTelas || {};
 
   // ---------------------------------------------------------------- push (service worker)
   const ehIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  const pushSuportado = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || /SintoniaApp\//.test(navigator.userAgent);
+  /* aplicativos: no app do iPhone os avisos vêm da Apple. A casca nativa responde { permissao, codigo, teste }. */
+  const nativo = (/SintoniaApp\//.test(navigator.userAgent) && window.webkit?.messageHandlers?.sintonia) || null;
+  let nativoPermissao = 'default', nativoEndereco = null;
+  async function pedirNativo(pedir) {
+    const r = await nativo.postMessage({ acao: 'avisos', pedir: Boolean(pedir) });
+    nativoPermissao = r?.permissao || 'denied';
+    return r || {};
+  }
+  const pushSuportado = Boolean(nativo) || ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
+  const permissaoAgora = () => (nativo ? nativoPermissao : 'Notification' in window ? Notification.permission : 'indisponivel');
   let registro = null;
   async function registrarSW() {
     if (!('serviceWorker' in navigator)) return null;
@@ -733,6 +742,15 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   /** Pede permissão (se `pedir`), inscreve o aparelho e grava no servidor. Devolve true se ficou inscrito. */
   async function ligarPush(pedir) {
     if (!pushSuportado) { toast(ehIOS && !instalado ? 'No iPhone, adicione a Sintonia à Tela de Início primeiro.' : 'Este navegador não recebe notificações.'); return false; }
+    if (nativo) {
+      try {
+        const r = await pedirNativo(pedir);
+        if (r.permissao !== 'granted') { if (pedir) toast('Ligue as notificações da Sintonia nos Ajustes do iPhone.'); return false; }
+        if (!r.codigo) throw new Error('a Apple não devolveu o código do aparelho');
+        nativoEndereco = (await post('/api/push/iphone', { codigo: r.codigo, ...(r.teste ? { teste: true } : {}) })).endpoint;
+        return true;
+      } catch (x) { if (pedir) toast('Não foi possível ativar neste aparelho: ' + (x.message || 'erro')); return false; }
+    }
     let perm = Notification.permission;
     if (perm === 'default' && pedir) perm = await Notification.requestPermission();
     if (perm !== 'granted') { if (pedir) toast(perm === 'denied' ? 'As notificações estão bloqueadas nas configurações do navegador.' : 'Permissão não concedida.'); return false; }
@@ -758,6 +776,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   }
   async function desligarPush() {
     try {
+      if (nativo) { if (nativoEndereco) await post('/api/push/sair', { endpoint: nativoEndereco }).catch(() => {}); nativoEndereco = null; return; }
       const reg = registro || (await navigator.serviceWorker.getRegistration('/'));
       const sub = reg && (await reg.pushManager.getSubscription());
       if (sub) { await post('/api/push/sair', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
@@ -792,14 +811,15 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const corpo = el('div', { class: 'nt-pref-corpo' });
 
     // Celular / computador (push)
-    const permissao = 'Notification' in window ? Notification.permission : 'indisponivel';
+    if (nativo) await pedirNativo(false).catch(() => {});
+    const permissao = permissaoAgora();
     const estadoPush = el('small');
     const atualizarEstadoPush = async () => {
       const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/').catch(() => null) : null;
-      const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription().catch(() => null) : null;
-      const perm = 'Notification' in window ? Notification.permission : 'indisponivel';
+      const sub = nativo ? nativoEndereco : reg && reg.pushManager ? await reg.pushManager.getSubscription().catch(() => null) : null;
+      const perm = permissaoAgora();
       estadoPush.textContent = !pushSuportado ? (ehIOS && !instalado ? 'Disponível depois de adicionar à Tela de Início.' : 'Este navegador não recebe notificações.')
-        : perm === 'denied' ? 'Bloqueado nas configurações do navegador.'
+        : perm === 'denied' ? (nativo ? 'Bloqueado nos Ajustes do iPhone.' : 'Bloqueado nas configurações do navegador.')
         : sub && est.prefs.push ? 'Ativo neste aparelho.' : 'Desligado neste aparelho.';
       return Boolean(sub);
     };
@@ -815,11 +835,11 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     const secPush = el('div', { class: 'nt-secao' }, el('h3', { text: 'Neste aparelho' }),
       el('div', { class: 'nt-linha' }, el('span', {}, 'Receber no celular', estadoPush), chavePush));
     // Botão claro para o 1º pedido: o iPhone (app na Tela de Início) só deixa pedir a partir de um toque.
-    if (pushSuportado && 'Notification' in window && Notification.permission === 'default') {
+    if (pushSuportado && permissaoAgora() === 'default') {
       const ativar = el('button', { class: 'nt-botao nt-ativar', type: 'button', text: 'Ativar notificações', onclick: async () => {
         const ok = await ativarPush();
         const inp = chavePush.querySelector('input'); if (inp) inp.checked = ok;
-        if (ok || Notification.permission !== 'default') ativar.remove();
+        if (ok || permissaoAgora() !== 'default') ativar.remove();
         atualizarEstadoPush();
       } });
       secPush.append(el('div', { class: 'nt-acoes' }, ativar));
@@ -874,8 +894,9 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     est.prefs = await api('/api/notificacoes/preferencias').catch(() => null);
     await buscar(false).catch(() => {});
     // Já tinha permitido: renova a inscrição (o navegador pode ter trocado o endereço).
-    if (pushSuportado && Notification.permission === 'granted' && est.prefs?.push) ligarPush(false);
+    if (nativo) await pedirNativo(false).catch(() => {});
+    if (pushSuportado && permissaoAgora() === 'granted' && est.prefs?.push) ligarPush(false);
   })();
 
-  window.SintoniaTelas.notificacoes = { abrir, fechar, preferencias: abrirPreferencias, ativarPush, verificar: () => novidades(est.versao ?? 0), tocar };
+  window.SintoniaTelas.notificacoes = { abrir, fechar, preferencias: abrirPreferencias, ativarPush, desligarPush, podeAtivar: () => pushSuportado && permissaoAgora() === 'default', verificar: () => novidades(est.versao ?? 0), tocar };
 })();

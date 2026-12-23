@@ -8,7 +8,7 @@
 (() => {
   const ehIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const ehAndroid = /Android/.test(navigator.userAgent);
-  const instalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const instalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || /SintoniaApp\//.test(navigator.userAgent); /* aplicativos */
   let pedido = null; // o evento beforeinstallprompt guardado para usar no toque
 
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedido = e; });
@@ -90,7 +90,7 @@
     const lista = [];
     if (!instalado()) {
       lista.push({ nome: 'Instalar o app', sub: ehIOS ? 'Pôr a Sintonia na Tela de Início' : 'Abrir a Sintonia como um app', ic: ICONE.instalar, cor: '#0f766e', acao: abrir });
-    } else if ('Notification' in window && 'PushManager' in window && Notification.permission === 'default') {
+    } else if (window.SintoniaTelas?.notificacoes?.podeAtivar?.()) {
       // App instalado (no iPhone, o único jeito de ter push) e notificações ainda não pedidas.
       lista.push({ nome: 'Ativar notificações', sub: 'Receber os avisos neste aparelho', ic: ICONE.sino, cor: '#ef4444', acao: () => window.SintoniaTelas?.notificacoes?.ativarPush?.() });
     }

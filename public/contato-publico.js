@@ -8,6 +8,11 @@
  *   [data-so-whats] / [data-so-email]: só aparecem quando há número / e-mail.
  * Sem internet ou com o servidor fora, tudo fica como está no HTML (os links levam para /suporte). */
 (() => {
+  /* aplicativos: dentro do app (Play Store / App Store) não existe página de vendas nem preço: a entrada é o login. */
+  if (/SintoniaApp\//.test(navigator.userAgent) || matchMedia('(display-mode: standalone)').matches) {
+    if (location.pathname === '/') { location.replace('/app'); return; }
+    document.querySelectorAll('a[href="/"], a[href^="/#"]').forEach((a) => a.setAttribute('href', '/entrar'));
+  }
   const formatar = (n) => {
     const m = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(n);
     return m ? `+55 (${m[1]}) ${m[2]}-${m[3]}` : '+' + n;

@@ -84,6 +84,10 @@ const SalvarFixo = z.object({
   evolutionUrl: z.union([z.literal(''), z.string().url().max(300)]).optional(),
   evolutionApiKey: z.string().max(400).optional(),
   relatorioDestinos: z.string().max(400).optional(),
+  /* aplicativos: avisos do app do iPhone */
+  appleChaveAvisos: z.string().trim().max(1000).refine((v) => !v || v.includes('BEGIN PRIVATE KEY'), 'Cole o conteúdo inteiro do arquivo .p8 (começa com -----BEGIN PRIVATE KEY-----).').optional(),
+  appleChaveAvisosId: z.string().trim().regex(/^([A-Za-z0-9]{10})?$/, 'O ID da chave tem 10 letras e números.').optional(),
+  appleEquipeId: z.string().trim().regex(/^([A-Za-z0-9]{10})?$/, 'O ID da equipe tem 10 letras e números.').optional(),
   midiaAutomatica: z.enum(['', '0', '1']).optional(), /* midia-sob-demanda */
   ...CamposSociais,
   asaasApiKey: Segredo,

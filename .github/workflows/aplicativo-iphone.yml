@@ -1,0 +1,45 @@
+# Aplicativo do iPhone. O iPhone só compila em Mac: o GitHub empresta um.
+#  - mudou algo em aplicativos/ios: confere se compila (sem assinar).
+#  - etiqueta iphone-v1.0.0-1 (versão-número do envio): assina e manda para o TestFlight. Precisa dos segredos do
+#    repositório APPLE_EQUIPE_ID, APPLE_API_CHAVE_ID, APPLE_API_EMISSOR e APPLE_API_CHAVE (ver aplicativos/LEIA.md).
+name: Aplicativo do iPhone
+on:
+  push:
+    branches: ['**']
+    tags: ['iphone-v*']
+    paths: ['aplicativos/ios/**', '.github/workflows/aplicativo-iphone.yml']
+permissions:
+  contents: read
+jobs:
+  compilar:
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults: { run: { working-directory: aplicativos/ios } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - name: Compilar (simulador)
+        if: github.ref_type == 'branch'
+        run: |
+          set -o pipefail
+          xcodebuild -project Sintonia.xcodeproj -scheme Sintonia -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug CODE_SIGNING_ALLOWED=NO build 2>&1 | tee saida.log | grep -E "error:|warning: .*swift|BUILD" | sed -E 's/^(.*): error: (.*)$/::error::\1 \2/' 
+      - name: Assinar e mandar para o TestFlight
+        if: github.ref_type == 'tag'
+        env:
+          EQUIPE: ${{ secrets.APPLE_EQUIPE_ID }}
+          CHAVE_ID: ${{ secrets.APPLE_API_CHAVE_ID }}
+          EMISSOR: ${{ secrets.APPLE_API_EMISSOR }}
+          CHAVE: ${{ secrets.APPLE_API_CHAVE }}
+          ETIQUETA: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          for v in EQUIPE CHAVE_ID EMISSOR CHAVE; do [ -n "${!v}" ] || { echo "::error::Falta o segredo da Apple ($v)"; exit 1; }; done
+          resto="${ETIQUETA#iphone-v}"; versao="${resto%-*}"; numero="${resto##*-}"
+          [[ "$versao" =~ ^[0-9]+(\.[0-9]+){1,2}$ && "$numero" =~ ^[0-9]+$ ]] || { echo "::error::Use iphone-v1.0.0-1"; exit 1; }
+          umask 077; arquivo="$RUNNER_TEMP/chave.p8"; printf '%s' "$CHAVE" > "$arquivo"; trap 'rm -f "$arquivo"' EXIT
+          acesso=(-allowProvisioningUpdates -authenticationKeyPath "$arquivo" -authenticationKeyID "$CHAVE_ID" -authenticationKeyIssuerID "$EMISSOR")
+          xcodebuild -project Sintonia.xcodeproj -scheme Sintonia -destination 'generic/platform=iOS' -configuration Release \
+            -archivePath build/Sintonia.xcarchive DEVELOPMENT_TEAM="$EQUIPE" MARKETING_VERSION="$versao" CURRENT_PROJECT_VERSION="$numero" "${acesso[@]}" archive
+          /usr/libexec/PlistBuddy -c 'Add :method string app-store-connect' -c 'Add :destination string upload' -c "Add :teamID string $EQUIPE" build/envio.plist
+          xcodebuild -exportArchive -archivePath build/Sintonia.xcarchive -exportOptionsPlist build/envio.plist -exportPath build/envio "${acesso[@]}"

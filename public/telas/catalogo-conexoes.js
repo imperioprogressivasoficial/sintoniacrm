@@ -7,6 +7,7 @@
   /* logos-reais: toda marca desta lista usa a logo oficial da central (public/telas/logos.js). */
   const marca = (nome) => () => window.SintoniaLogos?.svg(nome) || '';
   const RELATORIO = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#3aa0ff" stroke-width="2" stroke-linecap="round"><path d="M5 20V11M11 20V5M17 20v-6M22 20H2"/></svg>';
+  const IPHONE = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#3aa0ff" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M11 18h2"/></svg>';
   const AGENDA = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#3aa0ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.75" y="5" width="16.5" height="15.25" rx="3"/><path d="M3.75 9.75h16.5M8.25 3v3.5M15.75 3v3.5"/></svg>';
   /* Agenda serve a três sistemas: mostra a logo do sistema que a loja ligou (quando é um só); sem nenhum, o calendário de traço. */
   const agenda = () => (estado.agendaSistema && window.SintoniaLogos?.svg(estado.agendaSistema)) || AGENDA;
@@ -24,6 +25,7 @@
     ['hostinger', 'email', 'E-mail Hostinger', 'Use o e-mail do seu domínio para falar com as clientes.', marca('hostinger')],
     ['capi', 'capi', 'Meta Ads', 'Avisa a Meta quando o lead agenda e comparece, para o anúncio aprender.', marca('meta')],
     ['relatorio', 'relatorio', 'Relatório do dia', 'Resumo das 20h no WhatsApp de quem você escolher.', () => RELATORIO],
+    ['iphone', 'iphone', 'Avisos no iPhone', 'Chave da Apple para o aplicativo do iPhone avisar de mensagem nova.', () => IPHONE], /* aplicativos */
   ];
 
   const css = document.createElement('style');
@@ -127,6 +129,7 @@
     estado.capi = lig('capiLigado');
     estado['whatsapp-oficial'] = Object.keys(c).some((k) => /^metaToken/.test(k) && c[k]?.definido); /* api-oficial */
     estado.relatorio = Boolean(r?.destinosRelatorio?.length);
+    estado.iphone = def('appleChaveAvisos') && def('appleChaveAvisosId') && def('appleEquipeId'); /* aplicativos */
     const contas = Array.isArray(emails) ? emails : emails?.contas || [];
     const tem = (p) => contas.some((k) => (k.predefinicao || '').includes(p));
     estado.gmail = tem('gmail'); estado.outlook = tem('outlook'); estado.hostinger = tem('hostinger');

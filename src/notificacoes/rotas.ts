@@ -4,6 +4,7 @@ import type { Usuario } from '../auth/contas.js';
 import type { ArmazemNotificacoes } from './armazem.js';
 import type { Notificador } from './notificador.js';
 import type { ChavesPush } from './push.js';
+import { enderecoIphone } from './apns.js';
 import { ehGestor, veTudo } from '../auth/acesso.js';
 import type { UnidadeId } from '../domain.js';
 import { existeUnidade, idsUnidades, unidadeDe, zUnidade } from '../unidades.js';
@@ -217,6 +218,15 @@ export function registrarNotificacoes(app: FastifyInstance, o: OpcoesNotificacoe
     const agente = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'].slice(0, 300) : undefined;
     await o.armazem.inscrever({ endpoint: b.endpoint, usuarioId: u.id, p256dh: b.keys.p256dh, auth: b.keys.auth, ...(agente ? { agente } : {}) });
     return { ok: true, aparelhos: (await o.armazem.inscricoes(u.id)).length };
+  });
+
+  /* aplicativos: o app do iPhone manda o código do aparelho (Apple), não uma inscrição de navegador. */
+  app.post('/api/push/iphone', async (req) => {
+    const u = exigeLogin(req);
+    const b = z.object({ codigo: z.string().regex(/^[0-9a-fA-F]{32,200}$/, 'Código de aparelho inválido'), teste: z.boolean().optional() }).parse(req.body);
+    const endpoint = enderecoIphone(b.codigo, b.teste === true);
+    await o.armazem.inscrever({ endpoint, usuarioId: u.id, p256dh: 'apple', auth: 'apple', agente: 'Aplicativo Sintonia (iPhone)' });
+    return { ok: true, endpoint, aparelhos: (await o.armazem.inscricoes(u.id)).length };
   });
 
   app.post('/api/push/sair', async (req) => {

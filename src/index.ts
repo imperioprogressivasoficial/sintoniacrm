@@ -111,6 +111,7 @@ import { Notificador, observarEventos } from './notificacoes/notificador.js';
 import { montarAgentesIa } from './agentes-ia/montar.js';
 import { moverEtapaPara, tagsParaAgentes } from './agentes-ia/ligar.js';
 import { ChavesPush, enviadorWebPush } from './notificacoes/push.js';
+import { EnviadorIphone, enviadorDosDois } from './notificacoes/apns.js'; /* aplicativos */
 import { ArmazemDemoMemoria, ArmazemDemoPostgres, type ArmazemDemo } from './demo/armazem.js';
 import { Demo } from './demo/demo.js';
 import { registrarDemo } from './demo/rotas.js';
@@ -483,13 +484,18 @@ const armazemChamadas = pool ? new ArmazemChamadasPostgres(pool) : new ArmazemCh
 const chavesPush = new ChavesPush(armazemNotificacoes, cofre);
 /* conversa-extra: silenciar e arquivar conversas, por pessoa (o push respeita o silêncio) */
 const pessoais = pool ? new ConversasPessoaisPostgres(pool) : new ConversasPessoaisMemoria();
+/* aplicativos: a chave dos avisos do iPhone vem de Conexões (lida na hora de enviar). */
+const chaveApple = () => {
+  const [p8, chaveId, equipeId] = [conexoes.get('appleChaveAvisos'), conexoes.get('appleChaveAvisosId'), conexoes.get('appleEquipeId')];
+  return p8 && chaveId && equipeId ? { p8, chaveId, equipeId } : undefined;
+};
 const notificador = new Notificador({
   silenciaram: (conversaId, agora) => pessoais.silenciaramAgora(conversaId, agora),
   armazem: armazemNotificacoes,
   contas,
   repo,
   empresaId: cfg.SINTONIA_EMPRESA_ID,
-  push: { chaves: chavesPush, enviador: enviadorWebPush, assunto: `mailto:${process.env.VAPID_EMAIL || cfg.ADMIN_EMAIL || 'suporte@example.com'}` },
+  push: { chaves: chavesPush, enviador: enviadorDosDois(enviadorWebPush, new EnviadorIphone(chaveApple)), assunto: `mailto:${process.env.VAPID_EMAIL || cfg.ADMIN_EMAIL || 'suporte@example.com'}` },
   // Cliente esperando: sem alerta enquanto um bot ou um follow-up conduz a conversa (criados mais abaixo).
   automacaoAtiva: async (id) => (await armazemBots.ativasDaConversa(id)).length > 0 || Boolean((await followup.seloDaConversa(id)).cadencia),
   serenaPausada: (c) => chaveSerena.pausada() && !(c && chaveSerena.liberadaNesta(c)) /* serena-chave: modo IA também avisa "cliente esperando" (ia-so-aqui: menos a conversa com a Serena ligada só para ela) */,

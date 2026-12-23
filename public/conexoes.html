@@ -504,6 +504,16 @@
     <div class="linha"><button class="botao" data-salvar="relatorioDestinos">Salvar</button><span class="res" id="res-relatorio" role="status"></span></div>
   </section>
 
+  <!-- aplicativos: chave dos avisos do app do iPhone (conta Apple Developer) -->
+  <section id="iphone" aria-labelledby="t-iphone">
+    <h2 id="t-iphone"><span class="ic tinta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M11 18h2"/></svg></span><span>Avisos no iPhone<small>Para o aplicativo da App Store</small></span></h2>
+    <p>Com esta chave, o aplicativo do iPhone recebe os avisos de mensagem nova. O Android não precisa. Ela vem da conta Apple Developer, em <b>Certificates, IDs &amp; Profiles › Keys</b>.</p>
+    <label>Conteúdo do arquivo .p8 <input id="appleChaveAvisos" type="password" autocomplete="off" placeholder="-----BEGIN PRIVATE KEY-----"></label>
+    <label>ID da chave <input id="appleChaveAvisosId" type="text" autocomplete="off" maxlength="10" placeholder="10 letras e números"></label>
+    <label>ID da equipe (Team ID) <input id="appleEquipeId" type="text" autocomplete="off" maxlength="10" placeholder="10 letras e números"></label>
+    <div class="linha"><button class="botao" data-salvar="appleChaveAvisos,appleChaveAvisosId,appleEquipeId">Salvar</button><span class="res" role="status"></span></div>
+  </section>
+
   <!-- sem-pagamento: a seção Pagamentos saiu (nada se compra pelo app). -->
 
   <div class="grupo">Anúncios</div>

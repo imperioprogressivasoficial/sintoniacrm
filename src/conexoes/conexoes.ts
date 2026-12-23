@@ -75,6 +75,11 @@ export const CAMPOS = {
   /** Chave do painel do BI (vai no cabeçalho x-bi-chave); nunca volta para a tela. */
   metaGastoChave: { segredo: true },
 
+  /* aplicativos: avisos do app do iPhone (src/notificacoes/apns.ts), da conta Apple Developer. */
+  appleChaveAvisos: { segredo: true },
+  appleChaveAvisosId: { segredo: false },
+  appleEquipeId: { segredo: false },
+
   // ---------- Redes sociais (src/conexoes/sociais.ts). "Ligado" = "1"; unidade = quem recebe as conversas. ----------
   messengerLigado: { segredo: false },
   messengerUnidade: { segredo: false },
