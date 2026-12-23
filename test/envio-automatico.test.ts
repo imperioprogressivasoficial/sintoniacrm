@@ -9,7 +9,7 @@ const AGORA = new Date('2026-12-22T15:00:00Z');
 const TEL = '5571988124471';
 
 /** Loja que era chip (QR Code) e passou para a API oficial: a conversa ainda aponta para o chip antigo. */
-async function montar(o: { categoria?: string; canalId?: string; unidadeDoNumero?: 'norte' | 'sumare' } = {}) {
+async function montar(o: { categoria?: string; canalId?: string; unidadeDoNumero?: 'norte' | 'sumare'; geral?: boolean } = {}) {
   const enviados: Array<{ canalId: string; telefone: string; modelo?: string; texto?: string }> = [];
   const meta: CanalWhatsApp = {
     tipo: 'meta',
@@ -22,7 +22,7 @@ async function montar(o: { categoria?: string; canalId?: string; unidadeDoNumero
   const sintonia = new Sintonia({
     empresaId: 'imperio',
     repo,
-    numeros: [{ canalId: '921742', unidade: o.unidadeDoNumero ?? 'norte', canal: meta }],
+    numeros: [{ canalId: '921742', unidade: o.unidadeDoNumero ?? 'norte', canal: meta, ...(o.geral ? { amarrado: false } : {}) }],
     agente: { executar: async () => ({ texto: '', acoes: [], recusou: false }) },
     agora: () => AGORA,
     enviosParados: () => estado.parados,
@@ -44,6 +44,12 @@ describe('envio automático', () => {
     const m = await montar();
     expect(m.sintonia.precisaModelo(m.conversa)).toBe(true);
     await m.sintonia.enviarAutomatico(m.conversa, 'texto livre', 'Lembrete', { finalidade: 'lembrete' });
+    expect(m.enviados).toEqual([{ canalId: '921742', telefone: TEL, modelo: 'lembrete' }]);
+  });
+
+  it('número oficial geral (sem amarra) atende a conversa antiga de qualquer loja', async () => {
+    const m = await montar({ unidadeDoNumero: 'sumare', geral: true });
+    await m.sintonia.enviarAutomatico(m.conversa, 'oi', 'Lembrete', { finalidade: 'lembrete' });
     expect(m.enviados).toEqual([{ canalId: '921742', telefone: TEL, modelo: 'lembrete' }]);
   });
 

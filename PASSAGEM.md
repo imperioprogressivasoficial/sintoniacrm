@@ -13,6 +13,10 @@ Este arquivo é o caderno de passagem. **Quem chega lê primeiro; quem sai escre
 1. Faça commit e push de **tudo** (nada só no seu computador nem só no servidor).
 2. Atualize a seção "Onde parei" abaixo: branch, o que ficou pronto, o que falta, o que está no ar.
 
+- **23/12, Claude Max — decisões do dono (valem daqui em diante):**
+  - Os chips são **gerais**: 2 números oficiais atendem as duas lojas (não existe mais "ligar Sumaré / ligar Norte"). Pode virar um chip só para tudo; Feira de Santana terá o dela. O terceiro (Primeira Experiência) fica **fora**. O Kommo vai ser **cancelado** (antes: exportar contatos e desligar o robô de cada número).
+  - Lançamento em **janeiro**, com aplicativo na **Play Store e na App Store**. Agendar direto no Trinks pela Sintonia.
+  - Feito: Conexões › WhatsApp oficial é por número ("Usar este número", "+ Outro número oficial"), sem pedir loja; oficial geral assume conversa antiga de qualquer loja; chip solto por QR Code convive com os oficiais (`test/chips-gerais.test.ts`).
 - **23/12, Claude Max — pronto na branch claude/paginas-vendas-login, NÃO publicado (falta o ok do dono):**
   - Menu: Pipelines abaixo do Dashboard; Atendimento com Rodízio de leads, Prazo de resposta e Envios agendados; Agenda com Agenda, Rotina, Tarefas e Agendamento online. Tarefas aparecem na Agenda. Endereço antigo `/distribuicao-e-prazos` continua valendo.
   - Entrada: tour convida uma vez só por pessoa (migração 830, `tourVisto`); tela de carregando com barra e pedidos em grupos de 4; foto de perfil virou barrinha que se fecha para sempre (`avisoFotoFechado`), ninguém fica travado.

@@ -8,7 +8,8 @@ import { PREFIXO_INSTANCIA } from '../channels/evolution-admin.js';
 
 /**
  * Números de WhatsApp em vigor, a partir das Conexões. Cada unidade usa a API escolhida na tela:
- * oficial (Meta, pelo Phone Number ID) ou não oficial (Evolution, pela instância do QR Code). Nunca as duas.
+ * oficial (Meta, pelo Phone Number ID) ou não oficial (Evolution, pela instância do QR Code). Chip solto (sem amarra,
+ * o padrão) é geral: atende todas as lojas e convive com os números oficiais.
  */
 export interface FonteNumeros {
   conexoes: Conexoes;
@@ -54,7 +55,8 @@ export function numerosDasConexoes(f: FonteNumeros): NumeroConectado[] {
 
   if (f.evolution) {
     for (const n of conexoes.numeros()) {
-      if (conexoes.canalDaUnidade(n.unidade) === 'meta') continue;
+      // dono 23/12: os chips são gerais. Só o chip amarrado à loja sai quando ela passa para a API oficial; o solto continua.
+      if (n.amarrado === true && conexoes.canalDaUnidade(n.unidade) === 'meta') continue;
       // unidade-cliente: chip sem amarra (o padrão) = conversa nova sem unidade; amarrado = nasce na unidade dele.
       if (!lista.some((x) => x.canalId === n.canalId)) lista.push({ ...n, canal: f.evolution, amarrado: n.amarrado === true });
     }

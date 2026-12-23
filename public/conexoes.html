@@ -335,12 +335,8 @@
     <p>Conecte o WhatsApp oficial da empresa num toque: abre a janela do Facebook, você escolhe o número e a Sintonia faz o resto. As mensagens chegam direto da Meta, sem celular ligado.</p>
     <div class="cartao fb-app" id="fb-app" hidden></div>
     <div class="cartoes um" id="meta-lojas"></div>
-    <!-- auditoria 22/12: a escolha estava numa seção que nunca abria; agora fica junto da API oficial -->
-    <div id="lojas-canal">
-      <h3 id="t-canal">Qual WhatsApp cada loja usa</h3>
-      <p>Uma loja usa um caminho por vez. Conecte a API oficial aqui em cima, toque em <b>Testar</b> e só então escolha <b>Oficial</b>.</p>
-      <div class="cartoes" id="escolhas"></div>
-    </div>
+    <!-- dono 23/12: os chips são gerais (atendem todas as lojas): aqui se liga o número, sem perguntar a loja -->
+    <div class="linha" id="lojas-canal"><button class="botao leve" type="button" id="meta-outro">+ Outro número oficial</button></div>
     <details class="meta-manual" id="oficial-avancado">
       <summary>Avançado (webhook, dados do app e modelos de mensagem)</summary>
       <div id="fb-app-trocar"></div>
@@ -351,11 +347,11 @@
       <summary>Passo a passo para preencher à mão (avançado)</summary>
       <ol>
         <li>Entre em <b>developers.facebook.com</b> › <b>Meus apps</b> e abra (ou crie) o app do tipo <b>Empresa</b> com o produto <b>WhatsApp</b>.</li>
-        <li>Em <b>WhatsApp › Configuração da API</b>, copie o <b>Phone Number ID</b> (identificação do número) e o <b>WhatsApp Business Account ID</b> de cada loja e cole aqui.</li>
+        <li>Em <b>WhatsApp › Configuração da API</b>, copie o <b>Phone Number ID</b> (identificação do número) e o <b>WhatsApp Business Account ID</b> de cada número e cole aqui.</li>
         <li>Crie um <b>token permanente</b>: Configurações do negócio › <b>Usuários do sistema</b> › gerar token com as permissões <code>whatsapp_business_messaging</code> e <code>whatsapp_business_management</code>. Cole em “Token de acesso”.</li>
         <li>Em <b>Configurações do app › Básico</b>, clique em “Mostrar” no <b>Chave secreta do app</b> (App Secret) e cole aqui. Com ela a Sintonia confere que cada aviso veio mesmo da Meta.</li>
-        <li>Em <b>WhatsApp › Configuração › Webhook</b>, clique em <b>Editar</b>: cole a <b>URL do webhook</b> acima e o <b>Verify Token</b> da loja. Salve e, em “Campos do webhook”, assine <code>messages</code> e <code>message_template_status_update</code> (aviso de modelo aprovado ou recusado).</li>
-        <li>Volte aqui, toque em <b>Testar</b> na loja e, se responder, escolha <b>Oficial</b> para ela lá em cima.</li>
+        <li>Em <b>WhatsApp › Configuração › Webhook</b>, clique em <b>Editar</b>: cole a <b>URL do webhook</b> acima e o <b>Verify Token</b> do número. Salve e, em “Campos do webhook”, assine <code>messages</code> e <code>message_template_status_update</code> (aviso de modelo aprovado ou recusado).</li>
+        <li>Volte aqui, toque em <b>Testar</b> e, se responder, em <b>Usar este número</b>.</li>
       </ol>
     </details>
       <div id="mo-lugar"></div>
@@ -784,37 +780,32 @@
     if (resumo) preencher();
   }
 
-  // ---------- qual WhatsApp cada loja usa ----------
+  // ---------- API oficial: ligar e desligar cada número ----------
+  /* dono 23/12: cada vaga guarda um número oficial (por dentro ainda leva o id de uma unidade, mas o número é geral: a
+     conversa nasce sem loja e a cliente escolhe). Aqui só se mostra "Usar este número" / "Parar de usar". */
+  const nomeOficial = (u) => `WhatsApp oficial ${UNIDADES.findIndex(([x]) => x === u) + 1}`;
   function desenharEscolhas() {
-    if (!resumo) return;
-    $('escolhas').replaceChildren(...UNIDADES.map(([u, suf, nome]) => {
-      const atual = resumo.canais?.[u] || 'evolution';
-      const infoMeta = meta?.unidades.find((x) => x.unidade === u);
-      const evoNum = resumo.numeros.some((n) => n.unidade === u);
-      const pronta = atual === 'meta' ? Boolean(infoMeta?.pronta) : evoNum;
-      const estado = el('span', { className: 'estado' + (pronta ? ' ok' : ' aviso'), textContent: atual === 'meta' ? (pronta ? 'Oficial ativa' : 'Oficial: falta configurar') : (evoNum ? 'QR Code conectado' : 'Sem número conectado') });
+    if (!meta) return;
+    for (const info of meta.unidades) {
+      const vaga = $(`meta-uso-${info.unidade}`); if (!vaga) continue;
+      const usando = info.canal === 'meta';
+      if (!info.pronta && !usando) { vaga.replaceChildren(); continue; }
+      const suf = UNIDADES.find(([u]) => u === info.unidade)[1];
       const res = el('span', { className: 'res', role: 'status' });
-      const opcao = (valor, titulo, sub) => {
-        const b = el('button', { type: 'button' }, titulo, el('small', { textContent: sub }));
-        b.setAttribute('aria-pressed', String(atual === valor));
-        b.addEventListener('click', async () => {
-          if (valor === atual) return;
-          if (valor === 'meta' && !infoMeta?.pronta) { mostrar(res, false, 'Conecte a API oficial desta loja primeiro (aqui em cima).'); return; }
-          const aviso = valor === 'meta'
-            ? `${nome} passa a usar a API oficial: as mensagens chegam pelo número da Meta e o QR Code deixa de ser usado. Continuar?`
-            : `${nome} volta para a API não oficial (QR Code). As mensagens da API oficial deixam de entrar. Continuar?`;
-          if (!(await window.SintoniaPergunta({ titulo: 'Trocar o jeito de conectar?', texto: aviso.replace(/ Continuar\?$/, ''), ok: 'Continuar' }))) return; /* pergunta-bonita */
-          b.parentElement.setAttribute('aria-busy', 'true');
-          try { resumo = await api('/api/conexoes', { method: 'PUT', body: JSON.stringify({ ['canal' + suf]: valor }) }); desenharEscolhas(); carregarMeta(); carregarLojas(); }
-          catch (x) { mostrar(res, false, x.message); }
-          finally { b.parentElement.removeAttribute('aria-busy'); }
-        });
-        return b;
-      };
-      const escolha = el('div', { className: 'escolha', role: 'group' }, opcao('evolution', 'Não oficial', 'QR Code'), opcao('meta', 'Oficial', 'Meta'));
-      escolha.setAttribute('aria-label', `API de WhatsApp de ${nome}`);
-      return el('div', { className: 'cartao' }, el('div', { className: 'cab' }, el('b', { textContent: nome }), estado), escolha, res);
-    }));
+      const bt = el('button', { className: 'botao' + (usando ? ' leve' : ''), type: 'button', textContent: usando ? 'Parar de usar' : 'Usar este número' });
+      bt.addEventListener('click', async () => {
+        const ok = await window.SintoniaPergunta(usando
+          ? { titulo: 'Parar de usar este número?', texto: 'As mensagens dele deixam de entrar na Sintonia. Os dados continuam salvos.', ok: 'Parar de usar' }
+          : { titulo: 'Usar este número na Sintonia?', texto: 'As mensagens dele passam a chegar em Conversas, para todas as lojas. Se ele também está em outro CRM, desligue antes o robô de lá: senão a cliente recebe duas respostas.', ok: 'Usar este número' });
+        if (!ok) return;
+        bt.setAttribute('aria-busy', 'true');
+        try { resumo = await api('/api/conexoes', { method: 'PUT', body: JSON.stringify({ ['canal' + suf]: usando ? 'evolution' : 'meta' }) }); await carregarMeta(); carregarLojas(); }
+        catch (x) { mostrar(res, false, x.message); bt.removeAttribute('aria-busy'); }
+      });
+      vaga.replaceChildren(bt, res);
+    }
+    const livre = meta.unidades.find((x) => !$(`meta-${x.unidade}`));
+    $('meta-outro').hidden = !livre || !meta.unidades.some((x) => x.pronta);
   }
 
   // ---------- não oficial: números por QR Code ----------
@@ -1081,7 +1072,7 @@
   }
 
 
-  // ---------- oficial: dados de cada loja ----------
+  // ---------- oficial: dados de cada número ----------
   // marketing: a seção "Anúncios da Meta" (API de Conversões e conta de anúncios) está em /telas/anuncios-conexao.js.
 
   function cartaoMeta(u, suf, nome, unico = false) {
@@ -1124,6 +1115,7 @@
     return el('div', { className: 'cartao', id: `meta-${u}` },
       el('div', { className: 'cab' }, el('b', { textContent: nome }), el('span', { className: 'estado', id: `meta-estado-${u}`, textContent: '…' })),
       el('p', { id: `meta-visto-${u}` }),
+      el('div', { className: 'linha', id: `meta-uso-${u}` }),
       el('div', { className: 'linha fb-linha' }, btFb), resFb,
       (manual.append(
       /* unidade-cliente: nome livre do número e "Amarrar este número a uma unidade" (desligado por padrão) */
@@ -1222,10 +1214,10 @@
         <li>Em <b>developers.facebook.com › Meus apps</b>, abra o app da empresa (tipo <b>Empresa</b>) com o produto <b>WhatsApp</b>. O <b>App ID</b> e a <b>Chave secreta do app</b> ficam em <b>Configurações do app › Básico</b>.</li>
         <li>Adicione o produto <b>Login do Facebook para Empresas</b> › <b>Configurações</b> › <b>Criar configuração</b> do tipo <b>Cadastro incorporado do WhatsApp</b>. Copie o <b>ID da configuração</b>.</li>
         <li>Em <b>Login do Facebook para Empresas › Configurações</b>, coloque <b>sintonia.n8nimperio.tech</b> em domínios permitidos para o SDK de JavaScript.</li>
-        <li>Em <b>WhatsApp › Configuração › Webhook</b>, cole a <b>URL do webhook</b> abaixo e o <b>Verify Token</b> de uma das lojas, e assine <code>messages</code>.</li>
+        <li>Em <b>WhatsApp › Configuração › Webhook</b>, cole a <b>URL do webhook</b> abaixo e o <b>Verify Token</b> de um dos números, e assine <code>messages</code>.</li>
       </ol>`);
       box.replaceChildren(el('div', { className: 'cab' }, el('b', { textContent: 'App da Meta (uma vez só)' }), el('span', { className: 'estado aviso', textContent: trocando ? 'Trocando' : 'Falta configurar' })),
-        el('p', { textContent: 'Com isso, cada loja conecta o WhatsApp oficial num toque: abre a janela da Meta e a Sintonia faz o resto.' }),
+        el('p', { textContent: 'Com isso, cada número oficial conecta num toque: abre a janela da Meta e a Sintonia faz o resto.' }),
         el('label', {}, 'App ID', appId), el('label', {}, 'ID da configuração (cadastro incorporado)', configId), el('label', {}, 'Chave secreta do app', chave),
         el('div', { className: 'linha' }, salvar, r), passos);
     }
@@ -1237,9 +1229,8 @@
     for (const info of meta.unidades) {
       const suf = UNIDADES.find(([u]) => u === info.unidade)[1];
       if (!$(`metaVerifyToken${suf}`)) {
-        if (!(info.pronta || info.faltando.length < 4)) continue; // loja sem número oficial: não aparece
-        const nomeU = UNIDADES.find(([x]) => x === info.unidade)[2];
-        const novo = cartaoMeta(info.unidade, suf, nomeU); $('meta-lojas').append(novo); ligarBotoes(novo); preencher();
+        if (!(info.pronta || info.faltando.length < 4)) continue; // vaga sem número oficial: não aparece
+        const novo = cartaoMeta(info.unidade, suf, nomeOficial(info.unidade), !resumo?.campos?.[`metaAmarrar${suf}`]?.valor); $('meta-lojas').append(novo); ligarBotoes(novo); preencher();
       }
       $(`metaVerifyToken${suf}`).value = info.verifyToken || '';
       const est = $(`meta-estado-${info.unidade}`);
@@ -1257,10 +1248,9 @@
      A API oficial não traz conversas antigas: o fim diz "conectado", sem prometer histórico. */
   function sincronizarMeta(u) {
     const S = window.SintoniaSincronizando; if (!S) return;
-    const nome = NOMES[u] || '';
     S.abrir({
       nome: 'WhatsApp oficial', artigo: 'o',
-      sub: `Ligando o número da API oficial${UNIDADES.length > 1 && nome ? ' de ' + nome : ''} às Conversas.`,
+      sub: 'Ligando o número da API oficial às Conversas.',
       passos: [
         { texto: 'Conferindo o número na Meta', pronto: 'Número conferido na Meta', fazer: async (ctx) => {
           const r = await api(`/api/conexoes/meta/${u}/testar`, { method: 'POST', body: '{}' });
@@ -1278,7 +1268,7 @@
         const m = ctx.numero?.modelos;
         const partes = ['As mensagens novas chegam nas Conversas na hora. As conversas antigas não são trazidas pela API oficial.'];
         if (m !== undefined) partes.push(`${m} ${m === 1 ? 'modelo de mensagem aprovado' : 'modelos de mensagem aprovados'}.`);
-        if (ctx.info && ctx.info.canal !== 'meta') partes.push(`Ainda não está em uso${UNIDADES.length > 1 && nome ? ' em ' + nome : ''}: escolha “Oficial” em “Qual WhatsApp cada loja usa”.`);
+        if (ctx.info && ctx.info.canal !== 'meta') partes.push('Ainda não está em uso: toque em “Usar este número”.');
         return { titulo: 'WhatsApp oficial conectado', texto: partes.join('\n'), botao: { texto: 'Ver conversas', href: '/app#vista=conversas' } };
       },
       falha: (x) => ({ titulo: 'A Meta não aceitou o número', texto: `Os dados foram salvos, mas a Meta respondeu: ${x?.message || 'sem resposta'}. Confira o Phone Number ID e o token e toque em Testar.` }),
@@ -1287,8 +1277,13 @@
 
   (async () => {
     await carregarUnidades(); /* unidades */
-    /* dono 02/12: um WhatsApp oficial só (sem separar por loja). Outra loja só aparece se já tiver número ligado. */
-    $('meta-lojas').replaceChildren(cartaoMeta(UNIDADES[0][0], UNIDADES[0][1], 'WhatsApp oficial', true));
+    /* dono 02/12 e 23/12: os números oficiais são gerais. Começa com um; "+ Outro número oficial" abre a próxima vaga. */
+    $('meta-outro').addEventListener('click', () => {
+      const livre = meta?.unidades.find((x) => !$(`meta-${x.unidade}`)); if (!livre) return;
+      const novo = cartaoMeta(livre.unidade, UNIDADES.find(([u]) => u === livre.unidade)[1], nomeOficial(livre.unidade), true);
+      $('meta-lojas').append(novo); ligarBotoes(novo); preencher(); carregarMeta(); novo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    $('meta-lojas').replaceChildren(cartaoMeta(UNIDADES[0][0], UNIDADES[0][1], nomeOficial(UNIDADES[0][0]), true));
     document.querySelectorAll('input[type=password]').forEach((i) => (i.dataset.ph = i.placeholder));
     ligarBotoes(document);
     resumo = await api('/api/conexoes'); preencher(); desenharEscolhas();

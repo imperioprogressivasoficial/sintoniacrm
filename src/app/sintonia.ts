@@ -793,12 +793,14 @@ export class Sintonia {
   /**
    * chip → oficial: quando a loja troca o QR Code pela API oficial, as conversas antigas continuam com o id do chip,
    * que saiu da lista. Elas passam a sair pelo número oficial da MESMA loja (a janela de 24 h dele está fechada até a
-   * cliente escrever por ali: só modelo aprovado passa). Chip de outra loja, conversa sem loja ou rede social: não troca.
+   * cliente escrever por ali: só modelo aprovado passa). Sem oficial da loja, vale o oficial geral (sem amarra: atende todas,
+   * dono 23/12). Oficial amarrado a outra loja ou rede social: não troca.
    */
   private numeroEmVigor(c: Conversa, canalId: string = c.canalId): NumeroConectado | undefined {
     const n = this.d.numeros.find((x) => x.canalId === canalId);
     if (n || !canalId.startsWith(PREFIXO_INSTANCIA) || ehEnderecoSocial(c.telefone)) return n;
-    return this.d.numeros.find((x) => x.canal.tipo === 'meta' && x.unidade === c.unidade);
+    const oficiais = this.d.numeros.filter((x) => x.canal.tipo === 'meta');
+    return oficiais.find((x) => x.unidade === c.unidade) ?? oficiais.find((x) => x.amarrado === false);
   }
 
   /** conversa-unica: os números/contas conectados (para a lista "Responder por"). */

@@ -74,9 +74,10 @@ por SMS ou ligação. Atenção com número que já é usado hoje:
   pagamento, modelos de marketing e utilidade não saem.
 
 ### 8. Colar tudo na Sintonia
-**Mais › Conexões › WhatsApp oficial (Meta)**, no cartão de cada loja (os mesmos nomes da tela):
+**Mais › Conexões › WhatsApp oficial (Meta)**, no cartão de cada número (os mesmos nomes da tela):
 - **Phone Number ID**, **WhatsApp Business Account ID**, **Token de acesso** (o token permanente) e **App Secret**.
-- Toque em **Salvar** e em **Testar**. Depois, em **Qual WhatsApp cada loja usa**, escolha **Oficial** para a loja.
+- Toque em **Salvar** e em **Testar**. Depois, em **Usar este número**. Para o segundo chip, **+ Outro número oficial**.
+- Os chips são **gerais** (dono 23/12): atendem todas as lojas; a conversa nasce sem loja e a cliente escolhe.
 
 ### 9. Modelos
 1. Em *Modelos do WhatsApp oficial*, toque em **Criar modelos sugeridos**. Eles vão para a análise da Meta (de

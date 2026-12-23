@@ -172,7 +172,7 @@
       res,
       ajuda(),
       prontas.length ? blocoModelos() : el('div', { class: 'mo-aviso', role: 'status' }, el('span', { text: d.unidades.length
-        ? `Falta o WhatsApp Business Account ID de ${d.unidades.map((u) => u.nome).join(', ')} (no cartão da loja, aqui em cima). Com ele, os modelos aparecem aqui.`
+        ? `Falta o WhatsApp Business Account ID de ${d.unidades.map((u) => u.nome).join(', ')} (no cartão do número, aqui em cima). Com ele, os modelos aparecem aqui.`
         : 'Preencha primeiro os dados da API oficial de uma loja (Phone Number ID, WhatsApp Business Account ID, token e App Secret, nos cartões aqui em cima). Veja o passo a passo abaixo.' })),
       blocoLigacoes(),
       blocoCusto(),
@@ -195,10 +195,10 @@
             el('li', { text: 'Quer testar antes? Use um número novo (chip) só para a API oficial e mude o principal depois.' }))),
         li(b('Token permanente: '), 'em Configurações do negócio › Usuários › ', b('Usuários do sistema'), ', crie um usuário do sistema (Administrador), adicione o app e a conta do WhatsApp como ativos (controle total) e gere um token sem validade com as permissões ', c('whatsapp_business_messaging'), ' e ', c('whatsapp_business_management'), '.'),
         li(b('Os números de identificação: '), 'em WhatsApp › Configuração da API, copie o ', b('Phone Number ID'), ' (identificação do número) e o ', b('WhatsApp Business Account ID'), '. Em Configurações do app › Básico, copie a ', b('Chave secreta do app (App Secret)'), '.'),
-        li(b('Na Sintonia: '), 'nos cartões das lojas aqui em cima, cole o Phone Number ID, o WhatsApp Business Account ID, o Token de acesso e o App Secret e toque em ', b('Salvar'), ' e ', b('Testar'), '. As chaves ficam guardadas só no banco, com segredo.'),
+        li(b('Na Sintonia: '), 'no cartão do número aqui em cima, cole o Phone Number ID, o WhatsApp Business Account ID, o Token de acesso e o App Secret e toque em ', b('Salvar'), ' e ', b('Testar'), '. As chaves ficam guardadas só no banco, com segredo.'),
         li(b('Webhook: '), 'no app da Meta, em WhatsApp › Configuração › Webhook › Editar, cole a ', b('URL do webhook'), ' e o ', b('Verify Token'), ' que a Sintonia mostra aqui em cima. Depois, em Campos do webhook, assine ', c('messages'), ' e ', c('message_template_status_update'), ' (avisa quando um modelo é aprovado ou recusado).'),
         li(b('Verificação do negócio e pagamento: '), 'em Configurações do negócio › Central de segurança, faça a ', b('Verificação da empresa'), ' (documentos da empresa). No WhatsApp Manager › Cobrança, cadastre o cartão de crédito. Sem isso a Meta limita os envios.'),
-        li(b('Ligar: '), 'em “Qual WhatsApp cada loja usa”, escolha ', b('Oficial'), ' para a loja. Aqui embaixo, toque em ', b('Criar modelos sugeridos'), ', espere a Meta aprovar (de minutos a 1 dia) e confira em “Quando usar cada modelo”.')));
+        li(b('Ligar: '), 'no cartão do número, toque em ', b('Usar este número'), '. Aqui embaixo, toque em ', b('Criar modelos sugeridos'), ', espere a Meta aprovar (de minutos a 1 dia) e confira em “Quando usar cada modelo”.')));
     return det;
   }
 
