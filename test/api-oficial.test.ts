@@ -329,8 +329,8 @@ describe.each(fabricas)('Janela de 24 h e modelos ($nome)', ({ criar }) => {
 describe('Escolha de canal por unidade', () => {
   const evolution = { tipo: 'evolution', lerWebhook: () => [], enviarTexto: async () => ({ idExterno: '' }) } satisfies CanalWhatsApp;
 
-  it('cada unidade usa só a API escolhida; sem escolha fica a não oficial', async () => {
-    const c = await conexoesCom({ numeros: JSON.stringify([{ canalId: 'sintonia-norte', unidade: 'norte' }, { canalId: 'sintonia-sumare', unidade: 'sumare' }]) });
+  it('chip amarrado à unidade sai quando ela passa para a oficial; sem escolha fica a não oficial', async () => {
+    const c = await conexoesCom({ numeros: JSON.stringify([{ canalId: 'sintonia-norte', unidade: 'norte', amarrado: true }, { canalId: 'sintonia-sumare', unidade: 'sumare', amarrado: true }]) });
     const ver = () => numerosDasConexoes({ conexoes: c, evolution }).map((n) => [n.unidade, n.canalId, n.canal.tipo]);
     expect(ver()).toEqual([
       ['norte', 'sintonia-norte', 'evolution'],

@@ -130,6 +130,8 @@ export interface DependenciasSintonia {
   enviosParados?: () => boolean;
   /** A cliente pediu para sair: modelo de MARKETING não vai para ela (utilidade, como confirmação de horário, continua). */
   descadastrado?: (telefone: string) => Promise<boolean>;
+  /** chips gerais: chip por QR Code que saiu do aparelho (só outro QR Code resolve): as conversas dele vão para o oficial. */
+  chipForaDoAr?: (canalId: string) => boolean;
   /**
    * conversa-unica: configuração (Mais › Conversa única) e como descrever o canal na linha "A cliente passou a falar
    * pelo número (71) 9…" / "pelo Instagram @fulana". Ausente = cada unidade com a sua conversa (como antes), sem linha.
@@ -798,9 +800,9 @@ export class Sintonia {
    */
   private numeroEmVigor(c: Conversa, canalId: string = c.canalId): NumeroConectado | undefined {
     const n = this.d.numeros.find((x) => x.canalId === canalId);
-    if (n || !canalId.startsWith(PREFIXO_INSTANCIA) || ehEnderecoSocial(c.telefone)) return n;
+    if (!canalId.startsWith(PREFIXO_INSTANCIA) || ehEnderecoSocial(c.telefone) || (n && !this.d.chipForaDoAr?.(canalId))) return n;
     const oficiais = this.d.numeros.filter((x) => x.canal.tipo === 'meta');
-    return oficiais.find((x) => x.unidade === c.unidade) ?? oficiais.find((x) => x.amarrado === false);
+    return oficiais.find((x) => x.unidade === c.unidade) ?? oficiais.find((x) => x.amarrado === false) ?? n;
   }
 
   /** conversa-unica: os números/contas conectados (para a lista "Responder por"). */

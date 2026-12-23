@@ -2130,10 +2130,16 @@ const conversaUnica = new ConversaUnica({
   log,
 });
 
+/* chips gerais (dono 23/12): chip que só volta com outro QR Code não segura conversa nem é escolhido para enviar. */
+const chipForaDoAr = (canalId: string): boolean => {
+  const s = whatsappSaude.canal(canalId);
+  return Boolean(s && (s.precisaParear || s.estado === 'desligado'));
+};
 const sintonia = new Sintonia({
   conversaUnica: { config: () => conversaUnica.config(), descreverCanal: (p) => conversaUnica.descrever(p) } /* conversa-unica */,
   enviosParados: () => conexoes.get('enviosParados') === '1', // parar-envios
   descadastrado: async (tel) => (transmissoes ? transmissoes.descadastrado(tel) : false),
+  chipForaDoAr,
   modelosOficiais: { resolver: (p) => apiOficial.resolver(p), registrarEnvio: (p) => apiOficial.registrarEnvio(p) } /* api-oficial */,
   disputa,
   filaIa,
@@ -2301,7 +2307,7 @@ const trabalhador = new Trabalhador({ fila, processar: (m) => sintonia.receber(m
 // Por qual número a unidade fala: o real; o de teste só enquanto nenhum número real estiver conectado.
 const canalDaUnidade = (unidade: import('./domain.js').UnidadeId): { canalId: string } | { erro: string } => {
   // unidade-cliente: o número da unidade, ou o chip sem amarra (atende todas); o de teste só sem número real.
-  const n = numeroParaUnidade(numeros.filter((x) => !ehCanalSocial(x.canalId)), unidade, ehReal);
+  const n = numeroParaUnidade(numeros.filter((x) => !ehCanalSocial(x.canalId) && !chipForaDoAr(x.canalId)), unidade, ehReal);
   if (n) return { canalId: n.canalId };
   return { erro: 'Esta unidade ainda não tem WhatsApp conectado. Conecte o número em Conexões.' };
 };
@@ -2897,7 +2903,7 @@ const extras = montarExtras({
   funis,
   empresaId: cfg.SINTONIA_EMPRESA_ID,
   // Conversa importada: pelo número real da unidade (se houver), senão pelo de teste.
-  canalDa: (unidade) => (numeroParaUnidade(numeros.filter((x) => !ehCanalSocial(x.canalId)), unidade, ehReal) ?? numeros.find((n) => n.unidade === unidade))?.canalId /* unidade-cliente */,
+  canalDa: (unidade) => (numeroParaUnidade(numeros.filter((x) => !ehCanalSocial(x.canalId) && !chipForaDoAr(x.canalId)), unidade, ehReal) ?? numeros.find((n) => n.unidade === unidade))?.canalId /* unidade-cliente */,
   comConversa: (id, fn) => sintonia.comConversa(id, fn),
   /* clientes-tags: origem de cada conversa no exportar (filtro e coluna) */
   origens: (ids) => rastreio.selos(ids),

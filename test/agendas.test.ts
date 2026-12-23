@@ -158,7 +158,7 @@ describe('escolha do sistema por unidade', () => {
     const ctx = { agenda: r, conversa, agora: quinta(10), acoes: [], podeEscrever: true };
     const norte = await executarFerramenta('ver_servicos', { unidade: 'norte' }, ctx);
     expect(norte.erro).toBe(false);
-    expect(JSON.parse(norte.conteudo)[0]).toMatchObject({ id: 1, preco_promocional_hoje: 290 });
+    expect(JSON.parse(norte.conteudo)[0]).toMatchObject({ id: 1, preco: null, preco_pela_tabela: true }); // dono 02/12: progressiva só pela tabela de valores
     const sumare = await executarFerramenta('ver_servicos', { unidade: 'sumare' }, ctx);
     expect(sumare).toEqual({ erro: true, conteudo: 'Integração aguardando credenciais/documentação da AppBarber (lista de serviços).' });
     // agendamento cancelado no Trinks (status 9) não aparece para a IA

@@ -53,6 +53,17 @@ describe('envio automático', () => {
     expect(m.enviados).toEqual([{ canalId: '921742', telefone: TEL, modelo: 'lembrete' }]);
   });
 
+  it('chip por QR Code que saiu do aparelho passa a conversa para o oficial; ligado, continua nele', async () => {
+    const m = await montar({ geral: true });
+    const chip = { tipo: 'evolution', lerWebhook: () => [], enviarTexto: async (canalId: string, telefone: string, texto: string) => (m.enviados.push({ canalId, telefone, texto }), { idExterno: 'c' }) } as unknown as CanalWhatsApp;
+    const d = (m.sintonia as unknown as { d: { numeros: unknown[]; chipForaDoAr?: (id: string) => boolean } }).d;
+    d.numeros.push({ canalId: 'sintonia-norte-antigo', unidade: 'norte', canal: chip, amarrado: false });
+    await m.sintonia.enviarAutomatico(m.conversa, 'oi', 'Lembrete', { finalidade: 'lembrete' });
+    d.chipForaDoAr = () => true;
+    await m.sintonia.enviarAutomatico(m.conversa, 'oi', 'Lembrete', { finalidade: 'lembrete' });
+    expect(m.enviados.map((e) => e.canalId)).toEqual(['sintonia-norte-antigo', '921742']);
+  });
+
   it('não troca de loja nem mexe em rede social: continua o erro claro', async () => {
     const outra = await montar({ unidadeDoNumero: 'sumare' });
     await expect(outra.sintonia.enviarAutomatico(outra.conversa, 'oi', 'X', { finalidade: 'lembrete' })).rejects.toThrow(/não está conectado/);
