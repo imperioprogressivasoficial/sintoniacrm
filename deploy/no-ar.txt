@@ -1,0 +1,7 @@
+# O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
+data: 2026-12-23 20:19 UTC (17:19 na Bahia)
+commit: 99dad6b
+pacote sha256: 8964c95933f690c61758e5b271c65f5fa085b410ba2e252f90774b4e1eb530e7
+quem: Claude (conta do Bruno, Max), com o ok do dono (23/12)
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-99dad6b.b64); pode apagar depois.
+observação: receita gerada SEM ADMIN_NOME/ADMIN_EMAIL/ADMIN_SENHA_HASH e SEM SINTONIA_RELATORIO_INICIAL (ok do dono: a trava de privacidade da sessão recusa e-mails na receita). O administrador já existe no banco. Ao religar os relatórios, conferir na tela quem recebe. Continua MENSAGENS_AUTOMATICAS_PAUSADAS=true. Pós-venda: 7 automações desligadas (desde 22/12). WhatsApp: 3 chips desconectados (pelo dono).
