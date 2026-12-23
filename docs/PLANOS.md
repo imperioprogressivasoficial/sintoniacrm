@@ -122,4 +122,4 @@ Decisão do dono: a mensalidade é cobrada pela Kiwify, fora do app. O Asaas aci
   - A Kiwify não gravou a carência de 365 dias pedida na criação. O link cobra na hora: só mandar depois do ano grátis.
 - A compra pede "Nome da empresa" e confirmação do e-mail.
 - Pagar **não** libera nem bloqueia o acesso: a liberação é manual. Falta ligar os avisos da Kiwify à Sintonia.
-- Artes em `docs/kiwify/`. No produto está a foto quadrada; os banners do checkout entram pelo painel da Kiwify.
+- Artes em `docs/kiwify/`. Foto quadrada no produto e banners (computador e celular) no checkout, conferidos em 23/12.

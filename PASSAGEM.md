@@ -13,7 +13,7 @@ Este arquivo é o caderno de passagem. **Quem chega lê primeiro; quem sai escre
 1. Faça commit e push de **tudo** (nada só no seu computador nem só no servidor).
 2. Atualize a seção "Onde parei" abaixo: branch, o que ficou pronto, o que falta, o que está no ar.
 
-- **23/12, Claude Max — mensalidade pela Kiwify:** produto Sintonia criado (links, preços e cuidados em docs/PLANOS.md; artes em docs/kiwify). Nada publicado no servidor. Falta: banner no checkout (painel da Kiwify), e-mail de suporte e a liberação automática do acesso.
+- **23/12, Claude Max — mensalidade pela Kiwify:** produto Sintonia criado (links, preços e cuidados em docs/PLANOS.md; artes em docs/kiwify). Nada publicado no servidor. Foto e banners já no ar. Falta: e-mail de suporte e a liberação automática do acesso.
 - **22/12, 13h54 (Bahia), Claude Max — no ar o b72d8f6:** auditoria do disparo automático + conexões (receita sem e-mails, ver deploy/no-ar.txt). auditoria do disparo automático + conexões.
   - **Disparo:** botão "Parar envios automáticos" (Transmissões; `enviosParados` em Conexões); limite oficial = pessoas em 24 h somando todos os números e os modelos das automações (padrão 250); erros da Meta separados (ritmo/pessoa/modelo/conta, `classeDoErroMeta`); conversa do chip antigo sai pelo número oficial da mesma loja; "parada na etapa"/"sem resposta" só valem para quem completa o prazo depois de ligar (migração 820); modelo desconhecido ou pausado não envia; equipe fora do público; mais frases de saída.
   - **Conexões:** "Testar" do WhatsApp oficial, Instagram e Messenger também liga os avisos (`subscribed_apps`) e confere se o número é da conta. Antes, no cadastro manual, as mensagens não chegariam.
