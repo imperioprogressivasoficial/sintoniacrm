@@ -391,6 +391,9 @@ const valoresAlvo = (a: AlvoNumero) => [a.empresaId, a.canalId, a.todasUnidades 
 /** Outra conversa da empresa (fora das que vão sair) com o mesmo telefone do contato `k`. */
 const OUTRA_CONVERSA = (k: string) => `exists (select 1 from sintonia.conversas x where x.empresa_id = ${k}.empresa_id
   and (x.telefone = ${k}.telefone or (${k}.telefone_chave is not null and x.telefone_chave = ${k}.telefone_chave)))`;
+/** Cliente da base do Trinks: a ficha dela não existe só por causa da conversa (fica). */
+const NO_TRINKS = (k: string) => `exists (select 1 from sintonia.trinks_clientes tc where tc.empresa_id = ${k}.empresa_id and tc.telefone is not null
+  and sintonia.telefone_chave(tc.telefone) = coalesce(${k}.telefone_chave, sintonia.telefone_chave(${k}.telefone)))`;
 
 export class LimpezaNumeroPostgres implements LimpezaNumero {
   constructor(private readonly pool: pg.Pool) {}
@@ -404,7 +407,8 @@ export class LimpezaNumeroPostgres implements LimpezaNumero {
                 where m.conversa_id in (select id from alvo))::int as midias,
               (select count(*) from sintonia.contatos k where k.empresa_id = $1 and k.telefone in (select telefone from alvo)
                 and not exists (select 1 from sintonia.conversas x where x.empresa_id = $1 and x.id not in (select id from alvo)
-                                 and (x.telefone = k.telefone or (k.telefone_chave is not null and x.telefone_chave = k.telefone_chave))))::int as contatos`,
+                                 and (x.telefone = k.telefone or (k.telefone_chave is not null and x.telefone_chave = k.telefone_chave)))
+                and not ${NO_TRINKS('k')})::int as contatos`,
       valoresAlvo(a),
     );
     return rows[0] ?? zero();
@@ -492,15 +496,16 @@ export class LimpezaNumeroPostgres implements LimpezaNumero {
           return 0;
         }
       };
-      // Agendamentos (vendas) ficam nos relatórios: perdem a conversa e guardam a empresa, a dona e se compareceu.
+      // Agendamentos e vendas (comandas pagas) ficam nos relatórios: perdem a conversa e guardam a empresa, o telefone,
+      // a dona e se compareceu.
       await passo(
         `update sintonia.eventos e set conversa_id = null,
-           dados = coalesce(e.dados, '{}'::jsonb) || jsonb_build_object('empresaId', c.empresa_id, 'conversaApagada', true,
-             'responsavelId', c.responsavel_id::text,
+           dados = coalesce(e.dados, '{}'::jsonb) || jsonb_build_object('empresaId', c.empresa_id, 'conversaApagada', true, 'semConversa', true,
+             'telefone', coalesce(e.dados->>'telefone', c.telefone), 'responsavelId', c.responsavel_id::text,
              'compareceu', (c.etapa = 'compareceu' or exists (select 1 from sintonia.eventos x where x.conversa_id = c.id and x.tipo = 'etapa_mudou'
                                                           and x.dados->>'para' = 'compareceu' and x.em >= e.em)))
           from sintonia.conversas c
-         where c.id = e.conversa_id and e.conversa_id = any($1::uuid[]) and e.tipo in ('agendamento_ia', 'agendamento_equipe')`,
+         where c.id = e.conversa_id and e.conversa_id = any($1::uuid[]) and (e.tipo like 'agendamento%' or e.tipo like 'venda%')`,
         [ids],
       );
       // O resto do histórico da conversa (mensagem nova, respostas, etapas, ligações…) vai junto.
@@ -518,7 +523,7 @@ export class LimpezaNumeroPostgres implements LimpezaNumero {
       // follow-ups, agendadas, fluxos, leituras, NPS, perdas, valores do cartão… saem junto (on delete cascade).
       const conversas = await passo('delete from sintonia.conversas where id = any($1::uuid[])', [ids]);
       // Contato, foto e memória que só existiam por causa dessas conversas.
-      const contatos = await passo(`delete from sintonia.contatos k where k.empresa_id = $1 and k.telefone = any($2::text[]) and not ${OUTRA_CONVERSA('k')}`, [a.empresaId, tels]);
+      const contatos = await passo(`delete from sintonia.contatos k where k.empresa_id = $1 and k.telefone = any($2::text[]) and not ${OUTRA_CONVERSA('k')} and not ${NO_TRINKS('k')}`, [a.empresaId, tels]);
       await passo(
         `delete from sintonia.memoria_cliente mc where mc.empresa_id = $1 and mc.telefone = any($2::text[])
            and not exists (select 1 from sintonia.conversas x where x.empresa_id = $1 and x.telefone = mc.telefone)`,

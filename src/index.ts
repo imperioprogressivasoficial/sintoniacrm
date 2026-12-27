@@ -41,6 +41,7 @@ import { canaisEvolution, numeroParaUnidade, numerosDasConexoes, opcoesWebhookMe
 import { contaDaRede, contaHistoricoMeta, numerosSociais } from './conexoes/sociais.js';
 import { RenovadorTokenInstagram } from './conexoes/token-instagram.js';
 import { ArmazemHistoricoMetaMemoria, ArmazemHistoricoMetaPostgres, HistoricoMeta } from './conexoes/historico-meta.js';
+import { limparConversasDosChips } from './conversa/limpeza-chips.js';
 import { ArmazemNumerosMemoria, ArmazemNumerosPostgres, LimpezaNumeroMemoria, LimpezaNumeroPostgres, TrocaNumero } from './conexoes/troca-numero.js'; /* trocar-numero */
 import { ArmazemChamadasMemoria, ArmazemChamadasPostgres } from './ligacoes/chamadas.js';
 import { ehCanalSocial } from './channels/meta-social.js';
@@ -935,6 +936,29 @@ setTimeout(() => void (async () => {
   log('Ponte Espaço Rainha: diagnóstico do reenvio', rows[0]);
   await rotinas.marcar(nome, rows[0] ?? {});
 })().catch((e) => log('Ponte Espaço Rainha: diagnóstico falhou', String((e as Error)?.message ?? e).slice(0, 200))), 40_000).unref();
+/* limpeza-chips (dono 27/12: "tem muita mensagem… limpasse… Apague"): apaga de vez as conversas dos chips antigos
+   (QR Code), para começar janeiro na API oficial. Uma vez só. Fica: agendamentos, vendas, clientes do Trinks, equipe e
+   grupos. Só roda com os chips desligados há mais de 1 dia (a cópia diária do banco já tem tudo) e só com contagens no log. */
+setTimeout(() => void (async () => {
+  if (!pool) return;
+  const rotinas = new RotinasUnicasPostgres(pool);
+  const nome = 'limpar-conversas-chips-2026-12-27';
+  if (await rotinas.feita(nome)) return;
+  const canais = conexoes.numeros().map((n) => n.canalId);
+  const recente = canais.length
+    ? (await pool.query<{ n: number }>(
+        `select count(*)::int as n from sintonia.mensagens m join sintonia.conversas c on c.id = m.conversa_id
+          where c.empresa_id = $1 and c.canal_id = any($2::text[]) and m.em > now() - interval '24 hours'`,
+        [cfg.SINTONIA_EMPRESA_ID, canais],
+      )).rows[0]!.n
+    : 0;
+  if (canais.length !== 3 || recente) return void log('Limpeza dos chips antigos: não rodou (confira)', { chips: canais.length, mensagensUltimas24h: recente });
+  log('Limpeza dos chips antigos: começou', { chips: canais.length });
+  const r = await limparConversasDosChips({ pool, limpeza: new LimpezaNumeroPostgres(pool), empresaId: cfg.SINTONIA_EMPRESA_ID, canais, corte: new Date() });
+  await rotinas.marcar(nome, r);
+  await auditoria.registrar({ empresaId: cfg.SINTONIA_EMPRESA_ID, acao: 'apagou as conversas dos chips antigos (pedido do dono)', autorId: null, autorNome: 'Sintonia', papel: null, detalhe: { ...r }, em: new Date() }).catch(() => {});
+  log('Limpeza dos chips antigos: pronta', r);
+})().catch((e) => log('Limpeza dos chips antigos: parou no meio (continua ao reiniciar)', String((e as Error)?.message ?? e).slice(0, 200))), 90_000).unref();
 /* ponte-rainha (dono 02/12): uma vez só, com cópia de segurança antes.
    1) A importação não cria mais conversa: as conversas que ela criou hoje (sem nenhuma mensagem) saem; os agendamentos
       ficam no histórico da cliente (evento sem conversa, com empresa e telefone) e a cliente fica na lista de clientes.
