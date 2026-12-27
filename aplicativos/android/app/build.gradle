@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+
+// A chave de envio nunca fica no repositório: vem destas variáveis de ambiente (ver aplicativos/LEIA.md).
+def chave = System.getenv('SINTONIA_ANDROID_CHAVE')
+
+android {
+    namespace 'br.com.imperioprogressivas.sintonia'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'br.com.imperioprogressivas.sintonia'
+        minSdk 24
+        targetSdk 36
+        versionCode 1       // sobe 1 a cada envio para a Play Store
+        versionName '1.0.0'
+    }
+    signingConfigs {
+        if (chave) envio {
+            storeFile file(chave)
+            storePassword System.getenv('SINTONIA_ANDROID_SENHA')
+            keyAlias 'sintonia'
+            keyPassword System.getenv('SINTONIA_ANDROID_SENHA')
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (chave) signingConfig signingConfigs.envio
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }

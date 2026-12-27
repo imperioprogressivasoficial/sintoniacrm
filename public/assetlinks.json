@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "br.com.imperioprogressivas.sintonia",
+      "sha256_cert_fingerprints": [
+        "17:BE:E9:E8:C7:3D:6A:BC:9E:71:4C:D7:4C:E6:75:5B:23:21:42:4C:BB:7D:64:C8:6B:79:EF:0F:85:3B:E8:1D"
+      ]
+    }
+  }
+]

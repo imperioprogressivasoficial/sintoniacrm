@@ -1,110 +1,122 @@
 import { normalizarCelular, partesTrinks } from '../util/telefone.js';
-import { MIN, HORA } from '../util/tempo.js';
+import { MIN, HORA, normalizarHora } from '../util/tempo.js';
+import { ClienteHttpFila, type ConfigLimite, type MetodoHttp } from './fila-http.js';
+import {
+  ErroAgenda,
+  type AgendamentoDaAgenda,
+  type AgendamentoDoSistema,
+  type ClienteAgenda,
+  type DadosExtrasCliente,
+  type DadosNovoAgendamento,
+  type FiltrosHorarios,
+  type ProfissionalAgenda,
+  type ProfissionalComHorarios,
+  type ServicoAgenda,
+  type SistemaAgenda,
+} from './sistema.js';
 
 /**
  * Cliente da API do Trinks (https://api.trinks.com/v1), conforme o OpenAPI público
  * em trinks.readme.io. Autenticação: header X-Api-Key + header estabelecimentoId.
  *
  * Cuidados com a cota (a mesma chave é usada pelo cashback no n8n):
- * - fila única com pausa mínima entre chamadas;
- * - nova tentativa com espera crescente em 429;
- * - cache de serviços/profissionais (horas) e de horários vagos (minutos).
+ * - limites do Trinks (trinks.readme.io › Limites de requisição): 60 chamadas por minuto e 5.000 por mês por chave
+ *   (padrão; dá para comprar mais). Estourou: 429. O do minuto volta no minuto seguinte; o do mês ("Limit Exceeded")
+ *   só no próximo ciclo, e não há aviso antes;
+ * - fila única com pausa mínima entre chamadas, gente na frente do segundo plano, disjuntor no 429 e a cota do mês
+ *   dividida (fila-http.ts);
+ * - cache de serviços/profissionais (horas, guardado no banco: sobrevive a publicação) e de horários vagos (minutos).
  */
 
-export interface TrinksServico {
-  id: number;
-  nome: string;
-  categoria?: string | null;
-  duracaoEmMinutos: number;
-  preco: number;
-  valorPromocional?: number | null;
-  visivelParaCliente?: boolean;
-}
-
-export interface TrinksProfissional {
-  id: number;
-  nome: string;
-  apelido?: string | null;
-  possuiAgenda?: boolean;
-}
-
-export interface TrinksProfissionalComAgenda {
-  id: number;
-  nome: string | null;
-  horariosVagos: string[] | null;
-}
-
-export interface TrinksCliente {
-  id: number;
-  nome: string | null;
-  telefones?: Array<{ ddi?: string | null; ddd?: string | null; telefone?: string | null }> | null;
-}
-
-export interface TrinksAgendamento {
-  id: number;
-  status?: { id: number; nome?: string | null };
-  servico?: { id?: number; nome?: string | null };
-  profissional?: { id?: number; nome?: string | null };
-  dataHoraInicio: string;
-  duracaoEmMinutos: number;
-  valor: number;
-}
+export type TrinksServico = ServicoAgenda;
+export type TrinksProfissional = ProfissionalAgenda;
+export type TrinksProfissionalComAgenda = ProfissionalComHorarios;
+export type TrinksCliente = ClienteAgenda;
+export type TrinksAgendamento = AgendamentoDoSistema;
 
 interface Paginado<T> {
   page: number;
   totalPages: number;
+  totalRecords?: number;
   data: T[] | null;
 }
 
-export class ErroTrinks extends Error {
-  constructor(
-    readonly status: number,
-    mensagem: string,
-  ) {
-    super(mensagem);
-  }
+/** importar-trinks: uma página da listagem, como o importador usa (página, total de páginas e itens). */
+export interface PaginaTrinks<T> {
+  pagina: number;
+  totalPaginas: number;
+  total?: number;
+  itens: T[];
 }
+
+/** importar-trinks: cliente da listagem com IncluirDetalhes (e-mail, nascimento e telefones em texto). */
+export interface TrinksClienteDetalhado extends TrinksCliente {
+  email?: string | null;
+  clienteDetalhes?: {
+    email?: string | null;
+    dataNascimento?: string | null;
+    telefone?: string[] | null;
+    ativo?: boolean | null;
+  } | null;
+}
+
+/** importar-trinks: filtros da listagem de clientes (AAAA-MM-DD). */
+export interface FiltroClientesTrinks {
+  cadastroDesde?: string;
+  alteracaoDesde?: string;
+}
+
+export class ErroTrinks extends ErroAgenda {}
+
+/** Cota padrão de uma chave do Trinks (chamadas por mês). */
+export const COTA_MES_TRINKS = 5000;
 
 export interface OpcoesTrinks {
   apiKey: string;
   baseUrl?: string;
   /** Pausa mínima entre chamadas (ms). */
   intervaloMs?: number;
+  /** Disjuntor e cota do mês (trinks-limite). Padrão: cota de 5.000 chamadas por mês, como a chave padrão do Trinks. */
+  limites?: Partial<ConfigLimite> | (() => Partial<ConfigLimite>);
   fetchFn?: typeof fetch;
   agora?: () => number;
   dormir?: (ms: number) => Promise<void>;
 }
 
-export class ClienteTrinks {
-  private readonly baseUrl: string;
-  private readonly intervaloMs: number;
-  private readonly fetchFn: typeof fetch;
-  private readonly agora: () => number;
-  private readonly dormir: (ms: number) => Promise<void>;
-  private fila: Promise<unknown> = Promise.resolve();
-  private ultimaChamada = 0;
-  private readonly cache = new Map<string, { expira: number; valor: unknown }>();
-  /** Quantas chamadas reais foram feitas (para o painel de consumo). */
-  chamadas = 0;
+export class ClienteTrinks extends ClienteHttpFila implements SistemaAgenda {
+  readonly sistema = 'trinks' as const;
+  protected readonly rotulo = 'Trinks';
 
   constructor(private readonly opcoes: OpcoesTrinks) {
-    this.baseUrl = (opcoes.baseUrl ?? 'https://api.trinks.com').replace(/\/$/, '');
-    this.intervaloMs = opcoes.intervaloMs ?? 1200;
-    this.fetchFn = opcoes.fetchFn ?? fetch;
-    this.agora = opcoes.agora ?? Date.now;
-    this.dormir = opcoes.dormir ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    const l = opcoes.limites;
+    super({
+      ...opcoes,
+      baseUrl: opcoes.baseUrl ?? 'https://api.trinks.com',
+      limites: () => ({ cotaMes: COTA_MES_TRINKS, ...(typeof l === 'function' ? l() : (l ?? {})) }),
+    });
+  }
+
+  protected erroHttp(status: number, mensagem: string): Error {
+    return new ErroTrinks(status, mensagem);
+  }
+
+  /** Troca a chave sem reiniciar (tela de Conexões). Limpa o cache, que pode ser de outra conta. */
+  definirChave(apiKey: string): void {
+    if (this.opcoes.apiKey === apiKey) return;
+    this.opcoes.apiKey = apiKey;
+    this.limparCache();
   }
 
   // ---------- leitura (com cache) ----------
 
   async listarServicos(estabelecimentoId: string): Promise<TrinksServico[]> {
-    return this.emCache(`servicos:${estabelecimentoId}`, 6 * HORA, () =>
+    return this.emCacheDuravel('servicos', estabelecimentoId, 6 * HORA, () =>
       this.todasAsPaginas<TrinksServico>(estabelecimentoId, '/v1/servicos', { pageSize: '50' }),
     );
   }
 
   async listarProfissionais(estabelecimentoId: string): Promise<TrinksProfissional[]> {
-    return this.emCache(`profissionais:${estabelecimentoId}`, 6 * HORA, () =>
+    return this.emCacheDuravel('profissionais', estabelecimentoId, 6 * HORA, () =>
       this.todasAsPaginas<TrinksProfissional>(estabelecimentoId, '/v1/profissionais', { pageSize: '50' }),
     );
   }
@@ -116,7 +128,7 @@ export class ClienteTrinks {
   async horariosVagos(
     estabelecimentoId: string,
     data: string,
-    filtros: { servicoId?: number; profissionalId?: number; intervalos?: number } = {},
+    filtros: FiltrosHorarios = {},
   ): Promise<TrinksProfissionalComAgenda[]> {
     const query: Record<string, string> = {};
     if (filtros.servicoId) query.servicoId = String(filtros.servicoId);
@@ -159,19 +171,72 @@ export class ClienteTrinks {
     if (dataInicio) query.dataInicio = dataInicio;
     if (dataFim) query.dataFim = dataFim;
     const r = await this.pedir<Paginado<TrinksAgendamento>>(estabelecimentoId, 'GET', '/v1/agendamentos', { query });
-    return r.data ?? [];
+    // Status 9 = cancelado no Trinks.
+    return (r.data ?? []).map((a) => ({ ...a, cancelado: a.status?.id === 9 }));
+  }
+
+  /**
+   * A agenda inteira do estabelecimento no período (GET /v1/agendamentos com dataInicio/dataFim e sem clienteId),
+   * com o que a recepção marcou direto no Trinks. Sem cache aqui: quem chama (agenda-externa.ts) guarda por 1 minuto.
+   * Status 9 = cancelado no Trinks.
+   */
+  async listarAgendamentosDoPeriodo(estabelecimentoId: string, dataInicio: string, dataFim: string): Promise<AgendamentoDaAgenda[]> {
+    const lista = await this.todasAsPaginas<AgendamentoDaAgenda>(estabelecimentoId, '/v1/agendamentos', {
+      dataInicio,
+      dataFim,
+      pageSize: '50',
+    });
+    return lista.filter((a) => a && typeof a.id === 'number').map((a) => ({ ...a, cancelado: a.status?.id === 9 }));
+  }
+
+  /**
+   * importar-trinks: uma página de TODOS os clientes do estabelecimento (GET /v1/clientes, 50 por página, em ordem de
+   * nome), com os detalhes (e-mail, nascimento). Filtros: cadastrados ou alterados desde uma data (sincronizar).
+   */
+  async listarClientesPagina(estabelecimentoId: string, pagina: number, filtros: FiltroClientesTrinks = {}): Promise<PaginaTrinks<TrinksClienteDetalhado>> {
+    const query: Record<string, string> = { Page: String(pagina), PageSize: '50', IncluirDetalhes: 'true' };
+    if (filtros.cadastroDesde) query.DataCadastroInicio = filtros.cadastroDesde;
+    if (filtros.alteracaoDesde) query.DataAlteracaoCadastralInicio = filtros.alteracaoDesde;
+    const r = await this.pedir<Paginado<TrinksClienteDetalhado>>(estabelecimentoId, 'GET', '/v1/clientes', { query });
+    return { pagina: r.page ?? pagina, totalPaginas: r.totalPages ?? 1, total: r.totalRecords, itens: r.data ?? [] };
+  }
+
+  /** importar-trinks: uma página da agenda inteira do período (sem o limite de 20 páginas do listarAgendamentosDoPeriodo). */
+  async listarAgendamentosPagina(estabelecimentoId: string, dataInicio: string, dataFim: string, pagina: number): Promise<PaginaTrinks<AgendamentoDaAgenda>> {
+    const r = await this.pedir<Paginado<AgendamentoDaAgenda>>(estabelecimentoId, 'GET', '/v1/agendamentos', {
+      query: { dataInicio, dataFim, page: String(pagina), pageSize: '50' },
+    });
+    const itens = (r.data ?? []).filter((a) => a && typeof a.id === 'number').map((a) => ({ ...a, cancelado: a.status?.id === 9 }));
+    return { pagina: r.page ?? pagina, totalPaginas: r.totalPages ?? 1, total: r.totalRecords, itens };
   }
 
   // ---------- escrita ----------
 
-  async criarCliente(estabelecimentoId: string, nome: string, telefone: string): Promise<number> {
+  async criarCliente(estabelecimentoId: string, nome: string, telefone: string, extras: DadosExtrasCliente = {}): Promise<number> {
     const tel = normalizarCelular(telefone);
     if (!tel) throw new Error(`Telefone inválido para cadastro: ${telefone}`);
     const p = partesTrinks(tel);
     const r = await this.pedir<{ id: number }>(estabelecimentoId, 'POST', '/v1/clientes', {
-      corpo: { nome, telefones: [{ ddi: p.ddi, ddd: p.ddd, numero: p.numero, tipoId: 6 }] },
+      corpo: {
+        nome,
+        telefones: [{ ddi: p.ddi, ddd: p.ddd, numero: p.numero, tipoId: 6 }],
+        // serena-regras: cliente nova informa nascimento e e-mail no WhatsApp.
+        ...(extras.email ? { email: extras.email } : {}),
+        ...(extras.dataNascimento ? { dataNascimento: extras.dataNascimento } : {}),
+      },
     });
     return r.id;
+  }
+
+  /**
+   * serena-regras: clientes pelo nome (o Trinks busca por trecho). Segunda chave para achar o cadastro de quem
+   * escreve de outro número: quem chama confere o nome inteiro e confirma com a cliente.
+   */
+  async buscarClientesPorNome(estabelecimentoId: string, nome: string): Promise<TrinksCliente[]> {
+    const n = nome.trim();
+    if (n.length < 3) return [];
+    const r = await this.pedir<Paginado<TrinksCliente>>(estabelecimentoId, 'GET', '/v1/clientes', { query: { Nome: n, PageSize: '20' } });
+    return r.data ?? [];
   }
 
   /**
@@ -180,16 +245,7 @@ export class ClienteTrinks {
    */
   async criarAgendamento(
     estabelecimentoId: string,
-    dados: {
-      clienteId: number;
-      servicoId: number;
-      profissionalId: number;
-      data: string;
-      hora: string;
-      duracaoEmMinutos: number;
-      valor: number;
-      observacoes?: string;
-    },
+    dados: DadosNovoAgendamento,
   ): Promise<number> {
     this.invalidar(`vagos:${estabelecimentoId}:${dados.data}:`);
     const agenda = await this.horariosVagos(estabelecimentoId, dados.data, {
@@ -197,7 +253,8 @@ export class ClienteTrinks {
       profissionalId: dados.profissionalId,
     });
     const prof = agenda.find((p) => p.id === dados.profissionalId);
-    if (!prof?.horariosVagos?.includes(dados.hora)) {
+    const hora = normalizarHora(dados.hora); // "9:00" do Trinks e "09:00" da tela são o mesmo horário
+    if (!hora || !prof?.horariosVagos?.some((h) => normalizarHora(h) === hora)) {
       throw new ErroTrinks(409, `O horário ${dados.hora} de ${dados.data} não está mais livre.`);
     }
     const r = await this.pedir<{ id: number }>(estabelecimentoId, 'POST', '/v1/agendamentos', {
@@ -205,7 +262,7 @@ export class ClienteTrinks {
         clienteId: dados.clienteId,
         servicoId: dados.servicoId,
         profissionalId: dados.profissionalId,
-        dataHoraInicio: `${dados.data}T${dados.hora}:00`,
+        dataHoraInicio: `${dados.data}T${hora}:00`,
         duracaoEmMinutos: dados.duracaoEmMinutos,
         valor: dados.valor,
         observacoes: dados.observacoes,
@@ -216,19 +273,17 @@ export class ClienteTrinks {
     return r.id;
   }
 
+  /** Cancela no Trinks (PATCH /v1/agendamentos/{id}/status/cancelado) e libera o cache de horários. */
+  async cancelarAgendamento(estabelecimentoId: string, agendamentoId: number): Promise<void> {
+    await this.pedir(estabelecimentoId, 'PATCH', `/v1/agendamentos/${agendamentoId}/status/cancelado`);
+    this.invalidar(`vagos:${estabelecimentoId}:`);
+  }
+
+  async testar(estabelecimentoId: string): Promise<string> {
+    return `${(await this.listarProfissionais(estabelecimentoId)).length} profissionais`;
+  }
+
   // ---------- infraestrutura ----------
-
-  private invalidar(prefixo: string) {
-    for (const k of this.cache.keys()) if (k.startsWith(prefixo)) this.cache.delete(k);
-  }
-
-  private async emCache<T>(chave: string, ttlMs: number, carregar: () => Promise<T>): Promise<T> {
-    const c = this.cache.get(chave);
-    if (c && c.expira > this.agora()) return c.valor as T;
-    const valor = await carregar();
-    this.cache.set(chave, { expira: this.agora() + ttlMs, valor });
-    return valor;
-  }
 
   private async todasAsPaginas<T>(
     estabelecimentoId: string,
@@ -247,51 +302,12 @@ export class ClienteTrinks {
     return itens;
   }
 
-  /** Toda chamada passa por uma fila única: nunca duas ao mesmo tempo, sempre com pausa entre elas. */
   private pedir<T>(
     estabelecimentoId: string,
-    metodo: 'GET' | 'POST' | 'PATCH',
+    metodo: MetodoHttp,
     caminho: string,
     op: { query?: Record<string, string>; corpo?: unknown } = {},
   ): Promise<T> {
-    const tarefa = this.fila.then(() => this.executar<T>(estabelecimentoId, metodo, caminho, op));
-    this.fila = tarefa.catch(() => undefined);
-    return tarefa;
-  }
-
-  private async executar<T>(
-    estabelecimentoId: string,
-    metodo: 'GET' | 'POST' | 'PATCH',
-    caminho: string,
-    op: { query?: Record<string, string>; corpo?: unknown },
-  ): Promise<T> {
-    const url = new URL(this.baseUrl + caminho);
-    for (const [k, v] of Object.entries(op.query ?? {})) url.searchParams.set(k, v);
-
-    for (let tentativa = 0; ; tentativa++) {
-      const espera = this.ultimaChamada + this.intervaloMs - this.agora();
-      if (espera > 0) await this.dormir(espera);
-      this.ultimaChamada = this.agora();
-      this.chamadas++;
-
-      const resp = await this.fetchFn(url, {
-        method: metodo,
-        headers: {
-          'X-Api-Key': this.opcoes.apiKey,
-          estabelecimentoId,
-          accept: 'application/json',
-          ...(op.corpo ? { 'content-type': 'application/json' } : {}),
-        },
-        body: op.corpo ? JSON.stringify(op.corpo) : undefined,
-      });
-
-      if (resp.status === 429 && tentativa < 3) {
-        await this.dormir(2000 * 2 ** tentativa);
-        continue;
-      }
-      const texto = await resp.text();
-      if (!resp.ok) throw new ErroTrinks(resp.status, `Trinks ${metodo} ${caminho} → ${resp.status}: ${texto.slice(0, 300)}`);
-      return (texto ? JSON.parse(texto) : {}) as T;
-    }
+    return this.enfileirar<T>(metodo, caminho, { ...op, cabecalhos: { 'X-Api-Key': this.opcoes.apiKey, estabelecimentoId } });
   }
 }

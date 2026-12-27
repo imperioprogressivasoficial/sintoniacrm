@@ -1,0 +1,7 @@
+# O que está no ar na Sintonia (projeto Docker "sintonia", VPS 1969277). Atualize a cada publicação.
+data: 2026-12-27 15:23 UTC (12:23 na Bahia)
+commit: 4dd2b9b
+pacote sha256: 3152d47785515f6821b9b2073ef4ec7aa9fa95fa5db8626eb660946c087acb99
+quem: Claude (conta do Bruno, Max), com o ok do dono (27/12)
+pacote servido de: branch claude/pacote-deploy (raw.githubusercontent.com, arquivo pacote-4dd2b9b.b64); pode apagar depois.
+observação: limpeza das conversas dos 3 chips antigos feita uma vez (rotina limpar-conversas-chips-2026-12-27): 912 conversas, 10.501 mensagens, 1.137 mídias; ficaram 2 conversas da equipe, agendamentos, vendas e clientes do Trinks. Cópia do banco de antes: sintonia-7-Sun e a semanal de domingo (feitas 15:23 UTC, antes da limpeza). Também entrou a renovação automática do token do Instagram. Receita continua SEM ADMIN_NOME/ADMIN_EMAIL/ADMIN_SENHA_HASH e SEM SINTONIA_RELATORIO_INICIAL. Mensagens automáticas da equipe seguem pausadas (constante no código). Chips antigos desconectados; números oficiais conectados, mas não "em uso" (o Kommo atende).

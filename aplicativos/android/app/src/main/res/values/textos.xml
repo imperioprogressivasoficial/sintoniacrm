@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Sintonia</string>
+    <string name="dominio" translatable="false">sintonia.n8nimperio.tech</string>
+    <string name="endereco" translatable="false">https://sintonia.n8nimperio.tech/app</string>
+    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://sintonia.n8nimperio.tech\"}}]</string>
+    <color name="fundo">#FFFFFF</color>
+    <color name="fundo_escuro">#0E1824</color>
+    <style name="Tema" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fundo</item>
+        <item name="android:windowIsTranslucent">false</item>
+    </style>
+</resources>

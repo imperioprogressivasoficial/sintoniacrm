@@ -1,0 +1,37 @@
+# Projeto do iPhone (XcodeGen gera o .xcodeproj na compilação: .github/workflows/aplicativo-iphone.yml)
+name: Sintonia
+options:
+  deploymentTarget: { iOS: "16.0" }
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Sintonia:
+    type: application
+    platform: iOS
+    sources: [Sintonia]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.com.imperioprogressivas.sintonia
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Sintonia/Sintonia.entitlements
+    info:
+      path: Sintonia/Info.plist
+      properties:
+        CFBundleDisplayName: Sintonia
+        CFBundleDevelopmentRegion: pt_BR
+        CFBundleLocalizations: [pt_BR]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: { UIColorName: Fundo, UIImageName: Simbolo }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSCameraUsageDescription: Para fotografar e enviar a imagem na conversa com a cliente.
+        NSMicrophoneUsageDescription: Para gravar áudios e enviar na conversa com a cliente.
+        NSPhotoLibraryAddUsageDescription: Para salvar no seu iPhone as fotos recebidas nas conversas.

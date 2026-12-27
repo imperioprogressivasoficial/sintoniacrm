@@ -1,0 +1,5 @@
+*.xcodeproj/
+Sintonia/Info.plist
+build/
+*.p8
+*.ipa
