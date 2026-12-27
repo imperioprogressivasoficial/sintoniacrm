@@ -13,6 +13,7 @@ Este arquivo é o caderno de passagem. **Quem chega lê primeiro; quem sai escre
 1. Faça commit e push de **tudo** (nada só no seu computador nem só no servidor).
 2. Atualize a seção "Onde parei" abaixo: branch, o que ficou pronto, o que falta, o que está no ar.
 
+- **27/12 (no ar 4dd2b9b):** dono pediu "Apague": conversas dos 3 chips antigos apagadas (912; ver no-ar.txt). Quer começar a usar a Sintonia pela API oficial em **1º de janeiro**. Falta: modelos aprovados e cartão na Meta, fotos do número oficial em "Baixar sozinho", robô do Kommo desligado na hora da troca, "Usar este número" (um número primeiro), KVM 4 (esperando ok). Capa da Play Store: esperando ele escolher 1, 2 ou 3.
 - **23/12, Claude Max — decisões do dono (valem daqui em diante):**
   - Os chips são **gerais**: 2 números oficiais atendem as duas lojas (não existe mais "ligar Sumaré / ligar Norte"). Pode virar um chip só para tudo; Feira de Santana terá o dela. O terceiro (Primeira Experiência) fica **fora**. O Kommo vai ser **cancelado** (antes: exportar contatos e desligar o robô de cada número).
   - Lançamento em **janeiro**, com aplicativo na **Play Store e na App Store**. Agendar direto no Trinks pela Sintonia.
