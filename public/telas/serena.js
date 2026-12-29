@@ -793,6 +793,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     if (m.pensouMais) corpo.prepend(el('div', { class: 'srn-selo-pensou' }, el('span', { html: SVG.pensar, style: 'display:grid' }), document.createTextNode('Pensou mais')));
     if (m.raciocinio) corpo.append(el('details', { class: 'srn-raciocinio' }, el('summary', {}, el('span', { html: SVG.direita, style: 'display:grid' }), document.createTextNode('Ver raciocínio')), el('div', { text: m.raciocinio })));
     if (Array.isArray(m.fontes) && m.fontes.length) corpo.append(listaFontes(m.fontes));
+    if (!m.local) acoes.append(el('button', { type: 'button', class: 'srn-acao', onclick: () => window.SintoniaDenunciarIa?.(m.texto) }, document.createTextNode('Denunciar'))); /* aplicativos */
     if (!m.local) corpo.append(acoes);
     return el('div', { class: 'srn-m ia' + (nova ? ' srn-entra-msg' : ''), role: 'article', 'aria-label': 'Serena' }, fotoP(false), corpo);
   }

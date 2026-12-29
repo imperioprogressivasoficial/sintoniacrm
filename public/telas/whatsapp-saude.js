@@ -50,7 +50,7 @@
     d.append(t);
     if (link) {
       const a = document.createElement('a');
-      a.href = '/conexoes#nao-oficial';
+      a.href = window.SintoniaNaLoja ? '/conexoes#oficial' : '/conexoes#nao-oficial';
       a.textContent = 'Reconectar';
       d.append(a);
     }

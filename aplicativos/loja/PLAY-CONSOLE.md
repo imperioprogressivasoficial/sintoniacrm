@@ -21,6 +21,7 @@ Nada vai para revisão sem o pedido explícito do Bruno. Senha: só o Bruno digi
 | Público-alvo | 18 anos ou mais; não atrai crianças |
 | App de notícias / Governo / Saúde | Não |
 | Recursos financeiros | O app não oferece recursos financeiros |
+| Conteúdo gerado por IA | O app tem chat com IA; cada resposta tem "Denunciar", sem sair do app (exigência do Google) |
 | ID de publicidade | Não (o arquivo do app não tem a permissão `AD_ID`) |
 
 **Classificação do conteúdo** · e-mail de contato: o Bruno escolhe · categoria: todos os outros tipos de app.
@@ -57,7 +58,8 @@ Categoria **Negócios (Business)**. Nome, descrição curta e completa: `FICHA.m
 3. Integridade do app → copiar o SHA-256 da chave **de assinatura do app** → acrescentar em `public/assetlinks.json` e publicar o site. Sem isso aparece a barra do navegador.
 
 ## 6. Travas antes de "Enviar para revisão"
-- [ ] Empresa de demonstração separada para a conta de teste. **Uma conta comum não serve:** mesmo a mais limitada vê as conversas reais sem responsável.
+- [ ] Empresa de demonstração ligada (`DEMO_LOJAS=1` em `scripts/gerar-deploy.mjs`) e senha criada em `/demonstracao`. **Uma conta comum não serve:** mesmo a mais limitada vê as conversas reais sem responsável.
+- [ ] Recado para quem revisa em **inglês** (o Google exige) e login sem código de confirmação.
 - [ ] SHA-256 do Google no site.
 - [ ] Teste num Android de verdade: entrar, mandar foto e áudio, receber aviso, excluir conta.
 - [ ] Ok do Bruno.

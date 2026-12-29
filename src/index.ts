@@ -74,7 +74,7 @@ import { FilaIa } from './app/fila-ia.js';
 import { FilaHistoricoPostgres, ImportadorHistorico } from './app/historico.js';
 import { PuxarHistorico } from './app/puxar-historico.js';
 import { acessosPara } from './auth/acessos.js';
-import { semearEquipe } from './auth/primeiro-acesso.js'; /* primeiro-acesso */
+import { armazemPrimeiroAcessoPara, semearEquipe } from './auth/primeiro-acesso.js'; /* primeiro-acesso */
 import { resolver as resolverPermissoes } from './auth/permissoes.js';
 import { criarPool, esperarBanco, ehErroDeConexao } from './store/banco.js';
 import { homedir } from 'node:os';
@@ -117,6 +117,8 @@ import { EnviadorIphone, enviadorDosDois } from './notificacoes/apns.js'; /* apl
 import { ArmazemDemoMemoria, ArmazemDemoPostgres, type ArmazemDemo } from './demo/armazem.js';
 import { Demo } from './demo/demo.js';
 import { registrarDemo } from './demo/rotas.js';
+import { lerPortaDemo } from './demo/porta-demo.js';
+import { registrarDenunciaIa } from './ai/denuncia.js';
 import { ArmazemRastreioMemoria, ArmazemRastreioPostgres } from './rastreio/armazem.js';
 import { Capi } from './rastreio/capi.js';
 import { Rastreio } from './rastreio/rastreio.js';
@@ -340,6 +342,7 @@ const tags = new Tags(armazemTags, cfg.SINTONIA_EMPRESA_ID);
 const tagsDaIa = new TagsDaIa(tags, async () => (await empresa.configIa()).marcarTags);
 /* serena-faz: a mesma auditoria vale para as ações da Serena (enviar, agendar, mover). serena-chave: e para a chave geral. */
 const auditoria = pool ? new AuditoriaPostgres(pool) : new AuditoriaMemoria();
+const portaDemo = lerPortaDemo(); /* aplicativos: empresa de demonstração das lojas (src/demo/porta-demo.ts) */
 /* serena-chave: chave geral "Serena ligada / pausada" (no banco). Pausada = como sem chave, sem mexer na chave nem no
    modo das conversas. O portão `iaAtiva()` (chave da IA E não pausada) vale onde antes se olhava só a chave. */
 const chaveSerena = new ChaveSerena({ empresaId: cfg.SINTONIA_EMPRESA_ID, armazem: pool ? new ArmazemPausaPostgres(pool) : new ArmazemPausaMemoria(), auditoria, log });
@@ -2531,6 +2534,7 @@ const app = criarServidor({
   disputa /* disputa */,
   acoesMensagem /* menu-mensagem */,
   /* banco-seguranca: auditoria das ações sensíveis, LGPD (exportar/apagar dados de cliente) e CSP (SINTONIA_CSP) */
+  ...(portaDemo ? { portaDemo: { ...portaDemo, cookieSeguro: cfg.COOKIE_SEGURO === '1' } } : {}), /* aplicativos: conta de teste das lojas */
   protecao: { empresaId: cfg.SINTONIA_EMPRESA_ID, auditoria, ...(pool ? { dadosCliente: new DadosCliente(pool) } : {}), https: cfg.COOKIE_SEGURO === '1', csp: modoCsp() },
   ...(importadorHistorico ? { historico: importadorHistorico } : {}),
   ...(puxarHistorico ? { puxarHistorico } : {}),
@@ -3410,6 +3414,19 @@ const demo = new Demo({
   log,
 });
 registrarDemo(app, demo);
+registrarDenunciaIa(app, { empresaId: cfg.SINTONIA_EMPRESA_ID, auditoria }); /* aplicativos: denunciar resposta da IA */
+/* aplicativos: servidor da empresa de demonstração das lojas (serviço "demo" da receita; nunca a Sintonia de verdade).
+   Enche com clientes fictícias uma vez e deixa a conta de teste criar a senha dela em /demonstracao (30 dias). */
+if (process.env.SINTONIA_DEMONSTRACAO === '1' && cfg.SINTONIA_EMPRESA_ID !== 'imperio') {
+  void (async () => {
+    const quem = (await contas.listarUsuarios(cfg.SINTONIA_EMPRESA_ID)).find((u) => u.ativo);
+    if (!quem) return log('Demonstração das lojas: falta a conta de teste (SINTONIA_EQUIPE_INICIAL).');
+    const conta = await contas.buscarPorEmail(quem.email);
+    if (conta?.semSenha) await armazemPrimeiroAcessoPara(contas).gravar(cfg.SINTONIA_EMPRESA_ID, { ligadoAte: new Date(Date.now() + 30 * 24 * 60 * 60_000), ligadoEm: new Date(), ligadoPor: 'Sistema' });
+    if (!(await demo.estado()).existe) await demo.popular(quem);
+    log('Demonstração das lojas pronta.');
+  })().catch((e) => log('Falha ao preparar a demonstração das lojas', String(e)));
+}
 registrarFollowup(app, { followup, repo });
 registrarApiOficial(app, { api: apiOficial }); /* api-oficial */
 registrarNps(app, { nps, repo, automacoes });

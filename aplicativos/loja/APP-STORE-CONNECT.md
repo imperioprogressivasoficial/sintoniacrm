@@ -1,0 +1,60 @@
+# App Store Connect: o que responder em cada tela
+
+https://appstoreconnect.apple.com · Conferido com as regras da Apple de 16/10/2026. Textos: `FICHA.md`. Telas: pasta `apple/`.
+Nada vai para revisão sem o pedido explícito do Bruno. **São do Bruno:** senhas, contratos, direitos de conteúdo, chaves e "Enviar para revisão".
+Contato da revisão: Vinícius (como no Espaço Rainha).
+
+## 1. Identificador (developer.apple.com › Identifiers)
+App ID › App · Descrição `Sintonia CRM` · Bundle ID explícito `br.com.imperioprogressivas.sintonia` · Capacidade: **Push Notifications**. Não dá para trocar depois.
+
+## 2. Novo app
+iOS · Nome `Sintonia CRM` · Português (Brasil) · SKU `sintonia-crm-ios` · Acesso completo.
+Nome já em uso? Parar e perguntar ao Bruno (sugestão: `Sintonia CRM: Atendimento`).
+
+## 3. Informações do app
+| Campo | Resposta |
+|---|---|
+| Subtítulo | Atendimento, funil e agenda |
+| Categoria | Negócios · secundária Produtividade |
+| Direitos de conteúdo | declaração do Bruno (o app mostra mensagens de clientes da própria empresa) |
+| Preço e países | Grátis · só Brasil · sem compra no app |
+
+**Classificação etária.** Controles dos pais e verificação de idade: não. Internet sem restrição: não. Conteúdo gerado por usuários: **sim** (mensagens). Mensagens e chat: **sim**. Publicidade: não. Compartilhar localização, encontros: não. Violência, sexo, drogas, apostas, saúde: nenhum. Escolher **18+** (ferramenta de trabalho para adultos).
+
+## 4. Privacidade do app
+Coleta dados: **sim**. Rastreio: **não**, em todos. Todos **ligados à pessoa**; finalidade **Funcionalidade do app**.
+| Marcar | O quê |
+|---|---|
+| Informações de contato | nome, e-mail, telefone |
+| Conteúdo do usuário | mensagens (outras no app), fotos ou vídeos, áudio, outros conteúdos |
+| Contatos | clientes cadastrados no CRM (o app não lê a agenda do iPhone) |
+| Identificadores | ID do usuário; ID do dispositivo (código do aviso) |
+| Dados de uso | interação com o produto (registro de acesso, para segurança) |
+
+Não marcar: localização, saúde, finanças, navegação, compras, diagnóstico.
+Política: https://sintonia.n8nimperio.tech/privacidade
+
+## 5. Versão 1.0.0
+Descrição, texto promocional, palavras-chave, suporte: `FICHA.md`. Telas: 6 de `apple/` (1290 × 2796, iPhone 6,9"). iPad: não (o app é só iPhone).
+Direitos autorais: `2026 IMPERIO PROGRESSIVAS SALVADOR NORTE LTDA` (**confirmar com o Bruno**; a conta está no nome da Tássia).
+Lançamento: manual. Criptografia: só a padrão (já declarado no app).
+
+**Informações para a revisão:** login exigido: sim · usuário: a conta de teste · senha: o Bruno digita · observações: "Recado para quem revisa", em inglês, da `FICHA.md`.
+
+## 6. Por que a Apple pode recusar, e o que já temos
+| Regra | Situação |
+|---|---|
+| 2.1 conta de teste que mostre tudo | empresa de demonstração separada (`src/demo/porta-demo.ts`) |
+| 3.1.3(c) serviço vendido a empresas | sem preço, plano ou link de compra no app |
+| 4.2 não pode ser só um site | avisos da Apple, câmera, áudio, compartilhar arquivo, tela sem internet |
+| 5.1.1(v) excluir conta no app | Minha conta › Privacidade › Excluir minha conta |
+| 5.1.2(i) permissão para IA de outra empresa | aviso com "Concordo" antes de usar (`public/telas/na-loja.js`) |
+| 5.2.1 marcas de terceiros | fora das telas da loja; dentro do app ainda aparecem logos (WhatsApp, Instagram, Meta, Trinks…) nas Conexões e nas conversas: decisão do Bruno |
+| 5.2.2 usar outro serviço só do jeito que ele permite | no app, só o WhatsApp **oficial**; o WhatsApp por QR Code fica no navegador |
+
+## 7. Travas antes de "Enviar para revisão"
+- [ ] Repositório privado (os segredos da Apple entram nele).
+- [ ] Sintonia com estas mudanças publicada, com a demonstração ligada, e a senha da conta de teste criada.
+- [ ] Teste num iPhone de verdade (TestFlight): entrar, foto, áudio, aviso, baixar arquivo, denunciar resposta da IA, excluir conta.
+- [ ] Telas refeitas a partir da demonstração, sem logo de outra empresa (a 1ª tem o do Instagram).
+- [ ] "Pode enviar" do Bruno.

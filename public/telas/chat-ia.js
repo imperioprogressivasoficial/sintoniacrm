@@ -128,7 +128,7 @@
     }
     for (const m of mensagens) {
       if (m.papel === 'usuario') msgs.append(el('div', { class: 'cia-m eu', text: m.texto }));
-      else msgs.append(el('div', { class: 'cia-m ia' }, formatar(m.texto), el('div', { class: 'cia-acoes' }, el('button', { type: 'button', html: SVG.copiar, onclick: () => copiar(m.texto) }, document.createTextNode('Copiar')))));
+      else msgs.append(el('div', { class: 'cia-m ia' }, formatar(m.texto), el('div', { class: 'cia-acoes' }, el('button', { type: 'button', html: SVG.copiar, onclick: () => copiar(m.texto) }, document.createTextNode('Copiar')), el('button', { type: 'button', text: 'Denunciar', onclick: () => window.SintoniaDenunciarIa?.(m.texto) }))));
     }
     if (enviando) msgs.append(el('div', { class: 'cia-digitando', 'aria-label': 'A IA está escrevendo' }, el('i'), el('i'), el('i')));
     if (falha?.semChave) {

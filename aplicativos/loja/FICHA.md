@@ -50,9 +50,23 @@ Tudo ligado à pessoa, usado só para o app funcionar. **Nada para rastrear, anu
 | Registro de acesso (data, IP, tipo de aparelho), para segurança | sim | sim |
 | Localização, saúde, pagamento, ID de publicidade | **não** | |
 
+No app, a pessoa concorda antes de mandar algo para a IA e pode voltar atrás. Toda resposta do chat da IA tem "Denunciar".
+
 Compartilhado com quem faz o serviço funcionar: Anthropic (IA), Meta/WhatsApp e canais que a empresa ligar, provedor do servidor.
 
 ## Recado para quem revisa (as duas lojas)
 > A Sintonia é uma ferramenta de trabalho para equipes de empresas. O acesso é criado pela empresa; não há cadastro aberto nem compra no aplicativo. A conta de teste abre uma empresa de demonstração, com clientes fictícias. Caminho sugerido: Conversas › abrir uma cliente › responder; Pipelines; Agenda; Configurações › Notificações › Ativar.
 
 A senha da conta de teste é criada e colada pelo Bruno. **Nunca fica neste arquivo.**
+
+### Versão em inglês (a que vai no formulário; as duas lojas pedem inglês)
+> Sintonia CRM is a business tool for the staff of companies that serve customers by message (salons, clinics, shops). Accounts are created by the employer: there is no public sign-up, no price and no purchase in the app.
+>
+> The test account opens a separate demo company. All customers, conversations and appointments in it are fictional, and messages sent from it reach nobody.
+>
+> Suggested path: Conversas (Conversations) > open a customer > send a reply. Then Pipelines, Agenda (Calendar) and Dashboard.
+> - Notifications: Configurações > Notificações > Ativar.
+> - AI: the app asks for consent before anything is sent to Anthropic (Claude). It can be turned off in Configurações > Minha conta > Privacidade. Each AI answer has a "Denunciar" (Report) button.
+> - Account deletion: Configurações > Minha conta > Privacidade > Excluir minha conta. Please do it last, since it removes the test account.
+>
+> The app is in Brazilian Portuguese and is offered only in Brazil. No one-time code is needed to sign in.

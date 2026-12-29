@@ -91,6 +91,8 @@ export const Preferencias = z
     tourVisto: z.boolean().default(false).catch(false),
     /** dono 23/12: a pessoa fechou a barrinha "falta a sua foto"; não aparece mais. */
     avisoFotoFechado: z.boolean().default(false).catch(false),
+    /** aplicativos: no app das lojas, a pessoa concordou com o uso da IA (public/telas/na-loja.js). */
+    iaAceita: z.boolean().default(false).catch(false),
   })
   .prefault({});
 export type Preferencias = z.infer<typeof Preferencias>;
@@ -249,6 +251,7 @@ const PerfilCorpo = z.object({
       ocultarDados: z.boolean().optional(), // fluidez2: modo privacidade
       tourVisto: z.literal(true).optional(), // tour guiado: só marca como visto
       avisoFotoFechado: z.literal(true).optional(),
+      iaAceita: z.boolean().optional(), // aplicativos: dá para concordar e voltar atrás
       papelParede: z
         .object({
           claro: z.object({ cor: z.enum(CORES_PAPEL).optional(), desenho: z.boolean().optional() }).optional(),

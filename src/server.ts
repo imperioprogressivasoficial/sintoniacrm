@@ -20,6 +20,7 @@ import type { Agenda } from './ai/ferramentas.js';
 import type { FilaEntrada } from './fila/entrada.js';
 import type { MensagemRecebida, StatusRecebido } from './channels/tipos.js';
 import { registrarAuth, type OpcoesAuth } from './auth/rotas.js';
+import { registrarPortaDemo } from './demo/porta-demo.js';
 import { exigir, pode } from './auth/permissoes.js';
 import { escopoDe, podeAssumir, podeReceber, podeTransferir, podeVer, veTudo } from './auth/acesso.js';
 import type { Conversa, Mensagem } from './domain.js';
@@ -166,6 +167,8 @@ export interface DependenciasServidor {
   protecao?: Partial<OpcoesProtecao>;
   /* menu-mensagem: reações, citações, apagadas, editadas, favoritas e fixada (src/conversa/acoes-mensagem.ts) */
   acoesMensagem?: Pick<import('./conversa/acoes-mensagem.js').ServicoAcoesMensagem, 'daConversa' | 'aoReceber'>;
+  /* aplicativos: empresa de demonstração para quem revisa o app nas lojas (src/demo/porta-demo.ts). Ausente = desligada. */
+  portaDemo?: import('./demo/porta-demo.js').OpcoesPortaDemo;
 }
 
 export interface OpcoesWebhookMeta {
@@ -237,6 +240,8 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
     const caminho = req.url.split('?')[0] ?? '';
     if (/%(?:[46][1-9a-f]|[57][0-9a]|3[0-9]|2[de]|5f|7e)/i.test(caminho)) return reply.code(400).send({ erro: 'Endereço inválido.' });
   });
+  /* aplicativos: a conta de teste das lojas vai para a empresa de demonstração (src/demo/porta-demo.ts). Antes do login. */
+  if (d.portaDemo) registrarPortaDemo(app, { ...d.portaDemo, log });
   // Login antes de tudo: o bloqueio da API vale para todas as rotas registradas depois.
   if (d.auth) registrarAuth(app, d.auth);
   /* banco-seguranca: depois do login (os limites e a auditoria sabem quem é a pessoa) e antes das outras rotas */

@@ -1,7 +1,8 @@
 # Aplicativo do iPhone. O iPhone só compila em Mac: o GitHub empresta um.
-#  - mudou algo em aplicativos/ios: confere se compila (sem assinar).
-#  - etiqueta iphone-v1.0.0-1 (versão-número do envio): assina e manda para o TestFlight. Precisa dos segredos do
-#    repositório APPLE_EQUIPE_ID, APPLE_API_CHAVE_ID, APPLE_API_EMISSOR e APPLE_API_CHAVE (ver aplicativos/LEIA.md).
+#  - mudou algo em aplicativos/ios: confere se compila para iPhone de verdade e se os avisos (push) ficaram no app.
+#  - etiqueta iphone-v1.0.0-1 (versão-número do envio): assina e envia o arquivo à Apple (TestFlight). Isso NÃO manda o
+#    app para revisão. Precisa dos segredos do repositório APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_ISSUER_ID e APPLE_KEY_P8
+#    (os mesmos nomes e valores do Espaço Rainha; ver aplicativos/LEIA.md).
 name: Aplicativo do iPhone
 on:
   push:
@@ -12,39 +13,40 @@ permissions:
   contents: read
 jobs:
   compilar:
-    # Conferência nos dois tipos de Mac: em 23/12 não havia vaga nos arm64 e nada rodou. Envio à Apple: um só.
-    strategy:
-      fail-fast: false
-      matrix:
-        maquina: ${{ fromJSON(github.ref_type == 'tag' && '["macos-26"]' || '["macos-26","macos-26-intel"]') }}
-    runs-on: ${{ matrix.maquina }}
-    timeout-minutes: 30
+    runs-on: macos-26
+    timeout-minutes: 40
     defaults: { run: { working-directory: aplicativos/ios } }
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen && xcodegen generate
-      - name: Compilar (simulador)
-        if: github.ref_type == 'branch'
+      - name: Montar o aplicativo
+        env: { ETIQUETA: '${{ github.ref_name }}', TIPO: '${{ github.ref_type }}' }
         run: |
-          set -o pipefail
-          xcodebuild -project Sintonia.xcodeproj -scheme Sintonia -destination 'generic/platform=iOS Simulator' \
-            -configuration Debug CODE_SIGNING_ALLOWED=NO build 2>&1 | tee saida.log | grep -E "error:|warning: .*swift|BUILD" | sed -E 's/^(.*): error: (.*)$/::error::\1 \2/' 
-      - name: Assinar e mandar para o TestFlight
+          set -euo pipefail
+          versao=1.0.0; numero=1
+          if [ "$TIPO" = tag ]; then
+            resto="${ETIQUETA#iphone-v}"; versao="${resto%-*}"; numero="${resto##*-}"
+            [[ "$versao" =~ ^[0-9]+(\.[0-9]+){1,2}$ && "$numero" =~ ^[0-9]+$ ]] || { echo "::error::Use iphone-v1.0.0-1"; exit 1; }
+          fi
+          # Sem assinar aqui: assinar já na montagem pede um iPhone cadastrado na conta. A Apple assina no envio.
+          xcodebuild -project Sintonia.xcodeproj -scheme Sintonia -destination 'generic/platform=iOS' -configuration Release \
+            -archivePath build/Sintonia.xcarchive MARKETING_VERSION="$versao" CURRENT_PROJECT_VERSION="$numero" CODE_SIGNING_ALLOWED=NO archive -quiet
+          # O arquivo sem assinatura perde a permissão dos avisos: grava de volta para o envio levar junto.
+          app=build/Sintonia.xcarchive/Products/Applications/Sintonia.app
+          codesign --force --sign - --entitlements Sintonia/Sintonia.entitlements --generate-entitlement-der "$app"
+          codesign -d --entitlements - --xml "$app" | grep -q aps-environment || { echo "::error::O app ficou sem os avisos"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' -c 'Print :DTSDKName' "$app/Info.plist"
+      - name: Assinar e enviar à Apple
         if: github.ref_type == 'tag'
         env:
-          EQUIPE: ${{ secrets.APPLE_EQUIPE_ID }}
-          CHAVE_ID: ${{ secrets.APPLE_API_CHAVE_ID }}
-          EMISSOR: ${{ secrets.APPLE_API_EMISSOR }}
-          CHAVE: ${{ secrets.APPLE_API_CHAVE }}
-          ETIQUETA: ${{ github.ref_name }}
+          EQUIPE: ${{ secrets.APPLE_TEAM_ID }}
+          CHAVE_ID: ${{ secrets.APPLE_KEY_ID }}
+          EMISSOR: ${{ secrets.APPLE_ISSUER_ID }}
+          CHAVE: ${{ secrets.APPLE_KEY_P8 }}
         run: |
           set -euo pipefail
           for v in EQUIPE CHAVE_ID EMISSOR CHAVE; do [ -n "${!v}" ] || { echo "::error::Falta o segredo da Apple ($v)"; exit 1; }; done
-          resto="${ETIQUETA#iphone-v}"; versao="${resto%-*}"; numero="${resto##*-}"
-          [[ "$versao" =~ ^[0-9]+(\.[0-9]+){1,2}$ && "$numero" =~ ^[0-9]+$ ]] || { echo "::error::Use iphone-v1.0.0-1"; exit 1; }
           umask 077; arquivo="$RUNNER_TEMP/chave.p8"; printf '%s' "$CHAVE" > "$arquivo"; trap 'rm -f "$arquivo"' EXIT
-          acesso=(-allowProvisioningUpdates -authenticationKeyPath "$arquivo" -authenticationKeyID "$CHAVE_ID" -authenticationKeyIssuerID "$EMISSOR")
-          xcodebuild -project Sintonia.xcodeproj -scheme Sintonia -destination 'generic/platform=iOS' -configuration Release \
-            -archivePath build/Sintonia.xcarchive DEVELOPMENT_TEAM="$EQUIPE" MARKETING_VERSION="$versao" CURRENT_PROJECT_VERSION="$numero" "${acesso[@]}" archive
-          /usr/libexec/PlistBuddy -c 'Add :method string app-store-connect' -c 'Add :destination string upload' -c "Add :teamID string $EQUIPE" build/envio.plist
-          xcodebuild -exportArchive -archivePath build/Sintonia.xcarchive -exportOptionsPlist build/envio.plist -exportPath build/envio "${acesso[@]}"
+          /usr/libexec/PlistBuddy -c 'Add :method string app-store-connect' -c 'Add :destination string upload' -c 'Add :signingStyle string automatic' -c "Add :teamID string $EQUIPE" build/envio.plist
+          xcodebuild -exportArchive -archivePath build/Sintonia.xcarchive -exportOptionsPlist build/envio.plist -exportPath build/envio \
+            -allowProvisioningUpdates -authenticationKeyPath "$arquivo" -authenticationKeyID "$CHAVE_ID" -authenticationKeyIssuerID "$EMISSOR"

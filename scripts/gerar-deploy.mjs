@@ -95,6 +95,7 @@ try {
   const RAIZ = DOMINIO.split('.').slice(1).join('.');
   // Segredo do Umami derivado da senha do banco (estável entre publicações, nunca escrito no código).
   const segredoUmami = createHash('sha256').update(`umami:${process.env.SENHA_BANCO ?? ''}`).digest('hex');
+  const segredoDemo = createHash('sha256').update(`demo:${process.env.SENHA_BANCO ?? ''}`).digest('hex');
   // SINTONIA_SEGREDO (chave das conexões salvas) fica sempre com o endereço original do banco, mesmo se o nome mudar.
   // Com o app em duas redes, "db" ficaria ambíguo (o Espaço Rainha também tem um "db"): o banco ganha o nome sintonia-db.
   const hostBanco = comEvolution ? 'sintonia-db' : 'db';
@@ -124,6 +125,14 @@ try {
   }
 
   /* relatorio-equipe: quem recebe os relatórios pelo WhatsApp (só do ambiente; números fora do repositório). */
+  /* aplicativos: empresa de demonstração para quem revisa o app nas lojas (src/demo/porta-demo.ts). Banco próprio, sem
+     WhatsApp, sem Trinks e sem nenhum dado de cliente. Usa a mesma pasta do app (não instala de novo). Ligar:
+       DEMO_LOJAS=1 DEMO_EMAIL=revisao@exemplo.com node scripts/gerar-deploy.mjs
+     Primeiro acesso da conta (criar a senha): https://<domínio>/demonstracao. Pode desligar depois da aprovação. */
+  const comDemo = process.env.DEMO_LOJAS === '1';
+  const demoEmail = (process.env.DEMO_EMAIL ?? '').trim().toLowerCase();
+  if (comDemo && !/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(demoEmail)) throw new Error('DEMO_EMAIL: informe o e-mail da conta de teste');
+
   let relatorioInicial = '';
   if ((process.env.SINTONIA_RELATORIO_INICIAL ?? '').trim()) {
     let v;
@@ -159,7 +168,7 @@ ${comEvolution ? `  chave-evolution:
         condition: service_healthy
 ${comEvolution ? `      chave-evolution:
         condition: service_completed_successfully
-` : ''}    command: ["sh", "-c", "${iniciar}"]
+` : ''}    command: ${comDemo ? '&iniciar ' : ''}["sh", "-c", "${iniciar}"]
     environment:
       NODE_ENV: production
       PORT: "3333"
@@ -182,7 +191,9 @@ ${comEvolution ? `      EVOLUTION_URL: http://evolution:8080
       SINTONIA_URL_PUBLICA: https://${DOMINIO}
       SINTONIA_WHATSAPP_VENDAS: "${whatsappVendas}"
       SINTONIA_EMAIL_SUPORTE: "${emailSuporte}"
-${equipeInicial}${relatorioInicial}${process.env.ADMIN_EMAIL ? `      ADMIN_NOME: ${process.env.ADMIN_NOME ?? 'Administrador'}\n      ADMIN_EMAIL: ${process.env.ADMIN_EMAIL}\n      ADMIN_SENHA_HASH: '${String(process.env.ADMIN_SENHA_HASH).replaceAll('$', '$$$$')}'\n` : ''}${PACOTE_URL ? '' : pedacos.map((p, i) => `      PACOTE_${i + 1}: ${p}`).join('\n')}
+${comDemo ? `      SINTONIA_DEMO_URL: http://demo:3333
+      SINTONIA_DEMO_EMAILS: ${demoEmail}
+` : ''}${equipeInicial}${relatorioInicial}${process.env.ADMIN_EMAIL ? `      ADMIN_NOME: ${process.env.ADMIN_NOME ?? 'Administrador'}\n      ADMIN_EMAIL: ${process.env.ADMIN_EMAIL}\n      ADMIN_SENHA_HASH: '${String(process.env.ADMIN_SENHA_HASH).replaceAll('$', '$$$$')}'\n` : ''}${PACOTE_URL ? '' : pedacos.map((p, i) => `      PACOTE_${i + 1}: ${p}`).join('\n')}
     volumes:
       - app:/home/node
 ${comEvolution ? '      - chave:/chave:ro\n' : ''}    networks:
@@ -225,7 +236,50 @@ ${comEvolution ? '      - evolution\n' : ''}${REDE_VOZ ? '      - voz\n' : ''}  
       interval: 5s
       timeout: 3s
       retries: 20
-${comPresenca ? `
+${comDemo ? `
+  demo-banco:
+    image: postgres:16-alpine
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${senha}
+    command: ["sh", "-c", "psql -h db -U sintonia -d sintonia -tc \\"select 1 from pg_database where datname='sintonia_demo'\\" | grep -q 1 || psql -h db -U sintonia -d sintonia -c 'create database sintonia_demo'"]
+    networks:
+      - interna
+
+  demo:
+    image: node:22-alpine
+    restart: unless-stopped
+    user: node
+    mem_limit: 512m
+    depends_on:
+      app:
+        condition: service_healthy
+      demo-banco:
+        condition: service_completed_successfully
+    command: *iniciar
+    environment:
+      NODE_ENV: production
+      PORT: "3333"
+      NODE_OPTIONS: --max-old-space-size=320
+      SINTONIA_RESERVA_DIR: /home/node/reserva-demo
+      SINTONIA_PROXY_CONFIAVEL: "loopback,uniquelocal"
+      DATABASE_URL: postgres://sintonia:${senha}@db:5432/sintonia_demo
+      SINTONIA_SEGREDO: demo-${segredoDemo}
+      COOKIE_SEGURO: "1"
+      TZ: America/Bahia
+      SINTONIA_EMPRESA_ID: demonstracao
+      SINTONIA_DEMONSTRACAO: "1"
+      DEMO_SEGMENTO: estetica
+      SINTONIA_URL_PUBLICA: https://${DOMINIO}
+      SINTONIA_EQUIPE_INICIAL: '[{"nome":"App Review","email":"${demoEmail}","papel":"direcao","unidades":[]}]'
+    volumes:
+      - app:/home/node
+    networks:
+      - interna
+` : ''}${comPresenca ? `
   presenca:
     image: node:22-alpine
     restart: unless-stopped

@@ -26,7 +26,7 @@
     ['capi', 'capi', 'Meta Ads', 'Avisa a Meta quando o lead agenda e comparece, para o anúncio aprender.', marca('meta')],
     ['relatorio', 'relatorio', 'Relatório do dia', 'Resumo das 20h no WhatsApp de quem você escolher.', () => RELATORIO],
     ['iphone', 'iphone', 'Avisos no iPhone', 'Chave da Apple para o aplicativo do iPhone avisar de mensagem nova.', () => IPHONE], /* aplicativos */
-  ];
+  ].filter(([, secao]) => !(window.SintoniaNaLoja && secao === 'nao-oficial')); /* aplicativos: no app das lojas, só o WhatsApp oficial */
 
   const css = document.createElement('style');
   css.textContent = `
