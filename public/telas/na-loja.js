@@ -3,7 +3,9 @@
  *   window.SintoniaDenunciarIa(txt)  → "Denunciar resposta da IA" (vale também no navegador)
  * No aplicativo:
  *   - antes de usar a IA, a pessoa vê que o texto vai para a Anthropic (outra empresa) e concorda ou não;
- *     sem concordar, o chat da IA pergunta de novo antes de mandar qualquer coisa (Apple 5.1.2(i));
+ *     sem concordar, todo botão de IA (chat, melhorar resposta, traduzir, testar…) pergunta de novo antes de mandar
+ *     qualquer coisa (Apple 5.1.2(i));
+ *   - na tela de entrar não há convite para comprar ou contratar: o acesso vem da empresa da pessoa (Apple 3.1.3(c));
  *   - Conexões mostra só o WhatsApp oficial (o WhatsApp por QR Code continua no navegador) (Apple 5.2.2).
  * Entra no <head>, antes de tudo: não depende de nenhuma outra tela. */
 (() => {
@@ -55,6 +57,10 @@
   const estilo = document.createElement('style');
   estilo.textContent = 'html[data-na-loja] #nao-oficial, html[data-na-loja] a[href="#nao-oficial"] { display: none !important; }';
   document.head.append(estilo);
+  if (location.pathname === '/entrar') document.addEventListener('DOMContentLoaded', () => {
+    const p = document.querySelector('.sem-acesso');
+    if (p) p.textContent = 'Não tem acesso? Peça para a administração da sua empresa.';
+  });
   if (!/^\/app(\/|$)/.test(location.pathname)) return;
 
   // ---------- concordar com a IA ----------
@@ -77,10 +83,12 @@
     return aceita;
   })().finally(() => { aberta = null; }));
   window.SintoniaIaAceita = { ler, definir: async (v) => { const r = await buscar('/api/conta', { method: 'PATCH', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ preferencias: { iaAceita: v } }) }); if (!r.ok) throw new Error('Não deu para salvar agora.'); aceita = v; } };
-  // O chat da IA só manda depois do "Concordo".
+  // Só os pedidos que mandam texto para a IA passam pela pergunta; ler telas e configurações, não.
+  const USA_IA = /^\/api\/(ia\/(chat|comando|testar|aprender\/(documento|estudar))|agentes-ia\/[^/]+\/testar|comentarios\/[^/]+\/sugerir|funis\/reorganizar|conversas\/[^/]+\/(ia|mensagens\/[^/]+\/traduzir))$/;
   window.fetch = async (alvo, op) => {
     const url = typeof alvo === 'string' ? alvo : alvo?.url || String(alvo);
-    if (/^(https?:\/\/[^/]+)?\/api\/ia\/chat(\?|$)/.test(url) && !(await ler()) && !(await perguntar())) {
+    const metodo = String(op?.method || alvo?.method || 'GET').toUpperCase();
+    if (metodo === 'POST' && USA_IA.test(new URL(url, location.href).pathname) && !(await ler()) && !(await perguntar())) {
       return new Response(JSON.stringify({ erro: 'Para usar a IA, toque em Concordo no aviso.' }), { status: 403, headers: { 'content-type': 'application/json' } });
     }
     return buscar(alvo, op);

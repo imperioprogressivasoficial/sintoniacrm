@@ -228,6 +228,7 @@ const DO_DIA_A_DIA = [
   /^POST \/api\/agentes-ia\/:id\/aprendizados$/, // sugere uma correção para a gestão aprovar
   /^POST \/api\/funis\/:id\/excluidos(\/recuperar)?$/, // lixeira do pipeline (só conversas que ela vê)
   /^POST \/api\/ia\/chat$/, // Serena (age como a própria pessoa)
+  /^POST \/api\/ia\/denuncia$/, // qualquer pessoa denuncia uma resposta da IA (só grava no registro de ações)
   /^POST \/api\/tags\/:id\/conversas$/, // marcar tag em massa (só conversas que ela vê)
   /^POST \/api\/leads-site(\/demonstracao)?$/, // formulário público da página de vendas
 ];

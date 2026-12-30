@@ -282,7 +282,7 @@ window.SintoniaTelas = window.SintoniaTelas || {};
       el('p', { class: 'ec-sub', text: 'Vale em todos os aparelhos em que você entrar.' })) : null;
     /* aplicativos: concordar (ou voltar atrás) com o uso da IA; só no app das lojas (public/telas/na-loja.js) */
     const secIa = window.SintoniaIaAceita ? cartao('doc', 'Inteligência artificial',
-      opcao('Usar a IA da Sintonia', 'O que você escreve e o trecho necessário da conversa vão para a Anthropic, a empresa da IA Claude. Desligado, o chat da IA pergunta antes de mandar.',
+      opcao('Usar a IA da Sintonia', 'O que você escreve e o trecho necessário da conversa vão para a Anthropic, a empresa da IA Claude. Desligado, a Sintonia pergunta antes de mandar.',
         chave(conta.preferencias?.iaAceita === true, async (v) => { try { await window.SintoniaIaAceita.definir(v); if (conta.preferencias) conta.preferencias.iaAceita = v; } catch (x) { ui.toast(x.message); redesenhar(); } }, 'Usar a IA da Sintonia'))) : null;
     encher(corpo, el('div', { class: 'ec-grade ec-2' }, el('div', { style: 'display:grid;gap:16px;min-width:0' }, secOcultar, secIa, secLinks), el('div', { style: 'display:grid;gap:16px;min-width:0' }, secDados, secExcluir)));
   }
