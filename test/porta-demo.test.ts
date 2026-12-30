@@ -4,6 +4,7 @@ import { ContasMemoria } from '../src/auth/contas.js';
 import { gerarHash } from '../src/auth/senha.js';
 import { Sintonia } from '../src/app/sintonia.js';
 import { COOKIE_DEMO, lerPortaDemo, ROTA_DEMO } from '../src/demo/porta-demo.js';
+import { ambienteDemo, BANCO_DEMO, criarBancoDemo } from '../src/demo/ambiente.js';
 import { registrarDenunciaIa } from '../src/ai/denuncia.js';
 import { AuditoriaMemoria } from '../src/seguranca/auditoria.js';
 import { criarServidor, type DependenciasServidor } from '../src/server.js';
@@ -69,5 +70,27 @@ describe('aplicativos: denunciar resposta da IA', () => {
     expect((await app.inject({ method: 'POST', url: '/api/ia/denuncia', payload: { motivo: 'x', texto: 'a' } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'POST', url: '/api/ia/denuncia', payload: { motivo: 'errada', texto: 'resposta' } })).json()).toEqual({ ok: true });
     expect(auditoria.linhas[0]).toMatchObject({ acao: 'denunciou uma resposta da IA', autorNome: 'Carla', detalhe: { motivo: 'errada', trecho: 'resposta' } });
+  });
+});
+
+describe('ambiente do serviço "demo"', () => {
+  it('sem DEMO_BANCO nada muda; com ele, usa sempre outro banco e outra empresa', () => {
+    expect(ambienteDemo({ DATABASE_URL: 'postgres://x@db/sintonia' })).toBeUndefined();
+    const e = ambienteDemo({ DEMO_BANCO: 'postgres://sintonia:abc@db:5432/sintonia', DEMO_EMAILS: ' A@b.co , c@d.co' })!;
+    expect(e.DATABASE_URL).toBe(`postgres://sintonia:abc@db:5432/${BANCO_DEMO}`);
+    expect(e).toMatchObject({ SINTONIA_EMPRESA_ID: 'demonstracao', SINTONIA_DEMONSTRACAO: '1', DEMO_SEGMENTO: 'estetica' });
+    expect(e.SINTONIA_SEGREDO).not.toContain('abc');
+    expect(JSON.parse(e.SINTONIA_EQUIPE_INICIAL!)).toEqual([
+      { nome: 'App Review', email: 'a@b.co', papel: 'direcao', unidades: [] },
+      { nome: 'App Review Atendente', email: 'c@d.co', papel: 'atendente', unidades: ['norte'] },
+    ]);
+    expect(() => ambienteDemo({ DEMO_BANCO: `postgres://x@db/${BANCO_DEMO}` })).toThrow();
+  });
+  it('cria o banco só uma vez', async () => {
+    const feitos: string[] = [];
+    const cliente = (existe: boolean) => ({ query: async (q: string) => { feitos.push(q); return { rows: existe && q.startsWith('select') ? [{}] : [] }; } }) as never;
+    expect(await criarBancoDemo(cliente(true))).toBe(false);
+    expect(await criarBancoDemo(cliente(false))).toBe(true);
+    expect(feitos.filter((q) => q.startsWith('create'))).toEqual([`create database ${BANCO_DEMO}`]);
   });
 });

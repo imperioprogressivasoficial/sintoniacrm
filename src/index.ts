@@ -119,6 +119,7 @@ import { Demo } from './demo/demo.js';
 import { registrarDemo } from './demo/rotas.js';
 import { lerPortaDemo } from './demo/porta-demo.js';
 import { materialDo } from './demo/dados.js';
+import { ambienteDemo, criarBancoDemo } from './demo/ambiente.js';
 import { registrarDenunciaIa } from './ai/denuncia.js';
 import { ArmazemRastreioMemoria, ArmazemRastreioPostgres } from './rastreio/armazem.js';
 import { Capi } from './rastreio/capi.js';
@@ -247,6 +248,18 @@ import { registrarPosVenda } from './pos-venda/rotas.js'; /* pos-venda */
 import { ArmazemTipoClienteMemoria, ArmazemTipoClientePostgres, PerfisCliente } from './tipo-cliente/tipo-cliente.js'; /* tipo-cliente */
 import { definirAgendaInterna, observarClienteConhecida } from './ai/cliente-conhecida.js'; /* tipo-cliente */
 
+/* aplicativos: no serviço "demo" da receita (DEMO_BANCO), completa o ambiente e cria o banco da demonstração antes de tudo. */
+const envDemo = ambienteDemo(process.env);
+if (envDemo) {
+  for (const [k, v] of Object.entries(envDemo)) process.env[k] ||= v;
+  const cliente = new pg.Client({ connectionString: process.env.DEMO_BANCO });
+  await cliente.connect();
+  try {
+    await criarBancoDemo(cliente);
+  } finally {
+    await cliente.end();
+  }
+}
 const cfg = lerConfig();
 const log = (msg: string, extra?: unknown) => console.log(new Date().toISOString(), msg, extra ?? '');
 
