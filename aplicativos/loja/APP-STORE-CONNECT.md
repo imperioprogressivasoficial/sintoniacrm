@@ -4,6 +4,8 @@ https://appstoreconnect.apple.com · Conferido com as regras da Apple de 16/10/2
 Nada vai para revisão sem o pedido explícito do Bruno. **São do Bruno:** senhas, contratos, direitos de conteúdo, chaves e "Enviar para revisão".
 Contato da revisão: Vinícius (como no Espaço Rainha).
 
+**Feito em 30/12/2026:** identificador registrado e ficha "Sintonia CRM" criada (Apple ID 6854384184). O resto das telas ainda não foi preenchido.
+
 ## 1. Identificador (developer.apple.com › Identifiers)
 App ID › App · Descrição `Sintonia CRM` · Bundle ID explícito `br.com.imperioprogressivas.sintonia` · Capacidade: **Push Notifications**. Não dá para trocar depois.
 
@@ -47,6 +49,8 @@ Lançamento: manual. Criptografia: só a padrão (já declarado no app).
 | 2.1 conta de teste que mostre tudo | empresa de demonstração separada (`src/demo/porta-demo.ts`) |
 | 3.1.3(c) serviço vendido a empresas | sem preço, plano ou link de compra no app |
 | 4.2 não pode ser só um site | avisos da Apple, câmera, áudio, compartilhar arquivo, tela sem internet |
+| 1.2 conteúdo de usuários | bloquear e denunciar contato (três pontos da conversa), denunciar mensagem da equipe, denunciar resposta da IA |
+| 3.2 app para uma equipe só | hoje o servidor atende uma empresa: pedir distribuição **não listada** (por link) ou preparar várias empresas antes da loja aberta (decisão do Bruno) |
 | 5.1.1(v) excluir conta no app | Minha conta › Privacidade › Excluir minha conta |
 | 5.1.2(i) permissão para IA de outra empresa | aviso com "Concordo" antes de usar (`public/telas/na-loja.js`) |
 | 5.2.1 marcas de terceiros | fora das telas da loja; dentro do app ainda aparecem logos (WhatsApp, Instagram, Meta, Trinks…) nas Conexões e nas conversas: decisão do Bruno |
@@ -56,5 +60,5 @@ Lançamento: manual. Criptografia: só a padrão (já declarado no app).
 - [ ] Repositório privado (os segredos da Apple entram nele).
 - [ ] Sintonia com estas mudanças publicada, com a demonstração ligada, e a senha da conta de teste criada.
 - [ ] Teste num iPhone de verdade (TestFlight): entrar, foto, áudio, aviso, baixar arquivo, denunciar resposta da IA, excluir conta.
-- [ ] Telas refeitas a partir da demonstração, sem logo de outra empresa (a 1ª tem o do Instagram).
+- [x] Telas refeitas a partir da demonstração, sem logo de outra empresa (30/12).
 - [ ] "Pode enviar" do Bruno.

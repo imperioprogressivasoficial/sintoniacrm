@@ -25,7 +25,7 @@ Dentro do app a página de vendas (preços) não abre: `public/contato-publico.j
 
 ## Empresa de demonstração (quem revisa não vê cliente de verdade)
 Outra Sintonia, com banco próprio e clientes fictícias, no mesmo endereço: o e-mail da conta de teste entra nela; todos os outros, na de verdade (`src/demo/porta-demo.ts`).
-1. Gerar a receita com `DEMO_LOJAS=1 DEMO_EMAIL=<conta de teste>` e publicar (seguir o CLAUDE.md).
+1. Gerar a receita com `DEMO_LOJAS=1 DEMO_EMAIL=<conta de teste>,<conta de atendente>` e publicar (seguir o CLAUDE.md).
 2. O Bruno abre `/demonstracao` numa janela anônima e cria a senha da conta de teste.
 3. Para a IA responder na demonstração, ele cola uma chave da Anthropic em Conexões **de lá** (com limite de gasto).
 4. Aprovado nas duas lojas, pode gerar sem `DEMO_LOJAS`; ligar de novo a cada revisão. Usa até 512 MB de memória do servidor.
