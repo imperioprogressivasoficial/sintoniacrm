@@ -127,11 +127,16 @@ try {
   /* relatorio-equipe: quem recebe os relatórios pelo WhatsApp (só do ambiente; números fora do repositório). */
   /* aplicativos: empresa de demonstração para quem revisa o app nas lojas (src/demo/porta-demo.ts). Banco próprio, sem
      WhatsApp, sem Trinks e sem nenhum dado de cliente. Usa a mesma pasta do app (não instala de novo). Ligar:
-       DEMO_LOJAS=1 DEMO_EMAIL=revisao@exemplo.com node scripts/gerar-deploy.mjs
+       DEMO_LOJAS=1 DEMO_EMAIL=revisao@exemplo.com,atendente@exemplo.com node scripts/gerar-deploy.mjs
+     O 1º e-mail entra como direção; o 2º (opcional) como atendente, porque a Apple pede uma conta de cada tipo.
      Primeiro acesso da conta (criar a senha): https://<domínio>/demonstracao. Pode desligar depois da aprovação. */
   const comDemo = process.env.DEMO_LOJAS === '1';
-  const demoEmail = (process.env.DEMO_EMAIL ?? '').trim().toLowerCase();
-  if (comDemo && !/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(demoEmail)) throw new Error('DEMO_EMAIL: informe o e-mail da conta de teste');
+  const demoEmails = (process.env.DEMO_EMAIL ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (comDemo && (!demoEmails.length || demoEmails.length > 2 || demoEmails.some((e) => !/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(e)))) throw new Error('DEMO_EMAIL: informe o e-mail da conta de teste (e, se quiser, o da atendente, separado por vírgula)');
+  const demoEquipe = JSON.stringify([
+    { nome: 'App Review', email: demoEmails[0], papel: 'direcao', unidades: [] },
+    ...(demoEmails[1] ? [{ nome: 'App Review Atendente', email: demoEmails[1], papel: 'atendente', unidades: ['norte'] }] : []),
+  ]);
 
   let relatorioInicial = '';
   if ((process.env.SINTONIA_RELATORIO_INICIAL ?? '').trim()) {
@@ -192,7 +197,7 @@ ${comEvolution ? `      EVOLUTION_URL: http://evolution:8080
       SINTONIA_WHATSAPP_VENDAS: "${whatsappVendas}"
       SINTONIA_EMAIL_SUPORTE: "${emailSuporte}"
 ${comDemo ? `      SINTONIA_DEMO_URL: http://demo:3333
-      SINTONIA_DEMO_EMAILS: ${demoEmail}
+      SINTONIA_DEMO_EMAILS: ${demoEmails.join(',')}
 ` : ''}${equipeInicial}${relatorioInicial}${process.env.ADMIN_EMAIL ? `      ADMIN_NOME: ${process.env.ADMIN_NOME ?? 'Administrador'}\n      ADMIN_EMAIL: ${process.env.ADMIN_EMAIL}\n      ADMIN_SENHA_HASH: '${String(process.env.ADMIN_SENHA_HASH).replaceAll('$', '$$$$')}'\n` : ''}${PACOTE_URL ? '' : pedacos.map((p, i) => `      PACOTE_${i + 1}: ${p}`).join('\n')}
     volumes:
       - app:/home/node
@@ -274,7 +279,7 @@ ${comDemo ? `
       SINTONIA_DEMONSTRACAO: "1"
       DEMO_SEGMENTO: estetica
       SINTONIA_URL_PUBLICA: https://${DOMINIO}
-      SINTONIA_EQUIPE_INICIAL: '[{"nome":"App Review","email":"${demoEmail}","papel":"direcao","unidades":[]}]'
+      SINTONIA_EQUIPE_INICIAL: '${demoEquipe}'
     volumes:
       - app:/home/node
     networks:

@@ -118,9 +118,10 @@
     const v = ag.querySelector(':scope > svg');
     if (v && v.dataset.tc === 'agenda') return;
     /* dono 01/12: a logo do Trinks (a mesma do Espaço Rainha) no lugar do calendário */
-    const lg = window.SintoniaLogos?.el?.('trinks', { tamanho: 23 }); /* dono 01/12: mesmo tamanho do radar */
+    const loja = window.SintoniaNaLoja; /* no aplicativo das lojas, o calendário: Apple e Google não aceitam marca de outra empresa */
+    const lg = loja ? null : window.SintoniaLogos?.el?.('trinks', { tamanho: 23 }); /* dono 01/12: mesmo tamanho do radar */
     let novo; if (lg) novo = lg; else { const tmp = document.createElement('span'); tmp.innerHTML = SVG.agenda; novo = tmp.firstElementChild; }
-    novo.dataset.tc = 'agenda'; ag.setAttribute('title', 'Agendar no Trinks');
+    novo.dataset.tc = 'agenda'; ag.setAttribute('title', loja ? 'Agendar' : 'Agendar no Trinks');
     if (v) v.replaceWith(novo); else ag.prepend(novo);
   }
   setTimeout(iconeAgenda, 800); setTimeout(iconeAgenda, 2500);

@@ -924,7 +924,11 @@ export function criarServidor(d: DependenciasServidor): FastifyInstance {
   /* trocar-numero: Conversas › "Arquivadas do número antigo" (consultar e desarquivar) */
   registrarArquivadasNumero(app, { repo: d.repo, empresaId: d.contatos?.empresaId ?? process.env.SINTONIA_EMPRESA_ID ?? 'imperio', ...(d.protecao?.auditoria ? { auditoria: d.protecao.auditoria } : {}) });
   registrarContatoEquipe(app, { repo: d.repo, ...(d.leituras ? { leituras: d.leituras } : {}), ...d.contatoEquipe, agora, log }); /* contato-equipe */
-  if (d.pessoais) registrarConversasPessoais(app, { pessoais: d.pessoais, visiveis: async (req) => (await d.repo.listarConversas()).filter(visivelPara(req)) }); /* conversa-extra */
+  if (d.pessoais) registrarConversasPessoais(app, { pessoais: d.pessoais, visiveis: async (req) => (await d.repo.listarConversas()).filter(visivelPara(req)),
+    denunciar: async (req, c, motivo) => {
+      const u = req.usuario;
+      if (u) await d.protecao?.auditoria?.registrar({ empresaId: c.empresaId, acao: 'denunciou um contato', autorId: u.id, autorNome: u.nome, papel: u.papel, detalhe: { motivo, contato: c.nome ?? c.telefone, conversa: c.id }, ip: req.ip });
+    } }); /* conversa-extra */
   if (d.contatos) registrarContatos(app, { contatos: d.contatos.armazem, empresaId: d.contatos.empresaId, conversaVisivel, renomear: (id, nome) => d.sintonia.renomearCliente(id, nome) });
   registrarRotasMidia(app, { sintonia: d.sintonia, repo: d.repo, midias: d.midias, agora: d.agora, conversaVisivel, quemDe: (req) => req.usuario });
 

@@ -4,6 +4,7 @@
  *   respeitam); a linha ganha o sino cortado e a bolinha de não lida fica cinza.
  * - Arquivar: sai da lista e vai para "Arquivadas (N)", no topo da lista. Mensagem nova da cliente tira do
  *   arquivo sozinha. Continua no Pipeline, com a IA e com os alarmes de espera.
+ * - Bloquear ou denunciar: a bloqueada some da lista e não volta quando o contato escreve; a denúncia vai para a administração.
  * Ganchos: app.html (bloco "conversa-extra": filtradas → passa(c), desenharLista → topoLista()/sino(c), contador
  * sem as arquivadas), conversas-gestos.js (acoes(c) no "Mais" e no segurar; fazer(acao, c)) e conversa-extras.js
  * (secaoMenu(c, fechar) na folha "Atendimento e IA", com o atalho do papel de parede).
@@ -20,6 +21,7 @@
     sinoCortado: ic('<path d="M8.6 5.1A6 6 0 0 1 18 11v4"/><path d="M6 11v5l-1.5 2H17"/><path d="M10 20a2 2 0 0 0 4 0"/><path d="M3.5 3.5l17 17"/>'),
     arquivo: ic('<rect x="3" y="4" width="18" height="4.5" rx="1.2"/><path d="M5 8.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5"/><path d="M10 12.5h4"/>'),
     desarquivar: ic('<rect x="3" y="4" width="18" height="4.5" rx="1.2"/><path d="M5 8.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5"/><path d="M12 17.5v-6M9.5 14 12 11.5 14.5 14"/>'),
+    bloquear: ic('<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>'),
     papel: ic('<rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="m4 16 4.5-4.5 3.5 3.5 2.5-2.5L20 18"/><circle cx="15.5" cy="8.5" r="1.6"/>'),
     voltar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>',
     fechar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
@@ -79,7 +81,7 @@
     pintarTopo();
     if (estado.busca) return null;
     if (arquivo) {
-      aviso ??= el('div', { class: 'cx-arq-aviso', text: 'Voltam para a lista quando a cliente manda mensagem nova. Arquivar é só para você: a equipe continua vendo, e a IA, o Pipeline e os alarmes seguem normais.' });
+      aviso ??= el('div', { class: 'cx-arq-aviso', text: 'Voltam para a lista quando a cliente manda mensagem nova (as bloqueadas, só quando você desbloquear). Arquivar é só para você: a equipe continua vendo, e a IA, o Pipeline e os alarmes seguem normais.' });
       return aviso;
     }
     if (!qtd) return null;
@@ -151,6 +153,25 @@
       redesenhar();
     } catch (x) { toast(x.message || 'Não deu agora.'); }
   }
+  /* lojas: bloquear (sai da lista e não volta quando o contato escreve; só para a pessoa) e denunciar à administração */
+  async function bloquear(c, sim, denuncia) {
+    const r = await post('/api/conversas/bloquear', { ids: [c.id], bloquear: sim, ...(denuncia ? { denuncia: { motivo: denuncia } } : {}) });
+    if (!r.conversas) { toast('Essa conversa não está mais na sua lista.'); return r; }
+    c.bloqueada = sim; c.arquivada = sim; c.silenciada = sim; c.silenciadaAte = null;
+    if (sim && estado.aberta === c.id && innerWidth <= 760) document.getElementById('voltar')?.click();
+    redesenhar();
+    return r;
+  }
+  function pedirBloqueio(c) {
+    if (c.bloqueada) return bloquear(c, false).then(() => toast('Contato desbloqueado.')).catch((x) => toast(x.message || 'Não deu agora.'));
+    const { d, corpo } = folha('cx-folha-bloq', 'Bloquear ou denunciar', 'Bloqueada, a conversa sai da sua lista e você não recebe mais avisos dela. Só para você: a equipe continua vendo.');
+    corpo.append(el('div', { class: 'folha-lista' },
+      item(SVG.bloquear, 'Bloquear', 'Desbloqueie quando quiser, em Arquivadas', () => { d.close(); bloquear(c, true).then(() => toast('Contato bloqueado.')).catch((x) => toast(x.message || 'Não deu agora.')); }),
+      item(SVG.bloquear, 'Denunciar', 'A administração da empresa recebe a denúncia', () => { d.close(); window.SintoniaDenunciar?.({
+        titulo: 'Denunciar contato', explica: 'O que aconteceu nesta conversa? A administração da empresa recebe a denúncia.', motivos: window.SintoniaMotivosPessoa, caixa: 'Bloquear este contato também',
+        enviar: async (motivo, junto) => { await (junto ? bloquear(c, true, motivo) : post('/api/conversas/denunciar', { ids: [c.id], motivo })); return { ok: true }; },
+      }); })));
+  }
   function redesenhar() {
     window.SintoniaTelas?.conversasGestos?.fechar?.();
     ui.desenharLista();
@@ -186,13 +207,15 @@
   /** Ações para os gestos da lista (segurar e "Mais"). */
   function acoes(c) {
     return [
-      { acao: 'cx-silenciar', svg: c.silenciada ? SVG.sino : SVG.sinoCortado, texto: c.silenciada ? 'Ativar o som' : 'Silenciar', sub: c.silenciada ? ateTxt(c) : 'Sem som e sem aviso desta conversa' },
-      { acao: 'cx-arquivar', svg: c.arquivada ? SVG.desarquivar : SVG.arquivo, texto: c.arquivada ? 'Desarquivar' : 'Arquivar', sub: c.arquivada ? 'Volta para a lista de conversas' : 'Sai da lista até a cliente escrever de novo' },
+      ...(c.bloqueada ? [] : [{ acao: 'cx-silenciar', svg: c.silenciada ? SVG.sino : SVG.sinoCortado, texto: c.silenciada ? 'Ativar o som' : 'Silenciar', sub: c.silenciada ? ateTxt(c) : 'Sem som e sem aviso desta conversa' },
+        { acao: 'cx-arquivar', svg: c.arquivada ? SVG.desarquivar : SVG.arquivo, texto: c.arquivada ? 'Desarquivar' : 'Arquivar', sub: c.arquivada ? 'Volta para a lista de conversas' : 'Sai da lista até a cliente escrever de novo' }]),
+      { acao: 'cx-bloquear', svg: SVG.bloquear, texto: c.bloqueada ? 'Desbloquear' : 'Bloquear ou denunciar', sub: c.bloqueada ? 'Volta para a lista de conversas' : 'Contato ofensivo ou golpe' },
     ];
   }
   function fazer(acao, c) {
     if (acao === 'cx-silenciar') return c.silenciada ? silenciar(c, 'nao') : escolherSilencio(c);
     if (acao === 'cx-arquivar') return arquivar(c, !c.arquivada);
+    if (acao === 'cx-bloquear') return pedirBloqueio(c);
     if (acao === 'cx-papel') return window.SintoniaPapelParede?.abrir?.();
   }
 
@@ -204,8 +227,9 @@
     return [
       el('div', { class: 'cx-secao', text: 'Esta conversa' }),
       el('div', { class: 'folha-lista' },
-        op(c.silenciada ? SVG.sino : SVG.sinoCortado, c.silenciada ? 'Ativar o som' : 'Silenciar', c.silenciada ? ateTxt(c) : 'Por 8 horas, 1 semana ou sempre', ir(() => (c.silenciada ? silenciar(c, 'nao') : escolherSilencio(c)))),
-        op(c.arquivada ? SVG.desarquivar : SVG.arquivo, c.arquivada ? 'Desarquivar' : 'Arquivar', c.arquivada ? 'Volta para a lista de conversas' : 'Sai da lista até a cliente escrever de novo', ir(() => arquivar(c, !c.arquivada))),
+        c.bloqueada ? null : op(c.silenciada ? SVG.sino : SVG.sinoCortado, c.silenciada ? 'Ativar o som' : 'Silenciar', c.silenciada ? ateTxt(c) : 'Por 8 horas, 1 semana ou sempre', ir(() => (c.silenciada ? silenciar(c, 'nao') : escolherSilencio(c)))),
+        c.bloqueada ? null : op(c.arquivada ? SVG.desarquivar : SVG.arquivo, c.arquivada ? 'Desarquivar' : 'Arquivar', c.arquivada ? 'Volta para a lista de conversas' : 'Sai da lista até a cliente escrever de novo', ir(() => arquivar(c, !c.arquivada))),
+        op(SVG.bloquear, c.bloqueada ? 'Desbloquear' : 'Bloquear ou denunciar', c.bloqueada ? 'Volta para a lista de conversas' : 'Contato ofensivo ou golpe', ir(() => pedirBloqueio(c))),
         window.SintoniaPapelParede ? op(SVG.papel, 'Papel de parede', 'O fundo das suas conversas', ir(() => window.SintoniaPapelParede.abrir())) : null),
     ];
   }

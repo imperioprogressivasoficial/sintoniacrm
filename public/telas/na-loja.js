@@ -30,27 +30,36 @@
   .nl-den button { all: unset; box-sizing: border-box; flex: 1; min-height: 48px; text-align: center; border-radius: 14px; font-weight: 600; font-size: 16px; cursor: pointer; background: var(--linha, #e8eff6); }
   .nl-den button.vai { background: #106ebe; color: #fff; } .nl-den button[disabled] { opacity: .45; cursor: default; }
   .nl-den button:focus-visible { outline: 2px solid #3aa0ff; outline-offset: 2px; }`;
-  window.SintoniaDenunciarIa = (texto) => {
+  /** Motivos para denunciar uma pessoa (contato ou colega); os mesmos códigos dos da IA. */
+  window.SintoniaMotivosPessoa = [['ofensiva', 'Ofensa ou assédio'], ['perigosa', 'Golpe ou ameaça'], ['errada', 'Propaganda ou spam'], ['outro', 'Outro motivo']];
+  /** Janela única de denúncia. `enviar(motivo, marcado)` devolve a resposta do servidor; `caixa` = opção extra (ex.: bloquear junto). */
+  window.SintoniaDenunciar = ({ titulo, explica, motivos = MOTIVOS, caixa, enviar, feito }) => {
     const no = (t, p = {}, ...f) => { const e = document.createElement(t); Object.assign(e, p); e.append(...f); return e; };
-    if (!document.getElementById('nl-css')) document.head.append(no('style', { id: 'nl-css', textContent: CSS }));
+    if (!document.getElementById('nl-den-css')) document.head.append(no('style', { id: 'nl-den-css', textContent: CSS }));
     const d = no('dialog', { className: 'nl-den' });
     const vai = no('button', { type: 'button', className: 'vai', textContent: 'Enviar', disabled: true });
-    const opcoes = MOTIVOS.map(([v, r]) => no('label', {}, no('input', { type: 'radio', name: 'nl-motivo', value: v, onchange: () => { vai.disabled = false; } }), r));
+    const opcoes = motivos.map(([v, r]) => no('label', {}, no('input', { type: 'radio', name: 'nl-motivo', value: v, onchange: () => { vai.disabled = false; } }), r));
+    const marca = caixa ? no('input', { type: 'checkbox', checked: true }) : null;
+    if (marca) opcoes.push(no('label', {}, marca, caixa));
     const fechar = () => { d.close(); d.remove(); };
     vai.onclick = async () => {
       vai.disabled = true;
       try {
-        const r = await pedir('/api/ia/denuncia', 'POST', { motivo: d.querySelector('input:checked').value, texto: String(texto || '').slice(0, 4000) || '(sem texto)' });
+        const r = await enviar(d.querySelector('input[type=radio]:checked').value, Boolean(marca?.checked));
         if (!r.ok) throw new Error();
-        fechar(); falar('Denúncia enviada. Obrigado!');
+        fechar(); falar('Denúncia enviada. Obrigado!'); feito?.(Boolean(marca?.checked));
       } catch { vai.disabled = false; falar('Não deu para enviar agora. Tente de novo.'); }
     };
-    d.append(no('h3', { textContent: 'Denunciar resposta da IA' }), no('p', { textContent: 'O que há de errado com esta resposta? A administração da empresa recebe o texto.' }), ...opcoes,
+    d.append(no('h3', { textContent: titulo }), no('p', { textContent: explica }), ...opcoes,
       no('div', {}, no('button', { type: 'button', textContent: 'Cancelar', onclick: fechar }), vai));
     d.addEventListener('cancel', () => d.remove());
     d.addEventListener('click', (e) => { if (e.target === d) fechar(); });
     document.body.append(d); d.showModal();
   };
+  window.SintoniaDenunciarIa = (texto) => window.SintoniaDenunciar({
+    titulo: 'Denunciar resposta da IA', explica: 'O que há de errado com esta resposta? A administração da empresa recebe o texto.',
+    enviar: (motivo) => pedir('/api/ia/denuncia', 'POST', { motivo, texto: String(texto || '').slice(0, 4000) || '(sem texto)' }),
+  });
 
   if (!window.SintoniaNaLoja) return;
   document.documentElement.dataset.naLoja = '1';

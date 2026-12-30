@@ -159,6 +159,23 @@ describe.each(ambientes)('conversa-extra ($nome)', (amb) => {
     expect(await m.linha(m.gente.bruno, m.norte.id)).toMatchObject({ arquivada: false, silenciada: false });
   });
 
+  it('bloquear é por pessoa, não volta quando o contato escreve e desbloquear devolve tudo', async () => {
+    const m = await montar(await amb.criar());
+    const r = await m.como(m.gente.carla, 'POST', '/api/conversas/bloquear', { ids: [m.norte.id], bloquear: true });
+    expect(r.json()).toMatchObject({ ok: true, conversas: 1, bloqueada: true });
+    await m.repo.salvarConversa({ ...(await m.repo.buscarConversa(m.norte.id))!, ultimaMensagemCliente: new Date(Date.now() + 60_000) });
+    expect(await m.linha(m.gente.carla, m.norte.id)).toMatchObject({ bloqueada: true, arquivada: true, silenciada: true, silenciadaAte: null });
+    expect(await m.linha(m.gente.bruno, m.norte.id)).toMatchObject({ bloqueada: false, arquivada: false, silenciada: false });
+    await m.como(m.gente.carla, 'POST', '/api/conversas/bloquear', { ids: [m.norte.id], bloquear: false });
+    expect(await m.linha(m.gente.carla, m.norte.id)).toMatchObject({ bloqueada: false, arquivada: false, silenciada: false });
+    // conversa que a pessoa não vê, motivo que não existe e sem login
+    expect((await m.como(m.gente.carla, 'POST', '/api/conversas/bloquear', { ids: [m.sumare.id], bloquear: true })).json().conversas).toBe(0);
+    expect((await m.como(m.gente.carla, 'POST', '/api/conversas/denunciar', { ids: [m.sumare.id], motivo: 'ofensiva' })).json().conversas).toBe(0);
+    expect((await m.como(m.gente.carla, 'POST', '/api/conversas/denunciar', { ids: [m.norte.id], motivo: 'ofensiva' })).json().conversas).toBe(1);
+    expect((await m.como(m.gente.carla, 'POST', '/api/conversas/denunciar', { ids: [m.norte.id], motivo: 'x' })).statusCode).toBe(400);
+    expect((await m.app.inject({ method: 'POST', url: '/api/conversas/bloquear', payload: { ids: [m.norte.id], bloquear: true } })).statusCode).toBe(401);
+  });
+
   it('arquivar é por pessoa e mensagem nova da cliente tira do arquivo', async () => {
     const m = await montar(await amb.criar());
     const r = await m.como(m.gente.carla, 'POST', '/api/conversas/arquivar', { ids: [m.norte.id], arquivar: true });
