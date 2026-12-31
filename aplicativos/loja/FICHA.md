@@ -60,7 +60,7 @@ Compartilhado com quem faz o serviço funcionar: Anthropic (IA), Meta/WhatsApp e
 A senha da conta de teste é criada e colada pelo Bruno. **Nunca fica neste arquivo.**
 
 ### Versão em inglês (a que vai no formulário; até 4.000 bytes)
-Escrita para a distribuição **por link** (não listada), para a equipe da Império. Se o Bruno escolher a loja aberta, muda a parte 1.
+Escrita para a distribuição **por link** (não listada), só para a equipe da Império: é o que o dono decidiu em 31/12.
 
 ```text
 Hello, and thank you for the review.
@@ -104,4 +104,31 @@ Not in a regulated industry. The name, icon and design are ours. Cover photos ar
 
 9) VIDEO
 Attached: recorded on a physical [IPHONE MODEL] with iOS [VERSION].
+```
+
+## Pedido de distribuição por link (formulário da Apple)
+O trecho em [CONFIRM] só vai se o Bruno confirmar que a equipe usa iPhone próprio.
+```text
+App: Sintonia CRM (Apple ID 6854384184)
+
+Sintonia CRM is an internal work tool for the employees of our hair salon group in Brazil, Imperio Progressivas. The team uses it to answer customers, follow the sales pipeline and manage appointments.
+
+Audience: only our own employees, in our salons and back office. [CONFIRM: They use their personal iPhones, which are not managed by the company, so distribution through Apple Business is not practical for us.]
+
+Access: there is no sign-up in the app. The company's administrator creates and deactivates every account, so a person who gets the link without an account cannot enter.
+
+Why unlisted: the app has no use for the general public, so we do not want it to appear in search, categories or charts. We will share the link privately with employees. The app is free, has no in-app purchases and is offered in Brazil only. It is a final version, not a beta.
+```
+
+## Para a equipe instalar
+O Bruno manda só depois de as duas versões estarem liberadas. Trocar os [LINKS].
+
+```text
+A Sintonia agora tem aplicativo no celular.
+
+iPhone: toque em [LINK DA APPLE], depois em Obter.
+
+Android: primeiro me passe o e-mail do Google que está no seu celular. Depois que eu avisar que está na lista, toque em [LINK DO GOOGLE], aceite o convite e instale pela Play Store. Use o mesmo e-mail que me passou.
+
+Para entrar, use o mesmo e-mail e a mesma senha da Sintonia no computador. Quando o celular perguntar, permita os avisos.
 ```

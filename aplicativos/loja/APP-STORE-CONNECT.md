@@ -50,13 +50,22 @@ Lançamento: manual. Criptografia: só a padrão (já declarado no app).
 | 3.1.3(c) serviço vendido a empresas | sem preço, plano ou link de compra no app |
 | 4.2 não pode ser só um site | avisos da Apple, câmera, áudio, compartilhar arquivo, tela sem internet |
 | 1.2 conteúdo de usuários | bloquear e denunciar contato (três pontos da conversa), denunciar mensagem da equipe, denunciar resposta da IA |
-| 3.2 app para uma equipe só | hoje o servidor atende uma empresa: pedir distribuição **não listada** (por link) ou preparar várias empresas antes da loja aberta (decisão do Bruno) |
+| 3.2 app para uma equipe só | decidido em 31/12: distribuição **não listada** (por link), só a equipe da Império (parte 7) |
 | 5.1.1(v) excluir conta no app | Minha conta › Privacidade › Excluir minha conta |
 | 5.1.2(i) permissão para IA de outra empresa | aviso com "Concordo" antes de usar (`public/telas/na-loja.js`) |
 | 5.2.1 marcas de terceiros | fora das telas da loja; dentro do app ainda aparecem logos (WhatsApp, Instagram, Meta, Trinks…) nas Conexões e nas conversas: decisão do Bruno |
 | 5.2.2 usar outro serviço só do jeito que ele permite | no app, só o WhatsApp **oficial**; o WhatsApp por QR Code fica no navegador |
 
-## 7. Travas antes de "Enviar para revisão"
+## 7. Distribuição por link (não listada)
+Conferido em 31/12 nas páginas da Apple.
+1. Preços e disponibilidade › Métodos de distribuição: deixar em **Pública**. Não marcar "Privada": depois de aprovado não dá para trocar, e teria de criar outra ficha.
+2. As observações da revisão já dizem que o app é para distribuição não listada (parte 1 do recado em inglês).
+3. Enviar o app para revisão (só com o "pode enviar" do Bruno). Versão final, não de teste: a Apple recusa pedido de versão beta ou de app que não foi enviado.
+4. Logo depois, mandar o formulário https://developer.apple.com/contact/request/unlisted-app/ com o texto da `FICHA.md`. É um pedido em nome da conta: o Bruno confere antes.
+5. **Lançamento manual**: só lançar depois de a distribuição aparecer como "App não listado"; assim o app nunca fica na busca.
+6. O link sai na mesma tela. Quem tiver o link consegue baixar, mas só entra quem tem acesso criado pela administração.
+
+## 8. Travas antes de "Enviar para revisão"
 - [ ] Repositório privado (os segredos da Apple entram nele).
 - [ ] Sintonia com estas mudanças publicada, com a demonstração ligada, e a senha da conta de teste criada.
 - [ ] Teste num iPhone de verdade (TestFlight): entrar, foto, áudio, aviso, baixar arquivo, denunciar resposta da IA, excluir conta.
