@@ -4,7 +4,10 @@ https://appstoreconnect.apple.com · Conferido com as regras da Apple de 16/10/2
 Nada vai para revisão sem o pedido explícito do Bruno. **São do Bruno:** senhas, contratos, direitos de conteúdo, chaves e "Enviar para revisão".
 Contato da revisão: Vinícius (como no Espaço Rainha).
 
-**Feito em 30/12/2026:** identificador registrado e ficha "Sintonia CRM" criada (Apple ID 6854384184). O resto das telas ainda não foi preenchido.
+**Feito em 30/12/2026:** identificador registrado e ficha "Sintonia CRM" criada (Apple ID 6854384184).
+
+**Preenchido em 02/01/2027 (rascunho, nada enviado):** subtítulo, categorias, versão 1.0.0, textos, palavras-chave, suporte, 6 telas (1179 × 2556, valem para todos os iPhones), recado em inglês (partes 1 a 8), contato do Vinícius, lançamento manual, preço grátis, só Brasil, distribuição Pública (exigida pelo pedido de link), Mac e Vision Pro desligados (não testados), política e as 11 respostas de privacidade.
+**Em branco de propósito, são do Bruno:** "Publicar" na tela de privacidade, direitos de conteúdo, classificação etária, direitos autorais (o Espaço Rainha usa o nome da parte 5), usuário e senha da conta de teste. No recado, falta juntar no fim a conta de atendente e a parte do vídeo.
 
 ## 1. Identificador (developer.apple.com › Identifiers)
 App ID › App · Descrição `Sintonia CRM` · Bundle ID explícito `br.com.imperioprogressivas.sintonia` · Capacidade: **Push Notifications**. Não dá para trocar depois.
@@ -28,7 +31,7 @@ Coleta dados: **sim**. Rastreio: **não**, em todos. Todos **ligados à pessoa**
 | Marcar | O quê |
 |---|---|
 | Informações de contato | nome, e-mail, telefone |
-| Conteúdo do usuário | mensagens (outras no app), fotos ou vídeos, áudio, outros conteúdos |
+| Conteúdo do usuário | "E-mails ou mensagens de texto" (as conversas), fotos ou vídeos, áudio, outros conteúdos |
 | Contatos | clientes cadastrados no CRM (o app não lê a agenda do iPhone) |
 | Identificadores | ID do usuário; ID do dispositivo (código do aviso) |
 | Dados de uso | interação com o produto (registro de acesso, para segurança) |
@@ -37,7 +40,7 @@ Não marcar: localização, saúde, finanças, navegação, compras, diagnóstic
 Política: https://sintonia.n8nimperio.tech/privacidade
 
 ## 5. Versão 1.0.0
-Descrição, texto promocional, palavras-chave, suporte: `FICHA.md`. Telas: 6 de `apple/` (1290 × 2796, iPhone 6,9"). iPad: não (o app é só iPhone).
+Descrição, texto promocional, palavras-chave, suporte: `FICHA.md`. Telas: 6 de `apple/` (1290 × 2796), reduzidas para 1179 × 2556, o tamanho que a Apple exige hoje. iPad: não (o app é só iPhone).
 Direitos autorais: `2026 IMPERIO PROGRESSIVAS SALVADOR NORTE LTDA` (**confirmar com o Bruno**; a conta está no nome da Tássia).
 Lançamento: manual. Criptografia: só a padrão (já declarado no app).
 
