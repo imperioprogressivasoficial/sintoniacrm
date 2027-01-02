@@ -70,8 +70,8 @@ Sintonia CRM is a work tool for the customer service team of our company, Imperi
 Because it is for a specific team, we are also requesting unlisted distribution for it.
 
 2) HOW TO ACCESS
-Sign-in is required. There is no sign-up in the app: the company's administrator creates each person's account. Use the account in the Sign-In Information fields (e-mail and password, no one-time code). It has a manager role and sees every main feature. A second account, with the attendant role, sees fewer conversations: [ATTENDANT E-MAIL AND PASSWORD].
-Both open a separate demo company. All customers, conversations and appointments are fictional, and messages sent from it reach nobody. The interface is in Portuguese.
+Sign-in is required. There is no sign-up in the app: the company's administrator creates each person's account. Use the account in the Sign-In Information fields (e-mail and password, no one-time code). It has a manager role and sees every main feature. Attendants use the same screens and see only the conversations they are allowed to see.
+The account opens a separate demo company. All customers, conversations and appointments are fictional, and messages sent from it reach nobody. The interface is in Portuguese.
 - Conversas: open a customer and send a text, photo or audio.
 - Three dots at the top of a conversation: assign, archive, "Bloquear ou denunciar" (block or report).
 - Dashboard, Pipelines, Agenda (calendar), Relatorios (reports): from the bottom bar and Configuracoes.
@@ -107,13 +107,13 @@ Attached: recorded on a physical [IPHONE MODEL] with iOS [VERSION].
 ```
 
 ## Pedido de distribuição por link (formulário da Apple)
-O trecho em [CONFIRM] só vai se o Bruno confirmar que a equipe usa iPhone próprio.
+Se a Apple perguntar por que não o Apple Business, confirmar antes com o Bruno se a equipe usa iPhone próprio.
 ```text
 App: Sintonia CRM (Apple ID 6854384184)
 
 Sintonia CRM is an internal work tool for the employees of our hair salon group in Brazil, Imperio Progressivas. The team uses it to answer customers, follow the sales pipeline and manage appointments.
 
-Audience: only our own employees, in our salons and back office. [CONFIRM: They use their personal iPhones, which are not managed by the company, so distribution through Apple Business is not practical for us.]
+Audience: only our own employees, in our salons and back office.
 
 Access: there is no sign-up in the app. The company's administrator creates and deactivates every account, so a person who gets the link without an account cannot enter.
 

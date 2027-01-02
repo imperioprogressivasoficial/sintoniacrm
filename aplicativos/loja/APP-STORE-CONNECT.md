@@ -7,7 +7,7 @@ Contato da revisão: Vinícius (como no Espaço Rainha).
 **Feito em 30/12/2026:** identificador registrado e ficha "Sintonia CRM" criada (Apple ID 6854384184).
 
 **Preenchido em 02/01/2027 (rascunho, nada enviado):** subtítulo, categorias, versão 1.0.0, textos, palavras-chave, suporte, 6 telas (1179 × 2556, valem para todos os iPhones), recado em inglês (partes 1 a 8), contato do Vinícius, lançamento manual, preço grátis, só Brasil, distribuição Pública (exigida pelo pedido de link), Mac e Vision Pro desligados (não testados), política e as 11 respostas de privacidade.
-**Em branco de propósito, são do Bruno:** "Publicar" na tela de privacidade, direitos de conteúdo, classificação etária, direitos autorais (o Espaço Rainha usa o nome da parte 5), usuário e senha da conta de teste. No recado, falta juntar no fim a conta de atendente e a parte do vídeo.
+**Em branco de propósito, são do Bruno:** "Publicar" na tela de privacidade, direitos de conteúdo, classificação etária, direitos autorais (o Espaço Rainha usa o nome da parte 5), usuário e senha da conta de teste. No recado, falta juntar no fim a parte do vídeo. Uma conta de teste só (direção, vê tudo).
 
 ## 1. Identificador (developer.apple.com › Identifiers)
 App ID › App · Descrição `Sintonia CRM` · Bundle ID explícito `br.com.imperioprogressivas.sintonia` · Capacidade: **Push Notifications**. Não dá para trocar depois.
@@ -69,8 +69,8 @@ Conferido em 31/12 nas páginas da Apple.
 6. O link sai na mesma tela. Quem tiver o link consegue baixar, mas só entra quem tem acesso criado pela administração.
 
 ## 8. Travas antes de "Enviar para revisão"
-- [ ] Repositório privado (os segredos da Apple entram nele).
+- [ ] Os 4 segredos da Apple no GitHub deste repositório (Bruno) e a versão enviada ao TestFlight (`aplicativos/LEIA.md`).
 - [ ] Sintonia com estas mudanças publicada, com a demonstração ligada, e a senha da conta de teste criada.
 - [ ] Teste num iPhone de verdade (TestFlight): entrar, foto, áudio, aviso, baixar arquivo, denunciar resposta da IA, excluir conta.
 - [x] Telas refeitas a partir da demonstração, sem logo de outra empresa (30/12).
-- [ ] "Pode enviar" do Bruno.
+- [x] "Pode enviar" do Bruno: em 02/01 ele liberou o envio para revisão quando estiver completo. Declarações continuam dele.
