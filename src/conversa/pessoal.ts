@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import type { Conversa } from '../domain.js';
+import { MOTIVOS_DENUNCIA } from '../ai/denuncia.js';
 
 /**
  * conversa-extra: o que cada pessoa decide só para ela numa conversa de cliente — silenciar e arquivar.
@@ -16,6 +17,9 @@ import type { Conversa } from '../domain.js';
  *   A conversa continua na lista, com a bolinha de não lida e o sino cortado.
  * - Arquivar: sai da lista principal e vai para "Arquivadas". Mensagem nova da CLIENTE tira do arquivo sozinha
  *   (diferente dos grupos), para nenhuma cliente ficar esquecida. Não muda nada no Pipeline, na IA nem nos alarmes.
+ * - Bloquear (exigência das lojas de aplicativos): a conversa sai da lista da pessoa, sem aviso nenhum, e NÃO volta quando
+ *   o contato escreve; só desbloqueando. Também é por pessoa: o contato continua com a equipe, e quem bloqueia pode
+ *   denunciar junto, para a administração decidir. É um arquivo sem fim (arquivada em BLOQUEADA) com silêncio para sempre.
  * Guardado em sintonia.conversas_pessoais (migração 510).
  */
 
@@ -40,6 +44,10 @@ export function fimDoSilencio(d: Duracao, agora: Date): Date | 'sempre' | null {
 
 export const estaSilenciada = (e: EstadoPessoal | undefined, agora: Date): boolean =>
   Boolean(e && (e.silenciadaSempre || (e.silenciadaAte && e.silenciadaAte.getTime() > agora.getTime())));
+
+/** Data que marca o bloqueio: nenhuma mensagem chega depois dela, então a conversa nunca sai do arquivo sozinha. */
+export const BLOQUEADA = new Date('9999-01-01T00:00:00.000Z');
+export const estaBloqueada = (e: EstadoPessoal | undefined): boolean => Boolean(e?.arquivadaEm && e.arquivadaEm.getTime() >= BLOQUEADA.getTime());
 
 /** Arquivada e a cliente não escreveu depois disso. */
 export const estaArquivada = (e: EstadoPessoal | undefined, ultimaMensagemCliente?: Date | null): boolean =>
@@ -130,17 +138,26 @@ export function camposPessoais(e: EstadoPessoal | undefined, c: Pick<Conversa, '
     /** null com silenciada = para sempre. */
     silenciadaAte: silenciada && e && !e.silenciadaSempre && e.silenciadaAte ? e.silenciadaAte : null,
     arquivada: estaArquivada(e, c.ultimaMensagemCliente),
+    bloqueada: estaBloqueada(e),
   };
 }
 
 const Ids = z.array(z.string().uuid()).min(1).max(500);
 const CorpoSilenciar = z.object({ ids: Ids, duracao: z.enum(DURACOES) });
 const CorpoArquivar = z.object({ ids: Ids, arquivar: z.boolean() });
+const CorpoDenunciar = z.object({ ids: Ids, motivo: z.enum(MOTIVOS_DENUNCIA) });
+const CorpoBloquear = z.object({
+  ids: Ids,
+  bloquear: z.boolean(),
+  denuncia: z.object({ motivo: z.enum(MOTIVOS_DENUNCIA) }).optional(),
+});
 
 export interface OpcoesConversasPessoais {
   pessoais: ConversasPessoais;
   /** Conversas que a pessoa logada pode ver (mesma regra da lista). */
   visiveis: (req: FastifyRequest) => Promise<Conversa[]>;
+  /** Guarda a denúncia do contato para a administração ver (registro de ações). */
+  denunciar?: (req: FastifyRequest, c: Conversa, motivo: string) => Promise<void>;
   agora?: () => Date;
 }
 
@@ -174,6 +191,24 @@ export function registrarConversasPessoais(app: FastifyInstance, o: OpcoesConver
     const { u, conv } = await alvos(req, b.ids);
     for (const [empresaId, ids] of agrupar(conv)) await o.pessoais.arquivar(u.id, empresaId, ids, b.arquivar, agora());
     return { ok: true, conversas: conv.length, arquivada: b.arquivar };
+  });
+
+  app.post('/api/conversas/bloquear', async (req) => {
+    const b = validar(CorpoBloquear, req.body);
+    const { u, conv } = await alvos(req, b.ids);
+    for (const [empresaId, ids] of agrupar(conv)) {
+      await o.pessoais.arquivar(u.id, empresaId, ids, b.bloquear, BLOQUEADA);
+      await o.pessoais.silenciar(u.id, empresaId, ids, b.bloquear ? 'sempre' : null);
+    }
+    if (b.denuncia) for (const c of conv) await o.denunciar?.(req, c, b.denuncia.motivo);
+    return { ok: true, conversas: conv.length, bloqueada: b.bloquear };
+  });
+
+  app.post('/api/conversas/denunciar', async (req) => {
+    const b = validar(CorpoDenunciar, req.body);
+    const { conv } = await alvos(req, b.ids);
+    for (const c of conv) await o.denunciar?.(req, c, b.motivo);
+    return { ok: true, conversas: conv.length };
   });
 }
 

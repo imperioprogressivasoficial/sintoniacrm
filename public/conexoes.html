@@ -7,6 +7,7 @@
 <script>/* Sem zoom com os dedos nem com toque duplo: a ferramenta já se ajusta à tela. */(()=>{const nao=(e)=>e.preventDefault();['gesturestart','gesturechange','gestureend'].forEach((t)=>document.addEventListener(t,nao,{passive:false}));document.addEventListener('touchmove',(e)=>{if(e.touches.length>1||(e.scale&&e.scale!==1))e.preventDefault()},{passive:false});})();</script>
 <!-- atualizando: durante uma publicação, mostra "Estamos atualizando melhorias" em vez de erro (antes de qualquer fetch). -->
 <script src="/telas/atualizando.js"></script>
+<script src="/telas/na-loja.js"></script><!-- aplicativos: marca quem abriu pelo app das lojas; aviso da IA e denunciar -->
 <script src="/telas/logos.js"></script><!-- logos-reais: logos oficiais das marcas (antes de quem as desenha) -->
 <title>Conexões · Sintonia</title>
 <meta name="theme-color" content="#eef4fb" media="(prefers-color-scheme: light)">

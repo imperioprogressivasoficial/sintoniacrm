@@ -124,6 +124,15 @@ try {
   }
 
   /* relatorio-equipe: quem recebe os relatórios pelo WhatsApp (só do ambiente; números fora do repositório). */
+  /* aplicativos: empresa de demonstração para quem revisa o app nas lojas (src/demo/porta-demo.ts). Banco próprio, sem
+     WhatsApp, sem Trinks e sem nenhum dado de cliente. Usa a mesma pasta do app (não instala de novo). Ligar:
+       DEMO_LOJAS=1 DEMO_EMAIL=revisao@exemplo.com,atendente@exemplo.com node scripts/gerar-deploy.mjs
+     O 1º e-mail entra como direção; o 2º (opcional) como atendente, porque a Apple pede uma conta de cada tipo.
+     Primeiro acesso da conta (criar a senha): https://<domínio>/demonstracao. Pode desligar depois da aprovação. */
+  const comDemo = process.env.DEMO_LOJAS === '1';
+  const demoEmails = (process.env.DEMO_EMAIL ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (comDemo && (!demoEmails.length || demoEmails.length > 2 || demoEmails.some((e) => !/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(e)))) throw new Error('DEMO_EMAIL: informe o e-mail da conta de teste (e, se quiser, o da atendente, separado por vírgula)');
+
   let relatorioInicial = '';
   if ((process.env.SINTONIA_RELATORIO_INICIAL ?? '').trim()) {
     let v;
@@ -159,7 +168,7 @@ ${comEvolution ? `  chave-evolution:
         condition: service_healthy
 ${comEvolution ? `      chave-evolution:
         condition: service_completed_successfully
-` : ''}    command: ["sh", "-c", "${iniciar}"]
+` : ''}    command: ${comDemo ? '&iniciar ' : ''}["sh", "-c", "${iniciar}"]
     environment:
       NODE_ENV: production
       PORT: "3333"
@@ -182,7 +191,9 @@ ${comEvolution ? `      EVOLUTION_URL: http://evolution:8080
       SINTONIA_URL_PUBLICA: https://${DOMINIO}
       SINTONIA_WHATSAPP_VENDAS: "${whatsappVendas}"
       SINTONIA_EMAIL_SUPORTE: "${emailSuporte}"
-${equipeInicial}${relatorioInicial}${process.env.ADMIN_EMAIL ? `      ADMIN_NOME: ${process.env.ADMIN_NOME ?? 'Administrador'}\n      ADMIN_EMAIL: ${process.env.ADMIN_EMAIL}\n      ADMIN_SENHA_HASH: '${String(process.env.ADMIN_SENHA_HASH).replaceAll('$', '$$$$')}'\n` : ''}${PACOTE_URL ? '' : pedacos.map((p, i) => `      PACOTE_${i + 1}: ${p}`).join('\n')}
+${comDemo ? `      SINTONIA_DEMO_URL: http://demo:3333
+      SINTONIA_DEMO_EMAILS: ${demoEmails.join(',')}
+` : ''}${equipeInicial}${relatorioInicial}${process.env.ADMIN_EMAIL ? `      ADMIN_NOME: ${process.env.ADMIN_NOME ?? 'Administrador'}\n      ADMIN_EMAIL: ${process.env.ADMIN_EMAIL}\n      ADMIN_SENHA_HASH: '${String(process.env.ADMIN_SENHA_HASH).replaceAll('$', '$$$$')}'\n` : ''}${PACOTE_URL ? '' : pedacos.map((p, i) => `      PACOTE_${i + 1}: ${p}`).join('\n')}
     volumes:
       - app:/home/node
 ${comEvolution ? '      - chave:/chave:ro\n' : ''}    networks:
@@ -225,7 +236,27 @@ ${comEvolution ? '      - evolution\n' : ''}${REDE_VOZ ? '      - voz\n' : ''}  
       interval: 5s
       timeout: 3s
       retries: 20
-${comPresenca ? `
+${comDemo ? `
+  demo:
+    image: node:22-alpine
+    restart: unless-stopped
+    user: node
+    mem_limit: 512m
+    depends_on:
+      app:
+        condition: service_healthy
+    command: *iniciar
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=320
+      DEMO_BANCO: postgres://sintonia:${senha}@db:5432/sintonia
+      DEMO_EMAILS: ${demoEmails.join(',')}
+      SINTONIA_URL_PUBLICA: https://${DOMINIO}
+    volumes:
+      - app:/home/node
+    networks:
+      - interna
+` : ''}${comPresenca ? `
   presenca:
     image: node:22-alpine
     restart: unless-stopped

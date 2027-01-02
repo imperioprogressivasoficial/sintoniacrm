@@ -23,6 +23,7 @@ const ARQUIVOS: Record<string, { arquivo: string; tipo: string }> = {
   '/legal.css': { arquivo: 'legal.css', tipo: 'text/css; charset=utf-8' },
   '/contato-publico.js': { arquivo: 'contato-publico.js', tipo: 'text/javascript; charset=utf-8' },
   '/calculadora-ia.js': { arquivo: 'calculadora-ia.js', tipo: 'text/javascript; charset=utf-8' }, // calculadora: página de vendas
+  '/telas/na-loja.js': { arquivo: 'telas/na-loja.js', tipo: 'text/javascript; charset=utf-8' }, // aplicativos: só dentro do app das lojas
   '/telas/sem-internet.js': { arquivo: 'telas/sem-internet.js', tipo: 'text/javascript; charset=utf-8' },
   // Tela de "abrindo o aplicativo" (login e primeira carga do /app).
   '/abertura.css': { arquivo: 'abertura.css', tipo: 'text/css; charset=utf-8' },

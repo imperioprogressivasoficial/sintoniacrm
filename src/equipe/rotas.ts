@@ -3,6 +3,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Usuario } from '../auth/contas.js';
 import type { Notificador } from '../notificacoes/notificador.js';
+import { MOTIVOS_DENUNCIA } from '../ai/denuncia.js';
+import type { Auditoria } from '../seguranca/auditoria.js';
 import { ErroEquipe, type Aviso, type ChatEquipe } from './chat.js';
 
 /**
@@ -19,10 +21,11 @@ import { ErroEquipe, type Aviso, type ChatEquipe } from './chat.js';
  * GET    /api/equipe/chat/salas/:id/mensagens?depois=&antes=&limite=
  * POST   /api/equipe/chat/salas/:id/mensagens { texto, respostaA?, conversaId? }
  * POST   /api/equipe/chat/salas/:id/lida
+ * POST   /api/equipe/chat/salas/:id/mensagens/:msg/denuncia { motivo } → fica no registro de ações
  */
 const erro = (msg: string, statusCode: number) => Object.assign(new Error(msg), { statusCode });
 
-export function registrarChatEquipe(app: FastifyInstance, o: { chat: ChatEquipe }): void {
+export function registrarChatEquipe(app: FastifyInstance, o: { chat: ChatEquipe; auditoria?: Auditoria }): void {
   const { chat } = o;
   const eu = (req: FastifyRequest): Usuario => {
     if (!req.usuario) throw erro('Faça login para continuar.', 401);
@@ -52,6 +55,17 @@ export function registrarChatEquipe(app: FastifyInstance, o: { chat: ChatEquipe 
   app.get('/api/equipe/chat/salas/:id/mensagens', (req) => tratar(() => chat.mensagens(eu(req), id(req), req.query)));
   app.post('/api/equipe/chat/salas/:id/mensagens', (req) => tratar(() => chat.enviar(eu(req), id(req), req.body ?? {})));
   app.post('/api/equipe/chat/salas/:id/lida', (req) => tratar(() => chat.marcarLida(eu(req), id(req))));
+  app.post('/api/equipe/chat/salas/:id/mensagens/:msg/denuncia', (req) =>
+    tratar(async () => {
+      const u = eu(req);
+      const { motivo } = z.object({ motivo: z.enum(MOTIVOS_DENUNCIA) }).parse(req.body ?? {});
+      const m = await chat.denunciada(u, id(req), (req.params as { msg: string }).msg);
+      await o.auditoria?.registrar({
+        empresaId: u.empresaId, acao: 'denunciou uma mensagem da equipe', autorId: u.id, autorNome: u.nome, papel: u.papel,
+        detalhe: { motivo, de: m.autorNome, trecho: m.texto.slice(0, 1000) }, ip: req.ip,
+      });
+      return { ok: true };
+    }));
 }
 
 /**

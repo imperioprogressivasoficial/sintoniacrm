@@ -8,6 +8,7 @@
 <script>/* Sem zoom com os dedos nem com toque duplo: a ferramenta já se ajusta à tela. */(()=>{const nao=(e)=>e.preventDefault();['gesturestart','gesturechange','gestureend'].forEach((t)=>document.addEventListener(t,nao,{passive:false}));document.addEventListener('touchmove',(e)=>{if(e.touches.length>1||(e.scale&&e.scale!==1))e.preventDefault()},{passive:false});})();</script>
 <!-- atualizando: durante uma publicação, mostra "Estamos atualizando melhorias" em vez de erro (antes de qualquer fetch). -->
 <script src="/telas/atualizando.js"></script>
+<script src="/telas/na-loja.js"></script><!-- aplicativos: marca quem abriu pelo app das lojas; aviso da IA e denunciar -->
 <!-- contato-nome: telefone no padrão "+55 (71) 99220-0365" em todas as telas (antes do resto, que já usa). -->
 <script src="/telas/fone.js"></script>
 <!-- vistos: ✓ saiu, ✓✓ entregue, ✓✓ azul lida, microfone azul = áudio ouvido, relógio = enviando (antes da conversa desenhar) -->

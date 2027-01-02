@@ -64,6 +64,11 @@ window.SintoniaTelas = window.SintoniaTelas || {};
   .ceq-resp-bt svg { width: 16px; height: 16px; }
   .ceq .bal.rec .ceq-resp-bt { right: -40px; }
   .ceq .bal.env .ceq-resp-bt { left: -40px; }
+  .ceq .bal.rec .ceq-resp-bt.den { right: -74px; }
+  dialog.ceq-op { border: 0; padding: 10px; width: min(340px, calc(100vw - 32px)); border-radius: 22px; background: var(--fundo); color: var(--texto); box-shadow: 0 24px 80px rgba(4,18,31,.35); }
+  dialog.ceq-op::backdrop { background: rgba(8,26,46,.4); }
+  .ceq-op button { all: unset; box-sizing: border-box; width: 100%; min-height: 50px; padding: 0 14px; display: flex; align-items: center; border-radius: 14px; font-size: 16.5px; font-weight: 600; cursor: pointer; }
+  .ceq-op button:focus-visible { outline: 2px solid #3aa0ff; outline-offset: -2px; }
   @media (hover: hover) { .ceq .bal:hover .ceq-resp-bt, .ceq .ceq-resp-bt:focus-visible { display: grid; } }
   .ceq .meta .ck { width: 16px; height: 11px; color: var(--sub); }
   .ceq .meta .ck.vista { color: #3aa0ff; }
@@ -349,11 +354,29 @@ window.SintoniaTelas = window.SintoniaTelas || {};
     b.append(meta);
     const rb = el('button', { class: 'ceq-resp-bt', type: 'button', title: 'Responder', 'aria-label': 'Responder esta mensagem', html: IC.responder, onclick: () => responder(m) });
     b.append(rb);
-    // No celular: segurar a mensagem responde.
+    if (!m.eu) b.append(el('button', { class: 'ceq-resp-bt den', type: 'button', title: 'Denunciar', 'aria-label': 'Denunciar esta mensagem', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4.5M5 5h11.5l-2 4 2 4H5"/></svg>', onclick: () => denunciar(m) }));
+    // No celular: segurar a mensagem responde; nas dos outros, pergunta se quer responder ou denunciar.
     let t;
-    b.addEventListener('touchstart', () => { t = setTimeout(() => { navigator.vibrate?.(10); responder(m); }, 450); }, { passive: true });
+    b.addEventListener('touchstart', () => { t = setTimeout(() => { navigator.vibrate?.(10); (m.eu ? responder : opcoes)(m); }, 450); }, { passive: true });
     for (const ev of ['touchend', 'touchmove', 'touchcancel']) b.addEventListener(ev, () => clearTimeout(t), { passive: true });
     return b;
+  }
+
+  /* lojas: denunciar mensagem de alguém da equipe (a administração vê no registro de ações) */
+  function denunciar(m) {
+    const sala = salaAberta(); if (!sala) return;
+    window.SintoniaDenunciar?.({
+      titulo: 'Denunciar mensagem', explica: `O que há de errado com esta mensagem de ${m.autorNome}? A administração da empresa recebe o texto.`, motivos: window.SintoniaMotivosPessoa,
+      enviar: async (motivo) => { await st.ui.post(`/api/equipe/chat/salas/${sala.id}/mensagens/${m.id}/denuncia`, { motivo }); return { ok: true }; },
+    });
+  }
+  function opcoes(m) {
+    const d = el('dialog', { class: 'ceq-op', 'aria-label': 'Opções da mensagem' });
+    const sair = (f) => () => { d.close(); d.remove(); f?.(); };
+    d.append(el('button', { type: 'button', text: 'Responder', onclick: sair(() => responder(m)) }), el('button', { type: 'button', text: 'Denunciar', onclick: sair(() => denunciar(m)) }), el('button', { type: 'button', text: 'Cancelar', onclick: sair() }));
+    d.addEventListener('click', (e) => { if (e.target === d) sair()(); });
+    d.addEventListener('cancel', () => d.remove());
+    document.body.append(d); d.showModal();
   }
 
   function cartao(c) {

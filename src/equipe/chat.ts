@@ -288,6 +288,14 @@ export class ChatEquipe {
     return { mensagens: await this.ver(eu, ms), vistoAte: outros.length ? Math.min(...outros) : 0, mais: q.depois === undefined && ms.length === q.limite };
   }
 
+  /** Lojas de aplicativos: denunciar a mensagem de alguém da equipe (só quem está na sala). O texto sai do banco, não da tela. */
+  async denunciada(eu: Usuario, salaId: string, mensagemId: string) {
+    const s = await this.salaDe(eu, salaId);
+    const m = await this.o.armazem.mensagem(mensagemId);
+    if (!m || m.salaId !== s.id || m.autorId === eu.id) throw nao('Mensagem não encontrada.');
+    return { autorNome: m.autorNome, texto: m.texto };
+  }
+
   async enviar(eu: Usuario, salaId: string, bruto: unknown) {
     const s = await this.salaDe(eu, salaId);
     const m = EsquemaMensagem.parse(bruto);

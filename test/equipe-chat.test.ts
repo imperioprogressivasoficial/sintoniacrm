@@ -6,6 +6,7 @@ import type { CanalWhatsApp } from '../src/channels/tipos.js';
 import { ArmazemEquipeMemoria, ArmazemEquipePostgres, type ArmazemEquipe } from '../src/equipe/armazem.js';
 import { ChatEquipe, type Aviso } from '../src/equipe/chat.js';
 import { avisoPorPush, registrarChatEquipe } from '../src/equipe/rotas.js';
+import { AuditoriaMemoria } from '../src/seguranca/auditoria.js';
 import { PREFERENCIAS_PADRAO, type Notificacao } from '../src/notificacoes/tipos.js';
 import { PresencasMemoria } from '../src/presenca/presenca.js';
 import { criarServidor } from '../src/server.js';
@@ -57,7 +58,8 @@ async function montar(a: Ambiente) {
   const avisos: Aviso[] = [];
   const chat = new ChatEquipe({ armazem, contas, repo, presencas, avisar: (x) => void avisos.push(x), agora });
   const app = criarServidor({ sintonia, repo, agora, auth: { contas, agora } });
-  registrarChatEquipe(app, { chat });
+  const auditoria = new AuditoriaMemoria();
+  registrarChatEquipe(app, { chat, auditoria });
   const h = await hashPadrao;
   const pessoa = (nome: string, papel: 'admin' | 'atendente' | 'gerente', unidades: string[], empresaId = 'imperio') =>
     contas.criarUsuario({ empresaId, nome, email: `${nome.split(' ')[0]!.toLowerCase()}@${empresaId}.com`, papel, unidades, senhaHash: h });
@@ -76,7 +78,7 @@ async function montar(a: Ambiente) {
     return { status: r.statusCode, json: r.json() as Record<string, any> };
   };
   const passar = (seg = 1) => (relogio.t = new Date(relogio.t.getTime() + seg * 1000));
-  return { app, repo, sintonia, chat, presencas, avisos, gente, como, passar, relogio };
+  return { app, repo, sintonia, chat, auditoria, presencas, avisos, gente, como, passar, relogio };
 }
 
 for (const a of ambientes) {
@@ -117,6 +119,13 @@ for (const a of ambientes) {
       expect(e1.json.mensagem.texto).toBe('Oi, Dani! Pode cobrir meu horário?');
       m.passar();
       await m.como(m.gente.carla, 'POST', `/api/equipe/chat/salas/${sala}/mensagens`, { texto: 'É às 15h.', respostaA: e1.json.mensagem.id });
+
+      // Denunciar: só quem está na sala, só a mensagem dos outros; o texto que fica registrado é o do banco.
+      const den = `/api/equipe/chat/salas/${sala}/mensagens/${e1.json.mensagem.id}/denuncia`;
+      expect((await m.como(m.gente.dani, 'POST', den, { motivo: 'ofensiva' })).status).toBe(200);
+      expect((await m.auditoria.listar('imperio'))[0]).toMatchObject({ acao: 'denunciou uma mensagem da equipe', autorNome: m.gente.dani.nome, detalhe: { motivo: 'ofensiva', de: 'Carla Lima', trecho: 'Oi, Dani! Pode cobrir meu horário?' } });
+      expect((await m.como(m.gente.carla, 'POST', den, { motivo: 'ofensiva' })).status).toBe(404);
+      expect((await m.como(m.gente.dani, 'POST', den, { motivo: 'x' })).status).toBe(400);
 
       // Aviso de mensagem nova vai só para a Dani.
       expect(m.avisos.at(-1)).toMatchObject({ para: [m.gente.dani.id], titulo: 'Carla Lima', texto: 'É às 15h.' });

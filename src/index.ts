@@ -74,7 +74,7 @@ import { FilaIa } from './app/fila-ia.js';
 import { FilaHistoricoPostgres, ImportadorHistorico } from './app/historico.js';
 import { PuxarHistorico } from './app/puxar-historico.js';
 import { acessosPara } from './auth/acessos.js';
-import { semearEquipe } from './auth/primeiro-acesso.js'; /* primeiro-acesso */
+import { armazemPrimeiroAcessoPara, semearEquipe } from './auth/primeiro-acesso.js'; /* primeiro-acesso */
 import { resolver as resolverPermissoes } from './auth/permissoes.js';
 import { criarPool, esperarBanco, ehErroDeConexao } from './store/banco.js';
 import { homedir } from 'node:os';
@@ -117,6 +117,10 @@ import { EnviadorIphone, enviadorDosDois } from './notificacoes/apns.js'; /* apl
 import { ArmazemDemoMemoria, ArmazemDemoPostgres, type ArmazemDemo } from './demo/armazem.js';
 import { Demo } from './demo/demo.js';
 import { registrarDemo } from './demo/rotas.js';
+import { lerPortaDemo } from './demo/porta-demo.js';
+import { materialDo } from './demo/dados.js';
+import { ambienteDemo, criarBancoDemo } from './demo/ambiente.js';
+import { registrarDenunciaIa } from './ai/denuncia.js';
 import { ArmazemRastreioMemoria, ArmazemRastreioPostgres } from './rastreio/armazem.js';
 import { Capi } from './rastreio/capi.js';
 import { Rastreio } from './rastreio/rastreio.js';
@@ -244,6 +248,18 @@ import { registrarPosVenda } from './pos-venda/rotas.js'; /* pos-venda */
 import { ArmazemTipoClienteMemoria, ArmazemTipoClientePostgres, PerfisCliente } from './tipo-cliente/tipo-cliente.js'; /* tipo-cliente */
 import { definirAgendaInterna, observarClienteConhecida } from './ai/cliente-conhecida.js'; /* tipo-cliente */
 
+/* aplicativos: no serviço "demo" da receita (DEMO_BANCO), completa o ambiente e cria o banco da demonstração antes de tudo. */
+const envDemo = ambienteDemo(process.env);
+if (envDemo) {
+  for (const [k, v] of Object.entries(envDemo)) process.env[k] ||= v;
+  const cliente = new pg.Client({ connectionString: process.env.DEMO_BANCO });
+  await cliente.connect();
+  try {
+    await criarBancoDemo(cliente);
+  } finally {
+    await cliente.end();
+  }
+}
 const cfg = lerConfig();
 const log = (msg: string, extra?: unknown) => console.log(new Date().toISOString(), msg, extra ?? '');
 
@@ -334,12 +350,13 @@ anotarUso = (r) => {
 porteiroIa = porteiroDe(planos, cfg.SINTONIA_EMPRESA_ID);
 
 // Empresa (nome e configuração da IA), tags e base de conhecimento: no banco, valendo sem reiniciar.
-const empresa = new Empresa(pool ? new ArmazemEmpresaPostgres(pool) : new ArmazemEmpresaMemoria(), cfg.SINTONIA_EMPRESA_ID, cfg.SINTONIA_EMPRESA_ID === EMPRESA_IMPERIO ? IDENTIDADE_IMPERIO.nome : 'Minha empresa');
+const empresa = new Empresa(pool ? new ArmazemEmpresaPostgres(pool) : new ArmazemEmpresaMemoria(), cfg.SINTONIA_EMPRESA_ID, cfg.SINTONIA_EMPRESA_ID === EMPRESA_IMPERIO ? IDENTIDADE_IMPERIO.nome : process.env.SINTONIA_DEMONSTRACAO === '1' ? materialDo('estetica').empresa : 'Minha empresa');
 const armazemTags = pool ? new ArmazemTagsPostgres(pool) : new ArmazemTagsMemoria(() => repo.listarConversas());
 const tags = new Tags(armazemTags, cfg.SINTONIA_EMPRESA_ID);
 const tagsDaIa = new TagsDaIa(tags, async () => (await empresa.configIa()).marcarTags);
 /* serena-faz: a mesma auditoria vale para as ações da Serena (enviar, agendar, mover). serena-chave: e para a chave geral. */
 const auditoria = pool ? new AuditoriaPostgres(pool) : new AuditoriaMemoria();
+const portaDemo = lerPortaDemo(); /* aplicativos: empresa de demonstração das lojas (src/demo/porta-demo.ts) */
 /* serena-chave: chave geral "Serena ligada / pausada" (no banco). Pausada = como sem chave, sem mexer na chave nem no
    modo das conversas. O portão `iaAtiva()` (chave da IA E não pausada) vale onde antes se olhava só a chave. */
 const chaveSerena = new ChaveSerena({ empresaId: cfg.SINTONIA_EMPRESA_ID, armazem: pool ? new ArmazemPausaPostgres(pool) : new ArmazemPausaMemoria(), auditoria, log });
@@ -2531,6 +2548,7 @@ const app = criarServidor({
   disputa /* disputa */,
   acoesMensagem /* menu-mensagem */,
   /* banco-seguranca: auditoria das ações sensíveis, LGPD (exportar/apagar dados de cliente) e CSP (SINTONIA_CSP) */
+  ...(portaDemo ? { portaDemo: { ...portaDemo, cookieSeguro: cfg.COOKIE_SEGURO === '1' } } : {}), /* aplicativos: conta de teste das lojas */
   protecao: { empresaId: cfg.SINTONIA_EMPRESA_ID, auditoria, ...(pool ? { dadosCliente: new DadosCliente(pool) } : {}), https: cfg.COOKIE_SEGURO === '1', csp: modoCsp() },
   ...(importadorHistorico ? { historico: importadorHistorico } : {}),
   ...(puxarHistorico ? { puxarHistorico } : {}),
@@ -2994,7 +3012,9 @@ const cadastroEmpresa = registrarCadastro(app, {
   unidadesPadrao: (empresaId) =>
     empresaId === EMPRESA_IMPERIO
       ? UNIDADES_IMPERIO.map((u) => ({ id: u.id, nome: u.nome, nomeCliente: u.nomeCliente, horario: u.horario && Object.keys(u.horario).length ? horarioDeFaixas(u.horario) : null, ativa: u.ativa, ...HORARIOS_PADRAO_IMPERIO[u.id] }))
-      : [{ id: UNIDADE_INICIAL.id, nome: UNIDADE_INICIAL.nome, horario: null }],
+      : process.env.SINTONIA_DEMONSTRACAO === '1' // demonstração das lojas: as duas unidades dos dados fictícios
+        ? Object.entries(materialDo('estetica').unidades).map(([id, nome]) => ({ id, nome, horario: null }))
+        : [{ id: UNIDADE_INICIAL.id, nome: UNIDADE_INICIAL.nome, horario: null }],
   // Não deixa apagar unidade com conversas, pessoas ou números ligados (só desativar).
   emUso: async (empresaId, id) => {
     if (numeros.some((n) => n.unidade === id && !ehCanalTeste(n.canalId)) || conexoes.numeros().some((n) => n.unidade === id)) return true;
@@ -3410,6 +3430,20 @@ const demo = new Demo({
   log,
 });
 registrarDemo(app, demo);
+registrarDenunciaIa(app, { empresaId: cfg.SINTONIA_EMPRESA_ID, auditoria }); /* aplicativos: denunciar resposta da IA */
+/* aplicativos: servidor da empresa de demonstração das lojas (serviço "demo" da receita; nunca a Sintonia de verdade).
+   Enche com clientes fictícias uma vez e deixa a conta de teste criar a senha dela em /demonstracao (30 dias). */
+if (process.env.SINTONIA_DEMONSTRACAO === '1' && cfg.SINTONIA_EMPRESA_ID !== 'imperio') {
+  void (async () => {
+    const pessoas = (await contas.listarUsuarios(cfg.SINTONIA_EMPRESA_ID)).filter((u) => u.ativo);
+    const quem = pessoas.find((u) => u.papel === 'direcao') ?? pessoas[0];
+    if (!quem) return log('Demonstração das lojas: falta a conta de teste (SINTONIA_EQUIPE_INICIAL).');
+    const faltaSenha = (await Promise.all(pessoas.map((u) => contas.buscarPorEmail(u.email)))).some((c) => c?.semSenha);
+    if (faltaSenha) await armazemPrimeiroAcessoPara(contas).gravar(cfg.SINTONIA_EMPRESA_ID, { ligadoAte: new Date(Date.now() + 30 * 24 * 60 * 60_000), ligadoEm: new Date(), ligadoPor: 'Sistema' });
+    if (!(await demo.estado()).existe) await demo.popular(quem);
+    log('Demonstração das lojas pronta.');
+  })().catch((e) => log('Falha ao preparar a demonstração das lojas', String(e)));
+}
 registrarFollowup(app, { followup, repo });
 registrarApiOficial(app, { api: apiOficial }); /* api-oficial */
 registrarNps(app, { nps, repo, automacoes });
@@ -3470,6 +3504,7 @@ integracoes.registrar(app);
 /* equipe: conversas de equipe (src/equipe) — direta, grupos e o "Geral"; aviso pelo push que já existe. */
 registrarChatEquipe(app, {
   chat: new ChatEquipe({ armazem: pool ? new ArmazemEquipePostgres(pool) : new ArmazemEquipeMemoria(), contas, repo, presencas, avisar: avisoPorPush(notificador), log }),
+  auditoria,
 });
 
 // Relógio: reavaliações, lembretes e follow-ups a cada 30 s; relatório às 20h.
