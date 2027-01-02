@@ -7,7 +7,8 @@ Contato da revisão: Vinícius (como no Espaço Rainha).
 **Feito em 30/12/2026:** identificador registrado e ficha "Sintonia CRM" criada (Apple ID 6854384184).
 
 **Preenchido em 02/01/2027 (rascunho, nada enviado):** subtítulo, categorias, versão 1.0.0, textos, palavras-chave, suporte, 6 telas (1179 × 2556, valem para todos os iPhones), recado em inglês (partes 1 a 8), contato do Vinícius, lançamento manual, preço grátis, só Brasil, distribuição Pública (exigida pelo pedido de link), Mac e Vision Pro desligados (não testados), política e as 11 respostas de privacidade.
-**Em branco de propósito, são do Bruno:** "Publicar" na tela de privacidade, direitos de conteúdo, classificação etária, direitos autorais (o Espaço Rainha usa o nome da parte 5), usuário e senha da conta de teste. No recado, falta juntar no fim a parte do vídeo. Uma conta de teste só (direção, vê tudo).
+**Também em 02/01:** direitos autorais com o nome da empresa (o mesmo do Espaço Rainha) e o usuário da conta de teste.
+**Em branco de propósito, são do Bruno:** "Publicar" na tela de privacidade, direitos de conteúdo, classificação etária e a senha da conta de teste. No recado, falta juntar no fim a parte do vídeo. Uma conta de teste só (direção, vê tudo).
 
 ## 1. Identificador (developer.apple.com › Identifiers)
 App ID › App · Descrição `Sintonia CRM` · Bundle ID explícito `br.com.imperioprogressivas.sintonia` · Capacidade: **Push Notifications**. Não dá para trocar depois.
@@ -41,7 +42,7 @@ Política: https://sintonia.n8nimperio.tech/privacidade
 
 ## 5. Versão 1.0.0
 Descrição, texto promocional, palavras-chave, suporte: `FICHA.md`. Telas: 6 de `apple/` (1290 × 2796), reduzidas para 1179 × 2556, o tamanho que a Apple exige hoje. iPad: não (o app é só iPhone).
-Direitos autorais: `2026 IMPERIO PROGRESSIVAS SALVADOR NORTE LTDA` (**confirmar com o Bruno**; a conta está no nome da Tássia).
+Direitos autorais: `2026 IMPERIO PROGRESSIVAS SALVADOR NORTE LTDA` (a conta está no nome da Tássia).
 Lançamento: manual. Criptografia: só a padrão (já declarado no app).
 
 **Informações para a revisão:** login exigido: sim · usuário: a conta de teste · senha: o Bruno digita · observações: "Recado para quem revisa", em inglês, da `FICHA.md`.
